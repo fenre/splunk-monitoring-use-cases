@@ -17,6 +17,13 @@ REPO = Path(__file__).resolve().parents[3]
 CISCO_PATH = REPO / "data" / "vendor-changelog" / "cisco.json"
 
 
+def _fresh_cisco_copy() -> str:
+    """The committed file with ``generated`` set to today, so freshness never ages a test."""
+    payload = json.loads(CISCO_PATH.read_text(encoding="utf-8"))
+    payload["generated"] = date.today().isoformat()
+    return json.dumps(payload, indent=2) + "\n"
+
+
 @pytest.fixture()
 def small_corpus(monkeypatch: pytest.MonkeyPatch) -> None:
     """Twenty network sidecars instead of the whole catalogue."""
@@ -148,8 +155,7 @@ def test_evaluate_uc_impact_flags_renamed_field() -> None:
 def test_check_exit_code_fresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vendor_dir = tmp_path / "vendor-changelog"
     vendor_dir.mkdir()
-    shutil_copy = CISCO_PATH.read_text(encoding="utf-8")
-    (vendor_dir / "cisco.json").write_text(shutil_copy, encoding="utf-8")
+    (vendor_dir / "cisco.json").write_text(_fresh_cisco_copy(), encoding="utf-8")
     monkeypatch.setattr(vc, "VENDOR_CHANGELOG_DIR", vendor_dir)
     monkeypatch.setattr(vc, "DEFAULT_OUT_DIR", tmp_path / "out")
     assert vc.main(["--check", "--max-age-days", "180", "--out", str(tmp_path / "out")]) == 0
@@ -170,7 +176,7 @@ def test_check_exit_code_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 def test_vendor_filter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     vendor_dir = tmp_path / "vendor-changelog"
     vendor_dir.mkdir()
-    (vendor_dir / "cisco.json").write_text(CISCO_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    (vendor_dir / "cisco.json").write_text(_fresh_cisco_copy(), encoding="utf-8")
     monkeypatch.setattr(vc, "VENDOR_CHANGELOG_DIR", vendor_dir)
     assert vc.main(["--vendor", "cisco", "--out", str(tmp_path / "out")]) == 0
 
