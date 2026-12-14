@@ -98,14 +98,14 @@
     {
       "regulation": "nis2",
       "version": "Directive (EU) 2022/2555",
-      "clause": "Art.21(2)(d)",
+      "clause": "Art.21(2)(e)",
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
       "mode": "satisfies",
       "assurance": "contributing",
-      "assurance_rationale": "PLC firmware change detection supports security of industrial control systems.",
+      "assurance_rationale": "[P0 2026-12 jurisdiction] NIS2 is not transposed in Norway as of late 2026 (EEA Agreement). This row is retained only as EU-instrument reference mapping for multinational operators; it is not a claim that Norwegian KBF entities are subject to NIS2. Prefer NO KBF / digitalsikkerhetsloven bindings for NO-only scope. [P0] Config/change management → (e) (IR 6.3/6.4).",
       "controlObjective": "Contributes NIS2 Art.21(2)(d) evidence — Splunk UC-14.2.9: PLC Firmware Change Detection.",
       "evidenceArtifact": "Same saved search as primary mapping; archived to audit_evidence with dual reg tags.",
-      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(d)",
+      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(e)",
       "provenance": "maintainer"
     }
   ],
@@ -115,7 +115,7 @@
   },
   "dataSources": "`sourcetype=\"plc:inventory\"` (firmware, serial) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "PLC vendor export, OPC-UA device metadata — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
-  "spl": "index=ot sourcetype=\"plc:inventory\"\n| streamstats current=firmware_version window=2 global=f by plc_name\n| where firmware_version!=f\n| table _time, plc_name, f, firmware_version, user",
+  "spl": "index=ot sourcetype=\"plc:inventory\"\n| sort 0 plc_name, _time\n| streamstats current=f window=1 global=f last(firmware_version) as prev_firmware by plc_name\n| where isnotnull(prev_firmware) AND firmware_version != prev_firmware\n| table _time, plc_name, prev_firmware, firmware_version, user",
   "description": "Detects UC-14.2.9 — PLC, Firmware, Change, Detection — using `index=ot` sourcetype `plc:inventory`, grouped by `plc_name`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Change Detection. Purpose-built for 'PLC Firmware Change Detection' in Operations workflows.",
   "value": "UC-14.2.9 operationalises 'PLC Firmware Change Detection' against `plc:inventory` feeds so operators reduce operational risk and delayed incident response without manual correlation.",
   "implementation": "Snapshot firmware nightly or on change event from vendor tool. Correlate with change tickets. Alert on any drift without CMDB match.",
@@ -145,7 +145,7 @@
     }
   ],
   "knownFalsePositives": "1. **Maintenance window on `ot` (UC-14.2.9)** — Planned work for 'PLC Firmware Change Detection' shifts `count` over `span=1h` while `plc_name` remains in-scope.  Cross-check CMDB CHG.\n\n2. **Batch `count` on `plc:inventory`** — Scheduled automation elevates `src` without crossing configured threshold for UC-14.2.9. Compare `_time` minute against the job schedule.\n\n3. **Synthetic probe on `plc_name`** — Health checks in `ot` populate the same fields the SPL groups on. Exclude monitoring-tagged assets before paging.\n\n4. **Onboarding burst for `plc:inventory`** — First 48h baseline for UC-14.2.9 on `plc_name` is unstable; window via `ops_exception_register.csv`.\n\n**Suppression mechanism:** `ops_exception_register.csv` keyed on `plc_name`, `exception_reason`, `valid_until`.",
-  "status": "verified",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"

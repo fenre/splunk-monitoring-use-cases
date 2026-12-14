@@ -6,10 +6,12 @@ This methodology defines the best practical Splunk-based NIS2 monitoring and evi
 
 1. EUR-Lex NIS2 Directive<sup class="ref">[<a href="#ref-1">1</a>]</sup> and Commission Implementing Regulation 2024/2690.
 2. ENISA implementation guidance and European Commission material.
-3. Member-state guidance and national transposition deltas.
+3. Member-state guidance and national transposition deltas (optional overlays only — see international all-or-nothing rule in the [2026-12 audit findings](research/nis2-uc-audit-findings-2026-12.md)).
 4. Industry commentary only for engineering patterns, never as the first source for a compliance claim.
 
 Machine-readable source metadata lives in `data/nis2-source-map.json`; the no-gap matrix lives in `data/per-regulation/nis2-coverage-expansion.json`.
+
+**IR (EU) 2024/2690** technical measures and significance thresholds bind the digital entity types listed in that act. For other Annex I/II sectors, treat IR Annex mappings as **reference-only engineering patterns**, not universal hard law. Art.23 reporting clocks for catalogue UCs follow [`docs/research/nis2-art23-clock-contract.md`](research/nis2-art23-clock-contract.md).
 
 ## Coverage and assurance taxonomy
 
@@ -57,10 +59,11 @@ This repository may describe the result as a best-in-class Splunk-based NIS2 mon
 The following use cases implement the core NIS2 monitoring obligations covered by this methodology:
 
 - UC-22.2.1 — NIS2 Art.23(4)(a): 24-Hour Early-Warning Notification Readiness
-- UC-22.2.2 — NIS2 Art.21(2)(a): Risk Analysis Policy Evidence
-- UC-22.2.3 — NIS2 Art.21(2)(b): Incident Handling Workflow Compliance
+- UC-22.2.2 — NIS2 Art.21(2)(d): supply-chain / privileged-session evidence surface (clause under remap review — see [audit findings](research/nis2-uc-audit-findings-2026-12.md), and the [Art.23 clock contract](research/nis2-art23-clock-contract.md))
+- UC-22.2.3 — NIS2 Art.21(2)(e): vulnerability / patch handling evidence surface
+- UC-22.2.7 — Title Art.23(4)(b) 72-Hour Incident Notification (sidecar clause corrected in P0)
 
-See also the [Evidence Pack — NIS2](evidence-packs/nis2.md), the [NIS2 Maturity Benchmark](nis2-maturity-benchmark.md), and the [Compliance & Business Analytics Domain Guide](guides/compliance-business.md) for broader regulatory context.
+See also the [Evidence Pack — NIS2](evidence-packs/nis2.md), the [NIS2 Maturity Benchmark](nis2-maturity-benchmark.md), the [NIS2 UC audit findings (2026-12)](research/nis2-uc-audit-findings-2026-12.md), and the [Art.23 clock contract](research/nis2-art23-clock-contract.md), and the [Compliance & Business Analytics Domain Guide](guides/compliance-business.md) for broader regulatory context.
 
 ---
 

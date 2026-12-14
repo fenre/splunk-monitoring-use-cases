@@ -12,7 +12,7 @@
   "splunkPillar": "Security",
   "owner": "Head of IR",
   "controlFamily": "ir-drill-evidence",
-  "exclusions": "Does NOT classify whether an incident is 'major' (that is a human decision by the incident commander); detects only the elapsed time between detection, initial, intermediate, and final notification fields in the incident record.",
+  "exclusions": "Tracks elapsed time fields on major-incident records; does not classify significance or major-incident status. NIS2 Art.4 may switch off NIS2 reporting duties where DORA applies to the entity — dual tags are not double compliance. DORA RTS clocks differ from Art.23(4); use framework-specific thresholds. Lookback is 40d so 72h/30d windows are observable.",
   "evidence": "Saved search 'dora_art17_incident_clock' (every 5m) produces per-incident timing: detected_at, classified_at, notified_at, notification_intermediate_at, notification_final_at, SLA_breached fields; routed to compliance_summary.",
   "compliance": [
     {
@@ -21,8 +21,8 @@
       "clause": "Art.17",
       "clauseUrl": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj",
       "mode": "satisfies",
-      "assurance": "full",
-      "assurance_rationale": "Art.17(1) requires an ICT-related incident management process; Art.19(4) + the RTS impose the 24h/72h/30d notification clock this UC measures.",
+      "assurance": "partial",
+      "assurance_rationale": "[P1 2026-12] DORA reporting evidence; thresholds in SPL are illustrative — align to current DORA RTS. [P0 2026-12 audit] Demoted from full: sampled search cannot produce claimed evidence. Art.17(1) requires an ICT-related incident management process; Art.19(4) + the RTS impose the 24h/72h/30d notification clock this UC measures.",
       "controlObjective": "Evidence that DORA Art.17 (ICT-related incident management process) is enforced — Splunk UC-22.3.44: DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence.",
       "evidenceArtifact": "Saved search 'UC-22.3.44' running on sourcetype servicenow:sir_incident and supporting catalogue-defined data sources, archived to the restricted audit_evidence index (default 7-year retention). Auto-drafted — SME review required.",
       "obligationRef": "dora@Regulation (EU) 2022/2554#Art.17",
@@ -34,8 +34,8 @@
       "clause": "Art.23",
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
       "mode": "satisfies",
-      "assurance": "full",
-      "assurance_rationale": "NIS2 Art.23 incident notification — the same clock structure applies, so this UC double-counts for both frameworks in financial entities subject to both.",
+      "assurance": "contributing",
+      "assurance_rationale": "[P1 2026-12] Contributing only. Where DORA applies, NIS2 Art.4(1) switches off NIS2 reporting/supervision overlap — do not treat this UC as satisfying both frameworks. Clock fields are operational evidence.",
       "controlObjective": "Evidence that NIS2 Art.23 (Reporting obligations) is enforced — Splunk UC-22.3.44: DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence.",
       "evidenceArtifact": "Saved search 'UC-22.3.44' running on sourcetype servicenow:sir_incident and supporting catalogue-defined data sources, archived to the restricted audit_evidence index (default 7-year retention). Auto-drafted — SME review required.",
       "obligationRef": "nis2@Directive (EU) 2022/2555#Art.23",
@@ -48,8 +48,8 @@
       "clause": "A.5.24",
       "clauseUrl": "https://www.iso.org/standard/27001",
       "mode": "satisfies",
-      "assurance": "full",
-      "assurance_rationale": "ISO/IEC 27001:2022 A.5.24 Information security incident management planning and preparation — directly evidenced.",
+      "assurance": "partial",
+      "assurance_rationale": "[P0 2026-12 audit] Demoted from full: sampled search cannot produce claimed evidence. ISO/IEC 27001:2022 A.5.24 Information security incident management planning and preparation — directly evidenced.",
       "controlObjective": "Evidence that ISO/IEC 27001 A.5.24 (Incident management planning) is enforced — Splunk UC-22.3.44: DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence.",
       "evidenceArtifact": "Saved search 'UC-22.3.44' running on sourcetype servicenow:sir_incident and supporting catalogue-defined data sources, archived to the restricted audit_evidence index (default 7-year retention). Auto-drafted — SME review required.",
       "obligationRef": "iso-27001@2022#A.5.24",
@@ -62,7 +62,7 @@
   },
   "dataSources": "`index=soar` sourcetype=servicenow:sir_incident OR sourcetype=phantom:incident; `index=ticketing` sourcetype=jira:issue (IR project); regulator notification log `index=compliance` sourcetype=dora:notification. (Splunkbase 1621 — Splunk CIM Add-on)",
   "app": "Splunk SOAR, Splunk Add-on for ServiceNow",
-  "spl": "index=soar sourcetype IN (servicenow:sir_incident,phantom:incident) tag::major_incident=true earliest=-1d\n| stats min(detected_at) AS detected_at min(classified_at) AS classified_at min(notified_at) AS notified_at min(intermediate_at) AS intermediate_at min(final_at) AS final_at BY incident_id\n| eval detect_to_classify_h=round((classified_at-detected_at)/3600,2)\n| eval classify_to_initial_h=round((notified_at-classified_at)/3600,2)\n| eval initial_to_inter_h=round((intermediate_at-notified_at)/3600,2)\n| eval inter_to_final_h=round((final_at-intermediate_at)/3600,2)\n| eval SLA_breached=if(detect_to_classify_h>24 OR classify_to_initial_h>24 OR initial_to_inter_h>72 OR inter_to_final_h>720,1,0)\n| table incident_id detected_at classified_at notified_at intermediate_at final_at detect_to_classify_h classify_to_initial_h initial_to_inter_h inter_to_final_h SLA_breached",
+  "spl": "index=soar sourcetype IN (servicenow:sir_incident, phantom:container, phantom:incident) (tag::major_incident=true OR severity IN (\"high\",\"critical\")) earliest=-40d\n| eval detected_at = coalesce(detected_at, awareness_ts, create_time, _time)\n| eval classified_at = coalesce(classified_at, significant_classified_at)\n| eval notified_at = coalesce(notified_at, initial_notification_at)\n| eval intermediate_at = coalesce(intermediate_at, update_notification_at)\n| eval final_at = coalesce(final_at, final_report_at)\n| stats min(detected_at) AS detected_at min(classified_at) AS classified_at min(notified_at) AS notified_at min(intermediate_at) AS intermediate_at min(final_at) AS final_at values(framework) AS framework BY incident_id\n| eval detect_to_classify_h = if(isnotnull(classified_at) AND isnotnull(detected_at), round((classified_at - detected_at) / 3600, 2), null())\n| eval awareness_to_initial_h = if(isnotnull(notified_at) AND isnotnull(detected_at), round((notified_at - detected_at) / 3600, 2), null())\n| eval initial_to_inter_h = if(isnotnull(intermediate_at) AND isnotnull(notified_at), round((intermediate_at - notified_at) / 3600, 2), null())\n| eval initial_to_final_d = if(isnotnull(final_at) AND isnotnull(notified_at), round((final_at - notified_at) / 86400, 1), null())\n| eval nis2_sla_breached = if(awareness_to_initial_h > 72 OR initial_to_final_d > 30, 1, 0)\n| eval dora_note = \"DORA RTS clocks differ (e.g. initial after classification); do not equate with NIS2 Art.23(4).\"\n| where nis2_sla_breached = 1 OR (isnotnull(awareness_to_initial_h) AND awareness_to_initial_h > 60)\n| table incident_id framework detected_at classified_at notified_at intermediate_at final_at detect_to_classify_h awareness_to_initial_h initial_to_inter_h initial_to_final_d nis2_sla_breached dora_note\n| sort - awareness_to_initial_h",
   "description": "Surfaces UC-22.3.44 — DORA, Art.17, ICT, incident, classification — using `index=soar` sourcetype `configured sourcetype`, grouped by `incident_id`. Outputs `detected_at`, `classified_at`, `notified_at` each `the scheduled window`; alert when `detect_to_classify_h` > 24, `classify_to_initial_h` > 24, `initial_to_inter_h` > 72, or `inter_to_final_h` > 720. Primary focus: clock evidence. Purpose-built for 'DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence' in Compliance workflows.",
   "value": "UC-22.3.44 operationalises 'DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence' against UC-22.3.44 search results so operators reduce audit findings, regulatory gaps, and attestation delays without manual correlation.",
   "implementation": "(1) Normalise detected_at/classified_at/notified_at/intermediate_at/final_at in the IR tool; (2) tag major incidents at classification; (3) schedule UC every 5m; (4) SLA_breached=1 escalates to CISO + Head of IR; (5) monthly roll-up to Board; (6) annual tabletop exercise validates clock fidelity. Indexes required: `index=compliance`, `index=soar`, `index=ticketing`; Sourcetypes: `sourcetype=dora:notification.`, `sourcetype=jira:issue`, `sourcetype=phantom:incident`, `sourcetype=phantom:incident;`.",
@@ -82,7 +82,7 @@
       "url": "https://splunkbase.splunk.com/app/263"
     }
   ],
-  "knownFalsePositives": "1. **Authorised DORA control testing** — Internal audit exercises 'DORA Art.17 — ICT incident classification timeliness: major-incident clock evidence' (UC-22.3.44) on `incident_id` during scheduled clause Art.17 sampling. Match compliance programme calendar.\n\n2. **External assessor sampling** — QSA activity spikes `index=soar` `configured sourcetype` without crossing `detect_to_classify_h` > 24. Cross-check engagement letter in `dora_exception_register.csv`.\n\n3. **Planned maintenance affecting control telemetry** — CAB change pauses ingestion to `soar` for `incident_id`. Compare `_time` with active change record.\n\n4. **Third-party processor under contract** — BAA/DPA-covered vendor generates expected rows grouped by `incident_id` during normal service delivery.\n\n**Suppression mechanism:** `dora_exception_register.csv` keyed on `incident_id`, `exception_reason`, `valid_until`, joined before alert threshold.",
+  "knownFalsePositives": "1. **Unclassified notables** — `nis2_significant=unclassified` still ages the clock; IR lead must classify or mark `no` in the threshold lookup.\n2. **Proxy awareness** — `clock_basis=proxy_notable_time` means awareness_ts was missing; treat as engineering debt, not a filing breach by itself.\n3. **Duplicate notables** — correlation-rule retunes raise a second event_id; suppress via exception register keyed on parent incident.\n4. **Trust-service mis-tag** — `is_trust_service=true` wrongly shortens the (4)(b) clock to 24h; verify entity type before paging.",
   "mitreAttack": [
     "T1090"
   ],
@@ -95,7 +95,7 @@
     "notified_at",
     "_time"
   ],
-  "status": "verified",
+  "status": "draft",
   "lastReviewed": "2026-04-16",
   "splunkVersions": [
     "9.2+",

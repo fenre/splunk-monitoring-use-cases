@@ -17,20 +17,6 @@
     {
       "regulation": "nis2",
       "version": "Directive (EU) 2022/2555",
-      "clause": "Art.12",
-      "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
-      "mode": "satisfies",
-      "assurance": "partial",
-      "assurance_rationale": "Art.12 receives partial assurance because UC evidence proves the monitorable workflow or telemetry portion while legal approval and filings remain outside Splunk.",
-      "controlObjective": "Produces NIS2 evidence for Art.12 using NIS2 Art.12/21 secure development and vulnerability disclosure evidence.",
-      "evidenceArtifact": "Saved search for NIS2 Art.12/21 secure development and vulnerability disclosure evidence, dashboard panel, and archived result export in index=audit_evidence for Art.12.",
-      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.12",
-      "requires_sme_review": false,
-      "provenance": "maintainer"
-    },
-    {
-      "regulation": "nis2",
-      "version": "Directive (EU) 2022/2555",
       "clause": "Art.21(2)(e)",
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
       "mode": "satisfies",
@@ -41,20 +27,6 @@
       "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(e)",
       "requires_sme_review": false,
       "provenance": "maintainer"
-    },
-    {
-      "regulation": "nis2",
-      "version": "Directive (EU) 2022/2555",
-      "clause": "Art.21(2)(f)",
-      "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
-      "mode": "satisfies",
-      "assurance": "partial",
-      "assurance_rationale": "Art.21(2)(f) receives partial assurance because UC evidence proves the monitorable workflow or telemetry portion while legal approval and filings remain outside Splunk.",
-      "controlObjective": "Produces NIS2 evidence for Art.21(2)(f) using NIS2 Art.12/21 secure development and vulnerability disclosure evidence.",
-      "evidenceArtifact": "Saved search for NIS2 Art.12/21 secure development and vulnerability disclosure evidence, dashboard panel, and archived result export in index=audit_evidence for Art.21(2)(f).",
-      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(f)",
-      "requires_sme_review": false,
-      "provenance": "maintainer"
     }
   ],
   "controlTest": {
@@ -63,7 +35,7 @@
   },
   "dataSources": "`index=devops` `sourcetype=github:audit` with `action`, `repo`, `actor`, `created_at` from Splunk Add-on for GitHub ([Splunkbase 5598](https://splunkbase.splunk.com/app/5598)); `index=sast` `sourcetype=sonarqube:issues` with `severity`, `status`, `project_key`; `index=vuln` for scanner SLA context; `lookup=vulnerability_disclosure_intake.csv` tracking `reporter`, `disclosure_status`, `due_date`.",
   "app": "Splunk Add-on for GitHub ([Splunkbase 5598](https://splunkbase.splunk.com/app/5598)); Splunk Enterprise / Splunk Cloud for HEC ingestion of SonarQube webhooks.",
-  "spl": "| inputlookup vulnerability_disclosure_intake.csv\n| eval due_epoch=strptime(due_date,\"%Y-%m-%d\")\n| eval intake_overdue=if(disclosure_status!=\"closed\" AND now()>due_epoch,1,0)\n| where intake_overdue=1\n| eval finding_type=\"disclosure_overdue\", asset=coalesce(disclosure_id,reporter_email)\n| fields finding_type, asset, disclosure_status, due_date\n| append [\n    search index=sast sourcetype=sonarqube:issues severity IN (\"BLOCKER\",\"CRITICAL\") status=OPEN earliest=-7d\n    | stats dc(key) as open_findings by project_key\n    | eval finding_type=\"sast_open_critical\", asset=project_key\n]\n| append [\n    search index=devops sourcetype=github:audit earliest=-7d action=\"repo.access\" OR action=\"protected_branch.*\"\n    | search NOT match(actor,\"^(svc-|github-app)\")\n    | stats dc(repo) as repos_touched by actor\n    | where repos_touched>15\n    | eval finding_type=\"audit_volume_spike\", asset=actor\n]\n| lookup nis2_secdv_kfp_exceptions asset OUTPUT exception_until\n| where isnull(exception_until) OR now()>strptime(exception_until,\"%Y-%m-%d\")\n| table finding_type, asset, disclosure_status, due_date, open_findings, repos_touched",
+  "spl": "| inputlookup vulnerability_disclosure_intake.csv\n| eval due_epoch=strptime(due_date,\"%Y-%m-%d\")\n| eval intake_overdue=if(disclosure_status!=\"closed\" AND isnotnull(due_epoch) AND now()>due_epoch,1,0)\n| where intake_overdue=1\n| eval finding_type=\"disclosure_overdue\", asset=coalesce(disclosure_id,reporter_email)\n| fields finding_type, asset, disclosure_status, due_date\n| append [\n    search index=sast sourcetype=sonarqube:issues severity IN (\"BLOCKER\",\"CRITICAL\") status=OPEN earliest=-7d\n    | stats dc(key) as open_findings by project_key\n    | eval finding_type=\"sast_open_critical\", asset=project_key\n]\n| append [\n    search index=devops sourcetype=github:audit earliest=-7d (action=\"repo.access\" OR action=\"protected_branch.*\")\n    | where NOT match(actor, \"^(svc-|github-app)\")\n    | stats dc(repo) as repos_touched by actor\n    | where repos_touched>15\n    | eval finding_type=\"audit_volume_spike\", asset=actor\n]\n| lookup nis2_secdv_kfp_exceptions asset OUTPUT exception_until\n| where isnull(exception_until) OR now()>strptime(exception_until,\"%Y-%m-%d\")\n| table finding_type, asset, disclosure_status, due_date, open_findings, repos_touched",
   "description": "Monitors UC-22.2.51 — NIS2, Art.12, secure, development, and — using `index=sast` sourcetype `sonarqube:issues`, grouped by `project_key`, `actor`. Outputs `open_findings`, `repos_touched` each `the scheduled window`; alert when `repos_touched` > 15. Filter chain includes lookup `nis2_secdv_kfp_exceptions`, filter `NOT match(actor,\"^(svc-`. Purpose-built for 'NIS2 Art.12/21 secure development and vulnerability disclosure evidence' in Compliance workflows.",
   "value": "Tracking `open_findings`, `repos_touched` via UC-22.2.51 on `sonarqube:issues` feeds improves response to 'NIS2 Art.12/21 secure development and vulnerability disclosure evidence' and reduces audit findings, regulatory gaps, and attestation delays.",
   "implementation": "(1) Install Splunkbase 5598 and connect the GitHub App with least privilege. (2) Send SonarQube issues via HEC. (3) Maintain `vulnerability_disclosure_intake.csv` with legal. (4) Alert weekly; attach owners per `project_key`. (5) Archive to `index=audit_evidence`.",
@@ -92,7 +64,7 @@
       "retrieved": "2026-04-29"
     }
   ],
-  "knownFalsePositives": "1. **Authorised NIS2 control testing** — Internal audit exercises 'NIS2 Art.12/21 secure development and vulnerability disclosure evidence' (UC-22.2.51) on `project_key` during scheduled clause Art.12 sampling. Match compliance programme calendar.\n\n2. **External assessor sampling** — QSA activity spikes `index=sast` `sonarqube:issues` without crossing `repos_touched` > 15. Cross-check engagement letter in `nis2_exception_register.csv`.\n\n3. **Planned maintenance affecting control telemetry** — CAB change pauses ingestion to `sast` for `project_key`. Compare `_time` with active change record.\n\n4. **Third-party processor under contract** — BAA/DPA-covered vendor generates expected rows grouped by `project_key` during normal service delivery.\n\n**Suppression mechanism:** `nis2_exception_register.csv` keyed on `project_key`, `exception_reason`, `valid_until`, joined before alert threshold.",
+  "knownFalsePositives": "1. **Unclassified / pre-classified mapping lag** — threshold lookup still says `unclassified` or `yes` after a rule retune; IR lead updates `nis2_significant_incident_thresholds.csv`.\n2. **Authorised control exercise** — scheduled tabletop or purple-team raises high/critical notables without a real significant incident; record the exercise window in `nis2_exception_register.csv`.\n3. **Evidence artefact delay** — notification was filed out-of-band but `index=audit_evidence` ingest lagged; reconcile against the CSIRT ticket ID before paging.\n4. **Proxy awareness timestamp** — `clock_basis=proxy_notable_time` or missing awareness lookup means the clock is an engineering proxy, not legal awareness.",
   "requiredFields": [
     "_time",
     "owner",
@@ -102,7 +74,7 @@
     "affected_asset",
     "affected_service"
   ],
-  "status": "verified",
+  "status": "draft",
   "lastReviewed": "2026-04-29",
   "splunkVersions": [
     "9.2+",
