@@ -528,12 +528,10 @@ The final commit must pass **all three** gates before merge.
 ### Related repository documents
 
 - [`docs/cim-and-data-models.md`](cim-and-data-models.md)
-- [`docs/evidence-packs/README.md`](evidence-packs/README.md)
 - [`docs/legal-review-guide.md`](legal-review-guide.md)
 - [`docs/mitre-attack-mapping.md`](mitre-attack-mapping.md)
 - [`docs/peer-review-guide.md`](peer-review-guide.md)
 - [`docs/signed-provenance.md`](signed-provenance.md)
-- [`docs/splunk-cloud-compat.md`](splunk-cloud-compat.md)
 
 ### Cited by
 

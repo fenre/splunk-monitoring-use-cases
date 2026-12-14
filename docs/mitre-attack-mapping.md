@@ -202,7 +202,6 @@ agents fetching the underlying crosswalk JSON.
 - [`docs/gold-standard-template.md`](gold-standard-template.md)
 - [`docs/knowledge-graph-guide.md`](knowledge-graph-guide.md)
 - [`docs/regulatory-change-watch.md`](regulatory-change-watch.md)
-- [`docs/scorecard.md`](scorecard.md)
 - [`docs/site-user-guide.md`](site-user-guide.md)
 - [`docs/uc-quality-mandate.md`](uc-quality-mandate.md)
 - [`docs/use-case-fields.md`](use-case-fields.md)

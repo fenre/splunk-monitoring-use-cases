@@ -258,7 +258,6 @@ catalogue content in your own page, see [Embedding](embedding.md).
 - [`docs/mitre-attack-mapping.md`](mitre-attack-mapping.md)
 - [`docs/non-technical-view.md`](non-technical-view.md)
 - [`docs/regulatory-primer.md`](regulatory-primer.md)
-- [`docs/scorecard.md`](scorecard.md)
 - [`docs/url-scheme.md`](url-scheme.md)
 - [`docs/use-case-fields.md`](use-case-fields.md)
 
