@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import ssl
 import sys
 import time
@@ -76,6 +77,13 @@ USER_AGENT = (
 )
 HTTP_TIMEOUT_SECONDS = 30
 SLEEP_BETWEEN_REQUESTS = 1.0
+CONTENT_ROOT = REPO_ROOT / "content"
+# One /release/ request per app, one second apart. Without a cap the weekly job
+# can outrun its workflow timeout; apps left over keep their previous values.
+ENRICH_BUDGET_SECONDS = 600.0
+CITED_ID_RE = re.compile(
+    r"(?:Splunkbase\s+\**|splunkbase\.splunk\.com/app/)(\d{2,6})", re.IGNORECASE
+)
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 # Splunkbase capped server-side ``limit`` at 100 in mid-2026; values above
 # 100 now return ``HTTP 400 {"errors": ["limit may not exceed 100"]}``.
@@ -309,6 +317,31 @@ def _fetch_release_metadata(app_id: int) -> Tuple[Optional[str], List[str]]:
     if isinstance(versions_raw, list):
         supported = [str(v) for v in versions_raw if isinstance(v, (str, int, float))]
     return (str(version).strip() if version else None), supported
+
+
+def _cited_app_ids() -> set[int]:
+    """Splunkbase ids that a use case sidecar cites, by name or by URL."""
+    cited: set[int] = set()
+    if not CONTENT_ROOT.is_dir():
+        return cited
+    for path in CONTENT_ROOT.rglob("*.json"):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        cited.update(int(m.group(1)) for m in CITED_ID_RE.finditer(text))
+    return cited
+
+
+def _carry_forward(prior: Optional[Dict[str, Any]], entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep release fields the catalog already holds when the listing omits them."""
+    if not prior:
+        return entry
+    out = dict(entry)
+    for field in ("latestVersion", "splunkVersionsSupported"):
+        if not out.get(field) and prior.get(field):
+            out[field] = prior[field]
+    return out
 
 
 def _enrich_entry_from_release(entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -562,13 +595,30 @@ def cmd_sync(*, dry_run: bool = False) -> int:
         )
         return 0
 
+    prior_apps = existing.get("apps", {})
+    cited = _cited_app_ids()
+    started = time.monotonic()
+    looked_up = skipped_for_budget = 0
     for key, entry in list(fetched.items()):
+        entry = _carry_forward(prior_apps.get(key), entry)
+        fetched[key] = entry
         if entry.get("latestVersion") and entry.get("splunkVersionsSupported"):
             continue
+        if int(key) not in cited:
+            continue
+        if time.monotonic() - started > ENRICH_BUDGET_SECONDS:
+            skipped_for_budget += 1
+            continue
         enriched = _enrich_entry_from_release(entry)
+        looked_up += 1
         if enriched != entry:
             fetched[key] = enriched
         time.sleep(SLEEP_BETWEEN_REQUESTS)
+    print(
+        f"[sync_splunkbase_catalog] release lookups: {looked_up} of {len(cited)} cited ids"
+        f" ({skipped_for_budget} left for the next run: time budget)",
+        flush=True,
+    )
 
     new_apps: Dict[str, Dict[str, Any]] = {}
     changed = 0

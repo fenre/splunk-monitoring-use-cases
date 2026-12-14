@@ -29,7 +29,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   app-status:
@@ -49,7 +48,12 @@ jobs:
 
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    # create-pull-request pushes chore/splunkbase-catalog-sync, which needs
+    # contents: write; the app-status job stays read-only.
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,8 +64,11 @@ jobs:
         uses: ./.github/actions/setup-python
 
       - name: Refresh catalog
+        # -u: the log streams as it runs, so a cancelled job still shows
+        # how far it got. Release lookups are limited to cited ids and a
+        # 10 minute budget (see ENRICH_BUDGET_SECONDS).
         run: |
-          python3 scripts/sync_splunkbase_catalog.py --sync | tee sync.log
+          python3 -u scripts/sync_splunkbase_catalog.py --sync | tee sync.log
 
       - name: Validate refreshed catalog
         run: |
