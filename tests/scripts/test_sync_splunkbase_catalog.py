@@ -93,6 +93,7 @@ def _patch_paths(
     monkeypatch.setattr(M, "REPO_ROOT", repo)
     monkeypatch.setattr(M, "CATALOG_PATH", catalog)
     monkeypatch.setattr(M, "OVERRIDES_PATH", overrides)
+    monkeypatch.setattr(M, "CONTENT_ROOT", repo / "content")
     return repo, catalog, overrides
 
 
@@ -1022,6 +1023,7 @@ class TestCmdSync:
             ({"results": []}, None),
         ])
         slept: list[float] = []
+        monkeypatch.setattr(M, "_cited_app_ids", lambda: {100})
         monkeypatch.setattr(M.time, "sleep", lambda s: slept.append(s))
         with mock.patch.object(
             M, "_fetch_page", side_effect=lambda *a, **kw: next(pages)
@@ -1037,6 +1039,65 @@ class TestCmdSync:
         assert "wrote" in out
         # One per-page sleep before the second fetch, plus release enrichment sleep
         assert slept == [M.SLEEP_BETWEEN_REQUESTS, M.SLEEP_BETWEEN_REQUESTS]
+
+    def _sync_two_apps(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        cited: set[int],
+        prior: dict[str, dict] | None = None,
+    ) -> tuple[Path, list[int]]:
+        _, catalog, _ = _patch_paths(monkeypatch, tmp_path)
+        _seed_catalog(catalog, apps=prior or {})
+        pages = iter([
+            ({"results": [
+                {"uid": 100, "title": "Cited", "path": "/app/100/"},
+                {"uid": 200, "title": "Not cited", "path": "/app/200/"},
+            ]}, None),
+            ({"results": []}, None),
+        ])
+        looked_up: list[int] = []
+
+        def fake_release(app_id: int) -> tuple[str | None, list[str]]:
+            looked_up.append(app_id)
+            return "9.9.9", ["9.x"]
+
+        monkeypatch.setattr(M.time, "sleep", lambda s: None)
+        monkeypatch.setattr(M, "_cited_app_ids", lambda: cited)
+        monkeypatch.setattr(M, "_fetch_release_metadata", fake_release)
+        with mock.patch.object(M, "_fetch_page", side_effect=lambda *a, **kw: next(pages)):
+            assert M.cmd_sync() == 0
+        return catalog, looked_up
+
+    def test_release_lookup_only_for_cited_ids(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        catalog, looked_up = self._sync_two_apps(tmp_path, monkeypatch, cited={100})
+        assert looked_up == [100]
+        apps = json.loads(catalog.read_text(encoding="utf-8"))["apps"]
+        assert apps["100"]["latestVersion"] == "9.9.9"
+        assert not apps["200"].get("latestVersion")
+
+    def test_uncited_app_keeps_release_fields_it_already_had(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        prior = {"200": {**_make_app(200), "latestVersion": "3.1.4", "splunkVersionsSupported": ["8.x"]}}
+        catalog, looked_up = self._sync_two_apps(
+            tmp_path, monkeypatch, cited={100}, prior=prior
+        )
+        assert looked_up == [100]
+        apps = json.loads(catalog.read_text(encoding="utf-8"))["apps"]
+        assert apps["200"]["latestVersion"] == "3.1.4"
+        assert apps["200"]["splunkVersionsSupported"] == ["8.x"]
+
+    def test_release_lookups_stop_when_the_time_budget_is_spent(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(M, "ENRICH_BUDGET_SECONDS", -1.0)
+        _, looked_up = self._sync_two_apps(tmp_path, monkeypatch, cited={100, 200})
+        assert looked_up == []
+        assert "2 left for the next run" in capsys.readouterr().out
 
     def test_full_sync_skips_unparseable_upstream_entries(
         self,
@@ -1282,3 +1343,26 @@ class TestMainGuardIsBoilerplate:
         src = Path(M.__file__).read_text(encoding="utf-8")
         assert 'if __name__ == "__main__":' in src
         assert "raise SystemExit(main())" in src
+
+
+class TestCitedAppIds:
+    def test_finds_ids_by_name_url_and_bold_markdown(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        content = tmp_path / "content" / "cat-01-x"
+        content.mkdir(parents=True)
+        (content / "UC-1.1.1.json").write_text(
+            json.dumps({
+                "app": "Add-on (Splunkbase 742), TA ([Splunkbase **3110**](x))",
+                "references": [{"url": "https://splunkbase.splunk.com/app/1621"}],
+            }),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(M, "CONTENT_ROOT", tmp_path / "content")
+        assert M._cited_app_ids() == {742, 3110, 1621}
+
+    def test_missing_content_dir_is_empty(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(M, "CONTENT_ROOT", tmp_path / "nope")
+        assert M._cited_app_ids() == set()

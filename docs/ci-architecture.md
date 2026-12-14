@@ -17,7 +17,7 @@
 | [`codeql.yml`](#codeql-yml)            | CodeQL Python + JS analysis.                       | ~8 min     | weekly + manual        |
 | [`dependency-review.yml`](#dependency-review-yml) | License + CVE gate on PR-level dep changes.        | ~30 sec    | PR                     |
 | [`gitleaks.yml`](#gitleaks-yml)        | Secret-leak detection.                             | ~30 sec    | PR + push              |
-| [`splunkbase-sync.yml`](#splunkbase-sync-yml) | Refresh `data/splunkbase-catalog.json`.            | ~2 min     | weekly cron + manual   |
+| [`splunkbase-sync.yml`](#splunkbase-sync-yml) | Refresh `data/splunkbase-catalog.json`.            | ~5 min     | weekly cron + manual   |
 | [`regulatory-watch.yml`](#regulatory-watch-yml) | Refresh `data/regulations-watch.json`.             | ~3 min     | weekly cron + manual   |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
 | [`link-check.yml`](#link-check-yml)    | Markdown link-check.                               | ~2 min     | weekly cron + PR       |
