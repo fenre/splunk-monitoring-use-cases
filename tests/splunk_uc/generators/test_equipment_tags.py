@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import pathlib
 from collections import Counter
+from collections.abc import Iterator
 
 import pytest
 
@@ -80,6 +81,15 @@ def fake_repo(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathli
     monkeypatch.setattr(et, "_CONTENT_UC_ROOT", content)
     monkeypatch.setattr(et, "_REPO_ROOT", tmp_path)
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _reset_tag_cache() -> Iterator[None]:
+    """The compiled matcher is module-global. Drop it after each test so a fake
+    registry never leaks into whichever test the xdist worker runs next."""
+    et.clear_tag_cache()
+    yield
+    et.clear_tag_cache()
 
 
 @pytest.fixture
