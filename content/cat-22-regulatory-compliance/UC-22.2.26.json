@@ -17,13 +17,13 @@
     {
       "regulation": "nis2",
       "version": "Directive (EU) 2022/2555",
-      "clause": "Art.21(2)(a)",
+      "clause": "Art.21(2)(b)",
       "mode": "satisfies",
       "assurance": "partial",
-      "assurance_rationale": "Art.21(2)(a) requires information system security policies including network security monitoring. The UC measures per-segment monitoring coverage and flags segments without active detection. It proves coverage breadth but cannot evaluate detection quality or response capacity per segment, hence partial.",
+      "assurance_rationale": "[P0] Monitoring/logging is incident handling (IR Annex 3.2), not risk-analysis policies (a).",
       "controlObjective": "Evidence that NIS2 Art.21(2)(a) (Risk analysis and information-system security policies) is enforced — Splunk UC-22.2.26: NIS2 Network Security Monitoring Coverage by Segment.",
       "evidenceArtifact": "Saved search 'UC-22.2.26' running on nis2_segment_coverage_expectations.csv, metadata:indexes, firewall sourcetype counts, CIM Network_Traffic, archived to the restricted audit_evidence index (default 7-year retention). Auto-drafted — SME review required.",
-      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(a)",
+      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(b)",
       "requires_sme_review": false,
       "provenance": "maintainer",
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
@@ -35,7 +35,7 @@
   },
   "dataSources": "`index=network` `sourcetype=syslog` from core switches or routers for per-segment heartbeats; `index=firewall` or `index=netfw` with `sourcetype=pan:traffic`, `sourcetype=stream:ipfix`, or CIM-mapped traffic for `src`, `dest`, `action`, `bytes`; optional wire-rate telemetry via Splunk Add-on for Stream (Splunkbase 1809). Governance lookup `nis2_segment_coverage_expectations.csv` carries segment_id, vlan, zone, expected_events_per_day, nis2_scope. Enterprise Security (Splunkbase 263) Data Source Monitoring complements raw EPS checks.",
   "app": "Splunk Enterprise Security (Splunkbase 263), Splunk Add-on for Stream (Splunkbase 1809)",
-  "spl": "| inputlookup nis2_segment_coverage_expectations.csv\n| join segment_id [\n    | tstats `summariesonly` count where index=netfw earliest=-24h by index\n    | eval segment_id=case(\n        match(index,\"(?i)corp\"),\"CORP\",\n        match(index,\"(?i)dmz\"),\"DMZ\",\n        1=1,\"OTHER\")\n    | stats sum(count) as events by segment_id\n]\n| eval expected_eps=expected_events_per_day/86400*3600\n| eval coverage_gap=if(events < expected_eps*0.5, 1, 0)\n| where coverage_gap=1\n| table segment_id, events, expected_eps, nis2_scope",
+  "spl": "| inputlookup nis2_segment_coverage_expectations.csv\n| join type=left segment_id [\n    search index=* earliest=-24h\n    | eval segment_id=case(\n        match(index,\"(?i)corp\"),\"CORP\",\n        match(index,\"(?i)dmz\"),\"DMZ\",\n        1=1,\"OTHER\")\n    | stats count as events by segment_id\n]\n| eval events = coalesce(events, 0)\n| eval expected_events_24h = coalesce(expected_events_per_day, expected_eps * 86400, 0)\n| eval coverage_gap = if(expected_events_24h > 0 AND events < expected_events_24h * 0.5, 1, 0)\n| where coverage_gap = 1\n| table segment_id, events, expected_events_24h, nis2_scope",
   "description": "Alerts on UC-22.2.26 for NIS2, Network, Security, Monitoring, Coverage over `index=netfw` sourcetype `configured sourcetype` with thresholds -24h. Groups `events` by `index`, `segment_id`, `]` each `the scheduled window`. Differentiated by macro `summariesonly`. Supports repeatable compliance triage for 'NIS2 Network Security Monitoring Coverage by Segment'.",
   "value": "For 'NIS2 Network Security Monitoring Coverage by Segment', UC-22.2.26 converts `events` on macro `summariesonly` into actionable rows and reduces audit findings, regulatory gaps, and attestation delays.",
   "implementation": "(1) Fill `nis2_segment_coverage_expectations.csv` with `segment_id`, `vlan`, `zone`, `expected_events_per_day`, `nis2_scope`. (2) Align `index` naming in the `case()` stanza with real `index=netfw` silos or add one row per index prefix. (3) Install Stream TA 1809 if IPFIX is your segment witness. (4) Schedule daily; notify networking when `coverage_gap=1`. (5) Quarterly reconcile with ES » Settings » Data inputs inventory.",
@@ -71,7 +71,7 @@
       "retrieved": "2026-04-29"
     }
   ],
-  "knownFalsePositives": "1. **Authorised NIS2 control testing** — Internal audit exercises 'NIS2 Network Security Monitoring Coverage by Segment' (UC-22.2.26) on `index` during scheduled clause Art.21(2)(a) sampling. Match compliance programme calendar.\n\n2. **External assessor sampling** — QSA activity spikes `index=netfw` `configured sourcetype` without crossing evidence threshold. Cross-check engagement letter in `nis2_exception_register.csv`.\n\n3. **Planned maintenance affecting control telemetry** — CAB change pauses ingestion to `netfw` for `index`. Compare `_time` with active change record.\n\n4. **Third-party processor under contract** — BAA/DPA-covered vendor generates expected rows grouped by `index` during normal service delivery.\n\n**Suppression mechanism:** `nis2_exception_register.csv` keyed on `index`, `exception_reason`, `valid_until`, joined before alert threshold.",
+  "knownFalsePositives": "1. **Unclassified / pre-classified mapping lag** — threshold lookup still says `unclassified` or `yes` after a rule retune; IR lead updates `nis2_significant_incident_thresholds.csv`.\n2. **Authorised control exercise** — scheduled tabletop or purple-team raises high/critical notables without a real significant incident; record the exercise window in `nis2_exception_register.csv`.\n3. **Evidence artefact delay** — notification was filed out-of-band but `index=audit_evidence` ingest lagged; reconcile against the CSIRT ticket ID before paging.\n4. **Proxy awareness timestamp** — `clock_basis=proxy_notable_time` or missing awareness lookup means the clock is an engineering proxy, not legal awareness.",
   "mitreAttack": [
     "T1048"
   ],
@@ -82,7 +82,7 @@
     "nis2_scope",
     "segment_id"
   ],
-  "status": "verified",
+  "status": "draft",
   "lastReviewed": "2026-04-29",
   "splunkVersions": [
     "9.2+",

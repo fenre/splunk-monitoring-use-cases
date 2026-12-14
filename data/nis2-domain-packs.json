@@ -4,7 +4,7 @@
   "regulationVersion": "Directive (EU) 2022/2555",
   "playbook": "docs/gold-standard-authoring-playbook.md",
   "purpose": "Domain packs are the reusable scaffolding that authors and reviewers draw from when writing or uplifting NIS2 UC sidecars. Each pack pre-populates the data-source family's TA, sourcetypes, fields, CIM mapping, validation pattern, KFPs, and troubleshooting modes so sibling UCs read coherently. The pack is reference material — it is NOT auto-merged into UC sidecars; authors copy and customise.",
-  "lastReviewed": "2026-04-29",
+  "lastReviewed": "2026-12-14",
   "packs": {
     "es-notables": {
       "ta": {
@@ -12,24 +12,51 @@
         "splunkbaseId": 263,
         "minVersion": "7.0",
         "scope": "Premium app on a dedicated Search Head or Search Head Cluster; not installed on indexers or forwarders.",
-        "license": "ES is a premium app. Notable storage uses the KV-store-backed `incident_review` collection from ES 7.0 onwards; older ES used `index=notable`."
+        "license": "ES is a premium app. Notable *events* remain in `index=notable`. The KV-store `incident_review` collection holds review-state transitions (status/owner/comment), not the notable bodies themselves."
       },
       "data": {
         "macro": "`notable`",
-        "expansion": "Defined in `SA-Threatintelligence/macros.conf`. Resolves to a search over the `notable` index (or KV-store collection in ES 7.0+) with `eventtype=notable`.",
-        "indexes": ["notable", "risk"],
-        "sourcetypes": ["stash"],
-        "fields": ["rule_name", "urgency", "status", "owner", "status_description", "comment", "src", "dest", "user", "category", "severity", "risk_score", "risk_object", "risk_object_type", "_time"],
+        "expansion": "Defined in `SA-Threatintelligence/macros.conf`. Resolves to a search over `index=notable` with `eventtype=notable`, joined to incident-review state as needed.",
+        "indexes": [
+          "notable",
+          "risk"
+        ],
+        "sourcetypes": [
+          "stash"
+        ],
+        "fields": [
+          "rule_name",
+          "urgency",
+          "status",
+          "owner",
+          "status_description",
+          "comment",
+          "src",
+          "dest",
+          "user",
+          "category",
+          "severity",
+          "risk_score",
+          "risk_object",
+          "risk_object_type",
+          "_time"
+        ],
         "expectedVolume": "1 row per notable raised. Fleet steady-state typically 50–500 notables/day depending on correlation-rule scope and tuning."
       },
       "cim": {
-        "models": ["Alerts"],
+        "models": [
+          "Alerts"
+        ],
         "node": "Alerts",
         "dmaRecommendation": "Alerts data model is small; acceleration adds little value. Run searches against the macro directly."
       },
       "validation": {
         "vendorUi": "Splunk ES > Incident Review",
-        "pages": ["Configure > Content Management (correlation searches)", "Configure > General > Notable Event Statuses", "Configure > Incident Management > Notable Event Suppressions"],
+        "pages": [
+          "Configure > Content Management (correlation searches)",
+          "Configure > General > Notable Event Statuses",
+          "Configure > Incident Management > Notable Event Suppressions"
+        ],
         "spotChecks": [
           "Pick two notables in Incident Review; confirm `rule_name`, `urgency`, `status` match the macro output.",
           "Run `\\`notable\\` | timechart count` over 24h and confirm against ES Incident Review queue depth.",
@@ -81,8 +108,8 @@
         },
         {
           "symptom": "`status` field is `null` on most notables.",
-          "cause": "Notables raised before ES 7.0 used `index=notable` and an `event_id`-keyed adhoc lookup for status; after 7.0 the source of truth is the KV-store `incident_review` collection. The macro reconciles, but lookup permissions must be granted.",
-          "fix": "Confirm role has `read` on the `incident_review` KV collection: `| inputlookup incident_review_lookup | head 1` should return a row."
+          "cause": "Incident-review state lives in the KV-store `incident_review` collection; notable bodies remain in `index=notable`. Lookup permissions or macro join may be missing.",
+          "fix": "Confirm role has `read` on the `incident_review` KV collection: `| inputlookup incident_review_lookup | head 1` should return a row. Notables themselves are still searched via `` `notable` `` / `index=notable`."
         },
         {
           "symptom": "Notable counts in Splunk match Incident Review but do not match SOAR/ServiceNow ticket counts.",
@@ -100,30 +127,58 @@
           "fix": "Re-import the macro from the current `SA-Threatintelligence` app or run `splunk reload deploy-server` if cluster-managed. Verify with `| rest /services/saved/searches/notable | table search`."
         }
       ],
-      "premiumApps": ["Splunk Enterprise Security"]
+      "premiumApps": [
+        "Splunk Enterprise Security"
+      ]
     },
-
     "soar-cases": {
       "ta": {
-        "name": "Splunk SOAR (formerly Phantom)",
-        "splunkbaseId": null,
-        "minVersion": "6.2",
-        "scope": "Splunk SOAR is a separate platform. The Splunk Add-on for Phantom (Splunkbase 3411) ships SOAR's audit and case data into Splunk for searching.",
-        "license": "Splunk SOAR is licensed by case volume; the add-on is free. The Phantom Add-on requires API token (read-only) on the SOAR instance."
+        "name": "Splunk App for SOAR (case/audit ingest into Splunk)",
+        "splunkbaseId": 6361,
+        "minVersion": "1.0",
+        "scope": "Splunk SOAR is a separate platform. Use Splunk App for SOAR (Splunkbase 6361) to pull container/case/audit data into Splunk. Splunkbase 3411 (Phantom) is the older Splunk→SOAR direction and is the wrong pack ID for case-evidence UCs that search SOAR data in Splunk.",
+        "license": "Splunk SOAR is licensed by case volume; the Splunk app path used here is free. Requires API token (read-only) on the SOAR instance."
       },
       "data": {
-        "indexes": ["soar", "phantom"],
-        "sourcetypes": ["phantom:container", "phantom:artifact", "phantom:action_run", "phantom:playbook_run", "phantom:audit"],
-        "fields": ["container_id", "container_name", "playbook_name", "owner", "status", "severity", "label", "due_time", "create_time", "close_time", "source_data_identifier"],
+        "indexes": [
+          "soar",
+          "phantom"
+        ],
+        "sourcetypes": [
+          "phantom:container",
+          "phantom:artifact",
+          "phantom:action_run",
+          "phantom:playbook_run",
+          "phantom:audit"
+        ],
+        "fields": [
+          "container_id",
+          "container_name",
+          "playbook_name",
+          "owner",
+          "status",
+          "severity",
+          "label",
+          "due_time",
+          "create_time",
+          "close_time",
+          "source_data_identifier"
+        ],
         "expectedVolume": "1 container per SOC ticket-equivalent. Fleet 100–1000 containers/day depending on SOAR scope."
       },
       "cim": {
-        "models": ["Alerts", "Change"],
+        "models": [
+          "Alerts",
+          "Change"
+        ],
         "dmaRecommendation": "Phantom add-on tags actions to Change for audit. Acceleration is optional; the data is small."
       },
       "validation": {
         "vendorUi": "Splunk SOAR > Cases / Investigation",
-        "pages": ["Settings > Audit Log", "Sources > Asset configuration"],
+        "pages": [
+          "Settings > Audit Log",
+          "Sources > Asset configuration"
+        ],
         "spotChecks": [
           "Pick a recent container in SOAR; verify `container_id`, `status`, `owner`, `due_time` in Splunk match.",
           "`index=soar sourcetype=phantom:container | timechart count` should match the SOAR > Investigations queue depth."
@@ -172,9 +227,10 @@
           "fix": "Enumerate tenants in SOAR Settings; create a token per tenant or use a service-account with cross-tenant scope."
         }
       ],
-      "premiumApps": ["Splunk SOAR"]
+      "premiumApps": [
+        "Splunk SOAR"
+      ]
     },
-
     "servicenow-grc": {
       "ta": {
         "name": "Splunk Add-on for ServiceNow",
@@ -184,22 +240,63 @@
         "license": "Free. ServiceNow GRC plugins (Policy & Compliance, Risk, Audit) are licensed separately by ServiceNow."
       },
       "data": {
-        "indexes": ["itsm", "grc"],
-        "sourcetypes": ["snow:incident", "snow:problem", "snow:change_request", "snow:sn_compliance_policy", "snow:sn_grc_policy", "snow:sn_risk_risk", "snow:sn_audit_audit_task", "snow:sc_req_item"],
-        "modularInputs": ["servicenow_modular_input"],
-        "apiPaths": ["/api/now/table/sn_grc_policy", "/api/now/table/sn_risk_risk", "/api/now/table/sn_audit_audit_task", "/api/now/table/sn_compliance_policy"],
+        "indexes": [
+          "itsm",
+          "grc"
+        ],
+        "sourcetypes": [
+          "snow:incident",
+          "snow:problem",
+          "snow:change_request",
+          "snow:sn_compliance_policy",
+          "snow:sn_grc_policy",
+          "snow:sn_risk_risk",
+          "snow:sn_audit_audit_task",
+          "snow:sc_req_item"
+        ],
+        "modularInputs": [
+          "servicenow_modular_input"
+        ],
+        "apiPaths": [
+          "/api/now/table/sn_grc_policy",
+          "/api/now/table/sn_risk_risk",
+          "/api/now/table/sn_audit_audit_task",
+          "/api/now/table/sn_compliance_policy"
+        ],
         "pollInterval": 300,
-        "fields": ["sys_id", "number", "state", "owner", "assignment_group", "category", "subcategory", "review_date", "due_date", "approval_state", "policy_statement", "risk_score", "control_id", "audit_status", "sys_updated_on"],
+        "fields": [
+          "sys_id",
+          "number",
+          "state",
+          "owner",
+          "assignment_group",
+          "category",
+          "subcategory",
+          "review_date",
+          "due_date",
+          "approval_state",
+          "policy_statement",
+          "risk_score",
+          "control_id",
+          "audit_status",
+          "sys_updated_on"
+        ],
         "expectedVolume": "1 record per row per change. GRC tables typically have hundreds to low thousands of records; full sync ≈ 1 MB/poll."
       },
       "cim": {
-        "models": ["Change", "Alerts"],
+        "models": [
+          "Change",
+          "Alerts"
+        ],
         "node": "Change",
         "dmaRecommendation": "Acceleration recommended for `Change` if multiple ITSM-feeding UCs are in flight."
       },
       "validation": {
         "vendorUi": "ServiceNow > GRC > Policy and Compliance > Policies; > Risk > Risk Register; > Audit > Audit Tasks",
-        "pages": ["System Definition > Tables (sn_grc_policy, sn_risk_risk, sn_audit_audit_task)", "GRC > Administration > Properties"],
+        "pages": [
+          "System Definition > Tables (sn_grc_policy, sn_risk_risk, sn_audit_audit_task)",
+          "GRC > Administration > Properties"
+        ],
         "spotChecks": [
           "Pick a known policy in ServiceNow GRC; verify the `sys_id` and `state` match in Splunk.",
           "Compare the Splunk row count to the `Number of Records` shown in the ServiceNow table list view."
@@ -255,7 +352,6 @@
       ],
       "premiumApps": []
     },
-
     "cmdb": {
       "ta": {
         "name": "Splunk Add-on for ServiceNow (CMDB tables) OR Splunk Asset & Identity framework (ES) OR Splunk DB Connect",
@@ -265,21 +361,58 @@
         "license": "ServiceNow CMDB is part of ITSM. The ES Asset & Identity framework is included with ES."
       },
       "data": {
-        "indexes": ["cmdb", "asset"],
-        "sourcetypes": ["snow:cmdb_ci", "snow:cmdb_ci_server", "snow:cmdb_ci_appl", "snow:cmdb_ci_business_app", "csv:asset"],
-        "lookups": ["assets_by_str.csv", "identity_lookup.csv", "nis2_entity_scope.csv", "nis2_sector_overlay.csv"],
-        "apiPaths": ["/api/now/table/cmdb_ci", "/api/now/table/cmdb_ci_server", "/api/now/table/cmdb_ci_appl"],
-        "fields": ["sys_id", "name", "ci_class", "operational_status", "owned_by", "support_group", "u_nis2_in_scope", "u_nis2_essential_or_important", "u_sector", "ip_address", "asset_tag", "u_data_classification"],
+        "indexes": [
+          "cmdb",
+          "asset"
+        ],
+        "sourcetypes": [
+          "snow:cmdb_ci",
+          "snow:cmdb_ci_server",
+          "snow:cmdb_ci_appl",
+          "snow:cmdb_ci_business_app",
+          "csv:asset"
+        ],
+        "lookups": [
+          "assets_by_str.csv",
+          "identity_lookup.csv",
+          "nis2_entity_scope.csv",
+          "nis2_sector_overlay.csv"
+        ],
+        "apiPaths": [
+          "/api/now/table/cmdb_ci",
+          "/api/now/table/cmdb_ci_server",
+          "/api/now/table/cmdb_ci_appl"
+        ],
+        "fields": [
+          "sys_id",
+          "name",
+          "ci_class",
+          "operational_status",
+          "owned_by",
+          "support_group",
+          "u_nis2_in_scope",
+          "u_nis2_essential_or_important",
+          "u_sector",
+          "ip_address",
+          "asset_tag",
+          "u_data_classification"
+        ],
         "expectedVolume": "1 row per CI per change. CMDB sizes range 5k–500k CIs depending on org."
       },
       "cim": {
-        "models": ["Vulnerabilities", "Endpoint"],
+        "models": [
+          "Vulnerabilities",
+          "Endpoint"
+        ],
         "node": "Asset_Center",
         "dmaRecommendation": "Asset & Identity framework is mandatory for ES correlation searches that pivot on asset criticality."
       },
       "validation": {
         "vendorUi": "ServiceNow > Configuration > CIs > All Configuration Items",
-        "pages": ["ServiceNow > Configuration > Business Applications", "ES > Configure > Identity Management > Assets"],
+        "pages": [
+          "ServiceNow > Configuration > Business Applications",
+          "ES > Configure > Identity Management > Assets"
+        ],
         "spotChecks": [
           "Pick a known production server CI; confirm `name`, `ip_address`, `support_group` match in Splunk.",
           "Run `| inputlookup assets_by_str.csv | stats dc(asset)` and reconcile with ServiceNow's CMDB > All CIs filter for the same scope."
@@ -328,9 +461,10 @@
           "fix": "ServiceNow CMDB > Reconciliation > Identification Rules. Configure SerialNumber or MacAddress as the identity attribute."
         }
       ],
-      "premiumApps": ["Splunk Enterprise Security"]
+      "premiumApps": [
+        "Splunk Enterprise Security"
+      ]
     },
-
     "backup": {
       "ta": {
         "name": "Veeam App for Splunk (or Commvault, Rubrik, Cohesity, AWS Backup, Druva equivalents)",
@@ -340,9 +474,36 @@
         "license": "TA is free. Veeam (and other backup) licensing is per-protected-VM/TB."
       },
       "data": {
-        "indexes": ["backup"],
-        "sourcetypes": ["veeam:backup", "veeam:event", "veeam:job", "commvault:job", "commvault:event", "rubrik:event", "rubrik:metric", "cohesity:event", "aws:backup", "druva:event"],
-        "fields": ["job_name", "target_system", "status", "result", "job_result", "state", "start_time", "end_time", "duration_seconds", "data_size_bytes", "transfer_rate", "restore_point_id", "retention_policy"],
+        "indexes": [
+          "backup"
+        ],
+        "sourcetypes": [
+          "veeam:backup",
+          "veeam:event",
+          "veeam:job",
+          "commvault:job",
+          "commvault:event",
+          "rubrik:event",
+          "rubrik:metric",
+          "cohesity:event",
+          "aws:backup",
+          "druva:event"
+        ],
+        "fields": [
+          "job_name",
+          "target_system",
+          "status",
+          "result",
+          "job_result",
+          "state",
+          "start_time",
+          "end_time",
+          "duration_seconds",
+          "data_size_bytes",
+          "transfer_rate",
+          "restore_point_id",
+          "retention_policy"
+        ],
         "expectedVolume": "1 event per job execution per target. Fleet 1k–10k jobs/day."
       },
       "cim": {
@@ -351,7 +512,10 @@
       },
       "validation": {
         "vendorUi": "Veeam Backup & Replication Console > Statistics; Commvault Command Center > Job Controller; Rubrik UI > Events; Cohesity Helios > Audit Log",
-        "pages": ["Veeam: Job List > Last 24h", "Commvault: Reports > Backup Job Summary"],
+        "pages": [
+          "Veeam: Job List > Last 24h",
+          "Commvault: Reports > Backup Job Summary"
+        ],
         "spotChecks": [
           "Pick a job that just ran; confirm `start_time`, `end_time`, `result` in Splunk match the Veeam Console.",
           "Run `| stats latest(_time) by job_name` and reconcile with the Veeam job list."
@@ -405,15 +569,16 @@
           "fix": "Check `index=backup sourcetype=veeam:event eventtype=*surebackup*`. Update the input's filter to include surebackup events."
         }
       ],
-      "premiumApps": ["Splunk ITSI"]
+      "premiumApps": [
+        "Splunk ITSI"
+      ]
     },
-
     "idp": {
       "ta": {
-        "name": "Splunk Add-on for Microsoft Azure / Okta / Microsoft 365",
+        "name": "Splunk Add-on for Microsoft Cloud Services (+ Okta / Microsoft 365 siblings)",
         "splunkbaseId": 3110,
         "minVersion": "5.0",
-        "scope": "HF with reachability to Microsoft Graph and/or Okta API. OAuth client credentials with `AuditLog.Read.All` (Azure) or `okta.logs.read` (Okta).",
+        "scope": "HF with reachability to Microsoft Graph and/or Okta API. OAuth client credentials with `AuditLog.Read.All` (Azure) or `okta.logs.read` (Okta). Do not use archived Add-on for Microsoft Azure Active Directory (3757) or invented `ms:aad:*` / `azure:aad:signin` sourcetypes.",
         "license": "Free. Azure AD P1/P2 license required for risk events; Okta API rate limits depend on org size.",
         "siblingTAs": [
           "Splunk Add-on for Microsoft Cloud Services (Splunkbase 3110)",
@@ -423,19 +588,50 @@
         ]
       },
       "data": {
-        "indexes": ["auth", "azure", "okta", "o365"],
-        "sourcetypes": ["ms:aad:signin", "ms:aad:audit", "ms:aad:risk", "OktaIM2:log", "o365:management:activity", "WinEventLog:Security", "linux:auth"],
-        "fields": ["userPrincipalName", "actor.alternateId", "Account_Name", "user", "result", "result_reason", "authenticationMethod", "authenticationRequirement", "conditionalAccessStatus", "ipAddress", "client.ipAddress", "src", "factor", "outcome.result"],
+        "indexes": [
+          "auth",
+          "azure",
+          "okta",
+          "o365"
+        ],
+        "sourcetypes": [
+          "azure:monitor:aad",
+          "OktaIM2:log",
+          "o365:management:activity",
+          "WinEventLog",
+          "linux:auth"
+        ],
+        "fields": [
+          "userPrincipalName",
+          "actor.alternateId",
+          "Account_Name",
+          "user",
+          "result",
+          "result_reason",
+          "authenticationMethod",
+          "authenticationRequirement",
+          "conditionalAccessStatus",
+          "ipAddress",
+          "client.ipAddress",
+          "src",
+          "factor",
+          "outcome.result"
+        ],
         "expectedVolume": "1 event per sign-in. Fleet 100k–10M events/day for large orgs."
       },
       "cim": {
-        "models": ["Authentication"],
+        "models": [
+          "Authentication"
+        ],
         "node": "Authentication.Authentication",
         "dmaRecommendation": "Authentication DMA is mandatory for fleet-scale MFA queries — raw queries time out beyond ~1M events."
       },
       "validation": {
         "vendorUi": "Microsoft Entra > Sign-in logs; Okta > Reports > System Log",
-        "pages": ["Entra > Conditional Access > Insights and reporting", "Okta > Security > Authentication Policies"],
+        "pages": [
+          "Entra > Conditional Access > Insights and reporting",
+          "Okta > Security > Authentication Policies"
+        ],
         "spotChecks": [
           "Find your own most recent sign-in in Entra; verify `userPrincipalName`, `authenticationMethod`, `conditionalAccessStatus` in Splunk match.",
           "Run `| tstats summariesonly=t count from datamodel=Authentication.Authentication by Authentication.action` and reconcile with Entra > Sign-ins > Filter by Status."
@@ -475,14 +671,14 @@
       ],
       "troubleshooting": [
         {
-          "symptom": "No `ms:aad:signin` events.",
+          "symptom": "No `azure:monitor:aad` events.",
           "cause": "App registration permissions wrong, or Azure AD diagnostic settings not exporting to the Event Hub the TA reads from.",
           "fix": "Confirm in Azure Portal > Microsoft Entra ID > Diagnostic settings that `SignInLogs` is exported. Verify the TA's app registration has `AuditLog.Read.All` consented at the tenant level."
         },
         {
           "symptom": "`mfa_used` always 0 even when MFA is enforced.",
-          "cause": "TA version < 5.0 doesn't extract `authenticationDetails`; the SPL's regex on `_raw` falls through.",
-          "fix": "Upgrade the TA. Verify by running `index=azure sourcetype=ms:aad:signin | head 1 | table authenticationDetails`."
+          "cause": "TA version < 5.0 doesn't extract `authenticationDetails`; the SPL's regex on `_raw` falls through. Or the UC still searches archived `azure:aad:signin` / `ms:aad:signin`.",
+          "fix": "Upgrade the TA. Verify by running `index=azure sourcetype=azure:monitor:aad | head 1 | table authenticationDetails`."
         },
         {
           "symptom": "Okta event count is 1/10 of Okta's UI count.",
@@ -497,7 +693,6 @@
       ],
       "premiumApps": []
     },
-
     "pam": {
       "ta": {
         "name": "Splunk Add-on for CyberArk (or BeyondTrust, HashiCorp Vault equivalents)",
@@ -507,19 +702,45 @@
         "license": "Free. CyberArk PAM, BeyondTrust Password Safe, and Vault Enterprise are licensed by user/secret count."
       },
       "data": {
-        "indexes": ["pam", "cyberark"],
-        "sourcetypes": ["cyberark:pas", "cyberark:session", "cyberark:audit", "beyondtrust:pbsm", "vault:audit"],
-        "fields": ["actor", "target_user", "target_system", "vault_account", "session_id", "session_duration", "command", "outcome", "policy_id", "request_id", "approval_chain"],
+        "indexes": [
+          "pam",
+          "cyberark"
+        ],
+        "sourcetypes": [
+          "cyberark:epv:cef",
+          "cyberark:pta:cef",
+          "beyondtrust:pbsm",
+          "vault:audit"
+        ],
+        "fields": [
+          "actor",
+          "target_user",
+          "target_system",
+          "vault_account",
+          "session_id",
+          "session_duration",
+          "command",
+          "outcome",
+          "policy_id",
+          "request_id",
+          "approval_chain"
+        ],
         "expectedVolume": "1 event per password retrieval / session start. Fleet 1k–50k events/day."
       },
       "cim": {
-        "models": ["Authentication", "Change"],
+        "models": [
+          "Authentication",
+          "Change"
+        ],
         "node": "Change",
         "dmaRecommendation": "Authentication acceleration; Change acceleration if ITSM correlation is required."
       },
       "validation": {
         "vendorUi": "CyberArk PVWA > Reports > Activity; BeyondTrust > Reports > User Access Activity",
-        "pages": ["CyberArk > Master Policy > Privileged Access Workflows", "Vault > Settings > Audit"],
+        "pages": [
+          "CyberArk > Master Policy > Privileged Access Workflows",
+          "Vault > Settings > Audit"
+        ],
         "spotChecks": [
           "Pull a recent `Show Password` action from PVWA Reports; confirm `actor`, `vault_account`, `_time` match.",
           "Compare `| stats count by actor` to the Activity report for the same scope."
@@ -564,7 +785,6 @@
       ],
       "premiumApps": []
     },
-
     "vuln": {
       "ta": {
         "name": "Tenable Add-On for Splunk (or Qualys, Rapid7, Defender Vulnerability Management equivalents)",
@@ -574,21 +794,59 @@
         "license": "Free. Vendor licenses by asset count."
       },
       "data": {
-        "indexes": ["vulnerability", "vuln"],
-        "sourcetypes": ["tenable:io:vulnerabilities", "tenable:io:assets", "tenable:sc:vuln", "qualys:hostvuln", "qualys:assetdetail", "rapid7:asg", "ms:defender:vulnerability"],
-        "apiPaths": ["/vulns/export", "/api/2.0/fo/asset/host/vm/detection/", "/v1/asset_groups"],
+        "indexes": [
+          "vulnerability",
+          "vuln"
+        ],
+        "sourcetypes": [
+          "tenable:io:vulnerabilities",
+          "tenable:io:assets",
+          "tenable:sc:vuln",
+          "qualys:hostvuln",
+          "qualys:assetdetail",
+          "rapid7:asg",
+          "ms:defender:vulnerability"
+        ],
+        "apiPaths": [
+          "/vulns/export",
+          "/api/2.0/fo/asset/host/vm/detection/",
+          "/v1/asset_groups"
+        ],
         "pollInterval": 3600,
-        "fields": ["plugin_id", "plugin_name", "severity", "cvss_score", "cvss3_score", "vpr_score", "cve", "asset_id", "asset_uuid", "ip", "hostname", "first_found", "last_found", "state", "patch_published", "exploitability_ease", "patch_pub_date"],
+        "fields": [
+          "plugin_id",
+          "plugin_name",
+          "severity",
+          "cvss_score",
+          "cvss3_score",
+          "vpr_score",
+          "cve",
+          "asset_id",
+          "asset_uuid",
+          "ip",
+          "hostname",
+          "first_found",
+          "last_found",
+          "state",
+          "patch_published",
+          "exploitability_ease",
+          "patch_pub_date"
+        ],
         "expectedVolume": "1 event per vulnerability per asset per scan. Fleet 100k–10M events/day."
       },
       "cim": {
-        "models": ["Vulnerabilities"],
+        "models": [
+          "Vulnerabilities"
+        ],
         "node": "Vulnerabilities",
         "dmaRecommendation": "Vulnerabilities DMA is mandatory for any fleet-scale query — raw counts time out at ~1M rows."
       },
       "validation": {
         "vendorUi": "Tenable.io > Vulnerabilities; Qualys VMDR > Vulnerabilities",
-        "pages": ["Tenable.io > Settings > Connectors", "Qualys > Sensors > Cloud Agents"],
+        "pages": [
+          "Tenable.io > Settings > Connectors",
+          "Qualys > Sensors > Cloud Agents"
+        ],
         "spotChecks": [
           "Pick a known critical CVE on a known asset; confirm `plugin_id`, `severity`, `last_found` in Splunk match.",
           "`| tstats summariesonly=t count from datamodel=Vulnerabilities.Vulnerabilities by Vulnerabilities.severity` matches Tenable.io > Dashboard severity tiles."
@@ -644,21 +902,48 @@
       ],
       "premiumApps": []
     },
-
     "lms": {
       "ta": {
-        "name": "KnowBe4 Add-on for Splunk (or Cornerstone, Workday Learning equivalents)",
-        "splunkbaseId": 3839,
-        "minVersion": "1.5",
-        "scope": "HF with API reachability to KnowBe4. Reporter API token (read-only).",
-        "license": "Free. KnowBe4 / Cornerstone / Workday licenses by user."
+        "name": "KnowBe4 / Cornerstone / Workday Learning ingest (vendor TA or HEC)",
+        "splunkbaseId": null,
+        "minVersion": "1.0",
+        "scope": "HF with API reachability to the LMS. Prefer the vendor's current Splunkbase add-on or a documented HEC pipeline. Splunkbase 3839 is NOT an LMS add-on (do not cite it).",
+        "license": "Vendor LMS licensed by user; Splunk ingest path typically free."
       },
       "data": {
-        "indexes": ["hr", "training", "lms"],
-        "sourcetypes": ["knowbe4:event", "knowbe4:training", "knowbe4:phishing", "workday:audit", "cornerstone:learning"],
-        "apiPaths": ["/v1/users", "/v1/training_campaigns", "/v1/training/enrollments", "/v1/phishing/security_tests"],
+        "indexes": [
+          "hr",
+          "training",
+          "lms"
+        ],
+        "sourcetypes": [
+          "knowbe4:event",
+          "knowbe4:training",
+          "knowbe4:phishing",
+          "workday:audit",
+          "cornerstone:learning"
+        ],
+        "apiPaths": [
+          "/v1/users",
+          "/v1/training_campaigns",
+          "/v1/training/enrollments",
+          "/v1/phishing/security_tests"
+        ],
         "pollInterval": 3600,
-        "fields": ["user_id", "email", "campaign_id", "campaign_name", "enrollment_id", "completion_status", "completion_date", "due_date", "phishing_test_id", "clicked", "reported", "credential_entered"],
+        "fields": [
+          "user_id",
+          "email",
+          "campaign_id",
+          "campaign_name",
+          "enrollment_id",
+          "completion_status",
+          "completion_date",
+          "due_date",
+          "phishing_test_id",
+          "clicked",
+          "reported",
+          "credential_entered"
+        ],
         "expectedVolume": "1 event per user per training assignment status change. Fleet 50k–500k events/day."
       },
       "cim": {
@@ -667,7 +952,10 @@
       },
       "validation": {
         "vendorUi": "KnowBe4 Console > Training > Campaigns; Cornerstone > Reports > Transcript Status",
-        "pages": ["KnowBe4 > Settings > API > Reporter API", "Workday > Recruiting > Job Requisitions"],
+        "pages": [
+          "KnowBe4 > Settings > API > Reporter API",
+          "Workday > Recruiting > Job Requisitions"
+        ],
         "spotChecks": [
           "Pick a recent campaign; verify `completion_status` per user matches the KnowBe4 transcript.",
           "`| stats count by completion_status` reconciles with the campaign summary."
@@ -713,7 +1001,6 @@
       ],
       "premiumApps": []
     },
-
     "crypto": {
       "ta": {
         "name": "Splunk Stream (TLS metadata) + Venafi + HashiCorp Vault audit",
@@ -723,19 +1010,50 @@
         "license": "Splunk Stream is free; Venafi and Vault licensed separately."
       },
       "data": {
-        "indexes": ["pki", "ssl", "stream"],
-        "sourcetypes": ["stream:tcp", "stream:tls", "venafi:certificate", "vault:audit", "stream:http"],
-        "fields": ["ssl_version", "ssl_cipher_suite", "ssl_issuer", "ssl_subject", "ssl_validity_days", "ssl_publickey", "ssl_publickey_size", "cert_serial", "cert_thumbprint", "cert_expiry", "key_id", "key_type", "tls_version", "ja3"],
+        "indexes": [
+          "pki",
+          "ssl",
+          "stream"
+        ],
+        "sourcetypes": [
+          "stream:tcp",
+          "stream:tls",
+          "venafi:certificate",
+          "vault:audit",
+          "stream:http"
+        ],
+        "fields": [
+          "ssl_version",
+          "ssl_cipher_suite",
+          "ssl_issuer",
+          "ssl_subject",
+          "ssl_validity_days",
+          "ssl_publickey",
+          "ssl_publickey_size",
+          "cert_serial",
+          "cert_thumbprint",
+          "cert_expiry",
+          "key_id",
+          "key_type",
+          "tls_version",
+          "ja3"
+        ],
         "expectedVolume": "1 event per TLS handshake per session. Fleet 1k–10M events/day depending on tap scope."
       },
       "cim": {
-        "models": ["Certificates", "Network_Traffic"],
+        "models": [
+          "Certificates",
+          "Network_Traffic"
+        ],
         "node": "Certificates.SSL",
         "dmaRecommendation": "Certificates DMA acceleration is recommended for any cert-inventory query."
       },
       "validation": {
         "vendorUi": "Venafi TPP > Policy Tree > Certificates; Vault UI > Secrets > PKI",
-        "pages": ["Venafi > Reports > Compliance", "Vault > Secrets > PKI > Roles"],
+        "pages": [
+          "Venafi > Reports > Compliance",
+          "Vault > Secrets > PKI > Roles"
+        ],
         "spotChecks": [
           "Pick a known certificate in Venafi; confirm `cert_serial`, `cert_expiry` match in Splunk.",
           "Run `| tstats summariesonly=t latest(Certificates.SSL.cert_expiry) by Certificates.SSL.cert_subject_common_name` and reconcile with Venafi inventory."
@@ -781,7 +1099,6 @@
       ],
       "premiumApps": []
     },
-
     "dns": {
       "ta": {
         "name": "Splunk Stream (DNS) OR Cisco Umbrella TA OR Splunk Add-on for Microsoft DNS / BIND",
@@ -791,19 +1108,42 @@
         "license": "Free. Volume can be 100GB+/day at large orgs."
       },
       "data": {
-        "indexes": ["dns", "stream"],
-        "sourcetypes": ["stream:dns", "MSAD:NT6:DNS", "umbrella_dns", "dns:bind", "WinEventLog:DNS Server"],
-        "fields": ["query", "query_type", "reply_code", "answer", "src_ip", "dest_ip", "dns_server", "ttl", "domain"],
+        "indexes": [
+          "dns",
+          "stream"
+        ],
+        "sourcetypes": [
+          "stream:dns",
+          "MSAD:NT6:DNS",
+          "umbrella_dns",
+          "dns:bind",
+          "WinEventLog:DNS Server"
+        ],
+        "fields": [
+          "query",
+          "query_type",
+          "reply_code",
+          "answer",
+          "src_ip",
+          "dest_ip",
+          "dns_server",
+          "ttl",
+          "domain"
+        ],
         "expectedVolume": "1 event per DNS query. Fleet 10M–1B events/day."
       },
       "cim": {
-        "models": ["Network_Resolution"],
+        "models": [
+          "Network_Resolution"
+        ],
         "node": "DNS",
         "dmaRecommendation": "Mandatory acceleration; raw queries time out beyond seconds."
       },
       "validation": {
         "vendorUi": "Cisco Umbrella > Reports > Activity Search; Microsoft DNS Console > Event Viewer",
-        "pages": ["Splunk Stream > Configuration > Stream Sources > DNS"],
+        "pages": [
+          "Splunk Stream > Configuration > Stream Sources > DNS"
+        ],
         "spotChecks": [
           "Issue a DNS query for a known domain; verify `query`, `answer` in Splunk within 30 seconds.",
           "`| tstats summariesonly=t count from datamodel=Network_Resolution.DNS by DNS.query` top-N matches Umbrella's top queries."
@@ -832,28 +1172,60 @@
       ],
       "premiumApps": []
     },
-
     "ot": {
       "ta": {
-        "name": "Cisco Cyber Vision OR Nozomi Networks OR Claroty OR Splunk OT Security Add-on + Splunk Edge Hub",
-        "splunkbaseId": 6059,
+        "name": "Cisco Cyber Vision TA (or Nozomi / Claroty / Splunk OT Security + Edge Hub)",
+        "splunkbaseId": 5748,
         "minVersion": "1.5",
-        "scope": "Cyber Vision Center has a Splunk forwarder integration; Nozomi/Claroty syslog. Edge Hub for direct OT sensor ingest.",
+        "scope": "Prefer TA-cisco_cybervision (Splunkbase 5748) or Claroty TA (5450). Splunkbase 6059 is invalid (404) — do not cite it. Nozomi/Claroty also via syslog; Edge Hub for direct OT sensor ingest.",
         "license": "OT Security Add-on requires Splunk OT Security; sensor TAs licensed by vendor."
       },
       "data": {
-        "indexes": ["ot", "scada", "edge_hub"],
-        "sourcetypes": ["cisco:cybervision:event", "cisco:cybervision:asset", "nozomi:event", "claroty:alert", "modbus:metric", "opcua:metric"],
-        "fields": ["asset_id", "asset_name", "asset_type", "vendor", "model", "ip", "mac", "vlan", "protocol", "function_code", "register_address", "value", "operator", "severity", "tag_name"],
+        "indexes": [
+          "ot",
+          "scada",
+          "edge_hub"
+        ],
+        "sourcetypes": [
+          "cisco:cybervision:event",
+          "cisco:cybervision:asset",
+          "nozomi:event",
+          "claroty:alert",
+          "modbus:metric",
+          "opcua:metric"
+        ],
+        "fields": [
+          "asset_id",
+          "asset_name",
+          "asset_type",
+          "vendor",
+          "model",
+          "ip",
+          "mac",
+          "vlan",
+          "protocol",
+          "function_code",
+          "register_address",
+          "value",
+          "operator",
+          "severity",
+          "tag_name"
+        ],
         "expectedVolume": "1 event per asset state change or detected anomaly. Fleet ~10–100k events/day per OT site."
       },
       "cim": {
-        "models": ["Endpoint", "Alerts"],
+        "models": [
+          "Endpoint",
+          "Alerts"
+        ],
         "dmaRecommendation": "OT data is sparse; acceleration optional."
       },
       "validation": {
         "vendorUi": "Cyber Vision Center > Inventory > Components; Nozomi Guardian > Asset Management",
-        "pages": ["Cyber Vision > Settings > Sensors", "Nozomi > Configuration > Data sources"],
+        "pages": [
+          "Cyber Vision > Settings > Sensors",
+          "Nozomi > Configuration > Data sources"
+        ],
         "spotChecks": [
           "Pick a known PLC; verify `asset_id`, `vendor`, `model` in Splunk match.",
           "`| stats dc(asset_id)` matches Cyber Vision Inventory count for the same site."
@@ -891,9 +1263,11 @@
           "fix": "Update the Cyber Vision TA to the latest; confirm the `asset_id` extraction in the TA's `props.conf`."
         }
       ],
-      "premiumApps": ["Splunk OT Security Add-on", "Splunk Edge Hub"]
+      "premiumApps": [
+        "Splunk OT Security Add-on",
+        "Splunk Edge Hub"
+      ]
     },
-
     "audit-evidence": {
       "ta": {
         "name": "Splunk-internal evidence index — author-managed",
@@ -903,9 +1277,23 @@
         "license": "Standard Splunk indexing licence applies. RFC 3161 timestamping (`evidenceSigning.method = rfc3161-tsa`) is recommended for production."
       },
       "data": {
-        "indexes": ["audit_evidence"],
-        "sourcetypes": ["evidence:saved_search", "evidence:dashboard_export", "evidence:scheduled_report"],
-        "fields": ["uc_id", "evidence_id", "owner", "control_id", "_time", "tsa_signature", "sigstore_bundle"],
+        "indexes": [
+          "audit_evidence"
+        ],
+        "sourcetypes": [
+          "evidence:saved_search",
+          "evidence:dashboard_export",
+          "evidence:scheduled_report"
+        ],
+        "fields": [
+          "uc_id",
+          "evidence_id",
+          "owner",
+          "control_id",
+          "_time",
+          "tsa_signature",
+          "sigstore_bundle"
+        ],
         "expectedVolume": "1 event per UC saved-search run. Steady-state ~100MB/day for the full Tier-1 catalogue."
       },
       "cim": {
@@ -914,7 +1302,9 @@
       },
       "validation": {
         "vendorUi": "Splunk audit log (`index=_audit`) — the canonical source-of-truth for who-ran-what",
-        "pages": ["Settings > Access Controls > Audit"],
+        "pages": [
+          "Settings > Access Controls > Audit"
+        ],
         "spotChecks": [
           "`index=audit_evidence | stats count by uc_id` shows expected entries for each scheduled UC.",
           "Check `index=_audit action=search uc_id=*` for the corresponding search executions."

@@ -11,7 +11,7 @@
   "splunkPillar": "Security",
   "owner": "Board / Audit Committee",
   "controlFamily": "policy-to-control-traceability",
-  "exclusions": "Does not confirm that vulnerability disclosures followed coordinated procedures, verify that patch testing occurred, determine whether the entity's disclosure policy meets ENISA guidance, or replace counsel review. Only tracks patch deployment and CVE remediation timelines.",
+  "exclusions": "Does not confirm that vulnerability disclosures followed coordinated procedures, verify that patch testing occurred, determine whether the entity's disclosure policy meets ENISA guidance, or replace counsel review. Only tracks patch deployment and CVE remediation timelines. Does not classify NIS2 significance; patch SLA evidence only.",
   "evidence": "Saved search `UC-22.2.3` outputs, weekly dashboard PDF, and tamper-evident archive of result snapshots in `index=audit_evidence` referenced by the control matrix row.",
   "compliance": [
     {
@@ -35,7 +35,7 @@
   },
   "dataSources": "`index=vulnerability` (or `index=vuln`) `sourcetype=tenable:vuln` fields host, severity, first_found, state from Tenable Add-On for Splunk ([Splunkbase 4060](https://splunkbase.splunk.com/app/4060)); complementary patch posture from `index=patch` `sourcetype=wsus:update` or `sourcetype=sccm:compliance` via Splunk Add-on for Microsoft SCCM ([Splunkbase 1599](https://splunkbase.splunk.com/app/1599)) with BulletinID, ComplianceState — map to CIM Vulnerabilities for board-level rollups.",
   "app": "Tenable Add-On for Splunk ([Splunkbase 4060](https://splunkbase.splunk.com/app/4060)); Splunk Add-on for Microsoft SCCM (Splunkbase 1599) when correlating patch deployment; optional CIM Vulneraries data model acceleration on the search head.",
-  "spl": "index=vulnerability sourcetype=\"tenable:vuln\" state=\"Active\"\n| eval host=coalesce(host, hostname, dns_name)\n| eval first_found=coalesce(first_found, first_seen)\n| eval age_days=round((now()-first_found)/86400, 1)\n| eval sla_days=case(severity=\"Critical\",7, severity=\"High\",30, 1=1,90)\n| eval sla_breach=if(age_days>sla_days, 1, 0)\n| stats count as open_vulns, max(age_days) as max_age by host, severity\n| where sla_breach=1\n| sort - max_age\n| table host, severity, open_vulns, max_age, sla_days",
+  "spl": "index=vulnerability sourcetype=\"tenable:vuln\" state=\"Active\"\n| eval host=coalesce(host, hostname, dns_name)\n| eval first_found=coalesce(first_found, first_seen)\n| eval age_days=round((now()-first_found)/86400, 1)\n| eval sla_days=case(severity=\"Critical\",7, severity=\"High\",30, 1=1,90)\n| eval sla_breach=if(age_days>sla_days, 1, 0)\n| where sla_breach=1\n| stats count as open_vulns, max(age_days) as max_age, max(sla_days) as sla_days by host, severity\n| sort - max_age\n| table host, severity, open_vulns, max_age, sla_days",
   "description": "Monitors UC-22.2.3 — NIS2, Vulnerability, Disclosure, and, Patch — using `index=vulnerability` sourcetype `tenable:vuln`, grouped by `host`, `severity`. Outputs `max_age` each `the scheduled window`; alert when configured threshold. Primary focus: Management Tracking. Purpose-built for 'NIS2 Vulnerability Disclosure and Patch Management Tracking' in Compliance workflows.",
   "value": "UC-22.2.3 gives Compliance teams earlier visibility into Management Tracking through `tenable:vuln` feeds, lowering audit findings, regulatory gaps, and attestation delays.",
   "implementation": "(1) Install Tenable Add-On (4060) and confirm events land in `index=vulnerability` with `state` populated. (2) Open **Settings → Data Summary → Sourcetypes** and verify whether your feed uses `first_seen` vs `first_found`. (3) Copy SLA constants into a macro `nis2_sla_severity(1)` so operations can change thresholds once. (4) For patch proof, mirror SCCM (1599) compliance into `index=patch` and schedule a follow-on correlation search. (5) Route alerts to SecOps on-call with the host CMDB owner field.",
@@ -74,7 +74,7 @@
       "retrieved": "2026-04-29"
     }
   ],
-  "knownFalsePositives": "1. **Authorised NIS2 control testing** — Internal audit exercises 'NIS2 Vulnerability Disclosure and Patch Management Tracking' (UC-22.2.3) on `host` during scheduled clause Art.21(2)(e) sampling. Match compliance programme calendar.\n\n2. **External assessor sampling** — QSA activity spikes `index=vulnerability` `tenable:vuln` without crossing evidence threshold. Cross-check engagement letter in `nis2_exception_register.csv`.\n\n3. **Planned maintenance affecting control telemetry** — CAB change pauses ingestion to `vulnerability` for `host`. Compare `_time` with active change record.\n\n4. **Third-party processor under contract** — BAA/DPA-covered vendor generates expected rows grouped by `host` during normal service delivery.\n\n**Suppression mechanism:** `nis2_exception_register.csv` keyed on `host`, `exception_reason`, `valid_until`, joined before alert threshold.",
+  "knownFalsePositives": "1. **Unclassified / pre-classified mapping lag** — threshold lookup still says `unclassified` or `yes` after a rule retune; IR lead updates `nis2_significant_incident_thresholds.csv`.\n2. **Authorised control exercise** — scheduled tabletop or purple-team raises high/critical notables without a real significant incident; record the exercise window in `nis2_exception_register.csv`.\n3. **Evidence artefact delay** — notification was filed out-of-band but `index=audit_evidence` ingest lagged; reconcile against the CSIRT ticket ID before paging.\n4. **Proxy awareness timestamp** — `clock_basis=proxy_notable_time` or missing awareness lookup means the clock is an engineering proxy, not legal awareness.",
   "mitreAttack": [
     "T1562"
   ],
@@ -88,7 +88,7 @@
     "sla_breach",
     "sla_days"
   ],
-  "status": "verified",
+  "status": "draft",
   "lastReviewed": "2026-04-29",
   "splunkVersions": [
     "9.2+",
