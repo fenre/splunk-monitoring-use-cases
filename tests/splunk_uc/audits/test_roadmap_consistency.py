@@ -431,6 +431,19 @@ def test_check_links_passes_when_targets_exist(
     assert audit._check_links(text) == []
 
 
+def test_check_links_accepts_missing_gitignored_target(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    (tmp_path / ".gitignore").write_text("docs/generated.md\n", encoding="utf-8")
+    monkeypatch.setattr(audit, "REPO_ROOT", tmp_path)
+    assert audit._check_links("See [generated](docs/generated.md).") == []
+    assert len(audit._check_links("See [other](docs/other.md).")) == 1
+
+
 def test_check_links_flags_broken_repo_relative_links(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
