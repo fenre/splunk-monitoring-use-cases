@@ -239,6 +239,14 @@ files. URL freeze failures usually mean a deliberate URL change — see
 [external-consumer-matrix.md](external-consumer-matrix.md) for the
 URL stability contract.
 
+`generate-doc-references --check` can fail on a clean checkout even when
+those same markdown files look current: this job unpacks the build
+artifact first, which includes generated `docs/evidence-packs/`. The
+footer generator then adds **Related repository documents** links to
+evidence-pack pages. Local recovery: run `make build` (or download and
+unpack the PR's `catalog-dist` artifact), then `make sync-generated`,
+and commit any `docs/**/*.md` footer drift.
+
 ### Job 4: `mcp` (~10 min budget)
 
 Decoupled from the other jobs because `mcp/` has its own
