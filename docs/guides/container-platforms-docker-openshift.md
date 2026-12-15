@@ -3,13 +3,13 @@ title: Container Platforms — Docker, OpenShift, Container Registries (Harbor /
 type: integration-guide
 product: Container platforms beyond vanilla Kubernetes — Docker Engine and Docker Compose hosts; OpenShift Container Platform (OCP 4.x) and OpenShift Dedicated (OSD); container registries Harbor, Quay (RHQuay / Quay.io), Amazon ECR, Azure Container Registry (ACR), Google Artifact Registry (GAR / GCR), JFrog Artifactory, Sonatype Nexus, Docker Hub Pro / Team / Business; service meshes Istio (open-source + Tetrate / Solo.io distributions), Linkerd 2.x, HashiCorp Consul Connect, Open Service Mesh (OSM, deprecated but still common), AWS App Mesh, Cilium Service Mesh; serverless container runtimes Knative, Google Cloud Run, AWS Fargate (ECS + EKS), Azure Container Apps, Azure Container Instances (ACI), AWS App Runner, IBM Cloud Code Engine
 product_aliases: [Docker, Docker Engine, Docker Daemon, dockerd, containerd, runc, CRI-O, Compose, Docker Compose, docker-compose, Buildx, BuildKit, Docker Swarm, OpenShift, OCP, OpenShift Container Platform, OpenShift Dedicated, OSD, ROSA, ARO, OpenShift on AWS, Azure Red Hat OpenShift, OpenShift on IBM Cloud, OpenShift on bare metal, MicroShift, OpenShift Local, CodeReady Containers, OpenShift Operator, OLM, Operator Lifecycle Manager, OperatorHub, ClusterVersion, CVO, Cluster Version Operator, MCO, Machine Config Operator, OVN-Kubernetes, Multus CNI, Tekton Pipelines, OpenShift Pipelines, OpenShift GitOps, ArgoCD, Container registry, Harbor, Project Quay, Quay.io, RHQuay, ECR, Amazon Elastic Container Registry, ACR, Azure Container Registry, GCR, Google Container Registry, GAR, Google Artifact Registry, Artifactory, JFrog, Sonatype Nexus, Docker Hub, Trivy, Clair, Grype, Snyk, Anchore, Aqua, Prisma Cloud, Sysdig Secure, Falco, OPA, Open Policy Agent, Kyverno, Service Mesh, Istio, Tetrate, Solo.io Gloo, Linkerd, Consul Connect, Consul Service Mesh, OSM, Open Service Mesh, App Mesh, Envoy, sidecar, ingress gateway, egress gateway, mTLS, certificate rotation, traffic shifting, canary, fault injection, virtual service, destination rule, Knative, Knative Serving, Knative Eventing, Cloud Run, Cloud Run for Anthos, Fargate, AWS Fargate, ECS Fargate, EKS Fargate, Azure Container Apps, Container Apps, Azure Container Instances, ACI, AWS App Runner, App Runner, IBM Code Engine, scale-to-zero, KEDA, Knative autoscaler, request-driven scaling]
-ta_name: Splunk Connect for Docker (Splunkbase 3303), Splunk OpenShift App, Splunk OpenTelemetry Collector for Kubernetes, Splunk Connect for Kubernetes (Splunkbase 3743), Splunk Add-on for Unix and Linux (Splunkbase 833), Splunk Add-on for AWS (Splunkbase 1876), Splunk Add-on for Microsoft Azure (Splunkbase 3757), Splunk Add-on for Google Cloud Platform (Splunkbase 3088), Splunk Add-on for JFrog Artifactory, Splunk HEC for Harbor / Quay webhooks
+ta_name: Splunk Connect for Docker (Splunkbase 3303), Splunk OpenShift App, Splunk OpenTelemetry Collector for Kubernetes, Splunk Connect for Kubernetes (Splunkbase 3743), Splunk Add-on for Unix and Linux (Splunkbase 833), Splunk Add-on for AWS (Splunkbase 1876), Splunk Add-on for Microsoft Cloud Services (Splunkbase 3110), Splunk Add-on for Google Cloud Platform (Splunkbase 3088), Splunk Add-on for JFrog Artifactory, Splunk HEC for Harbor / Quay webhooks
 splunkbase_urls:
   - https://splunkbase.splunk.com/
   - https://splunkbase.splunk.com/app/3743
   - https://splunkbase.splunk.com/app/833
   - https://splunkbase.splunk.com/app/1876
-  - https://splunkbase.splunk.com/app/3757
+  - https://splunkbase.splunk.com/app/3110
   - https://splunkbase.splunk.com/app/3088
 indexes:
   - container
@@ -1075,7 +1075,7 @@ For corrections or additions, file an issue with the `cat-3.1`,
 
 <a id="ref-17"></a>**[17]** splunkbase.splunk.com. *Splunkbase app #1876*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/1876
 
-<a id="ref-18"></a>**[18]** splunkbase.splunk.com. *Splunkbase app #3757*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/3757
+<a id="ref-18"></a>**[18]** splunkbase.splunk.com. *Splunkbase app #3110*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/3110
 
 <a id="ref-19"></a>**[19]** splunkbase.splunk.com. *Splunkbase app #3088*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/3088
 

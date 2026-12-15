@@ -164,7 +164,7 @@ WELL_KNOWN_SOURCETYPES: set[str] = {
     "aws:cloudwatch:guardduty",
     "aws:cloudwatch:vpcflow",
     "aws:acm:inventory",
-    # Microsoft Azure / Office 365 — Splunkbase 3757 / 4055
+    # Microsoft Azure / Office 365 — Splunkbase 3110 / 4055
     "azure:audit",
     "azure:resource:graph",
     "azure:monitor:activity",

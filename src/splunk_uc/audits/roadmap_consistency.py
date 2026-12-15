@@ -362,12 +362,27 @@ def _deprecated_items(body_lines: list[str]) -> list[str]:
     return out
 
 
+def _is_gitignored(target: Path) -> bool:
+    """True when git ignores ``target``: a generated file that is not committed."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "check-ignore", "-q", "--", str(target)],
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return result.returncode == 0
+
+
 def _check_links(text: str) -> list[_Issue]:
     """Walk every ``[text](href)`` link; report repo-relative misses.
 
     External (``http(s)://``, ``mailto:``) and pure-anchor (``#``)
     links are skipped — they're handled by the project's link-check
-    workflow and are out of scope for this audit.
+    workflow and are out of scope for this audit. A link to a gitignored
+    path (a rollup the build generates, such as ``docs/scorecard.md``) is
+    not broken just because it is absent from a fresh checkout.
     """
     issues: list[_Issue] = []
     seen: set[str] = set()
@@ -399,7 +414,7 @@ def _check_links(text: str) -> list[_Issue]:
                 )
             )
             continue
-        if not target.exists():
+        if not target.exists() and not _is_gitignored(target):
             issues.append(_Issue("error", f"broken repo-relative link: {href!r}"))
     return issues
 

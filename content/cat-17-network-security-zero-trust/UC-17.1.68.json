@@ -9,7 +9,7 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
+  "exclusions": "Covers the detection logic documented for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.  MessageCode meanings are version-specific; validate 80001/5400 against Cisco ISE docs for this deployment.",
   "evidence": "Saved search `network_ise_iot_ot_device_onboarding_profile_match_and_s` (UC-17.1.68), SOC dashboard panel \"Network — ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
@@ -39,13 +39,13 @@
     {
       "regulation": "nis2",
       "version": "Directive (EU) 2022/2555",
-      "clause": "Art.21(2)(d)",
+      "clause": "Art.21(2)(i)",
       "mode": "satisfies",
       "assurance": "contributing",
-      "assurance_rationale": "Art.21(2)(d) access control — IoT access control.",
+      "assurance_rationale": "[P0] Asset inventory → (i) (IR 12.1/12.4).",
       "controlObjective": "Access-control evidence for IoT and unmanaged endpoint authorization decisions.",
       "evidenceArtifact": "UC-17.1.68 alert log.",
-      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(d)",
+      "obligationRef": "nis2@Directive (EU) 2022/2555#Art.21(2)(i)",
       "provenance": "maintainer",
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
     }
@@ -56,7 +56,7 @@
   },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Profiler* + *Authorization* — combination tracking: a new endpoint MAC seen for the first time, profiled into a category, then assigned an SGT. Cross-reference against `iot_device_inventory.csv` lookup for known IoT/OT classes. Collected via Splunk Add-on for Cisco Identity Services (Splunkbase 1915) into the index named in the SPL.",
   "app": "`Splunk Add-on for Cisco Identity Services`. — Splunk Add-on for Cisco Identity Services (Splunkbase 1915)",
-  "spl": "index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (80001, 5400)\n| transaction endpoint_mac maxspan=10m\n| stats count by endpoint_type, assigned_sgt\n| where isnull(assigned_sgt) OR assigned_sgt==\"unknown\"",
+  "spl": "index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (80001, 5400)\n| eval endpoint_mac = coalesce(endpoint_mac, Calling_Station_ID, src_mac)\n| eval assigned_sgt = coalesce(assigned_sgt, SGT, sgt_name)\n| where isnotnull(endpoint_mac)\n| stats latest(endpoint_type) as endpoint_type, latest(assigned_sgt) as assigned_sgt, count as events by endpoint_mac\n| where isnull(assigned_sgt) OR assigned_sgt==\"unknown\" OR assigned_sgt==\"\"\n| table endpoint_mac, endpoint_type, assigned_sgt, events",
   "description": "Detects UC-17.1.68 — ISE, IoT, Device, Onboarding, Profile — using `index=nac` sourcetype `cisco:ise:syslog`, grouped by `endpoint_type`, `assigned_sgt`. Outputs `count` each `10m`; alert when configured threshold. Primary focus: Assignment Validation. Purpose-built for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' in Network workflows.",
   "value": "UC-17.1.68 operationalises 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' against `cisco:ise:syslog` feeds so operators reduce unauthorized access, segmentation drift, and NAC policy failures without manual correlation.",
   "implementation": "Schedule the search every 1 hour over the last 24 hours; alert when an unauthorised IoT endpoint is observed; throttle by MAC for 24 hours.",
@@ -89,7 +89,7 @@
   "mitreAttack": [
     "N/A (behavioural analytics health — measures ISE AI Endpoint Behavioural model freshness, no attack mapping)"
   ],
-  "status": "verified",
+  "status": "draft",
   "lastReviewed": "2026-05-06",
   "splunkVersions": [
     "9.2+",

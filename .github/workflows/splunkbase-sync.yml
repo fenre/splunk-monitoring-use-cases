@@ -29,7 +29,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   app-status:
@@ -49,7 +48,12 @@ jobs:
 
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    # create-pull-request pushes chore/splunkbase-catalog-sync, which needs
+    # contents: write; the app-status job stays read-only.
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,8 +64,11 @@ jobs:
         uses: ./.github/actions/setup-python
 
       - name: Refresh catalog
+        # -u: the log streams as it runs, so a cancelled job still shows
+        # how far it got. Release lookups are limited to cited ids and a
+        # 10 minute budget (see ENRICH_BUDGET_SECONDS).
         run: |
-          python3 scripts/sync_splunkbase_catalog.py --sync | tee sync.log
+          python3 -u scripts/sync_splunkbase_catalog.py --sync | tee sync.log
 
       - name: Validate refreshed catalog
         run: |
@@ -71,7 +78,7 @@ jobs:
         # peter-evans/create-pull-request v8.1.1
         # SHA verified via https://api.github.com/repos/peter-evans/create-pull-request/git/refs/tags/v8.1.1
         # Bump as a follow-up PR; SHA must come from the release tag, never from a tag-mutable ref.
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           commit-message: "chore(splunkbase): refresh data/splunkbase-catalog.json"
           branch: chore/splunkbase-catalog-sync
@@ -88,7 +95,7 @@ jobs:
 
             - [ ] Diff looks like routine version / download-count drift, not a hostile rewrite
             - [ ] No new entries with implausible vendor / category fields (cross-check overrides if needed)
-            - [ ] `tools/audits/splunkbase_ids.py` passes against the new catalog
+            - [ ] `python3 -m splunk_uc audit-splunkbase-ids` passes against the new catalog
             - [ ] `tools/audits/splunkbase_coverage.py` still GREEN
 
             If the catalog body looks wrong, **do not merge** — instead update
@@ -102,7 +109,7 @@ jobs:
 
       - name: Upload sync log
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: splunkbase-catalog-sync
           path: sync.log
