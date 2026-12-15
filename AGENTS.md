@@ -78,6 +78,7 @@ for the build stages.
 | `t` | App/TA | `d` | Data sources |
 | `q` | SPL query | `qs` | CIM/tstats SPL |
 | `qv` | SPL variants (`splVariants`; inner searches stay `q` / `qs`) | | |
+| `gf` | Generated fields: narrative fields (`v`, `ge`, `description`) whose text is machine-templated; computed at build time, emitted only when non-empty | | |
 | `s` | Subcategories | `u` | Use cases |
 | `e` | Equipment IDs | `em` | Equipment model IDs |
 | `wv` | Wave (crawl/walk/run) | `pre` | Prerequisite UC IDs |
@@ -86,7 +87,7 @@ for the build stages.
 
 1. **Schema:** Every UC JSON sidecar must validate against `schemas/uc.schema.json`.
 2. **Quality tiers:** Gold / Silver / Bronze — see `.cursor/rules/gold-standard-authoring.mdc` and `docs/gold-standard-template.md`.
-3. **Required fields (JSON):** `id`, `title`, `criticality`, `difficulty`, `monitoringType`, `value`, `app`, `dataSources`, `spl`, `implementation`, `visualization`, `cimModels`, `grandmaExplanation`. `spl` and `cimModels` are required by the default product (Splunk platform); a UC implemented in another Splunk product sets `products` and `productArtifacts`, and its required fields come from that product's `requires` in [`data/splunk-products.json`](data/splunk-products.json) ([ADR-0017](docs/adr/0017-splunk-product-per-use-case.md)).
+3. **Required fields (JSON):** `id`, `title`, `criticality`, `difficulty`, `monitoringType`, `app`, `dataSources`, `spl`, `implementation`, `visualization`, `cimModels`, `grandmaExplanation`. `spl` and `cimModels` are required by the default product (Splunk platform); a UC implemented in another Splunk product sets `products` and `productArtifacts`, and its required fields come from that product's `requires` in [`data/splunk-products.json`](data/splunk-products.json) ([ADR-0017](docs/adr/0017-splunk-product-per-use-case.md)).
 4. **grandmaExplanation:** Every UC carries a plain-language `ge` field; generate with `python -m splunk_uc generate-grandma-explanations` (legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works during soak).
 5. **Validation:** Run `make audit` (or `python3 -m splunk_uc audit-uc-structure --full`) and `make build` before committing.
 6. **One-off scripts:** One-off scripts live in a branch or outside the repo, never in main.

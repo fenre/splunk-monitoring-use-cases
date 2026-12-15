@@ -25,6 +25,22 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Generated text is marked, and generated values are gone.** The build
+  now detects machine-templated `value`, `grandmaExplanation` and
+  `description` text with `_template_fingerprints.generated_fields` and
+  publishes the fields it found as `gf` in `catalog.json` and in
+  `uc-thin.json` (emitted only when non-empty; `v`, `ge` and the sidecar
+  name `description`). The flag is computed, never stored in a sidecar.
+  A flagged field no longer counts towards the quality tier. 12,325
+  `value` fields written by the retired handcraft generator (templates
+  V1-V7: "UC-x accelerates insight into", "Operators running UC-x on",
+  "For '<title>', UC-x converts", and four more) are removed from the
+  sidecars: they only restated the title, a sourcetype and a rotating
+  category phrase. `value` is no longer a required field; a key that is
+  present must still carry text. The catalogue and `uc-thin.json` keep
+  `value` as an empty string for those use cases. Remaining flags: 3,890
+  values (the V8 and "Alerting on" templates and every value that cites
+  its own UC id), 15,493 descriptions and 194 grandma explanations.
 - **Equipment patterns match whole words only.** `ups` no longer matches
   `lookups`, `unity` no longer matches `community`, `entra` no longer
   matches `central`, and `escu` no longer matches `rescue`. Letters and

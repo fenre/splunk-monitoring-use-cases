@@ -108,9 +108,17 @@ class TestAuditUcJsonFieldChecks:
 
     def test_empty_string_required_field_is_flagged(self) -> None:
         payload = _good_uc("1.1.1")
-        payload["value"] = "   "  # whitespace-only is "empty" too
+        payload["app"] = "   "  # whitespace-only is "empty" too
         issues = audit.audit_uc_json("/repo/content/cat-1/UC-1.1.1.json", payload)
-        assert any("empty required field 'value'" in i for i in issues)
+        assert any("empty required field 'app'" in i for i in issues)
+
+    def test_value_is_optional_but_not_blank(self) -> None:
+        payload = _good_uc("1.1.1")
+        payload.pop("value", None)
+        assert audit.audit_uc_json("/repo/content/cat-1/UC-1.1.1.json", payload) == []
+        payload["value"] = "   "
+        issues = audit.audit_uc_json("/repo/content/cat-1/UC-1.1.1.json", payload)
+        assert any("empty field 'value'" in i for i in issues)
 
     def test_empty_list_required_field_is_flagged(self) -> None:
         payload = _good_uc("1.1.1")

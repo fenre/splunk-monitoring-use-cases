@@ -61,6 +61,7 @@ if str(_REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "src"))
 
 from splunk_uc import products as _products
+from splunk_uc.audits._template_fingerprints import generated_fields as _generated_fields
 
 try:
     from splunk_uc.audits.gold_profile import audit_uc as _audit_uc_gold_v1
@@ -655,6 +656,13 @@ def _canonical_uc_to_legacy(canonical: dict[str, Any]) -> dict[str, Any]:
     if em:
         uc["em"] = em
 
+    # ``gf`` lists the narrative fields whose text is machine-templated. It
+    # is computed here, never stored in the sidecar, and emitted only when
+    # non-empty.
+    gf = _generated_fields(canonical)
+    if gf:
+        uc["gf"] = gf
+
     # prerequisiteUseCases → sorted, deduped list stored as "pre".
     # Normalised to the canonical "UC-X.Y.Z" form. Validation (unknown
     # ids, cycles) happens later in build.py::validate_prerequisites.
@@ -1052,6 +1060,7 @@ _QUALITY_CACHE_PATH = _REPO_ROOT / ".cache" / "sidecar-quality-scores.json"
 _RUBRIC_FILES = (
     _REPO_ROOT / "src" / "splunk_uc" / "audits" / "gold_profile.py",
     _REPO_ROOT / "src" / "splunk_uc" / "audits" / "gold_profile_v2.py",
+    _REPO_ROOT / "src" / "splunk_uc" / "audits" / "_template_fingerprints.py",
 )
 
 
@@ -1065,13 +1074,23 @@ def _rubric_stamp() -> str:
     return digest.hexdigest()[:16]
 
 
-def _scoring_view(canonical: dict[str, Any]) -> dict[str, Any]:
-    """Sidecar the gold audit scores, with computed equipment tags.
+_GENERATED_FIELD_SIDECAR_NAMES = {
+    "v": "value",
+    "ge": "grandmaExplanation",
+    "description": "description",
+}
 
-    Empty lists are omitted. A stored empty list does not occur: the
-    tag generator elides them. Non-empty computed lists match the lists
-    the file used to store, so the depth score does not move when the
-    keys leave the sidecar.
+
+def _scoring_view(canonical: dict[str, Any]) -> dict[str, Any]:
+    """Sidecar the gold audit scores.
+
+    Equipment tags are the computed ones. Empty lists are omitted. A
+    stored empty list does not occur: the tag generator elides them.
+    Non-empty computed lists match the lists the file used to store, so the
+    depth score does not move when the keys leave the sidecar.
+
+    A field listed in ``gf`` is machine-templated text and counts as absent,
+    so a template never raises a tier.
     """
     from splunk_uc.generators.equipment_tags import tags_for_sidecar
 
@@ -1084,9 +1103,16 @@ def _scoring_view(canonical: dict[str, Any]) -> dict[str, Any]:
     )
     same_eq = (stored_eq or None) == (equipment or None)
     same_em = (stored_em or None) == (equipment_models or None)
-    if same_eq and same_em:
+    generated = [
+        _GENERATED_FIELD_SIDECAR_NAMES[key]
+        for key in _generated_fields(canonical)
+        if _GENERATED_FIELD_SIDECAR_NAMES[key] in canonical
+    ]
+    if same_eq and same_em and not generated:
         return canonical
     view = dict(canonical)
+    for name in generated:
+        view.pop(name, None)
     view.pop("equipment", None)
     view.pop("equipmentModels", None)
     if equipment:

@@ -67,7 +67,8 @@ Each element of `u` is a **use case**. The **UC-ID** is the use case’s `i` and
 | `n` | string | Title / name. |
 | `c` | string | **Criticality:** `critical` \| `high` \| `medium` \| `low`. |
 | `f` | string | **Difficulty:** `beginner` \| `intermediate` \| `advanced` \| `expert`. |
-| `v` | string | **Value:** why the use case matters. |
+| `v` | string | **Value:** why the use case matters. Empty when the text was machine-templated and has been removed. |
+| `gf` | array | **Generated fields** (optional). Narrative fields whose text is machine-templated: any of `description`, `ge`, `v`. Computed at build time from [`_template_fingerprints.py`](../src/splunk_uc/audits/_template_fingerprints.py), never stored in a sidecar, and emitted only when non-empty. A field listed here does not count towards the quality tier. `description` has no catalogue key of its own, so the full sidecar name is used. `uc-thin.json` carries the same list under the same key `gf`. |
 | `ge` | string | **Grandma explanation** (optional, v7.1+). Plain-language, jargon-free 1–3 sentence summary (20–400 chars, `we` voice) used as the primary UC text throughout the non-technical view. Authored as `grandmaExplanation` in `content/cat-*/UC-*.json` and emitted under the short key `ge` in `catalog.json`. Populated by `python -m splunk_uc generate-grandma-explanations` (legacy [`python3 -m splunk_uc generate-grandma-explanations`](../scripts/generate_grandma_explanations.py) shim still works during soak); CI enforces coverage via `--check`. Markdown-only UCs receive a runtime fallback composed by the build from `title`/`value`/`description`. |
 | `t` | string | **App/TA:** Splunk add-on(s) or app(s). |
 | `d` | string | **Data sources:** log/metric sources. |

@@ -2,7 +2,7 @@
 """Audit use-case structure across the SSOT JSON sidecars.
 
 Walks ``content/cat-*/UC-*.json`` (the canonical SSOT per ADR-0007) and
-validates the 13 required fields documented in ``AGENTS.md`` and the
+validates the 12 required fields documented in ``AGENTS.md`` and the
 ``uc.schema.json`` v1.6.x contract.
 
 Pre-v8.2.0 this audit also walked the legacy markdown corpus
@@ -50,7 +50,7 @@ LEGACY_MARKDOWN_DIFFICULTY = frozenset(
 )
 
 # AGENTS.md authoring contract — every Splunk-platform UC sidecar must
-# carry these keys with non-empty values. Tracks the 13-field practical
+# carry these keys with non-empty values. Tracks the 12-field practical
 # contract that is stricter than the JSON schema's two-required-keys
 # minimum (the schema stays loose to allow stub UCs during authoring).
 # Product-specific fields (``spl``, ``cimModels``, ``productArtifacts``)
@@ -62,7 +62,6 @@ REQUIRED_JSON_FIELDS = [
     "criticality",
     "difficulty",
     "monitoringType",
-    "value",
     "app",
     "dataSources",
     "spl",
@@ -129,6 +128,12 @@ def audit_uc_json(uc_path: str, payload: dict[str, Any]) -> list[str]:
                 issues.append(f"{label}: empty required field {fname!r}")
         elif v is None:
             issues.append(f"{label}: null required field {fname!r}")
+
+    # ``value`` is optional: a use case with no authored value omits the key.
+    # A key that is present must carry text, not an empty placeholder.
+    value = payload.get("value")
+    if "value" in payload and (value is None or (isinstance(value, str) and not value.strip())):
+        issues.append(f"{label}: empty field 'value'; remove the key instead of leaving it blank")
 
     crit = payload.get("criticality", "")
     if isinstance(crit, str) and crit:
