@@ -1046,6 +1046,7 @@ The full catalog is at
 ### Related repository documents
 
 - [`docs/catalog-schema.md`](../catalog-schema.md)
+- [`docs/compliance-gaps.md`](../compliance-gaps.md)
 - [`docs/coverage-methodology.md`](../coverage-methodology.md)
 - [`docs/guides/ai-llm-observability.md`](ai-llm-observability.md)
 - [`docs/regulatory-primer.md`](../regulatory-primer.md)

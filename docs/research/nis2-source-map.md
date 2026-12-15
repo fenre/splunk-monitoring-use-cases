@@ -96,6 +96,7 @@ Related documentation: [NIS2 Monitoring Methodology](../nis2-monitoring-methodol
 
 ### Related repository documents
 
+- [`docs/evidence-packs/nis2.md`](../evidence-packs/nis2.md)
 - [`docs/nis2-monitoring-methodology.md`](../nis2-monitoring-methodology.md)
 - [`docs/research/nis2-art23-clock-contract.md`](nis2-art23-clock-contract.md)
 - [`docs/research/nis2-uc-audit-findings-2026-12.md`](nis2-uc-audit-findings-2026-12.md)

@@ -95,6 +95,7 @@ See also the [Evidence Pack — NIS2](evidence-packs/nis2.md), the [NIS2 Maturit
 
 ### Related repository documents
 
+- [`docs/evidence-packs/nis2.md`](evidence-packs/nis2.md)
 - [`docs/guides/compliance-business.md`](guides/compliance-business.md)
 - [`docs/nis2-maturity-benchmark.md`](nis2-maturity-benchmark.md)
 - [`docs/research/nis2-art23-clock-contract.md`](research/nis2-art23-clock-contract.md)

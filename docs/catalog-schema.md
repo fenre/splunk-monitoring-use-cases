@@ -306,6 +306,7 @@ cat_names = [
 - [`docs/architecture.md`](architecture.md)
 - [`docs/build-artefacts-reference.md`](build-artefacts-reference.md)
 - [`docs/recommender-app.md`](recommender-app.md)
+- [`docs/scorecard.md`](scorecard.md)
 - [`docs/use-case-fields.md`](use-case-fields.md)
 
 ### Cited by

@@ -69,6 +69,7 @@ Related documentation: [NIS2 Monitoring Methodology](nis2-monitoring-methodology
 
 ### Related repository documents
 
+- [`docs/evidence-packs/nis2.md`](evidence-packs/nis2.md)
 - [`docs/nis2-maturity-benchmark.md`](nis2-maturity-benchmark.md)
 - [`docs/nis2-monitoring-methodology.md`](nis2-monitoring-methodology.md)
 

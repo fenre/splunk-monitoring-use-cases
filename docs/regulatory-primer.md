@@ -3380,8 +3380,10 @@ See also:
 
 - [`docs/build-artefacts-reference.md`](build-artefacts-reference.md)
 - [`docs/coverage-methodology.md`](coverage-methodology.md)
+- [`docs/evidence-packs/README.md`](evidence-packs/README.md)
 - [`docs/guides/cisco-ise.md`](guides/cisco-ise.md)
 - [`docs/guides/vulnerability-management.md`](guides/vulnerability-management.md)
+- [`docs/license-inventory.md`](license-inventory.md)
 - [`docs/signed-provenance.md`](signed-provenance.md)
 
 ### Cited by

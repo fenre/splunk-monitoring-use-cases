@@ -441,6 +441,10 @@ For anything else, file a bug under
 
 <a id="ref-12"></a>**[12]** U.S. Department of Health & Human Services. (2013). *HIPAA Security Rule (45 CFR Parts 160 and 164, Subparts A and C)*. Office for Civil Rights, HHS. 45 CFR 160, 164. https://www.hhs.gov/hipaa/for-professionals/security/index.html
 
+### Related repository documents
+
+- [`docs/splunk-cloud-compat.md`](splunk-cloud-compat.md)
+
 ### Cited by
 
 - [`README.md`](../README.md)
