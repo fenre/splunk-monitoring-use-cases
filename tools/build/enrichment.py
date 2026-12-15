@@ -2944,10 +2944,16 @@ EQUIPMENT = [
     },
     {
         "id": "splunk",
-        "label": "Splunk Platform",
+        "label": "Splunk platform (monitors Splunk itself)",
         "kind": "splunk-platform",
         "vendor": "Splunk",
-        "tas": []
+        "tas": [
+            "_internal",
+            "_audit",
+            "_introspection",
+            "splunkd",
+            "| rest"
+        ]
     },
     {
         "id": "splunk_es",
@@ -3058,112 +3064,6 @@ EQUIPMENT = [
         ]
     },
     {
-        "id": "pos",
-        "label": "Point of Sale (POS)",
-        "kind": "equipment",
-        "vendor": "Multi-vendor Retail",
-        "tas": [
-            "point of sale",
-            "point-of-sale",
-            "POS terminal",
-            "POS system"
-        ]
-    },
-    {
-        "id": "scada",
-        "label": "SCADA Systems",
-        "kind": "equipment",
-        "vendor": "Multi-vendor OT",
-        "tas": [
-            "SCADA system",
-            "SCADA platform",
-            "SCADA server"
-        ]
-    },
-    {
-        "id": "fiveg",
-        "label": "5G Mobile Networks",
-        "kind": "equipment",
-        "vendor": "Telecommunications",
-        "tas": [
-            "5G core",
-            "5G network",
-            "5G RAN",
-            "5G SA",
-            "NR RAN"
-        ]
-    },
-    {
-        "id": "smartgrid",
-        "label": "Smart Grid",
-        "kind": "equipment",
-        "vendor": "Utilities",
-        "tas": [
-            "smart grid",
-            "smartgrid",
-            "AMI meter",
-            "smart meter",
-            "smart meters"
-        ]
-    },
-    {
-        "id": "ehr",
-        "label": "Electronic Health Records (EHR)",
-        "kind": "equipment",
-        "vendor": "Healthcare IT",
-        "tas": [
-            "electronic health record",
-            "EHR system",
-            "Epic EHR",
-            "Cerner EHR"
-        ]
-    },
-    {
-        "id": "oilgas",
-        "label": "Oil & Gas Operations",
-        "kind": "equipment",
-        "vendor": "Energy",
-        "tas": [
-            "oil and gas",
-            "oil & gas",
-            "upstream oil",
-            "downstream oil"
-        ]
-    },
-    {
-        "id": "pipeline",
-        "label": "Pipeline Operations",
-        "kind": "equipment",
-        "vendor": "Energy",
-        "tas": [
-            "pipeline operations",
-            "pipeline SCADA",
-            "pipeline monitoring"
-        ]
-    },
-    {
-        "id": "fleet",
-        "label": "Fleet Management",
-        "kind": "equipment",
-        "vendor": "Transportation",
-        "tas": [
-            "fleet management",
-            "fleet telematics",
-            "vehicle tracking"
-        ]
-    },
-    {
-        "id": "water",
-        "label": "Water Utilities",
-        "kind": "equipment",
-        "vendor": "Utilities",
-        "tas": [
-            "water utility",
-            "water treatment plant",
-            "SCADA water"
-        ]
-    },
-    {
         "id": "claims",
         "label": "Insurance Claims Systems",
         "kind": "equipment",
@@ -3172,26 +3072,6 @@ EQUIPMENT = [
             "insurance claims",
             "claims processing",
             "claims system"
-        ]
-    },
-    {
-        "id": "contact_center",
-        "label": "Contact Center Platforms",
-        "kind": "equipment",
-        "vendor": "Communications",
-        "tas": [
-            "contact center platform",
-            "call center platform"
-        ]
-    },
-    {
-        "id": "cx",
-        "label": "Customer Experience Platforms",
-        "kind": "equipment",
-        "vendor": "Communications",
-        "tas": [
-            "customer experience platform",
-            "CX platform"
         ]
     },
     {

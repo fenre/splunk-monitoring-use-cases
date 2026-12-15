@@ -25,6 +25,18 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **The `splunk` equipment tag means Splunk's own telemetry, and industry
+  verticals are no longer equipment.** `splunk` now comes only from the
+  search reading `_internal`, `_audit`, `_introspection`, `splunkd` or
+  `| rest`, and is relabelled "Splunk platform (monitors Splunk itself)".
+  Its 4,989 residue entries are gone, leaving 412 use cases with the tag.
+  The industry slugs `pos`, `scada`, `fiveg`, `smartgrid`, `ehr`,
+  `oilgas`, `pipeline`, `fleet`, `water`, `contact_center` and `cx` are
+  removed from the equipment registry; the UC's `industry` field carries
+  the vertical. The equipment tag count falls from 25,935 to 20,616 and
+  the use cases with any equipment tag from 16,048 to 11,399.
+  `equipment_tag_retained.json` shrinks from 6,306 to 923 use cases, and
+  its test ceilings are lowered to match.
 - **Generated text is marked, and generated values are gone.** The build
   now detects machine-templated `value`, `grandmaExplanation` and
   `description` text with `_template_fingerprints.generated_fields` and

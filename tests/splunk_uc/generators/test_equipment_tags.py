@@ -811,8 +811,8 @@ class TestCiscoPortfolioModels:
 # file fails. Lower both numbers in the same change that removes tags so
 # the residue cannot grow back. Oppgave 21 (equipment tagger evidence
 # rule for all vendors) decides which retained tags are real.
-RETAINED_UC_CEILING = 6306
-RETAINED_TAG_CEILING = 6891
+RETAINED_UC_CEILING = 923
+RETAINED_TAG_CEILING = 1279
 
 
 def test_retained_equipment_tags_only_shrink() -> None:
@@ -867,7 +867,6 @@ class TestWholeTokenMatching:
             ("Splunk_TA_okta", "okta"),
             ("sourcetype=OktaIM2:log", "okta"),
             ("SC4SNMP polling the UPS", "snmp"),
-            ("smart meters report to the head-end", "smartgrid"),
             ("aws:lambda:cloudwatchlogs", "aws"),
             ("Prism Central cluster health", "nutanix"),
             ("Cisco ACI fabric", "cisco"),
@@ -914,3 +913,63 @@ class TestWholeTokenMatching:
         monkeypatch.setattr(et, "removed_tags_report", lambda: (0, {}, {}))
         assert et.main(["--report-removed"]) == 0
         assert "Sidecars scanned: 0" in capsys.readouterr().out
+
+
+class TestSplunkAndIndustrySlugs:
+    """The ``splunk`` tag means the search reads Splunk's own telemetry. Industry
+    verticals are not equipment; the UC's ``industry`` field carries them."""
+
+    @staticmethod
+    def _tags(**fields: str) -> tuple[list[str], list[str]]:
+        sidecar = {"id": "9.9.9", "app": "", "spl": "", "dataSources": "", "implementation": "", "description": ""}
+        sidecar.update(fields)
+        et.clear_tag_cache()
+        return et.tags_for_sidecar(sidecar, include_retained=False)
+
+    @pytest.mark.parametrize(
+        "spl",
+        [
+            "index=_internal sourcetype=splunkd component=Metrics",
+            "index=_audit action=search | stats count by user",
+            "| rest /services/search/jobs splunk_server=local",
+            "index=_introspection sourcetype=splunk_resource_usage",
+        ],
+    )
+    def test_splunk_internal_signature_tags_splunk(self, spl: str) -> None:
+        equipment, _ = self._tags(spl=spl)
+        assert "splunk" in equipment
+
+    def test_ordinary_splunk_mention_does_not_tag_splunk(self) -> None:
+        equipment, _ = self._tags(app="Splunk Add-on for Okta", description="Splunk dashboards for Okta logins")
+        assert "splunk" not in equipment
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "SCADA system alarms",
+            "5G core registration failures",
+            "smart meter outage",
+            "electronic health record access",
+            "point of sale terminals",
+            "contact center platform queue depth",
+        ],
+    )
+    def test_industry_phrases_are_not_equipment(self, text: str) -> None:
+        equipment, _ = self._tags(app=text, description=text, spl=text)
+        for slug in ("scada", "fiveg", "smartgrid", "ehr", "pos", "contact_center"):
+            assert slug not in equipment
+
+    def test_industry_slugs_are_not_registry_equipment(self) -> None:
+        ids = {entry["id"] for entry in et.load_equipment()}
+        removed = {
+            "pos", "scada", "fiveg", "smartgrid", "ehr", "oilgas", "pipeline",
+            "fleet", "water", "contact_center", "cx",
+        }
+        assert not ids & removed
+
+    def test_retained_file_has_no_splunk_or_industry_residue(self) -> None:
+        payload = json.loads(et._RETAINED_PATH.read_text(encoding="utf-8"))
+        banned = {"splunk", "pos", "scada", "fiveg", "smartgrid", "ehr", "oilgas",
+                  "pipeline", "fleet", "water", "contact_center", "cx"}
+        for entry in payload["retained"].values():
+            assert not banned & set(entry.get("equipment") or [])
