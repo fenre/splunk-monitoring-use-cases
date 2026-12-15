@@ -14,7 +14,7 @@ make them safe to depend on:
 * Every third-party SHA is a 40-char hex string with a trailing
   ``# vX.Y.Z`` comment — the same supply-chain hygiene rule the
   ``audit_action_pins.py`` auditor enforces.
-* Default versions match the project-wide pin (Python 3.12, Node 20)
+* Default versions match the project-wide pin (Python 3.12, Node 22)
   to prevent silent toolchain drift.
 * The ``setup-python`` action accepts the documented ``install-audits``
   + ``install-extras`` inputs (their absence would silently strip
@@ -36,7 +36,7 @@ ACTIONS_DIR = REPO_ROOT / ".github" / "actions"
 # Pinned by the project — bump these only after updating the matching
 # composite action AND the # vX.Y.Z comment in lockstep.
 PROJECT_PYTHON_VERSION = "3.12"
-PROJECT_NODE_VERSION = "20"
+PROJECT_NODE_VERSION = "22"
 
 # Match `uses: <action>@<sha> # <tag>`.
 _USES_RE = re.compile(
@@ -178,7 +178,7 @@ def test_setup_python_default_version() -> None:
 
 
 def test_setup_node_default_version() -> None:
-    """The default Node version must match the project-wide pin (20)."""
+    """The default Node version must match the project-wide pin (22)."""
     data = _load("setup-node")
     nodever = data.get("inputs", {}).get("node-version", {}).get("default")
     assert nodever == PROJECT_NODE_VERSION, (

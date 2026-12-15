@@ -57,7 +57,7 @@ The composite actions reduce that to **two** pin sites. Centralisation:
   `.github/actions/*/action.yml` and the surface area is smaller.
 - Makes the tests in [`tests/build/test_composite_actions.py`](../tests/build/test_composite_actions.py)
   the single point of contract enforcement (Python 3.12 default,
-  Node 20 default, every `run:` declares a `shell:`).
+  Node 22 default, every `run:` declares a `shell:`).
 
 ## Pinning policy
 

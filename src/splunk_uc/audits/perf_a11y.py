@@ -301,7 +301,7 @@ def _run_axe(pages: list[str]) -> dict[str, Any]:
     node = shutil.which("node")
     if node is None:
         raise RuntimeError(
-            "`node` binary not found on PATH.  Install Node.js 20+ "
+            "`node` binary not found on PATH.  Install Node.js 22+ "
             "and run `npm ci` before invoking this audit."
         )
     node_modules = REPO / "node_modules"
