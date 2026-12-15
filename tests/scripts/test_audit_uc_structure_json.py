@@ -212,8 +212,8 @@ def test_spl_none_short_circuits_validation(audit, tmp_path):
 def test_required_fields_match_agents_md(audit):
     """Pin the AGENTS.md authoring contract to the audit list.
 
-    AGENTS.md says the 13 required JSON fields are id, title, criticality,
-    difficulty, monitoringType, value, app, dataSources, spl,
+    AGENTS.md says the 12 required JSON fields are id, title, criticality,
+    difficulty, monitoringType, app, dataSources, spl,
     implementation, visualization, cimModels, grandmaExplanation. Adding
     a field anywhere requires touching both AGENTS.md and this list.
     """
@@ -223,7 +223,6 @@ def test_required_fields_match_agents_md(audit):
         "criticality",
         "difficulty",
         "monitoringType",
-        "value",
         "app",
         "dataSources",
         "spl",

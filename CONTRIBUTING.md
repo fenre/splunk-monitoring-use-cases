@@ -34,7 +34,6 @@ Every UC validates against [`schemas/uc.schema.json`](schemas/uc.schema.json). T
 | `criticality` | `critical` \| `high` \| `medium` \| `low` |
 | `difficulty` | `beginner` \| `intermediate` \| `advanced` \| `expert` |
 | `monitoringType` | Non-empty array, values from schema enum |
-| `value` | Why this matters (one-paragraph business case) |
 | `app` | Primary Splunk app or TA |
 | `dataSources` | What feeds the detection |
 | `spl` | Plain-text SPL (no markdown fencing) |

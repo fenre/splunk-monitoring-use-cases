@@ -90,9 +90,9 @@ def main(argv: list[str] | None = None) -> int:
         print()
         print(fortune_line(uc))
         value = uc.get("v", "").strip()
-        truncated = value[:200]
-        ellipsis = "…" if len(uc.get("v", "")) > 200 else ""
-        print(f"   {truncated}{ellipsis}")
+        if value:
+            ellipsis = "…" if len(value) > 200 else ""
+            print(f"   {value[:200]}{ellipsis}")
         q = uc.get("q", "").strip()
         if q:
             print()

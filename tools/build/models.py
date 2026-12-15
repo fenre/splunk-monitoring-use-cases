@@ -406,6 +406,9 @@ class CatalogUC(TypedDict, total=False):
     ``pra``        ``productArtifacts``   Emitted only when present
     ``qv``         ``splVariants``        Emitted only when present; inner
                                           ``spl`` / ``cimSpl`` become ``q`` / ``qs``
+    ``gf``         (computed)            Narrative fields whose text is machine-templated
+                                          (``v``, ``ge``, ``description``); emitted
+                                          only when non-empty
     ``escu``       (computed)            True when app field includes ESCU/ES
     ``escu_rba``   (computed)            True for risk-based-alerting ESCU UCs
     ``_qs``        (computed)            Quality-score depth indicator (internal)
@@ -424,6 +427,7 @@ class CatalogUC(TypedDict, total=False):
     # Narrative.
     v: str
     ge: str
+    gf: list[str]
 
     # Apps / data.
     t: str

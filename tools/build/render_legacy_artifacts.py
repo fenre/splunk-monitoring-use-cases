@@ -182,6 +182,7 @@ _CATALOG_FIELD_MAP = {
     "e": "equipmentIds", "em": "equipmentModelIds", "status": "status",
     "reviewed": "lastReviewed", "sver": "splunkVersions", "rby": "reviewer",
     "wv": "wave", "pre": "prerequisiteUseCases",
+    "gf": "generatedFields",
 }
 
 

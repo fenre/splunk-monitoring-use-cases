@@ -10,7 +10,7 @@ Use cases in this repo support the following optional fields. All are optional u
 |-------|----------------|-------------|
 | Criticality | **Criticality:** | 🔴 Critical, 🟠 High, 🟡 Medium, 🟢 Low |
 | Difficulty | **Difficulty:** | 🟢 Beginner, 🔵 Intermediate, 🟠 Advanced, 🔴 Expert |
-| Value | **Value:** | Why the use case matters. |
+| Value | **Value:** | Why the use case matters. Optional: a use case with no authored value omits the key rather than carrying generated filler. The value must be at least 20 characters when present. |
 | Grandma explanation | **Grandma explanation:** | Optional, v7.1+. Per-UC plain-language "explain it to my grandma" summary in `we` voice: 20–400 chars, no Splunk / SPL / CIM / MITRE / TA / add-on acronyms, no index / sourcetype / tstats, no regulation clause numbers. Authored in the JSON sidecar as `grandmaExplanation` (the markdown-line form is optional). Rendered as the primary UC text across the non-technical view (UC cards, search results, subcategory lists, recently-added, and the top of the UC detail panel). Populated by `python -m splunk_uc generate-grandma-explanations` (legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works during soak) from the existing title/description/value copy; CI enforces that every UC has it via `python -m splunk_uc generate-grandma-explanations --check`. See [docs/grandma-explanations.md](grandma-explanations.md) for authoring and tone rules. |
 | App/TA | **App/TA:** | Splunk Add-ons or apps. |
 | Data Sources | **Data Sources:** | Log/metric sources. |
@@ -66,6 +66,12 @@ A use case keeps one id and one default search (`spl`). `splVariants` holds anot
 | omitted | Not yet assessed. |
 
 `uc-thin.json` emits the value as `ss`, and only on use cases that set it.
+
+## Generated text (`gf`, computed)
+
+`value`, `grandmaExplanation` and `description` are sometimes machine-templated: a generator filled them from the title, the UC id and a rotating phrase, so they restate what the title and SPL already say. The build detects these with [`_template_fingerprints.py`](../src/splunk_uc/audits/_template_fingerprints.py) (`generated_fields`) and publishes the fields it found as `gf` in `catalog.json` and `uc-thin.json`. `gf` is never authored in a sidecar. It is emitted only when non-empty, lists the catalogue keys (`v`, `ge`) and the sidecar name `description`, and a field listed there does not count towards the quality tier.
+
+To clear a flag, replace the text with prose that is specific to the use case, or remove the field.
 
 ## Quality metadata (optional, v5.1+)
 

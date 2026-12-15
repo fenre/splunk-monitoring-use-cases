@@ -1362,6 +1362,11 @@ def _recommender_uc_thin(
     spl_status = (sidecar_spl_status or {}).get(uc_id)
     if spl_status in ("verified", "example"):
         record["ss"] = spl_status
+    # ``gf`` lists the narrative fields whose text is machine-templated
+    # (``v``, ``ge``, ``description``). Omitted when empty.
+    generated = sorted({str(f) for f in (uc.get("gf") or []) if isinstance(f, str) and f})
+    if generated:
+        record["gf"] = generated
     variant_models = sorted(
         {
             str(item.get("model"))
@@ -2253,7 +2258,11 @@ paths:
         ``splVariants``) also carry ``variantModels``, the equipment
         model compounds that have their own search. When a sidecar sets
         ``splStatus`` (uc.schema 1.11.0), the record carries ``ss``
-        (``verified`` or ``example``).
+        (``verified`` or ``example``). A record whose ``value``,
+        ``grandmaExplanation`` or ``description`` is machine-templated
+        carries ``gf``, the list of those fields (``v``, ``ge``,
+        ``description``). ``value`` is an empty string when the
+        templated text has been removed.
   /recommender/splunkbase-index.json:
     get:
       summary: Splunkbase app install metadata keyed by Splunkbase id

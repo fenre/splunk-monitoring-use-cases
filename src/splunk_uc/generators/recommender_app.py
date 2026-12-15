@@ -3128,7 +3128,7 @@ def _js_recommender(api_base: str) -> str:
     }});
     var title = safeAppend(drawer, 'h3', 'UC ' + row.id);
     if (row.title) safeAppend(drawer, 'h4', row.title);
-    safeAppend(drawer, 'p', row.value || '');
+    if (row.value) safeAppend(drawer, 'p', row.value);
     safeAppend(drawer, 'p', 'Loading full sidecar…', {{ 'class': 'uc-loading' }});
     drawer.classList.add('open');
 
@@ -3140,7 +3140,7 @@ def _js_recommender(api_base: str) -> str:
       }});
       safeAppend(drawer, 'h3', 'UC ' + sidecar.id);
       safeAppend(drawer, 'h4', sidecar.title || row.title);
-      safeAppend(drawer, 'p', sidecar.value || row.value || '');
+      if (sidecar.value || row.value) safeAppend(drawer, 'p', sidecar.value || row.value);
       if (sidecar.spl) {{
         var codeBlock = safeAppend(drawer, 'pre', sidecar.spl, {{ 'class': 'uc-spl' }});
         var copy = safeAppend(drawer, 'button', 'Copy SPL', {{ 'class': 'uc-btn' }});

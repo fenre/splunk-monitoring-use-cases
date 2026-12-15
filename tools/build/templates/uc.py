@@ -16,7 +16,8 @@ Discovery:
 * ``<link rel="canonical">``
 * ``<link rel="alternate" type="application/json">`` to ``index.json``
 * OpenGraph + Twitter cards
-* ``<meta name="description">`` from the value statement
+* ``<meta name="description">`` from the value statement, else the plain-language
+  explanation, else the first paragraph of the implementation
 """
 
 from __future__ import annotations
@@ -51,7 +52,13 @@ def render_html(
     md_url = f"{ctx.site_url}/uc/UC-{uc_id}/uc.md"
     cat_url = f"{ctx.site_url}/category/{cat_slug}/"
 
-    description = _helpers.truncate(value or _helpers.first_paragraph(uc.get("md", "")), 160)
+    description = _helpers.truncate(
+        value
+        or str(uc.get("ge", "") or "")
+        or _helpers.first_paragraph(uc.get("md", ""))
+        or title,
+        160,
+    )
     crit_label, crit_mod = _helpers.criticality_label(uc.get("c"))
     diff_label, diff_mod = _helpers.difficulty_label(uc.get("f"))
     wave_pair = _helpers.wave_label(uc.get("wv"))

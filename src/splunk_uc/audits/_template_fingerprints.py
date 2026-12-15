@@ -248,6 +248,79 @@ def detect_template_flags_v2(uc: dict[str, Any]) -> list[str]:
     return sorted(flags)
 
 
+#: Value templates written by the retired handcraft generator. Each one only
+#: restates the title, a sourcetype and a rotating category phrase.
+VALUE_REMOVABLE_TEMPLATES: dict[str, re.Pattern[str]] = {
+    "V1": re.compile(rf"^For '.*', {_UC_ID_RE} converts"),
+    "V2": re.compile(rf"^Operators running {_UC_ID_RE} on"),
+    "V3": re.compile(rf"^{_UC_ID_RE} operationalises '"),
+    "V4": re.compile(rf"^{_UC_ID_RE} accelerates insight into"),
+    "V5": re.compile(rf"^{_UC_ID_RE} helps teams contain"),
+    "V6": re.compile(rf"^Tracking .* via {_UC_ID_RE}"),
+    "V7": re.compile(rf"^{_UC_ID_RE} gives .* teams"),
+}
+
+#: Templated values that are flagged but not removed.
+VALUE_FLAGGED_TEMPLATES: dict[str, re.Pattern[str]] = {
+    "V8": re.compile(r"^Operations and risk leaders in .* use signals from"),
+    "V9": re.compile(rf"^Alerting on .* through {_UC_ID_RE}"),
+}
+
+GE_BROKEN_SENTENCE_PREFIX = "It turns "
+
+#: ``generated_fields`` result entries are catalogue keys where one exists
+#: (``v`` value, ``ge`` grandmaExplanation). ``description`` has no catalogue key.
+GENERATED_FIELD_KEYS = ("description", "ge", "v")
+
+
+def removable_value_template(value: Any) -> str | None:
+    """Id (V1-V7) of the removable value template ``value`` matches, else None."""
+    text = _as_str(value).strip()
+    if not text:
+        return None
+    for family, pattern in VALUE_REMOVABLE_TEMPLATES.items():
+        if pattern.search(text):
+            return family
+    return None
+
+
+def generated_fields(uc: dict[str, Any]) -> list[str]:
+    """Catalogue keys of the narrative fields whose text is machine-templated.
+
+    Returns a sorted subset of ``GENERATED_FIELD_KEYS``: ``v`` (value),
+    ``ge`` (grandmaExplanation) and ``description``. Only per-record
+    patterns count, so the result depends on this sidecar alone.
+    """
+    fields: set[str] = set()
+    uc_id = _uc_id(uc)
+
+    value = _as_str(uc.get("value")).strip()
+    if value and (
+        (uc_id and uc_id in value)
+        or removable_value_template(value)
+        or any(p.search(value) for p in VALUE_FLAGGED_TEMPLATES.values())
+    ):
+        fields.add("v")
+
+    description = _as_str(uc.get("description"))
+    if (
+        (uc_id and uc_id in description)
+        or V2_PURPOSE_BUILT_PHRASE in description
+        or V2_TITLE_TOKEN_SALAD_RE.search(description)
+    ):
+        fields.add("description")
+
+    ge = _as_str(uc.get("grandmaExplanation")).strip()
+    title = _as_str(uc.get("title")).strip()
+    if ge and (
+        ge.startswith(GE_BROKEN_SENTENCE_PREFIX)
+        or (title and ge.endswith((f" — {title}", f" - {title}")))
+    ):
+        fields.add("ge")
+
+    return sorted(fields)
+
+
 def v2_flags_in_fields(flags: list[str] | set[str], fields: set[str]) -> list[str]:
     """Subset of v2 ``flags`` whose residue lives in one of ``fields``."""
     return sorted(flag for flag in flags if V2_FAMILIES.get(flag, ("", ""))[0] in fields)
