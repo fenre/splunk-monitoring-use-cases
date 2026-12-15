@@ -112,6 +112,7 @@ def fake_patterns(monkeypatch: pytest.MonkeyPatch) -> None:
         patterns: list[tuple[str, str, str | None]],
         *,
         min_pattern_len: int = 1,
+        whole_token: bool = True,
     ) -> tuple[set[str], set[str]]:
         text_l = text.lower()
         eq_ids: set[str] = set()
@@ -825,3 +826,91 @@ def test_retained_equipment_tags_only_shrink() -> None:
     assert tag_count <= RETAINED_TAG_CEILING
     assert "may only shrink" in payload["$comment"]
     assert "Oppgave 21" in payload["$comment"]
+
+
+class TestWholeTokenMatching:
+    """Equipment patterns match whole words only, against the real registry."""
+
+    @staticmethod
+    def _tags(**fields: str) -> tuple[list[str], list[str]]:
+        sidecar = {"id": "9.9.9", "app": "", "spl": "", "dataSources": "", "implementation": "", "description": ""}
+        sidecar.update(fields)
+        et.clear_tag_cache()
+        return et.tags_for_sidecar(sidecar, include_retained=False)
+
+    @pytest.mark.parametrize(
+        ("text", "tag"),
+        [
+            ("a family of lookups for the community", "asterisk"),
+            ("a family of lookups for the community", "snmp"),
+            ("a family of lookups for the community", "dell_emc"),
+            ("Pilot telemetry from associated events", "hardware_bmc"),
+            ("Pilot telemetry from associated events", "oci"),
+            ("central collector, FileVault escrow, rescue sessions", "m365"),
+            ("central collector, FileVault escrow, rescue sessions", "hashicorp"),
+            ("central collector, FileVault escrow, rescue sessions", "security_essentials"),
+            ("Splunk Add-on for Snowflake and Prisma Cloud", "servicenow"),
+            ("Splunk Add-on for Snowflake and Prisma Cloud", "nutanix"),
+            ("checkpointed reader and Consult the BitsInPerSecond graph", "checkpoint"),
+            ("checkpointed reader and Consult the BitsInPerSecond graph", "itsi"),
+        ],
+    )
+    def test_pattern_inside_a_longer_word_does_not_tag(self, text: str, tag: str) -> None:
+        equipment, _ = self._tags(app=text, description=text)
+        assert tag not in equipment
+
+    @pytest.mark.parametrize(
+        ("text", "tag"),
+        [
+            ("Splunk Add-on for Snowflake, ServiceNow incidents", "servicenow"),
+            ("HashiCorp Vault audit log", "hashicorp"),
+            ("Splunk_TA_okta", "okta"),
+            ("sourcetype=OktaIM2:log", "okta"),
+            ("SC4SNMP polling the UPS", "snmp"),
+            ("smart meters report to the head-end", "smartgrid"),
+            ("aws:lambda:cloudwatchlogs", "aws"),
+            ("Prism Central cluster health", "nutanix"),
+            ("Cisco ACI fabric", "cisco"),
+        ],
+    )
+    def test_the_word_itself_still_tags(self, text: str, tag: str) -> None:
+        equipment, _ = self._tags(app=text, description=text)
+        assert tag in equipment
+
+    def test_underscore_and_hyphen_separate_tokens(self) -> None:
+        equipment, _ = self._tags(app="Splunk_TA_cisco-aci and splunk-es")
+        assert "cisco" in equipment
+
+    def test_report_lists_each_dropped_tag_with_its_use_cases(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        keep = {"id": "9.1.1", "title": "t", "app": "Nutanix Prism", "description": "Nutanix Prism cluster"}
+        drop = {"id": "9.1.2", "title": "t", "app": "Lookups in a family", "description": "Prisma Cloud lookups"}
+        paths = []
+        for sidecar in (keep, drop):
+            path = tmp_path / f"UC-{sidecar['id']}.json"
+            path.write_text(json.dumps(sidecar), encoding="utf-8")
+            paths.append(path)
+        et.clear_tag_cache()
+        scanned, eq_loss, model_loss = et.removed_tags_report(paths)
+        assert scanned == 2
+        assert eq_loss["snmp"] == ["9.1.2"]
+        assert eq_loss["nutanix"] == ["9.1.2"]
+        assert all("9.1.1" not in ids for ids in eq_loss.values())
+        assert model_loss["snmp_ups"] == ["9.1.2"]
+
+    def test_report_prints_counts_and_examples(self, capsys: pytest.CaptureFixture[str]) -> None:
+        et._print_removed_report(
+            3, {"snmp": ["1.1.1", "1.1.2", "1.1.3", "1.1.4"]}, {"snmp_ups": ["1.1.1"]}
+        )
+        out = capsys.readouterr().out
+        assert "Equipment tags removed: 4 (UC, tag) pairs across 1 tags" in out
+        assert "UC-1.1.1, UC-1.1.2, UC-1.1.3 +1 more" in out
+        assert "snmp_ups" in out
+
+    def test_report_removed_flag_writes_nothing(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(et, "removed_tags_report", lambda: (0, {}, {}))
+        assert et.main(["--report-removed"]) == 0
+        assert "Sidecars scanned: 0" in capsys.readouterr().out

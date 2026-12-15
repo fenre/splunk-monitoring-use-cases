@@ -37,6 +37,7 @@ USAGE:
     python3 -m splunk_uc generate-equipment-tags           # strip stored tags
     python3 -m splunk_uc generate-equipment-tags --check   # exit 1 if any sidecar still stores them
     python3 -m splunk_uc generate-equipment-tags --report  # print the computed coverage
+    python3 -m splunk_uc generate-equipment-tags --report-removed  # tags whole-token matching drops, per tag
 """
 
 from __future__ import annotations
@@ -153,10 +154,13 @@ def _read_sidecar(path: Path) -> dict[str, Any] | None:
 def _compute_tags(
     sidecar: dict[str, Any],
     patterns_all: list[Any],
+    *,
+    whole_token: bool = True,
 ) -> tuple[list[str], list[str]]:
     """Compute (equipment, equipmentModels) for a single sidecar.
 
-    Uses two passes:
+    Uses two passes, both whole-token (a pattern inside a longer word does
+    not match):
         1. Match the curated ``app`` field with min_pattern_len=1.
         2. Match the narrative text (``spl`` + ``dataSources`` +
            ``implementation``) with min_pattern_len=4 to filter noise.
@@ -169,9 +173,11 @@ def _compute_tags(
         for f in ("spl", "dataSources", "implementation", "description")
     )
 
-    eq_app, models_app = match_equipment(app_text, patterns_all, min_pattern_len=_MIN_LEN_APP)
+    eq_app, models_app = match_equipment(
+        app_text, patterns_all, min_pattern_len=_MIN_LEN_APP, whole_token=whole_token
+    )
     eq_narr, models_narr = match_equipment(
-        narrative_text, patterns_all, min_pattern_len=_MIN_LEN_NARRATIVE
+        narrative_text, patterns_all, min_pattern_len=_MIN_LEN_NARRATIVE, whole_token=whole_token
     )
 
     equipment_ids: set[str] = eq_app | eq_narr
@@ -274,18 +280,20 @@ def tags_for_sidecar(
     sidecar: dict[str, Any],
     *,
     include_retained: bool = True,
+    whole_token: bool = True,
 ) -> tuple[list[str], list[str]]:
     """Return ``(equipment, equipmentModels)`` for one sidecar.
 
     Stored ``equipment`` / ``equipmentModels`` keys are ignored. The result
     is the matcher, the evidence rule, the overrides file, and (unless
-    ``include_retained`` is false) the retained residue.
+    ``include_retained`` is false) the retained residue. ``whole_token=False``
+    is the pre-2026-12 raw substring matcher, kept for ``--report-removed``.
     """
     patterns, gated, gated_owned, overrides, retained = _engine()
     bare = dict(sidecar)
     bare.pop("equipment", None)
     bare.pop("equipmentModels", None)
-    equipment, equipment_models = _compute_tags(bare, patterns)
+    equipment, equipment_models = _compute_tags(bare, patterns, whole_token=whole_token)
     gated_eq, gated_models = _compute_gated_tags(bare, gated)
     equipment = sorted(set(equipment) | gated_eq)
     equipment_models = sorted(set(equipment_models) | gated_models)
@@ -455,6 +463,54 @@ def _print_report(
             print(f"  {mid:36} {count}")
 
 
+def removed_tags_report(
+    paths: Iterable[Path] | None = None,
+) -> tuple[int, dict[str, list[str]], dict[str, list[str]]]:
+    """Tags the whole-token rule drops, per tag, against the old substring matcher.
+
+    Returns ``(sidecars_scanned, equipment_losses, model_losses)`` where each
+    map goes from a tag to the sorted bare UC ids that lose it.
+    """
+    clear_tag_cache()
+    eq_loss: dict[str, list[str]] = {}
+    model_loss: dict[str, list[str]] = {}
+    scanned = 0
+    for path in paths if paths is not None else _iter_sidecar_paths():
+        sidecar = _read_sidecar(path)
+        if sidecar is None:
+            continue
+        scanned += 1
+        old_eq, old_models = tags_for_sidecar(sidecar, whole_token=False)
+        new_eq, new_models = tags_for_sidecar(sidecar)
+        uc = str(sidecar.get("id") or "")
+        for tag in set(old_eq) - set(new_eq):
+            eq_loss.setdefault(tag, []).append(uc)
+        for tag in set(old_models) - set(new_models):
+            model_loss.setdefault(tag, []).append(uc)
+    for losses in (eq_loss, model_loss):
+        for ids in losses.values():
+            ids.sort(key=lambda v: [int(p) if p.isdigit() else 0 for p in v.split(".")])
+    return scanned, eq_loss, model_loss
+
+
+def _print_removed_report(
+    scanned: int,
+    eq_loss: dict[str, list[str]],
+    model_loss: dict[str, list[str]],
+    examples: int = 3,
+) -> None:
+    print()
+    print(f"Sidecars scanned: {scanned}")
+    for title, losses in (("Equipment tags removed", eq_loss), ("Equipment-model tags removed", model_loss)):
+        total = sum(len(ids) for ids in losses.values())
+        print()
+        print(f"{title}: {total} (UC, tag) pairs across {len(losses)} tags")
+        for tag, ids in sorted(losses.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            sample = ", ".join(f"UC-{i}" for i in ids[:examples])
+            more = f" +{len(ids) - examples} more" if len(ids) > examples else ""
+            print(f"  {tag:36} {len(ids):5}  e.g. {sample}{more}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -467,7 +523,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print per-equipment coverage counts after running.",
     )
+    parser.add_argument(
+        "--report-removed",
+        action="store_true",
+        help="Print, per tag, how many use cases lose it under whole-token matching "
+        "compared with the old substring matcher. Writes nothing.",
+    )
     args = parser.parse_args(argv)
+
+    if args.report_removed:
+        _print_removed_report(*removed_tags_report())
+        return 0
 
     processed, changed, changed_paths, eq_counts, model_counts = _process_sidecars(check=args.check)
 

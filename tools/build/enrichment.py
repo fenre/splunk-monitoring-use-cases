@@ -341,7 +341,8 @@ EQUIPMENT = [
             "Splunk_TA_aws",
             "AWS",
             "CloudTrail",
-            "CloudWatch"
+            "CloudWatch",
+            "cloudwatchlogs"
         ],
         "kind": "equipment",
         "vendor": "Amazon"
@@ -1690,7 +1691,8 @@ EQUIPMENT = [
         "label": "SNMP",
         "tas": [
             "SNMP",
-            "snmp"
+            "snmp",
+            "SC4SNMP"
         ],
         "models": [
             {
@@ -2256,7 +2258,8 @@ EQUIPMENT = [
         "label": "Okta",
         "tas": [
             "Splunk_TA_okta",
-            "okta"
+            "okta",
+            "OktaIM2"
         ],
         "kind": "equipment",
         "vendor": "Okta"
@@ -3099,7 +3102,8 @@ EQUIPMENT = [
             "smart grid",
             "smartgrid",
             "AMI meter",
-            "smart meter"
+            "smart meter",
+            "smart meters"
         ]
     },
     {

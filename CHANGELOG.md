@@ -25,6 +25,21 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Equipment patterns match whole words only.** `ups` no longer matches
+  `lookups`, `unity` no longer matches `community`, `entra` no longer
+  matches `central`, and `escu` no longer matches `rescue`. Letters and
+  digits are word characters; space, `_`, `-`, `:` and `.` separate
+  tokens. The evidence-gated vendors (Cisco) already worked this way;
+  every other equipment and model pattern now does too. This removes
+  1,543 equipment tags and 502 model tags from the catalogue, almost all
+  of them false positives (`asterisk` on 421 use cases through `ami` in
+  "family", `snmp` on 185 through `ups`, `hardware_bmc` on 159 through
+  `ilo` in "Pilot"). `python -m splunk_uc generate-equipment-tags
+  --report-removed` lists the loss per tag with example use cases. The
+  few real products that lost a match because they are written as a
+  plural or a compound got their own pattern: `smart meters`, `SC4SNMP`,
+  `OktaIM2` and `cloudwatchlogs`.
+
 - **Pull-request CI runs fewer, faster checks.** The unit tests moved
   out of `audits-content` into a `unit-tests` job that runs in
   parallel. Every unit test runs on fixtures, so the job builds no

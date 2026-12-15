@@ -25,7 +25,7 @@ Public API:
     compile_patterns(equipment) -> list[tuple[str, str, str|None]]
         Flat list of (pattern_lower, equipment_id, model_id_or_None).
     match_equipment(text, patterns, min_pattern_len=4) -> tuple[set, set]
-        Substring-match case-insensitively; returns (equipment_ids,
+        Whole-token, case-insensitive match; returns (equipment_ids,
         compound_model_ids). ``compound_model_ids`` use the
         '<equipmentId>_<modelId>' format consumed by the UI.
 """
@@ -42,6 +42,9 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 # Prefer the installed package if available; fall back to the in-tree path.
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 _TOOLS_DIR = _REPO_ROOT / "tools"
+_SRC_DIR = _REPO_ROOT / "src"
+if _SRC_DIR.is_dir() and str(_SRC_DIR) not in sys.path:  # pragma: no branch
+    sys.path.insert(0, str(_SRC_DIR))
 if _TOOLS_DIR.is_dir() and str(_TOOLS_DIR) not in sys.path:  # pragma: no branch
     # False arm reachable only at module-import time when EITHER the
     # ``tools/`` directory was removed from the checkout OR the test
@@ -61,6 +64,8 @@ if _TOOLS_DIR.is_dir() and str(_TOOLS_DIR) not in sys.path:  # pragma: no branch
 
 # noqa: E402 — sys.path manipulation above is intentional for in-tree usage.
 from build.enrichment import EQUIPMENT as _SSOT_EQUIPMENT  # type: ignore[import-not-found]
+
+from splunk_uc.equipment_evidence import token_contains
 
 _CACHE: Optional[List[Dict[str, Any]]] = None
 _ID_INDEX: Optional[Dict[str, Dict[str, Any]]] = None
@@ -218,8 +223,15 @@ def match_equipment(
     text: str,
     patterns: List[Pattern],
     min_pattern_len: int = 4,
+    whole_token: bool = True,
 ) -> Tuple[Set[str], Set[str]]:
-    """Substring-match ``text`` against ``patterns`` (case-insensitive).
+    """Match ``patterns`` against ``text`` as whole tokens (case-insensitive).
+
+    A pattern matches only when it is not part of a longer word: ``aci``
+    matches ``Cisco ACI`` and ``Splunk_TA_cisco-aci`` but not ``capacity``.
+    Letters and digits are word characters; everything else (space, ``_``,
+    ``-``, ``:``, ``.``) separates tokens. This is the same rule the
+    evidence-gated vendors use (``splunk_uc.equipment_evidence.token_contains``).
 
     Returns:
         (equipment_ids, compound_model_ids)
@@ -232,6 +244,10 @@ def match_equipment(
     (where they're authoritative), but suppressed when matching against
     larger narrative text blobs like ``spl`` or ``implementation``. Callers
     decide by passing the appropriate ``min_pattern_len``.
+
+    ``whole_token=False`` restores the old raw substring test. It exists so
+    ``generate-equipment-tags --report-removed`` can show what the whole-token
+    rule dropped; nothing else should pass it.
     """
     if not text:
         return set(), set()
@@ -242,6 +258,8 @@ def match_equipment(
         if len(pattern) < min_pattern_len:
             continue
         if pattern not in haystack:
+            continue
+        if whole_token and not token_contains(haystack, pattern):
             continue
         eq_ids.add(eq_id)
         if model_id:
