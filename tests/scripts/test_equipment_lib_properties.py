@@ -180,13 +180,14 @@ def test_substring_inclusion_implies_match_inclusion(
     patterns: List[tuple[str, str, str | None]],
     k: int,
 ) -> None:
-    """If text ``a`` appears in text ``b``, every match in ``a`` must persist in ``b``.
+    """Text ``a`` kept as a separate token in a longer text keeps its matches.
 
-    Counter-example would be a substring search that mutates state
-    or short-circuits incorrectly.
+    ``a`` and ``b`` are joined with a space: matching is whole-token, so
+    gluing ``b`` straight onto ``a`` can legitimately fuse the last word
+    of ``a`` into a longer one (``"0"`` + ``"0"`` is ``"00"``).
     """
     norm = _normalise_patterns(patterns)
-    combined = a + b  # 'a' is a prefix of 'combined', so a ⊆ combined
+    combined = a + " " + b
     eq_a, mod_a = equipment_lib.match_equipment(a, norm, k)
     eq_combined, mod_combined = equipment_lib.match_equipment(combined, norm, k)
     assert eq_a.issubset(eq_combined), (
@@ -197,6 +198,21 @@ def test_substring_inclusion_implies_match_inclusion(
         f"model matches against {a!r} must survive in {combined!r}; "
         f"got {sorted(mod_a)} ⊄ {sorted(mod_combined)}"
     )
+
+
+@given(text=_text_st, patterns=_patterns_st, k=st.integers(min_value=1, max_value=8))
+@settings(max_examples=120, suppress_health_check=[HealthCheck.too_slow])
+def test_whole_token_matches_are_a_subset_of_substring_matches(
+    text: str,
+    patterns: list[tuple[str, str, str | None]],
+    k: int,
+) -> None:
+    """The whole-token rule only ever removes matches; it never invents one."""
+    norm = _normalise_patterns(patterns)
+    eq_tok, mod_tok = equipment_lib.match_equipment(text, norm, k)
+    eq_sub, mod_sub = equipment_lib.match_equipment(text, norm, k, whole_token=False)
+    assert eq_tok <= eq_sub
+    assert mod_tok <= mod_sub
 
 
 @given(text=_text_st, k=st.integers(min_value=1, max_value=20))
