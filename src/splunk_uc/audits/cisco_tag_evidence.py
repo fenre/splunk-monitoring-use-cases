@@ -95,7 +95,8 @@ def _registry() -> dict[str, Any]:
         sys.path.insert(0, str(_SCRIPTS_DIR))
     from equipment_lib import load_equipment  # noqa: WPS433
 
-    return next(e for e in load_equipment() if e["id"] == VENDOR)
+    entry: dict[str, Any] = next(e for e in load_equipment() if e["id"] == VENDOR)
+    return entry
 
 
 def _variant_spl(uc: dict[str, Any], compound: str) -> list[str]:
