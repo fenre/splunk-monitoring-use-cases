@@ -173,7 +173,6 @@ loads in one fetch.
 
 ### Cited by
 
-- [`docs/build-artefacts-reference.md`](build-artefacts-reference.md)
 - [`docs/clause-navigator-guide.md`](clause-navigator-guide.md)
 - [`docs/mitre-attack-mapping.md`](mitre-attack-mapping.md)
 - [`docs/site-user-guide.md`](site-user-guide.md)

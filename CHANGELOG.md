@@ -26,12 +26,12 @@ the release notes block in `index.html` by hand.
 ### Changed
 
 - **One shared site header across Catalog, Docs, Regulations, and tools.**
-  Same brand mark ("Use Case Catalog" / Community Reference), same
-  Catalog · Documentation · Regulations audience pill (with correct
-  active state), green header accent, and theme control in the header
-  instead of a footer-only toggle. API docs adopts the same chrome;
-  scorecard / clause navigator / compliance story no longer pretend to
-  be Documentation.
+  `docs.html` is the visual source of truth: same brand mark
+  ("Use Case Catalog" / Community Reference), Catalog · Documentation ·
+  Regulations audience pill (32px, correct active state), pill-shaped
+  theme / action chips, green header accent, and matching header
+  spacing. Catalog and every secondary page now use that chrome so
+  links and buttons render the same throughout.
 - **Retire the knowledge graph from site chrome.** The primary nav slot
   that pointed at `graph.html` now opens **Regulations**
   (`regulatory-primer.html`). `graph.html` is a redirect stub; the

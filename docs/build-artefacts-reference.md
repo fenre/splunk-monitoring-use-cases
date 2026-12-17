@@ -241,7 +241,6 @@ produced on every commit.
 - [`docs/embedding.md`](embedding.md)
 - [`docs/equipment-table.md`](equipment-table.md)
 - [`docs/inventory-and-sizing.md`](inventory-and-sizing.md)
-- [`docs/knowledge-graph-guide.md`](knowledge-graph-guide.md)
 - [`docs/license-inventory.md`](license-inventory.md)
 - [`docs/metrics-history.md`](metrics-history.md)
 - [`docs/mitre-attack-mapping.md`](mitre-attack-mapping.md)
