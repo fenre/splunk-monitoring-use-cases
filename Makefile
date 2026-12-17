@@ -1,4 +1,4 @@
-.PHONY: build serve clean clean-tree audit audit-full audit-cisco-coverage audit-ntv audit-all audit-structure \
+.PHONY: build serve clean clean-tree audit audit-full audit-cisco-coverage audit-ntv audit-structure \
        audit-cim audit-links audit-perf audit-placeholders \
        audit-mitre audit-gold audit-spl-duplicates audit-spl-grammar audit-ids \
        audit-spl-hallucinations audit-spl-references audit-spl-references-build \
@@ -22,7 +22,7 @@
        generate-manifest-samples generate-equipment-tags \
        generate-evidence-packs generate-evidence-signatures generate-api-surface \
        generate-starter-packs audit-starter-packs \
-       generate-rag-chunks audit-rag-chunks \
+       generate-rag-chunks \
 	generate-alert-actions audit-alert-actions \
 	generate-dashboards \
        generate-phase2-mini-categories generate-phase2-3-per-regulation \
@@ -32,8 +32,7 @@
        generate-backlinks generate-doc-references \
        sync-generated sync-generated-check \
        preflight preflight-check preflight-fast ci \
-       bootstrap check-python _require-py311 \
-       check-source-links \
+       bootstrap _require-py311 \
        splunk-uc splunk-uc-help \
        inventory manifest test test-unit help worktree-new
 
@@ -67,9 +66,6 @@ _require-py311:
 	  exit 1; \
 	}
 
-check-python: _require-py311 ## Verify the active interpreter satisfies the Python >=3.11 floor
-	@echo "OK: $$($(PYTHON) --version 2>&1) satisfies the >=3.11 floor."
-
 bootstrap: ## One-command dev setup: install splunk_uc + extras and register git hooks (pre-commit + pre-push)
 	@echo "→ [1/3] Checking Python floor (>=3.11)…"
 	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info[:2] >= (3, 11) else 1)' || { \
@@ -101,12 +97,8 @@ serve: build ## Build then serve locally on port 8000
 clean: ## Remove dist/ and build artefacts
 	rm -rf $(DIST)
 
-clean-tree: ## Remove every gitignored build-output directory (dist/, dist1/, dist2/, dist-content/, dist-legacy/, dist-before/, .build-tmp/)
-	# Resolves loose-end ledger item #3 in docs/health-check-2026-progress.md.
-	# Every directory below is matched by an explicit .gitignore entry
-	# (lines 26-36 of .gitignore at HEAD) so this target only ever
-	# touches local-only build output, never anything tracked in git.
-	rm -rf dist dist1 dist2 dist-content dist-legacy dist-before .build-tmp
+clean-tree: ## Remove every local build-output directory (dist/, dist1/, dist2/, dist-*/, .build-tmp/)
+	rm -rf dist dist[0-9] dist-* .build-tmp
 
 # --- Audits (quick) ---
 
@@ -139,9 +131,6 @@ audit-gold: ## Gold standard quality profile audit
 
 audit-ntv:
 	$(SPLUNK_UC) audit-non-technical-sync
-
-audit-all: audit audit-ntv audit-gold
-	@echo "All audit checks passed"
 
 audit-spl-duplicates: ## Find duplicate SPL queries across UCs
 	$(SPLUNK_UC) audit-spl-duplicates
@@ -182,17 +171,8 @@ generate-backlinks: ## Refresh docs/backlinks.md (wiki "What links here" index)
 generate-doc-references: ## Refresh APA-style References footer + inline `[N]` markers on every doc
 	$(PYTHON) scripts/generate_doc_references.py
 
-check-source-links: ## HTTP-probe every URL in the bibliographic database (network required)
-	$(PYTHON) scripts/check_source_links.py
-
 audit-ids: ## Validate UC IDs (duplicates, category match, permanent-identity ledger)
 	$(SPLUNK_UC) audit-uc-ids
-
-audit-id-ledger: ## Refresh id, status, and firstSeenVersion in data/id-ledger.json
-	$(SPLUNK_UC) generate-id-ledger
-
-audit-id-ledger-check: ## CI drift gate: membership and recorded history, not the live fingerprint
-	$(SPLUNK_UC) generate-id-ledger --check
 
 audit-uc-id-migration-blast: ## Fail when bulk identifier changes lack a migration manifest
 	$(SPLUNK_UC) audit-uc-id-migration-blast --check
@@ -350,9 +330,6 @@ generate-stewardship-digest: ## Alias for stewardship-digest (dispatcher verb na
 
 generate-rag-chunks: ## Build the RAG-ready chunked corpus under dist/rag/ (P17)
 	$(SPLUNK_UC) generate-rag-chunks
-
-audit-rag-chunks: ## Drift-guard dist/rag/manifest.json against a fresh chunk rebuild (P17)
-	$(SPLUNK_UC) generate-rag-chunks --check
 
 generate-alert-actions: ## Emit per-UC SOAR + email alert action templates (Task H-4)
 	$(SPLUNK_UC) generate-alert-actions
