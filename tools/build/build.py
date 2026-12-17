@@ -38,6 +38,7 @@ CI runs the full build twice and asserts byte-identical output.
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import os
 import re
 import shutil
@@ -769,6 +770,62 @@ def _run_check(args: argparse.Namespace) -> int:
     return 0
 
 
+# Stages that read the parsed catalogue and write disjoint paths under the
+# output directory. ``assets`` runs first and ``public`` onward runs after,
+# because those read or rewrite what these produce.
+_INDEPENDENT_STAGES = frozenset({"pages", "api", "search", "exports", "meta"})
+_FAN_OUT_TASKS: dict[str, Any] = {}
+
+
+def _fanned_worker(name: str, results: Any) -> None:
+    started = time.monotonic()
+    try:
+        _FAN_OUT_TASKS[name]()
+    except BaseException as exc:  # noqa: BLE001 - reported to the parent, which re-raises
+        results.put((name, -1, f"{type(exc).__name__}: {exc}"))
+        raise
+    results.put((name, round((time.monotonic() - started) * 1000), ""))
+
+
+def _fan_out_stages(stages: list[tuple[str, Any]]) -> dict[str, int]:
+    """Run independent stages in forked processes; return ``{name: duration_ms}``.
+
+    Returns an empty dict when fan-out is off (one stage, no ``fork``, a single
+    CPU, or ``SPLUNK_UC_BUILD_SERIAL=1``), and the caller runs them in order.
+    Workers are plain processes, not a pool, so a stage may start its own pool.
+    """
+    if (
+        len(stages) < 2
+        or (os.cpu_count() or 1) < 2
+        or os.environ.get("SPLUNK_UC_BUILD_SERIAL") == "1"
+        or "fork" not in multiprocessing.get_all_start_methods()
+    ):
+        return {}
+    ctx = multiprocessing.get_context("fork")
+    _FAN_OUT_TASKS.update(dict(stages))
+    results = ctx.SimpleQueue()
+    procs = [ctx.Process(target=_fanned_worker, args=(name, results)) for name, _ in stages]
+    try:
+        for proc in procs:
+            proc.start()
+        for proc in procs:
+            proc.join()
+    finally:
+        _FAN_OUT_TASKS.clear()
+    durations: dict[str, int] = {}
+    errors: list[str] = []
+    while not results.empty():
+        name, ms, err = results.get()
+        if err:
+            errors.append(f"{name}: {err}")
+        else:
+            durations[name] = ms
+    failed = [name for (name, _), proc in zip(stages, procs) if proc.exitcode != 0]
+    if failed or errors:
+        raise RuntimeError("build stage(s) failed: " + "; ".join(errors or failed))
+    return durations
+
+
 def _run_once(args: argparse.Namespace) -> int:
     opts = BuildOptions(
         out_dir=Path(args.out).resolve(),
@@ -816,8 +873,21 @@ def _run_once(args: argparse.Namespace) -> int:
         ("build_info", lambda: _stage_build_info(opts, catalog)),
         ("metrics", lambda: _stage_metrics(opts, catalog)),
     ]
+    _fanned: dict[str, int] = {}
+    for _name, _fn in _post_parse_stages:
+        if _name != "assets" or "assets" not in opts.only:
+            continue
+        _ts = time.monotonic()
+        _fn()
+        _fanned[_name] = round((time.monotonic() - _ts) * 1000)
+    _fanned |= _fan_out_stages(
+        [(n, f) for n, f in _post_parse_stages if n in _INDEPENDENT_STAGES and n in opts.only]
+    )
     for _name, _fn in _post_parse_stages:
         if _name not in opts.only:
+            continue
+        if _name in _fanned:
+            stage_telemetry.append({"stage": _name, "duration_ms": _fanned[_name]})
             continue
         _ts = time.monotonic()
         _fn()

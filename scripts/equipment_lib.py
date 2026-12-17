@@ -33,6 +33,7 @@ Public API:
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -124,6 +125,7 @@ def clear_cache() -> None:
     global _CACHE, _ID_INDEX
     _CACHE = None
     _ID_INDEX = None
+    _INDEX_CACHE.clear()
 
 
 def resolve_equipment_slug(slug: str) -> str:
@@ -219,6 +221,34 @@ def compile_patterns(equipment: Optional[List[Dict[str, Any]]] = None) -> List[P
     return out
 
 
+_TOKEN_RUN = re.compile(r"[a-z0-9]+")
+
+# Per patterns-list index: first alphanumeric run -> patterns that start with it.
+# Every pattern that matches as a whole token contains its first alphanumeric
+# run as a complete token of the haystack, so a haystack that lacks that token
+# cannot match the pattern. That makes the index a necessary condition and the
+# exact token_contains check below keeps the result identical to a full scan.
+_INDEX_CACHE: Dict[int, Tuple[List[Pattern], int, Dict[str, List[Pattern]], List[Pattern]]] = {}
+
+
+def _pattern_index(
+    patterns: List[Pattern],
+) -> Tuple[Dict[str, List[Pattern]], List[Pattern]]:
+    hit = _INDEX_CACHE.get(id(patterns))
+    if hit is not None and hit[0] is patterns and hit[1] == len(patterns):
+        return hit[2], hit[3]
+    by_token: Dict[str, List[Pattern]] = {}
+    keyless: List[Pattern] = []
+    for item in patterns:
+        run = _TOKEN_RUN.search(item[0])
+        if run is None:
+            keyless.append(item)
+        else:
+            by_token.setdefault(run.group(0), []).append(item)
+    _INDEX_CACHE[id(patterns)] = (patterns, len(patterns), by_token, keyless)
+    return by_token, keyless
+
+
 def match_equipment(
     text: str,
     patterns: List[Pattern],
@@ -254,7 +284,16 @@ def match_equipment(
     haystack = text.lower()
     eq_ids: Set[str] = set()
     model_compounds: Set[str] = set()
-    for pattern, eq_id, model_id in patterns:
+    if whole_token:
+        by_token, keyless = _pattern_index(patterns)
+        candidates: List[Pattern] = list(keyless)
+        for token in set(_TOKEN_RUN.findall(haystack)):
+            bucket = by_token.get(token)
+            if bucket:
+                candidates.extend(bucket)
+    else:
+        candidates = patterns
+    for pattern, eq_id, model_id in candidates:
         if len(pattern) < min_pattern_len:
             continue
         if pattern not in haystack:

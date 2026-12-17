@@ -27,6 +27,7 @@ Used by ``generators.equipment_tags`` (the tag writer) and
 from __future__ import annotations
 
 import fnmatch
+import functools
 import re
 import string
 from dataclasses import dataclass, field
@@ -233,8 +234,29 @@ def extract_spl_evidence(*spl_texts: str | None) -> SplEvidence:
     )
 
 
+@functools.lru_cache(maxsize=4096)
+def _glob_regex(globs: tuple[str, ...]) -> re.Pattern[str] | None:
+    if not globs:
+        return None
+    return re.compile("|".join(fnmatch.translate(g) for g in globs))
+
+
+_GLOB_BY_ID: dict[int, tuple[Any, int, re.Pattern[str] | None]] = {}
+
+
 def _glob_any(value: str, globs: Iterable[str]) -> bool:
-    return any(fnmatch.fnmatchcase(value, g) for g in globs)
+    if isinstance(globs, list):
+        hit = _GLOB_BY_ID.get(id(globs))
+        if hit is not None and hit[0] is globs and hit[1] == len(globs):
+            regex = hit[2]
+        else:
+            regex = _glob_regex(tuple(globs))
+            if len(_GLOB_BY_ID) > 20000:
+                _GLOB_BY_ID.clear()
+            _GLOB_BY_ID[id(globs)] = (globs, len(globs), regex)
+    else:
+        regex = _glob_regex(globs if isinstance(globs, tuple) else tuple(globs))
+    return regex is not None and regex.match(value) is not None
 
 
 def is_neutral_sourcetype(sourcetype: str) -> bool:
@@ -247,8 +269,30 @@ def is_peer_vendor_token(value: str) -> bool:
     return any(tok in v for tok in PEER_VENDOR_TOKENS)
 
 
+_BLOCK_MEMO: dict[int, tuple[Any, Any, dict[str, list[str]]]] = {}
+
+
+def clear_evidence_cache() -> None:
+    _BLOCK_MEMO.clear()
+
+
 def evidence_block(entry: dict[str, Any]) -> dict[str, list[str]]:
-    block = entry.get("evidence") or {}
+    """Lower-cased evidence lists for one registry entry (memoised per entry).
+
+    The memo is keyed on the entry and checked against the identity of its
+    ``evidence`` object, so replacing the evidence (as tests do) is seen at
+    once. Callers must not mutate the returned lists.
+    """
+    raw = entry.get("evidence")
+    hit = _BLOCK_MEMO.get(id(entry))
+    if hit is not None and hit[0] is entry and hit[1] is raw:
+        return hit[2]
+    block = _evidence_block(raw or {})
+    _BLOCK_MEMO[id(entry)] = (entry, raw, block)
+    return block
+
+
+def _evidence_block(block: dict[str, Any]) -> dict[str, list[str]]:
     return {
         k: [str(v).lower() for v in block.get(k) or []]
         for k in ("sourcetypes", "indexes", "macros")
@@ -260,6 +304,8 @@ def evidence_block(entry: dict[str, Any]) -> dict[str, list[str]]:
 
 def matches_evidence(ev: SplEvidence, block: dict[str, list[str]]) -> bool:
     """True when the search names a sourcetype, index or macro from ``block``."""
+    if not (ev.sourcetypes or ev.indexes or ev.macros):
+        return False
     return (
         any(_glob_any(s, block["sourcetypes"]) for s in ev.sourcetypes)
         or any(_glob_any(i, block["indexes"]) for i in ev.indexes)

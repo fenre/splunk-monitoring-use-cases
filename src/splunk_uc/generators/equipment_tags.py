@@ -254,6 +254,7 @@ def clear_tag_cache() -> None:
     """Drop the compiled matcher. Tests patch the registry after import."""
     global _ENGINE
     _ENGINE = None
+    _ev.clear_evidence_cache()
 
 
 def _engine() -> tuple[

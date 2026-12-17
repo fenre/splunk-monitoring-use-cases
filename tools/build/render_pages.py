@@ -37,6 +37,7 @@ asset bundle.
 from __future__ import annotations
 
 import json
+import multiprocessing
 import os
 import re
 from datetime import datetime, timezone
@@ -86,7 +87,7 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
     if reproducible:
         cats = sorted(cats, key=lambda c: c.get("i", 0))
 
-    n_uc = 0
+    uc_jobs: list[tuple[CatalogUC, CatalogCategory, CatalogSubcategory, str]] = []
     for cat in cats:
         cat_id = cat.get("i")
         if cat_id is None:
@@ -102,8 +103,9 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
             for uc in sub.get("u", []):
                 if not uc.get("i"):
                     continue
-                _emit_uc(uc, cat=cat, sub=sub, cat_slug=slug, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
-                n_uc += 1
+                uc_jobs.append((uc, cat, sub, slug))
+
+    _emit_ucs(uc_jobs, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
 
     _emit_regulations(
         catalog,
@@ -121,6 +123,55 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
 # ---------------------------------------------------------------------------
 # Per-page emitters
 # ---------------------------------------------------------------------------
+
+
+_PARALLEL_STATE: dict[str, Any] = {}
+_PARALLEL_MIN_JOBS = 400
+
+
+def _emit_uc_range(bounds: tuple[int, int]) -> int:
+    st = _PARALLEL_STATE
+    jobs = st["jobs"]
+    for uc, cat, sub, slug in jobs[bounds[0] : bounds[1]]:
+        _emit_uc(
+            uc,
+            cat=cat,
+            sub=sub,
+            cat_slug=slug,
+            out_dir=st["out_dir"],
+            ctx=st["ctx"],
+            reproducible=st["reproducible"],
+        )
+    return bounds[1] - bounds[0]
+
+
+def _emit_ucs(
+    jobs: list[tuple[CatalogUC, CatalogCategory, CatalogSubcategory, str]],
+    *,
+    out_dir: Path,
+    ctx: _helpers.RenderContext,
+    reproducible: bool,
+) -> None:
+    """Write every UC page. Pages are independent, so large catalogues fan out.
+
+    Workers are forked after the catalogue is parsed and read it through
+    module state, so nothing is pickled. Each worker writes its own files;
+    the bytes are identical to the serial path.
+    """
+    workers = min(os.cpu_count() or 1, 8)
+    if workers < 2 or len(jobs) < _PARALLEL_MIN_JOBS or "fork" not in multiprocessing.get_all_start_methods():
+        for uc, cat, sub, slug in jobs:
+            _emit_uc(uc, cat=cat, sub=sub, cat_slug=slug, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
+        return
+    _PARALLEL_STATE.update(jobs=jobs, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
+    chunk = max(1, len(jobs) // (workers * 8))
+    ranges = [(i, min(i + chunk, len(jobs))) for i in range(0, len(jobs), chunk)]
+    try:
+        with multiprocessing.get_context("fork").Pool(workers) as pool:
+            for _ in pool.imap_unordered(_emit_uc_range, ranges):
+                pass
+    finally:
+        _PARALLEL_STATE.clear()
 
 
 def _emit_uc(

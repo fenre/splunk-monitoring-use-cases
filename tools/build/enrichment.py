@@ -17,6 +17,7 @@ import glob
 import heapq
 import json
 import os
+import functools
 import re
 import sys
 import tempfile
@@ -6239,6 +6240,7 @@ _DS_GARBAGE = re.compile(
 )
 
 
+@functools.lru_cache(maxsize=None)
 def _classify_datasource(name):
     """Return the group name for a data source, or None if unclassified."""
     for group_name, patterns in DS_GROUPS:
