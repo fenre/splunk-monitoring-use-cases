@@ -206,15 +206,27 @@ jobs:
             dist/integrity.json
             dist/BUILD-INFO.json
 
-      - name: Setup Pages
+      # Same archive as actions/upload-pages-artifact (same flags and
+      # exclusions, minus the per-file -v log), uploaded with zip level 1.
+      # The action cannot set the level: the default deflate took about
+      # 23 s on the 1.5 GB tar. deploy-pages needs only the artifact name
+      # github-pages and a single file called artifact.tar.
+      - name: Pack Pages artifact
         if: github.event_name != 'pull_request'
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        run: |
+          tar --dereference --hard-dereference --directory dist \
+            -cf "$RUNNER_TEMP/artifact.tar" \
+            --exclude=.git --exclude=.github '--exclude=.[^/]*' .
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: dist
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
 
   # ============================================================================
   # Job 1: lint (~5 min budget)
