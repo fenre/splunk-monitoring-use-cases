@@ -5,7 +5,7 @@
 
 ## Work order
 
-Every task starts from `origin/main`, and its pull request is merged before the next task starts.
+Work lands directly on `main` in small commits; there are no long-lived branches or per-task pull requests. CI on `main` is the only gate, so never leave `main` red: if a commit breaks CI, `git revert` it first and fix forward second. Before changing workflows, the build, caching, or deploy, read [`smuc-ci-change`](.cursor/skills/smuc-ci-change/SKILL.md).
 
 ## What this repository is
 
@@ -153,6 +153,7 @@ Workflow skills under [`.cursor/skills/`](.cursor/skills/). Start with
 | `smuc-uc-author` | Creating or deepening UC JSON sidecars |
 | `smuc-lift` | Firewalled depth lift via `lift-score` / `lift-prompt` / `lift-validate` |
 | `smuc-build-audit` | Pre-PR `make build` / `make audit` / `sync-generated` |
+| `smuc-ci-change` | Editing workflows, the build, caching, runners, or the Pages deploy |
 | `smuc-release` | VERSION / CHANGELOG / release-notes cuts (ask before bumping) |
 | `smuc-parallel` | Worktrees, lanes, central-file serialisation, UC firewall |
 | `smuc-compliance-uc` | Regulatory / cat-22 compliance authoring overlay |
