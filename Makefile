@@ -546,24 +546,19 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	wave "$(PYTHON) scripts/generate_backlinks.py && $(PYTHON) scripts/generate_backlinks.py"; \
 	echo "==> generate-published-rollups: done"
 
-# api/v1 is generated after the rollups. The surface and the evidence packs read
-# each other's inputs, so they stay in order; the starter packs and the OSCAL
-# round trip share nothing with them and run beside that chain.
+# api/v1 is generated after the rollups, in order: the surface, the evidence
+# packs that read it, then the starter packs and the OSCAL round trip, which
+# read what those wrote and share nothing with each other.
 generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, evidence packs, starter packs, OSCAL round trip)
 	@set -u; \
+	$(SPLUNK_UC) generate-api-surface; \
+	$(SPLUNK_UC) generate-evidence-packs; \
 	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	i=0; \
-	for c in \
-	  "$(SPLUNK_UC) generate-api-surface && $(SPLUNK_UC) generate-evidence-packs" \
-	  "$(SPLUNK_UC) generate-starter-packs --validate" \
-	  "$(SPLUNK_UC) audit-oscal-roundtrip"; do \
-	  i=$$((i+1)); printf '%s\n' "$$c" > "$$tmp/$$i.cmd"; \
-	  ( eval "$$c" > "$$tmp/$$i.log" 2>&1; echo $$? > "$$tmp/$$i.rc" ) & \
-	done; \
+	( $(SPLUNK_UC) generate-starter-packs --validate > "$$tmp/starter.log" 2>&1; echo $$? > "$$tmp/starter.rc" ) & \
+	( $(SPLUNK_UC) audit-oscal-roundtrip > "$$tmp/oscal.log" 2>&1; echo $$? > "$$tmp/oscal.rc" ) & \
 	wait; fail=0; \
-	for n in $$(seq 1 $$i); do \
-	  echo "==> $$(sed -e 's#$(SPLUNK_UC) ##g' "$$tmp/$$n.cmd")"; \
-	  cat "$$tmp/$$n.log"; \
+	for n in starter oscal; do \
+	  echo "==> $$n"; cat "$$tmp/$$n.log"; \
 	  [ "$$(cat "$$tmp/$$n.rc")" = "0" ] || fail=1; \
 	done; \
 	[ $$fail -eq 0 ] || { echo "generate-api-v1: a command above failed"; exit 1; }; \
