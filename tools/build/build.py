@@ -346,7 +346,6 @@ _PROJECT_STATIC_FILES = (
     "compliance-story.html",
     "api-docs.html",
     "graph.html",
-    "graph-data.json",
     "docs.html",
     "guide-reader.js",
     "non-technical-view.js",

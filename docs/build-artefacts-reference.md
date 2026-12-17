@@ -135,8 +135,7 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/regulatory-primer.html` | Plain-language regulatory primer reader. |
 | `dist/scorecard.html` | Catalogue [scorecard](scorecard.md). |
 | `dist/scorecard.json` | Scorecard data backing the page. |
-| `dist/graph.html` | Interactive [knowledge graph](knowledge-graph-guide.md). |
-| `dist/graph-data.json` | Graph nodes and edges. |
+| `dist/graph.html` | Redirect stub to `regulatory-primer.html` (knowledge graph retired). |
 | `dist/api-docs.html` | OpenAPI viewer ([API Docs Page](api-docs-guide.md)). |
 | `dist/docs.html` | Documentation hub. |
 | `dist/guide-reader.html` + `dist/guide-reader.js` | Markdown reader for the docs hub. |
@@ -146,8 +145,7 @@ For embedding patterns, see [Embedding](embedding.md).
 Per `_PROJECT_STATIC_FILES` in `tools/build/build.py`, the build copies
 through to `dist/`:
 
-`index.html`, `scorecard.html`, `scorecard.json`, `graph.html`,
-`graph-data.json`, `docs.html`, `clause-navigator.html`,
+`index.html`, `scorecard.html`, `scorecard.json`, `graph.html` (redirect), `docs.html`, `clause-navigator.html`,
 `compliance-story.html`, `regulatory-primer.html`, `api-docs.html`,
 `non-technical-view.js`, `docs-uc-map.js`, `provenance.json`,
 `provenance.js`, `mitre_techniques.json`, `recently-added.json`,

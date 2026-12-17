@@ -1,5 +1,7 @@
 # Knowledge Graph — User Guide
 
+> **Retired.** The interactive knowledge graph (`graph.html`) is no longer part of the site chrome. `graph.html` now redirects to the [Regulatory Primer](../regulatory-primer.html). This guide is kept for historical context.
+
 The [Knowledge Graph](../graph.html) is an interactive visualisation of
 the catalogue: 7,300+ use cases as nodes, with edges connecting them to
 their categories, equipment, CIM models, MITRE techniques, regulations,

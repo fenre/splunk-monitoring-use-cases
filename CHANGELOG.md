@@ -25,6 +25,12 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Retire the knowledge graph from site chrome.** The primary nav slot
+  that pointed at `graph.html` now opens **Regulations**
+  (`regulatory-primer.html`). `graph.html` is a redirect stub; the
+  docs tool card and footer links are gone. The graph had drifted
+  (zero equipment nodes after the equipment-tag cleanup) and was a weak
+  peer of Catalog / Documentation.
 - **"How to Start Implementing" opens by default.** The overview
   roadmap stays expanded unless the visitor collapses it; that preference
   persists in `localStorage` (`smuc-roadmap-collapsed`).
