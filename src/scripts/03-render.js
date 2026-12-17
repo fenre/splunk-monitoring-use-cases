@@ -728,20 +728,20 @@ function ntVizMockups(vizStr) {
   if (!vizStr) return '';
   var v = vizStr.toLowerCase();
   var panels = [];
-  var cb = 'var(--cisco-blue)';
+  var cb = 'var(--brand-green)';
   var ct = 'var(--text-tertiary)';
   var cs = 'var(--text-secondary)';
   var cp = 'var(--text-primary)';
   var bd = 'var(--border-default)';
   var bg = 'var(--bg-page)';
   var be = 'var(--bg-elevated)';
-  var cg = 'var(--cisco-green)';
-  var cr = 'var(--cisco-red)';
+  var cg = 'var(--brand-green)';
+  var cr = 'var(--status-red)';
   if (v.indexOf('line chart') !== -1 || v.indexOf('timechart') !== -1) {
     panels.push({ title: 'Trend over time', svg: '<svg viewBox="0 0 240 100" class="ntviz-svg"><rect x="0" y="0" width="240" height="100" rx="4" fill="' + bg + '"/><line x1="30" y1="10" x2="30" y2="85" stroke="' + bd + '" stroke-width="1"/><line x1="30" y1="85" x2="230" y2="85" stroke="' + bd + '" stroke-width="1"/><polyline points="35,70 65,55 95,60 125,35 155,45 185,25 215,30" fill="none" stroke="' + cb + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="35,75 65,68 95,72 125,58 155,62 185,50 215,55" fill="none" stroke="' + ct + '" stroke-width="1.5" stroke-dasharray="4,3" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/><text x="30" y="96" fill="' + ct + '" font-size="7">Time</text></svg>' });
   }
   if (v.indexOf('area chart') !== -1) {
-    panels.push({ title: 'Usage over time', svg: '<svg viewBox="0 0 240 100" class="ntviz-svg"><rect x="0" y="0" width="240" height="100" rx="4" fill="' + bg + '"/><line x1="30" y1="10" x2="30" y2="85" stroke="' + bd + '" stroke-width="1"/><line x1="30" y1="85" x2="230" y2="85" stroke="' + bd + '" stroke-width="1"/><path d="M35,70 L65,50 L95,55 L125,35 L155,40 L185,30 L215,35 L215,85 L35,85 Z" fill="rgba(4,159,217,0.2)" stroke="' + cb + '" stroke-width="2"/></svg>' });
+    panels.push({ title: 'Usage over time', svg: '<svg viewBox="0 0 240 100" class="ntviz-svg"><rect x="0" y="0" width="240" height="100" rx="4" fill="' + bg + '"/><line x1="30" y1="10" x2="30" y2="85" stroke="' + bd + '" stroke-width="1"/><line x1="30" y1="85" x2="230" y2="85" stroke="' + bd + '" stroke-width="1"/><path d="M35,70 L65,50 L95,55 L125,35 L155,40 L185,30 L215,35 L215,85 L35,85 Z" fill="rgba(101,166,55,0.2)" stroke="' + cb + '" stroke-width="2"/></svg>' });
   }
   if (v.indexOf('bar chart') !== -1 || v.indexOf('column chart') !== -1) {
     panels.push({ title: 'Comparison', svg: '<svg viewBox="0 0 240 100" class="ntviz-svg"><rect x="0" y="0" width="240" height="100" rx="4" fill="' + bg + '"/><line x1="30" y1="85" x2="230" y2="85" stroke="' + bd + '" stroke-width="1"/><rect x="45" y="30" width="22" height="55" rx="2" fill="' + cb + '" opacity="0.8"/><rect x="80" y="45" width="22" height="40" rx="2" fill="' + cb + '" opacity="0.65"/><rect x="115" y="20" width="22" height="65" rx="2" fill="' + cb + '" opacity="0.9"/><rect x="150" y="55" width="22" height="30" rx="2" fill="' + cb + '" opacity="0.5"/><rect x="185" y="40" width="22" height="45" rx="2" fill="' + cb + '" opacity="0.7"/></svg>' });
@@ -757,7 +757,7 @@ function ntVizMockups(vizStr) {
   }
   if (v.indexOf('heatmap') !== -1) {
     var cells = '';
-    var colors = ['rgba(4,159,217,0.15)','rgba(4,159,217,0.3)','rgba(4,159,217,0.5)','rgba(4,159,217,0.7)','rgba(4,159,217,0.9)','rgba(229,57,53,0.6)','rgba(229,57,53,0.3)'];
+    var colors = ['rgba(101,166,55,0.15)','rgba(101,166,55,0.3)','rgba(101,166,55,0.5)','rgba(101,166,55,0.7)','rgba(101,166,55,0.9)','rgba(229,57,53,0.6)','rgba(229,57,53,0.3)'];
     for (var r = 0; r < 4; r++) { for (var c = 0; c < 8; c++) { cells += '<rect x="' + (30 + c * 25) + '" y="' + (15 + r * 18) + '" width="22" height="15" rx="2" fill="' + colors[(r * 8 + c + r * 3) % colors.length] + '"/>'; } }
     panels.push({ title: 'Heatmap', svg: '<svg viewBox="0 0 240 100" class="ntviz-svg"><rect x="0" y="0" width="240" height="100" rx="4" fill="' + bg + '"/>' + cells + '</svg>' });
   }

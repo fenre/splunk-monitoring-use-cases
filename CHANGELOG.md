@@ -25,6 +25,12 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Site chrome uses classic Splunk green instead of Cisco blue.** Design
+  tokens (`--brand-green` family, mint accent), headers, links, badges, and
+  secondary surfaces (`docs`, scorecard, primer, clause navigator, compliance
+  story, data-sizing) share one green palette with Source Sans 3 / Source Code
+  Pro. Theme preference keys are `smuc-theme` / `smuc-nontech` with a one-time
+  read fallback from the old `cisco-ui-*` keys.
 - **The `splunk` equipment tag means Splunk's own telemetry, and industry
   verticals are no longer equipment.** `splunk` now comes only from the
   search reading `_internal`, `_audit`, `_introspection`, `splunkd` or

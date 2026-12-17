@@ -90,7 +90,7 @@ function _appendEquipmentModelOption(ms, model) {
 function _makeInventoryLink(label) {
   var a = document.createElement('a');
   a.href = '#';
-  a.style.color = 'var(--cisco-blue)';
+  a.style.color = 'var(--brand-green)';
   a.style.textDecoration = 'underline';
   a.textContent = String(label);
   a.addEventListener('click', function(ev) {

@@ -21,8 +21,8 @@ CONTENT_DIR = Path(__file__).resolve().parent.parent / "content"
 CATEGORY_DIRS = sorted(CONTENT_DIR.glob("cat-*"))
 
 PILLAR_COLORS = {
-    "Observability": "#049FD9",
-    "IT Operations": "#6BA32A",
+    "Observability": "#65A637",
+    "IT Operations": "#65A637",
     "Security":      "#C24632",
     "Platform":      "#D9B216",
 }
@@ -194,7 +194,7 @@ def build_graph(categories, ucs):
             "id": nid,
             "label": meta["name"],
             "type": "category",
-            "color": PILLAR_COLORS.get(pillar_name, "#049FD9"),
+            "color": PILLAR_COLORS.get(pillar_name, "#65A637"),
             "size": 10 + min(uc_count / 30, 18),
             "ucCount": uc_count,
             "pillar": pillar_name,
@@ -263,7 +263,7 @@ def build_graph(categories, ucs):
             "id": nid,
             "label": cm.replace("_", " "),
             "type": "cim",
-            "color": "#04A4B0",
+            "color": "#65A637",
             "size": 4 + min(count / 40, 10),
             "ucCount": count,
         })

@@ -974,7 +974,7 @@ function selectCat(id, skipHash) {
 
 function setNonTechnicalView(on) {
   nonTechnicalView = on;
-  try { localStorage.setItem('cisco-ui-nontech', on ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem('smuc-nontech', on ? '1' : '0'); } catch (e) {}
   document.body.classList.toggle('non-technical-view', on);
   var bT = document.getElementById('view-tech');
   var bN = document.getElementById('view-nontech');
@@ -1163,7 +1163,7 @@ function toggleColorblind() {
 function toggleTheme() {
   document.documentElement.classList.toggle('dark');
   var d = document.documentElement.classList.contains('dark');
-  try { localStorage.setItem('cisco-ui-theme', d ? 'dark' : 'light'); } catch (e) {}
+  try { localStorage.setItem('smuc-theme', d ? 'dark' : 'light'); } catch (e) {}
   document.getElementById('theme-label').textContent = d ? 'Light' : 'Dark';
   var ico = document.getElementById('theme-ico');
   if (ico) ico.textContent = d ? '☀' : '☾';
@@ -1272,7 +1272,7 @@ function _updateSizingTray() {
           var aDs = document.createElement('a');
           aDs.href = _dataSizingURL('');
           aDs.target = '_blank';
-          aDs.style.color = 'var(--cisco-blue)';
+          aDs.style.color = 'var(--brand-green)';
           aDs.style.textDecoration = 'underline';
           aDs.textContent = 'Data Sizing Tool';
           span.appendChild(aDs);
@@ -1364,7 +1364,7 @@ function initApp() {
     }
   } catch (e3) {}
   try {
-    if (localStorage.getItem('cisco-ui-nontech') === '1') setNonTechnicalView(true);
+    if ((localStorage.getItem('smuc-nontech')||localStorage.getItem('cisco-ui-nontech')) === '1') setNonTechnicalView(true);
   } catch (e4) {}
   document.body.classList.toggle('fun-stuff-hidden', !showFunStuff);
   try {

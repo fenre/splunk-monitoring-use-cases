@@ -20,22 +20,22 @@ from __future__ import annotations
 PAGE_CSS = """
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#F7F7F7, #0F1214);
-  --bg-soft: light-dark(#F0F1F2, #171B20);
-  --bg-card: light-dark(#FFFFFF, #23282E);
-  --fg: light-dark(#23282E, #E8EBF1);
-  --fg-soft: light-dark(#464C54, #D0D4D9);
-  --fg-muted: light-dark(#656C75, #979FA8);
-  --accent: light-dark(#1D69CC, #649EF5);
-  --accent-soft: light-dark(#e8f0fc, #1a2840);
+  --bg: light-dark(#F4F5F2, #0C0F0D);
+  --bg-soft: light-dark(#EEF0EB, #101512);
+  --bg-card: light-dark(#FFFFFF, #161B18);
+  --fg: light-dark(#14181C, #EEF2EC);
+  --fg-soft: light-dark(#3D4650, #B7C0B8);
+  --fg-muted: light-dark(#6A7380, #879188);
+  --accent: light-dark(#197301, #9ED36A);
+  --accent-soft: light-dark(#eef6e6, #1a2818);
   --accent-fg: #FFFFFF;
-  --border: light-dark(#E1E4E8, #464C54);
-  --code-bg: light-dark(#F0F1F2, #171B20);
+  --border: light-dark(#D9DDD6, #2C342E);
+  --code-bg: light-dark(#EEF0EB, #101512);
   --crit-bg: light-dark(#fde2dc, #4a1e16);
   --high-bg: light-dark(#fde9d8, #4a3018);
   --med-bg:  light-dark(#fdf3d8, #4a4018);
   --low-bg:  light-dark(#dff5e6, #1a3a25);
-  --bg-header: #003B8A;
+  --bg-header: #115000;
   --max-w: 64rem;
   --radius: 8px;
 }
@@ -44,8 +44,7 @@ html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
-               "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Source Sans 3', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-size: 16px; line-height: 1.55;
   color: var(--fg); background: var(--bg);
   text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased;
@@ -58,8 +57,9 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lede { font-size: 1.125rem; color: var(--fg-soft); max-width: 42rem;
   margin: 0.75rem 0 1rem; }
 header.site {
-  background: var(--bg-header); border-bottom: none;
+  background: var(--bg-header); border-bottom: 3px solid #65A637;
   padding: 0 1rem; height: 56px;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.14);
 }
 footer.site {
   background: var(--bg-soft); border-top: 1px solid var(--border);

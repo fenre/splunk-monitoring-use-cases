@@ -648,7 +648,7 @@
         <h3 style="margin-top:20px; font-size:13px; font-weight:700; color:var(--text-secondary);">Bytes per Tag/Topic (JSON event)</h3>
         <div class="detail-range">
           <div class="range-box"><div class="rl">Low</div><div class="rv">${formatBytes(s.bytes_per_tag.low)}</div></div>
-          <div class="range-box" style="border-color:var(--cisco-blue);"><div class="rl">Typical</div><div class="rv">${formatBytes(s.bytes_per_tag.typical)}</div></div>
+          <div class="range-box" style="border-color:var(--brand-green);"><div class="rl">Typical</div><div class="rv">${formatBytes(s.bytes_per_tag.typical)}</div></div>
           <div class="range-box"><div class="rl">High</div><div class="rv">${formatBytes(s.bytes_per_tag.high)}</div></div>
         </div>
         <div class="detail-row" style="margin-top:16px;"><span class="detail-label">Default Tags</span><span class="detail-value">${s.default_tags}</span></div>
@@ -660,13 +660,13 @@
         <h3 style="margin-top:20px; font-size:13px; font-weight:700; color:var(--text-secondary);">Bytes per Event</h3>
         <div class="detail-range">
           <div class="range-box"><div class="rl">Low</div><div class="rv">${formatBytes(s.bytes_per_event.low)}</div></div>
-          <div class="range-box" style="border-color:var(--cisco-blue);"><div class="rl">Typical</div><div class="rv">${formatBytes(s.bytes_per_event.typical)}</div></div>
+          <div class="range-box" style="border-color:var(--brand-green);"><div class="rl">Typical</div><div class="rv">${formatBytes(s.bytes_per_event.typical)}</div></div>
           <div class="range-box"><div class="rl">High</div><div class="rv">${formatBytes(s.bytes_per_event.high)}</div></div>
         </div>
         <h3 style="margin-top:20px; font-size:13px; font-weight:700; color:var(--text-secondary);">Events/sec per Endpoint</h3>
         <div class="detail-range">
           <div class="range-box"><div class="rl">Low</div><div class="rv">${s.eps_per_endpoint.low}</div></div>
-          <div class="range-box" style="border-color:var(--cisco-blue);"><div class="rl">Typical</div><div class="rv">${s.eps_per_endpoint.typical}</div></div>
+          <div class="range-box" style="border-color:var(--brand-green);"><div class="rl">Typical</div><div class="rv">${s.eps_per_endpoint.typical}</div></div>
           <div class="range-box"><div class="rl">High</div><div class="rv">${s.eps_per_endpoint.high}</div></div>
         </div>
         <div class="detail-row" style="margin-top:16px;"><span class="detail-label">Default Endpoints</span><span class="detail-value">${s.default_endpoints}</span></div>
@@ -676,10 +676,10 @@
     if (s.notes) html += `<div class="notes-box"><strong>Sizing Notes:</strong> ${s.notes}</div>`;
 
     if (s.related_uc_ids && s.related_uc_ids.length > 0) {
-      html += `<div class="notes-box" style="margin-top:12px; border-color:var(--cisco-blue);">`;
+      html += `<div class="notes-box" style="margin-top:12px; border-color:var(--brand-green);">`;
       html += `<strong>Related Use Cases:</strong> `;
       html += s.related_uc_ids.map(id =>
-        `<a href="../../#uc-${id}" target="_blank" rel="noopener" style="color:var(--cisco-blue); text-decoration:none; margin-right:8px;" title="Open UC-${id} in Use Case Catalog">UC-${id}</a>`
+        `<a href="../../#uc-${id}" target="_blank" rel="noopener" style="color:var(--brand-green); text-decoration:none; margin-right:8px;" title="Open UC-${id} in Use Case Catalog">UC-${id}</a>`
       ).join('');
       html += `</div>`;
     }
@@ -1041,7 +1041,7 @@
   function toggleTheme() {
     document.documentElement.classList.toggle('dark');
     var d = document.documentElement.classList.contains('dark');
-    try { localStorage.setItem('cisco-ui-theme', d ? 'dark' : 'light'); } catch (e) {}
+    try { localStorage.setItem('smuc-theme', d ? 'dark' : 'light'); } catch (e) {}
     applyTheme();
   }
 

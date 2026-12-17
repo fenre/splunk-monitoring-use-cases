@@ -11,7 +11,7 @@ stage swaps the source `index.html`'s inline `<style>` block for a
 
 | File                   | Bytes  | Owns                                                        |
 | ---------------------- | -----: | ----------------------------------------------------------- |
-| `01-tokens.css`        |  ~3 KB | CSS custom properties (`--cisco-blue`, …), dark + colour-blind themes |
+| `01-tokens.css`        |  ~3 KB | CSS custom properties (`--brand-green`, …), dark + colour-blind themes |
 | `02-base.css`          |  ~0.5 KB | Reset, body defaults, `:focus-visible`, `<a>`, `<button>`  |
 | `03-components.css`    | ~55 KB | All component styles: header, sidebar, cards, panels, modals, tables |
 | `04-print.css`         |  ~0.7 KB | `@media print` overrides + non-technical-view modifiers     |

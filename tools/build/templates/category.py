@@ -304,7 +304,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{description}">
-<meta name="theme-color" content="#003B8A" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#115000" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0F1214" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="{canonical}">
 <link rel="alternate" type="application/json" href="{json_alt}" title="JSON twin">
