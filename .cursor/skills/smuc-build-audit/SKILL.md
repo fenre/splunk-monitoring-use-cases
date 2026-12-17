@@ -59,7 +59,6 @@ PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 | ID add/remove | `generate-id-ledger --check`, `audit-uc-ids` |
 | MCP tools | `audit-mcp-tool-schemas` |
 | Non-technical copy | `audit-non-technical-sync` |
-| Docs counts / DESIGN | `audit-doc-counts`, `audit-design-doc-freshness` |
 
 ## Full suite
 
