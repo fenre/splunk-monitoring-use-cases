@@ -25,6 +25,9 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **"How to Start Implementing" opens by default.** The overview
+  roadmap stays expanded unless the visitor collapses it; that preference
+  persists in `localStorage` (`smuc-roadmap-collapsed`).
 - **Drop the overview "New here?" help banner.** The header **How to use**
   control still opens the same guide; the duplicate callout on the landing
   strip is gone.
