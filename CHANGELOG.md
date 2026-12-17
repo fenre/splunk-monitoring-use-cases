@@ -25,6 +25,10 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Dark mode is the site-wide default.** Interactive pages boot dark
+  unless `localStorage['smuc-theme']` (or the legacy `cisco-ui-theme`
+  key) is explicitly `light`. Static SSG pages use `color-scheme: dark`
+  so generated UC / category / landing / regulation pages match.
 - **One shared site header across Catalog, Docs, Regulations, and tools.**
   `docs.html` is the visual source of truth: same brand mark
   ("Use Case Catalog" / Community Reference), Catalog · Documentation ·

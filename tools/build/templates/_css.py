@@ -6,9 +6,9 @@ raw / ~1.5 KB gzipped. The richer SPA bundle at
 ``/assets/styles.<hash>.css`` is loaded only by ``/browse/``.
 
 Tokens use ``light-dark()`` so we don't need a JS theme switcher on
-static pages — the browser's ``prefers-color-scheme`` is the source of
-truth. ``prefers-reduced-motion`` is honoured for scroll behaviour and
-hover transitions.
+static pages. The used scheme defaults to dark (``color-scheme: dark``)
+to match the interactive surfaces; ``prefers-reduced-motion`` is
+honoured for scroll behaviour and hover transitions.
 
 The class names mirror what ``templates/{uc,category,landing,regulation}.py``
 emit; keep the two in sync when adding sections.
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 PAGE_CSS = """
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: light-dark(#F4F5F2, #0C0F0D);
   --bg-soft: light-dark(#EEF0EB, #101512);
   --bg-card: light-dark(#FFFFFF, #161B18);
