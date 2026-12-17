@@ -25,6 +25,10 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Catalogue chrome is quieter, closer to docs/primer.** Flat KPI and
+  category surfaces (border only, no lift shadows), rectangular search and
+  filter chips instead of pill soup, quieter header tools, and a thin green
+  accent bar under the site header across catalogue and secondary pages.
 - **Site chrome uses classic Splunk green instead of Cisco blue.** Design
   tokens (`--brand-green` family, mint accent), headers, links, badges, and
   secondary surfaces (`docs`, scorecard, primer, clause navigator, compliance
