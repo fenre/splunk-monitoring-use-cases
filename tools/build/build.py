@@ -341,6 +341,7 @@ _PROJECT_STATIC_FILES = (
     "scorecard.html",
     "scorecard.json",
     "regulatory-primer.html",
+    "regulations.html",
     "guide-reader.html",
     "clause-navigator.html",
     "compliance-story.html",

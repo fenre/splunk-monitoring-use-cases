@@ -23,6 +23,15 @@ the release notes block in `index.html` by hand.
   nothing imported it, and it pulled in a vulnerable zod. jsdom stays
   on 30.0.1 and axe-core on 4.13.0.
 
+### Added
+
+- **`regulations.html` — Regulations catalogue hub.** Browse every
+  framework the catalogue maps monitoring to: region / topic / depth
+  filters, priority-weighted coverage meters, and a NIS2 clause-level
+  worked example. Ships with the shared green docs chrome; the
+  plain-language primer stays at `regulatory-primer.html` as a secondary
+  surface (header Primer chip + footer).
+
 ### Changed
 
 - **Dark mode is the site-wide default.** Interactive pages boot dark
@@ -36,12 +45,10 @@ the release notes block in `index.html` by hand.
   theme / action chips, green header accent, and matching header
   spacing. Catalog and every secondary page now use that chrome so
   links and buttons render the same throughout.
-- **Retire the knowledge graph from site chrome.** The primary nav slot
-  that pointed at `graph.html` now opens **Regulations**
-  (`regulatory-primer.html`). `graph.html` is a redirect stub; the
-  docs tool card and footer links are gone. The graph had drifted
-  (zero equipment nodes after the equipment-tag cleanup) and was a weak
-  peer of Catalog / Documentation.
+- **Header Regulations opens the regulations catalogue.** Catalog ·
+  Documentation · Regulations now points at `regulations.html` (the hub),
+  not the primer reader. `graph.html` redirects there; docs hub gains a
+  Regulations tool card beside the primer.
 - **"How to Start Implementing" opens by default.** The overview
   roadmap stays expanded unless the visitor collapses it; that preference
   persists in `localStorage` (`smuc-roadmap-collapsed`).
