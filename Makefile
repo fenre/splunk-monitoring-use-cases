@@ -453,26 +453,38 @@ sync-generated: _require-py311 ## Run every cascade-style generator (write-mode)
 	@$(PYTHON) scripts/generate_doc_references.py
 	@echo "==> sync-generated: done"
 
+# The --check gates only read, so they run side by side. Output is buffered
+# per gate and printed in a fixed order, so a failure log reads the same as a
+# serial run.
 sync-generated-check: _require-py311 ## CI drift gate — run every cascade generator with --check (exits non-zero on drift)
-	@set -e; \
-	failed=0; \
+	@set -u; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	i=0; \
 	for step in \
-	  "generate-equipment-tags --check" \
-	  "generate-grandma-explanations --check" \
-	  "migrate-cat22-ntv --check" \
-	  "audit-prerequisites --check" \
-	  "audit-compliance-gaps --check" \
-	  "audit-sandbox-validation --check" \
-	  "generate-evidence-packs --check" \
-	  "generate-mapping-ledger --check" \
-	  "generate-recommender-app --check"; do \
-	  echo "==> $$step"; \
-	  $(SPLUNK_UC) $$step || { failed=1; echo "    DRIFT in: $$step"; }; \
+	  "$(SPLUNK_UC) generate-equipment-tags --check" \
+	  "$(SPLUNK_UC) generate-grandma-explanations --check" \
+	  "$(SPLUNK_UC) migrate-cat22-ntv --check" \
+	  "$(SPLUNK_UC) audit-prerequisites --check" \
+	  "$(SPLUNK_UC) audit-compliance-gaps --check" \
+	  "$(SPLUNK_UC) audit-sandbox-validation --check" \
+	  "$(SPLUNK_UC) generate-evidence-packs --check" \
+	  "$(SPLUNK_UC) generate-mapping-ledger --check" \
+	  "$(SPLUNK_UC) generate-recommender-app --check" \
+	  "$(PYTHON) scripts/generate_backlinks.py --check" \
+	  "$(PYTHON) scripts/generate_doc_references.py --check"; do \
+	  i=$$((i+1)); \
+	  printf '%s\n' "$$step" > "$$tmp/$$i.cmd"; \
+	  ( eval "$$step" > "$$tmp/$$i.log" 2>&1; echo $$? > "$$tmp/$$i.rc" ) & \
 	done; \
-	echo "==> generate-backlinks --check"; \
-	$(PYTHON) scripts/generate_backlinks.py --check || { failed=1; echo "    DRIFT in: generate-backlinks"; }; \
-	echo "==> generate-doc-references --check"; \
-	$(PYTHON) scripts/generate_doc_references.py --check || { failed=1; echo "    DRIFT in: generate-doc-references"; }; \
+	wait; \
+	failed=0; \
+	for n in $$(seq 1 $$i); do \
+	  echo "==> $$(sed -e 's#^$(SPLUNK_UC) ##' -e 's#^$(PYTHON) ##' "$$tmp/$$n.cmd")"; \
+	  cat "$$tmp/$$n.log"; \
+	  if [ "$$(cat "$$tmp/$$n.rc")" != "0" ]; then \
+	    failed=1; echo "    DRIFT in: $$(sed -e 's#^$(SPLUNK_UC) ##' -e 's#^$(PYTHON) ##' "$$tmp/$$n.cmd")"; \
+	  fi; \
+	done; \
 	if [ $$failed -ne 0 ]; then \
 	  echo ""; \
 	  echo "FAIL: one or more sync-generated --check gates detected drift."; \
@@ -485,37 +497,77 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 # They are gitignored. CI sets SOURCE_DATE_EPOCH to the HEAD commit time.
 # Locally the generators read that same commit time from git. The fixed
 # fallback dates apply only when git is not available.
+# Three waves. Inside a wave the commands share no inputs, so they run side by
+# side; a wave ends before the next starts because a later command reads an
+# earlier one's output:
+#   wave 2  evidence packs read the compliance reports, the recommender app reads
+#           the packs, and the license inventory lists the app's vendored LICENSE;
+#           the scorecard, the review report and the perf/a11y audit read the
+#           provenance and mapping files
+#   wave 3  backlinks index every doc on disk, itself included, so they run
+#           last and twice
+# Each command's output is buffered and printed in order, so a log reads like a
+# serial run.
 generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups the build copies into dist/
-	@$(SPLUNK_UC) generate-equipment-app-map
-	@$(SPLUNK_UC) generate-cisco-coverage
-	@$(SPLUNK_UC) audit-prerequisites --write-report
-	@$(SPLUNK_UC) audit-compliance-gaps
-	@$(SPLUNK_UC) audit-sandbox-validation
-	@$(PYTHON) scripts/simulate_controltest.py
-	@$(SPLUNK_UC) audit-splunk-version-matrix
-	@$(PYTHON) scripts/generate_doc_references.py --only docs/splunk-version-matrix.md
-	@$(SPLUNK_UC) audit-compliance-mappings
-	@$(SPLUNK_UC) generate-evidence-packs
-	@$(SPLUNK_UC) generate-recommender-app
-	@$(SPLUNK_UC) audit-splunk-cloud-compat
-	@$(PYTHON) scripts/build_provenance.py
-	@$(PYTHON) scripts/samples_index.py
-	@$(SPLUNK_UC) generate-scorecard
-	@$(SPLUNK_UC) generate-uc-review-report
-	@# Resolves every dependency in pyproject.toml and mcp/pyproject.toml:
-	@# needs pip install -e ".[audits,test,dev]" and pip install -e mcp/.
-	@$(SPLUNK_UC) audit-license-inventory --write
-	@# --write only warns on a licence that is not on the allowlist; --check fails.
-	@$(SPLUNK_UC) audit-license-inventory --check
-	@# Needs npm ci in apps/web; the cat-22 block is then rewritten from Python.
-	@( cd apps/web && npm run --silent emit:legacy )
-	@$(SPLUNK_UC) migrate-cat22-ntv
-	@# Needs npm ci at the repo root (axe-core + jsdom) and provenance.js.
-	@$(SPLUNK_UC) audit-perf-a11y
-	@# Backlinks index every doc on disk, itself included, so they run last and twice.
-	@$(PYTHON) scripts/generate_backlinks.py
-	@$(PYTHON) scripts/generate_backlinks.py
-	@echo "==> generate-published-rollups: done"
+	@set -u; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	wave() { \
+	  i=0; rm -f "$$tmp"/*.cmd "$$tmp"/*.log "$$tmp"/*.rc; \
+	  for c in "$$@"; do \
+	    i=$$((i+1)); printf '%s\n' "$$c" > "$$tmp/$$i.cmd"; \
+	    ( eval "$$c" > "$$tmp/$$i.log" 2>&1; echo $$? > "$$tmp/$$i.rc" ) & \
+	  done; \
+	  wait; fail=0; \
+	  for n in $$(seq 1 $$i); do \
+	    echo "==> $$(sed -e 's#^$(SPLUNK_UC) ##' -e 's#^$(PYTHON) ##' "$$tmp/$$n.cmd")"; \
+	    cat "$$tmp/$$n.log"; \
+	    [ "$$(cat "$$tmp/$$n.rc")" = "0" ] || fail=1; \
+	  done; \
+	  [ $$fail -eq 0 ] || { echo "generate-published-rollups: a command above failed"; exit 1; }; \
+	}; \
+	wave \
+	  "$(SPLUNK_UC) generate-equipment-app-map" \
+	  "$(SPLUNK_UC) generate-cisco-coverage" \
+	  "$(SPLUNK_UC) audit-prerequisites --write-report" \
+	  "$(SPLUNK_UC) audit-compliance-gaps" \
+	  "$(SPLUNK_UC) audit-sandbox-validation" \
+	  "$(PYTHON) scripts/simulate_controltest.py" \
+	  "$(SPLUNK_UC) audit-splunk-version-matrix && $(PYTHON) scripts/generate_doc_references.py --only docs/splunk-version-matrix.md" \
+	  "$(SPLUNK_UC) audit-compliance-mappings" \
+	  "$(SPLUNK_UC) audit-splunk-cloud-compat" \
+	  "$(PYTHON) scripts/build_provenance.py" \
+	  "$(PYTHON) scripts/samples_index.py" \
+	  "( cd apps/web && npm run --silent emit:legacy ) && $(SPLUNK_UC) migrate-cat22-ntv"; \
+	wave \
+	  "$(SPLUNK_UC) generate-evidence-packs && $(SPLUNK_UC) generate-recommender-app && $(SPLUNK_UC) audit-license-inventory --write && $(SPLUNK_UC) audit-license-inventory --check" \
+	  "$(SPLUNK_UC) generate-scorecard" \
+	  "$(SPLUNK_UC) generate-uc-review-report" \
+	  "$(SPLUNK_UC) audit-perf-a11y"; \
+	wave "$(PYTHON) scripts/generate_backlinks.py && $(PYTHON) scripts/generate_backlinks.py"; \
+	echo "==> generate-published-rollups: done"
+
+# api/v1 is generated after the rollups. The surface and the evidence packs read
+# each other's inputs, so they stay in order; the starter packs and the OSCAL
+# round trip share nothing with them and run beside that chain.
+generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, evidence packs, starter packs, OSCAL round trip)
+	@set -u; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	i=0; \
+	for c in \
+	  "$(SPLUNK_UC) generate-api-surface && $(SPLUNK_UC) generate-evidence-packs" \
+	  "$(SPLUNK_UC) generate-starter-packs --validate" \
+	  "$(SPLUNK_UC) audit-oscal-roundtrip"; do \
+	  i=$$((i+1)); printf '%s\n' "$$c" > "$$tmp/$$i.cmd"; \
+	  ( eval "$$c" > "$$tmp/$$i.log" 2>&1; echo $$? > "$$tmp/$$i.rc" ) & \
+	done; \
+	wait; fail=0; \
+	for n in $$(seq 1 $$i); do \
+	  echo "==> $$(sed -e 's#$(SPLUNK_UC) ##g' "$$tmp/$$n.cmd")"; \
+	  cat "$$tmp/$$n.log"; \
+	  [ "$$(cat "$$tmp/$$n.rc")" = "0" ] || fail=1; \
+	done; \
+	[ $$fail -eq 0 ] || { echo "generate-api-v1: a command above failed"; exit 1; }; \
+	echo "==> generate-api-v1: done"
 
 # --- Preflight (local "make CI green before you push") ---
 #
