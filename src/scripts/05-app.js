@@ -178,25 +178,7 @@ function _maybeClearOverlayClass() {
     document.body.classList.remove('overlay-open');
 }
 
-var HELP_BANNER_KEY = 'umc.helpBannerDismissed';
 var HELP_TABS = ['web', 'api', 'ai', 'packs', 'tools'];
-
-function renderHelpBanner() {
-  try { if (localStorage.getItem(HELP_BANNER_KEY) === '1') return ''; } catch (e) {}
-  return '<div class="c-help-banner" role="region" aria-label="Getting started" id="help-banner">' +
-    '<div class="c-help-banner-ico" aria-hidden="true">?</div>' +
-    '<div class="c-help-banner-text"><strong>New here?</strong>' +
-    'Learn how to find use cases fast, pull them via the JSON API, and ground AI agents in the catalog.</div>' +
-    '<button type="button" class="c-help-banner-cta" onclick="openHelpGuide()">Show me how &rarr;</button>' +
-    '<button type="button" class="c-help-banner-close" onclick="dismissHelpBanner()" aria-label="Dismiss">&times;</button>' +
-    '</div>';
-}
-
-function dismissHelpBanner() {
-  try { localStorage.setItem(HELP_BANNER_KEY, '1'); } catch (e) {}
-  var el = document.getElementById('help-banner');
-  if (el && el.parentNode) el.parentNode.removeChild(el);
-}
 
 function openHelpGuide(tab) {
   var id = (tab && HELP_TABS.indexOf(tab) !== -1) ? tab : 'web';

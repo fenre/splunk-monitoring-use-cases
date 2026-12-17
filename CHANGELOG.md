@@ -25,6 +25,9 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Drop the overview "New here?" help banner.** The header **How to use**
+  control still opens the same guide; the duplicate callout on the landing
+  strip is gone.
 - **Catalogue chrome is quieter, closer to docs/primer.** Flat KPI and
   category surfaces (border only, no lift shadows), rectangular search and
   filter chips instead of pill soup, quieter header tools, and a thin green

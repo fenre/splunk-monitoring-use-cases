@@ -290,7 +290,6 @@ function renderOverview() {
   html += '<div class="c-kpi-card"><div class="c-kpi-num">' + totalSubs + '</div><div class="c-kpi-label">' + esc(SITE.statSubcategories) + '</div></div>';
   html += '<div class="c-kpi-card"><div class="c-kpi-num">' + quickWins.toLocaleString() + '</div><div class="c-kpi-label">' + esc(SITE.statQuickWins) + '</div></div></div>';
 
-  html += renderHelpBanner();
   html += '<div class="ov-hero-inline"><div class="ov-hero-badge">' + esc(SITE.heroBadge || '') + '</div><h2 class="ov-hero-h2">' + esc(SITE.heroTitle || '') + ' <span>' + esc(SITE.heroTitleSpan || '') + '</span></h2><p>' + esc(intro) + '</p></div>';
   html += '<div class="start-cta" role="region" aria-label="Guided onboarding"><div class="start-cta-text"><strong>New to Splunk? Start here</strong>'
     + '<span>Answer a few questions, optionally paste what is already in your Splunk, and get a short ordered list of use cases to turn on first.</span></div>'
