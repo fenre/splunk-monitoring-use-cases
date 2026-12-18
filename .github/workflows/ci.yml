@@ -288,15 +288,7 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           install-audits: "true"
-          # PR-5 hotfix (2026-05-12): the audits-content unit-test pass loads
-          # ``tests/scripts/test_equipment_lib_properties.py`` which imports
-          # ``hypothesis`` for property-based testing. ``hypothesis`` (and the
-          # rest of the test stack: pytest, pytest-cov, pytest-asyncio, respx)
-          # is declared in pyproject.toml's ``[test]`` extras. Using the
-          # composite's ``install-extras`` input keeps the dependency
-          # declaration in pyproject.toml (single source of truth) instead of
-          # drifting through inline ``pip install pytest …`` lists. See
-          # docs/scripts-taxonomy.md §extras-management.
+          # The test stack is pyproject.toml's [test] extra.
           install-extras: "audits,test,dev"
 
       - name: Set up Node.js
@@ -306,32 +298,9 @@ jobs:
           install-deps: "false"
 
       - name: Unit tests (build pipeline + audits)
-        # pyproject.toml's [tool.pytest.ini_options] declares
-        # ``asyncio_mode``, so pytest-asyncio must be importable or
-        # pytest treats the option as an unknown-config warning →
-        # error (filterwarnings = ["error", ...]).
-        #
-        # Tests under ``tests/build/`` import the implementations from
-        # ``splunk_uc.generators``. Set
-        # ``PYTHONPATH=src`` so the package resolves without requiring
-        # ``pip install -e .`` here. This mirrors every other splunk_uc
-        # invocation in this workflow.
-        #
-        # Coverage and the per-file budget run nightly in
-        # build-reproducibility.yml. With xdist, --cov took 506s here.
-        #
-        # PR-5 hotfix (2026-05-12): test dependencies (pytest, pytest-cov,
-        # pytest-asyncio, hypothesis, respx) are now installed by the
-        # ``Set up Python`` step above via ``install-extras: "test"``. The
-        # previous inline ``pip install pytest pytest-cov pytest-asyncio``
-        # silently dropped ``hypothesis`` and broke property-based tests
-        # under ``tests/scripts/``.
         env:
           PYTHONPATH: src
-        # Coverage and its per-file budget run nightly. On this
-        # runner, pytest-xdist plus --cov took 506s against about a
-        # minute without coverage.
-        run: pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope -m "not nightly"
+        run: pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope
 
   # ============================================================================
   # Job 2: audits-content (~25 min budget)
@@ -519,36 +488,6 @@ jobs:
       - name: Frontend gates
         # Render and QA checks over the built catalog, in src/splunk_uc/gates.py.
         run: PYTHONPATH=src python3 -m splunk_uc run-gates frontend
-
-      # ----- frontend artefact upload -----
-
-      - name: Upload Phase 4.5 QA reports
-        # Bundles the machine-readable reports produced by the Phase
-        # 4.5 QA gates — sandbox validation, ATT&CK simulation, OSCAL
-        # round-trip, and perf+a11y — into a single artifact. Peer
-        # and legal signoff files are also included (read from the
-        # repo; produced by ``audits-content``) so external reviewers
-        # can pull one artifact and reproduce the gate's decision
-        # without having to clone the repo. The Phase 5.4
-        # mapping-ledger is included as the single canonical provenance
-        # artefact; reviewers recomputing the merkle root against this
-        # file (or the release-stamped copy in dist/) can verify that
-        # every clause-level mapping is attested and that no mapping
-        # was added outside the approval flow.
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: qa-gates
-          path: |
-            reports/sandbox-validation.json
-            reports/attack-simulation.json
-            reports/oscal-roundtrip.json
-            reports/perf-a11y.json
-            data/provenance/sme-signoffs.json
-            data/provenance/mapping-ledger.json
-            data/regulations-watch.json
-            reports/regulatory-change-watch.json
-          if-no-files-found: ignore
 
       - name: Drift summary (on failure)
         # See audits-content for rationale. frontend runs the Phase 4.5

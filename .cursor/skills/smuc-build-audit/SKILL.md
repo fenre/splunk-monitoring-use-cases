@@ -37,10 +37,7 @@ PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 ## Reproduce `audits-build` drift locally
 
 `audits-build` unpacks the `catalog-dist` artifact before
-`make sync-generated-check`. That tarball carries generated
-`docs/evidence-packs/`, which changes `scripts/generate_doc_references.py` output
-(related-doc links in APA footers). A bare tree can pass
-`scripts/generate_doc_references.py --check` while CI fails.
+`make sync-generated-check`, so build first:
 
 ```bash
 make build    # or: gh run download <run-id> -n catalog-dist && tar -xzf catalog-dist.tar.gz
