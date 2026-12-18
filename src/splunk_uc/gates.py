@@ -139,6 +139,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate("Equipment model tags", r"python3 -m splunk_uc audit-equipment-models --check"),
         Gate("Cisco tag evidence", r"python3 -m splunk_uc audit-cisco-tag-evidence --check"),
         Gate("Cisco sourcetype list", r"python3 -m splunk_uc audit-cisco-sourcetypes --check"),
+        Gate("SPL field evidence", r"python3 -m splunk_uc audit-spl-field-evidence --check"),
         Gate(
             "Cisco portfolio coverage ratchet", r"python3 -m splunk_uc audit-cisco-coverage --check"
         ),
