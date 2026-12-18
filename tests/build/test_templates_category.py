@@ -391,6 +391,8 @@ class TestRenderHtml:
         # UC count + sub count in muted lede line.
         assert "3 use cases" in html
         assert "2 subcategories" in html
+        assert 'href="https://example.com/index.html#uc-' in html
+        assert 'href="https://example.com/index.html">Catalog</a>' in html
         # JSON-LD payload includes CollectionPage and BreadcrumbList.
         assert "CollectionPage" in html
         assert "BreadcrumbList" in html

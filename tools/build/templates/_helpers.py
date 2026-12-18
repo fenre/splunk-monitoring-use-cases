@@ -93,6 +93,16 @@ def attr(value: Any) -> str:
     return escape(value)
 
 
+def catalog_uc_href(site_url: str, uc_id: str) -> str:
+    """Human navigation target for one use case: the catalog detail panel.
+
+    ``index.html#uc-<id>`` is the same deep link the catalog, docs, and
+    compliance tools already use. The permanent ``/uc/UC-<id>/`` page
+    stays the machine URL (JSON, markdown, sitemap, canonical).
+    """
+    return f"{str(site_url).rstrip('/')}/index.html#uc-{uc_id}"
+
+
 # ---------------------------------------------------------------------------
 # Slug + ordering helpers
 # ---------------------------------------------------------------------------

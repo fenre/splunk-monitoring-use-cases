@@ -307,8 +307,9 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <header class="site">
 <nav>
 <a class="brand" href="{site_root}/">Use Case Catalog</a><span class="brand-sub">Community Reference</span>
-<a href="{site_root}/browse/">Browse</a>
-<a href="{site_root}/regulation/">Regulations</a>
+<a href="{site_root}/index.html">Catalog</a>
+<a href="{site_root}/docs.html">Documentation</a>
+<a href="{site_root}/regulations.html">Regulations</a>
 <a href="{site_root}/api/">API</a>
 <a href="{repo_url}" rel="noopener noreferrer">GitHub</a>
 </nav>

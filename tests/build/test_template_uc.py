@@ -168,7 +168,8 @@ class TestRenderHtml:
         html = uc_template.render_html(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
         assert "Identity &amp; Access" in html
         assert "Authentication" in html
-        assert "Browse" in html
+        assert "Catalog" in html
+        assert 'index.html#uc-1.1.1">Open in catalog</a>' in html
 
     def test_includes_criticality_and_difficulty_badges(self, sample_uc, cat, sub, render_ctx):
         html = uc_template.render_html(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
@@ -561,6 +562,7 @@ class TestRenderHtmlEdgeCases:
         )[0]
         assert prereq_block.count("<li>") == 1
         assert "UC-1.1.0" in prereq_block
+        assert "index.html#uc-1.1.0" in prereq_block
 
     def test_uc_chip_omits_wave_badge_for_unknown_wave(self, render_ctx):
         """Branch 655->666: ``if pair is not None:`` false arm — when

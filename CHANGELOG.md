@@ -34,11 +34,18 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Use-case links open the catalog detail panel.** Regulations hub
+  rows, regulation rollups, category pages, and prerequisite chips
+  use `index.html#uc-…`, the same in-catalog view Docs and the
+  compliance tools already open. Closing the panel returns to the
+  catalog. The permanent `/uc/UC-…/` page keeps Catalog,
+  Documentation, and Regulations in the header, plus an Open in
+  catalog link. JSON, markdown, and sitemap URLs stay on `/uc/UC-…/`.
 - **Regulation rollup pages link each use case.** `/regulation/<id>/`
-  shows every mapped use case as a link to `uc/UC-…/`, and the page
-  header and breadcrumb open the Regulations catalogue. Each rollup
-  also links the compliance story, clause navigator, and evidence pack
-  when one is published.
+  shows every mapped use case as a link, and the page header and
+  breadcrumb open the Regulations catalogue. Each rollup also links
+  the compliance story, clause navigator, and evidence pack when one
+  is published.
 - **Readable muted text, and Regulations hub links into the catalogue.**
   `--text-tertiary` is now `#55606B` in light mode and `#949E95` in dark
   mode on Catalog, Documentation, the Regulations hub, and the secondary

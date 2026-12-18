@@ -58,7 +58,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   margin: 0.75rem 0 1rem; }
 header.site {
   background: var(--bg-header); border-bottom: 3px solid #65A637;
-  padding: 0 1rem; height: 56px;
+  padding: 0 1rem; min-height: 56px;
   box-shadow: 0 6px 16px rgba(0,0,0,0.14);
 }
 footer.site {
@@ -66,7 +66,7 @@ footer.site {
   padding: 0.75rem 1rem;
 }
 header.site nav, footer.site nav {
-  max-width: var(--max-w); margin: 0 auto; height: 100%;
+  max-width: var(--max-w); margin: 0 auto; min-height: 56px;
   display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: center;
 }
 header.site .brand { font-weight: 700; color: #FFFFFF; text-decoration: none; font-size: 1rem; }

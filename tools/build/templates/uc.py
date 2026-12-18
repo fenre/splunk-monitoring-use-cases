@@ -667,7 +667,7 @@ def _render_uc_chip(
     """Render a single clickable UC chip: link, title tooltip, wave badge."""
     title, wave = ctx.uc_title_index.get(uc_full, ("", ""))
     short = uc_full[3:] if uc_full.startswith("UC-") else uc_full
-    href = f"{ctx.site_url}/uc/UC-{short}/"
+    href = _helpers.catalog_uc_href(ctx.site_url, short)
     label = title or uc_full
     inner_wave = ""
     if wave:
@@ -1088,7 +1088,9 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <header class="site">
 <nav>
 <a class="brand" href="{site_root}/">Use Case Catalog</a><span class="brand-sub">Community Reference</span>
-<a href="{site_root}/browse/">Browse</a>
+<a href="{site_root}/index.html">Catalog</a>
+<a href="{site_root}/docs.html">Documentation</a>
+<a href="{site_root}/regulations.html">Regulations</a>
 <a href="{site_root}/category/{cat_id}/">Category</a>
 <a href="{site_url_safe}/api/">API</a>
 <a href="{repo_url}" rel="noopener noreferrer">GitHub</a>
@@ -1105,6 +1107,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <span class="badge">Difficulty: {diff_label}</span>
 {wave_badge}
 <a class="badge" href="{cat_url}">{cat_name}</a>
+<a class="badge" href="{site_root}/index.html#uc-{uc_id}">Open in catalog</a>
 </div>
 </header>
 {body}

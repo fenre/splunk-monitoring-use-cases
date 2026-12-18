@@ -3,7 +3,7 @@
 Each category gets a permanent URL at ``/category/<slug>/`` (HTML) plus
 a JSON twin at ``/category/<slug>/index.json``. The page groups every
 UC in the category by subcategory, with a compact entry per UC linking
-to ``/uc/UC-X.Y.Z/`` for the full detail.
+to ``index.html#uc-X.Y.Z`` so the catalog detail panel opens.
 
 Schema markup:
 
@@ -253,7 +253,7 @@ def _render_subcategory(
         crit_label, crit_mod = _helpers.criticality_label(uc.get("c"))
         rows.append(
             f'<li class="uc-row">'
-            f'<a class="uc-link" href="{_helpers.attr(ctx.site_url)}/uc/UC-{_helpers.escape(uc_id)}/">'
+            f'<a class="uc-link" href="{_helpers.attr(_helpers.catalog_uc_href(ctx.site_url, uc_id))}">'
             f'<span class="uc-id">UC-{_helpers.escape(uc_id)}</span>'
             f'<span class="uc-title">{_helpers.escape(title)}</span>'
             f'</a>'
@@ -328,7 +328,9 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <header class="site">
 <nav>
 <a class="brand" href="{site_root}/">Use Case Catalog</a><span class="brand-sub">Community Reference</span>
-<a href="{site_root}/browse/">Browse</a>
+<a href="{site_root}/index.html">Catalog</a>
+<a href="{site_root}/docs.html">Documentation</a>
+<a href="{site_root}/regulations.html">Regulations</a>
 <a href="{site_root}/api/">API</a>
 <a href="{repo_url}" rel="noopener noreferrer">GitHub</a>
 </nav>

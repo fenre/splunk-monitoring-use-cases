@@ -462,15 +462,29 @@ class TestRenderHtml:
         # UC count and category count in muted lede.
         assert "2 use cases" in html
         assert "2 categories" in html
-        assert 'href="https://example.com/uc/UC-1.1.1/"' in html
+        assert 'class="uc-link" href="https://example.com/index.html#uc-1.1.1"' in html
+        assert 'class="uc-link" href="https://example.com/uc/UC-1.1.1/"' not in html
         assert 'href="https://example.com/regulations.html"' in html
         assert "compliance-story.html?reg=gdpr" in html
         assert "clause-navigator.html#reg=gdpr" in html
-        assert "docs/evidence-packs/gdpr.md" in html
+        assert 'href="https://example.com/index.html">Catalog</a>' in html
+        assert 'href="https://example.com/docs.html">Documentation</a>' in html
         # JSON-LD.
         assert "CollectionPage" in html
         assert "BreadcrumbList" in html
         assert html.rstrip().endswith("</html>")
+
+    def test_evidence_pack_link_when_pack_is_tracked(self):
+        """Generated packs such as GDPR are absent in the unit-test job.
+        Hand-written packs stay in the tree, so the link is asserted there."""
+        ucs = [_uc("1.1.1", cat=1)]
+        html = regulation.render_html(
+            _fw(id="cert-in", shortName="CERT-In", name="CERT-In"),
+            slug="cert-in", ucs=ucs,
+            cat_slug_for={1: "net"}, cat_name_for={1: "Network"},
+            ctx=_ctx(),
+        )
+        assert "docs/evidence-packs/cert-in.md" in html
 
     def test_uses_id_when_name_missing(self):
         """``name or shortName or id`` cascade — bare framework with
