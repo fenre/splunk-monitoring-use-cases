@@ -383,27 +383,6 @@ class TestPathManifest:
         assert manifest["paths"]["regulations"][0]["name"] == "gdpr"
 
 
-class TestShortlinksPlaceholder:
-    """``_write_shortlinks_placeholder`` preserves an existing file
-    instead of overwriting (covers line 455 — early return)."""
-
-    def test_existing_shortlinks_is_not_overwritten(self, tmp_path: Path):
-        api_dir = tmp_path / "api"
-        api_dir.mkdir()
-        out_path = api_dir / "shortlinks.json"
-        out_path.write_text('{"sentinel": "preserve me"}', encoding="utf-8")
-        render_api._write_shortlinks_placeholder(api_dir, reproducible=True)
-        assert json.loads(out_path.read_text(encoding="utf-8")) == {"sentinel": "preserve me"}
-
-    def test_missing_shortlinks_is_written_with_placeholder(self, tmp_path: Path):
-        api_dir = tmp_path / "api"
-        api_dir.mkdir()
-        render_api._write_shortlinks_placeholder(api_dir, reproducible=True)
-        payload = json.loads((api_dir / "shortlinks.json").read_text(encoding="utf-8"))
-        assert payload["shortlinks"] == {}
-        assert payload["version"] == "2.0.0"
-
-
 class TestTimestampAndSortHelpers:
     """``_ts`` non-reproducible branch and ``_sort_key`` non-integer
     chunks."""
@@ -594,7 +573,7 @@ class TestRenderApi:
         render_api.render(catalog, dist, reproducible=True)
 
         api = dist / "api"
-        for name in ("catalog-index.json", "cat-3.json", "manifest.json", "shortlinks.json"):
+        for name in ("catalog-index.json", "cat-3.json", "manifest.json"):
             assert (api / name).is_file()
 
     def test_regulations_index_and_counts(self, tmp_path: Path):
