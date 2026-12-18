@@ -116,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"Rename the CHANGELOG.md [Unreleased] heading to ## [{args.version}] - {released}."
             )
+        print("Run python -m splunk_uc generate-id-ledger to record the version in data/id-ledger.json.")
         return 0
 
     version = read_version()

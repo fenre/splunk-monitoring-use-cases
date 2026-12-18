@@ -28,7 +28,7 @@ Maintainer-only: `VERSION`. Subagents may append under
 Task progress:
 - [ ] 1. Confirm version with user
 - [ ] 2. Move Unreleased → ## [X.Y.Z] - YYYY-MM-DD (keep an empty ## [Unreleased])
-- [ ] 3. prepare-release --version X.Y.Z
+- [ ] 3. prepare-release --version X.Y.Z, then generate-id-ledger
 - [ ] 4. make build
 - [ ] 5. prepare-release --check
 - [ ] 6. Tag vX.Y.Z (release.yml records the id-ledger revisions)
@@ -36,6 +36,7 @@ Task progress:
 
 ```bash
 PYTHONPATH=src python3 -m splunk_uc prepare-release --version X.Y.Z  # VERSION, CITATION.cff, openapi.yaml, regulations.html
+PYTHONPATH=src python3 -m splunk_uc generate-id-ledger               # the ledger records catalogueVersion
 make build
 PYTHONPATH=src python3 -m splunk_uc prepare-release --check
 ```
