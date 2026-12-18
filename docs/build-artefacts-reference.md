@@ -9,8 +9,7 @@ what gets deployed to GitHub Pages.
 
 For the build *pipeline* (stages, dependencies, perf budgets), see
 [Architecture](architecture.md). For the *contract* governing each
-artefact, see [API Versioning](api-versioning.md) and
-[Schema Versioning](schema-versioning.md).
+artefact, see [API Versioning](api-versioning.md).
 
 ## Build pipeline overview
 

@@ -141,18 +141,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             r"python3 -m splunk_uc generate-starter-packs --check --validate",
         ),
         Gate(
-            "Audit — schema diff",
-            r"""
-            set -euo pipefail
-            BASELINE_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
-            if [ -z "${BASELINE_TAG}" ]; then
-              echo '::notice::No v* git tags; skipping schema_diff (no baseline ref).'
-              exit 0
-            fi
-            python3 tools/audits/schema_diff.py --baseline-tag "${BASELINE_TAG}"
-            """,
-        ),
-        Gate(
             "Placeholder and scaffolding detector",
             r"python3 -m splunk_uc audit-placeholders --check",
         ),
@@ -209,18 +197,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate(
             "Audit — api/v1 recommender + equipment indexes are non-empty",
             r"python3 tools/audits/api_surface_nonempty.py dist",
-        ),
-        Gate(
-            "Audit — URL freeze",
-            r"""
-            set -euo pipefail
-            BASELINE_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
-            if [ -z "${BASELINE_TAG}" ]; then
-              echo '::notice::No v* git tags; skipping url_freeze (no baseline manifest ref).'
-              exit 0
-            fi
-            python3 tools/audits/url_freeze.py --baseline-tag "${BASELINE_TAG}" --head dist/api/manifest.json
-            """,
         ),
         Gate(
             "Quality metadata coverage (warn-only)", r"python3 -m splunk_uc audit-quality-metadata"

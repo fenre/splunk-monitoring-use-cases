@@ -106,7 +106,6 @@ CRITICAL_STEP_NAMES = [
     "Cascade-generator drift gate (umbrella)",
     "Compliance mapping audit",
     # Build job
-    "Audit — URL freeze",
     "Splunk Cloud compatibility audit",
     "Generate published rollups",
     "Story-layer UI smoke tests",

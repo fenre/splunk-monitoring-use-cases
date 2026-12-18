@@ -84,9 +84,6 @@ var DOC_UC_MAP = {
   "docs/api-versioning.md": {
     title: "API Versioning"
   },
-  "docs/schema-versioning.md": {
-    title: "Schema Versioning"
-  },
   "docs/url-scheme.md": {
     title: "URL Scheme"
   },

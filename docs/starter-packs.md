@@ -13,8 +13,7 @@ always the source of truth.
 | File | Role |
 | --- | --- |
 | `data/starter-packs/<id>.json` | One curated pack (hand-authored) |
-| `schemas/starter-pack.schema.json` | JSON Schema 2020-12 contract (`x-stability: preview`) |
-| `schemas/changelogs/starter-pack.md` | Schema lifecycle log |
+| `schemas/starter-pack.schema.json` | JSON Schema 2020-12 contract |
 | `data/sourcetype-aliases.json` | Documented sourcetype renames (for example `WinEventLog` ↔ `XmlWinEventLog`) |
 | `src/splunk_uc/audits/starter_packs.py` | `audit-starter-packs` |
 | `src/splunk_uc/generators/starter_packs.py` | `generate-starter-packs` → `api/v1/starter-packs/` |

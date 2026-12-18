@@ -94,7 +94,7 @@ lockstep.
 
 ## Checklist (following ADR-0015)
 
-- Schema: [`schemas/uc.schema.json`](../../schemas/uc.schema.json) 1.9.0, changelog [`schemas/changelogs/uc.md`](../../schemas/changelogs/uc.md)
+- Schema: [`schemas/uc.schema.json`](../../schemas/uc.schema.json)
 - Types: [`tools/build/models.py`](../../tools/build/models.py), [`src/splunk_uc/models/use_case.py`](../../src/splunk_uc/models/use_case.py)
 - Registry accessor: [`src/splunk_uc/products.py`](../../src/splunk_uc/products.py)
 - Field reference: [`docs/use-case-fields.md`](../use-case-fields.md), [`docs/catalog-schema.md`](../catalog-schema.md)

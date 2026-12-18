@@ -71,7 +71,7 @@ flowchart LR
   `_category.json`. Sample fixtures live in `samples/UC-X.Y.Z/`.
 * `data/` holds cross-UC data: regulations, crosswalks (ATT&CK, D3FEND, OSCAL, OLIR),
   per-regulation rollups, inventory, provenance ledger, regulatory watch.
-* `schemas/` holds JSON Schemas, versioned per [`schema-versioning.md`](schema-versioning.md).
+* `schemas/` holds JSON Schemas; each carries a `version`.
 * `src/styles/` and `src/scripts/` are hand-authored web assets the build pipeline
   bundles, fingerprints, and inlines.
 * `public/` is copied verbatim to `dist/` (favicons, robots.txt, OG previews,
@@ -83,8 +83,7 @@ flowchart LR
   external services in the page/content pipeline. `python3` 3.12 stdlib only.
 * Build is **reproducible**: `--reproducible` sorts iteration, freezes timestamps to
   `git log -1 --format=%cI HEAD`, sorts JSON keys, sets `LC_ALL=C`. CI builds twice
-  and asserts byte-identical output (see [`schema-versioning.md`](schema-versioning.md)
-  for the same discipline applied to schemas).
+  and asserts byte-identical output.
 * Build is **modular**: `parse_content` produces a `Catalog` in memory; the five
   `render_*` modules consume the same `Catalog` and write disjoint subtrees. New
   output formats slot in as new `render_*` modules without touching siblings.
@@ -187,9 +186,7 @@ CI wall-clock target: ≤4 min for a full release build.
 
 | Surface | Stability mechanism |
 |---|---|
-| Public URLs (`url-scheme.md`) | `tools/audits/url_freeze.py` blocks merge if a URL from the latest tag's `manifest.json` is missing in HEAD. |
 | `/api/v{N}/` | semver per [`api-versioning.md`](api-versioning.md). 12-month parallel-release window for breaking changes. |
-| JSON Schemas | per-schema `version` + `x-stability` per [`schema-versioning.md`](schema-versioning.md). `tools/audits/schema_diff.py` blocks breaking changes on `stable` schemas. |
 | Build output | `--reproducible` produces byte-identical artefacts from the same SHA. CI re-builds and diffs. |
 | Provenance | `dist/integrity.json` + `dist/BUILD-INFO.json` Sigstore-signed via `actions/attest-build-provenance@v4`. |
 
@@ -216,11 +213,8 @@ The major gate categories:
 
 1. **Schema validation** — every UC validates against `schemas/uc.schema.json`; every
    emitted JSON validates against its declared schema.
-2. **Schema-diff** — `tools/audits/schema_diff.py` against the newest `v*` tag.
-3. **URL freeze** — `tools/audits/url_freeze.py` against the latest tag's
-   `manifest.json`.
-4. **axe-core a11y** — zero violations of `wcag2a wcag2aa wcag22aa`.
-5. **SPL syntax + CIM alignment** — `python -m splunk_uc audit-spl-grammar`,
+2. **axe-core a11y** — zero violations of `wcag2a wcag2aa wcag22aa`.
+3. **SPL syntax + CIM alignment** — `python -m splunk_uc audit-spl-grammar`,
    `audit-spl-hallucinations`, `audit-spl-references`, and `audit-cim-spl-alignment`.
 
 Checks in other workflows:
@@ -252,13 +246,8 @@ two places, not in a separate `architecture-2027.md` placeholder:
 * **[`ROADMAP.md`](../ROADMAP.md)** — release-aligned forward plan
   (current target, in-progress, backlog).
 * **[`docs/adr/`](adr/)** — Architecture Decision Records numbered
-  by acceptance. The cadence is healthy: ADR-0010, ADR-0011, and
-  ADR-0012 all landed 2026-05-13 (sample-regime split, schema-lineage
-  governance, sample-data canonical shape). New ADR numbers are
-  assigned at authorship time — never reserved in advance — so that
-  the lineage stays true to the order in which decisions were
-  actually made (see [`ADR-0011 §"Alternatives considered"`](adr/0011-schema-lineage-governance.md)
-  point C for why placeholder reservation is rejected).
+  by acceptance. New ADR numbers are assigned at authorship time —
+  never reserved in advance.
 
 A finished piece of work lands as an ADR (one decision per doc), a
 section update inside this document (a locked-contract revision), or a

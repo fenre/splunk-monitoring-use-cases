@@ -10,10 +10,8 @@ Owns ``dist/api/``:
 * ``v1/...``              (versioned API, semver-stable)
 * ``v2/...``              (reserved)
 
-Every JSON file SHOULD validate against its declared schema (see
-docs/schema-versioning.md). Validation failure is currently a warning to
-keep the v7.0 transition unblocked; CI gates promote it to a hard error
-once the schema is marked ``stable``.
+Every JSON file SHOULD validate against its declared schema. Validation
+failure is a warning.
 
 v7.0-dev behaviour
 ------------------

@@ -248,6 +248,3 @@ prerequisites appear automatically in:
 - [`schemas/uc.schema.json`](../schemas/uc.schema.json) — machine-
   readable schema for the per-UC JSON sidecar, including `wave` and
   `prerequisiteUseCases`.
-- [`schemas/changelogs/uc.md`](../schemas/changelogs/uc.md) — schema
-  changelog (see the `1.4.0` entry for the rationale behind the
-  crawl / walk / run terminology).

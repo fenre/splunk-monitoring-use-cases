@@ -127,7 +127,7 @@ Each job runs its group in one step:
 |---|---|---|
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
 | `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, evidence signatures |
-| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, URL freeze, Splunk Cloud compatibility, version matrix |
+| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, Splunk Cloud compatibility, version matrix |
 | `frontend` | Frontend gates | `frontend`: non-technical view syntax, scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
 
 `python -m splunk_uc run-gates --list` prints every gate.
@@ -142,9 +142,7 @@ tests and all four groups.
 
 **When a gate fails:** read its group in the job log, then run the
 gate's command locally (`make audit` covers lint and content). For the
-cascade drift gate run `make sync-generated && git add -A`. URL freeze
-failures usually mean a deliberate URL change — see
-[url-scheme.md](url-scheme.md).
+cascade drift gate run `make sync-generated && git add -A`.
 
 `audits-build` also uploads the Splunk Cloud compatibility JSON.
 
@@ -329,7 +327,6 @@ hard — the tests are the contract.
 | `GitHub Actions pin audit` fails on PR          | Run locally with `GITHUB_TOKEN=$(gh auth token)` to bypass rate-limit warnings. |
 | `Cascade-generator drift gate (umbrella)` fails | Run `make sync-generated && git add -A && git diff --staged` and commit the regenerated tree. |
 | Other named generator `--check` fails           | Re-run the named script without `--check` and commit the regenerated output.    |
-| `URL freeze` fails                              | URL change is breaking — see url-scheme.md. |
 | Node test "module not found"                    | `npm ci` in the workspace root; the composite handles this in CI.                |
 
 ## See also

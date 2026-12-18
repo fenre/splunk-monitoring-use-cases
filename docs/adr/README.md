@@ -27,7 +27,6 @@ We use the [MADR 3.0](https://adr.github.io/madr/) template (simplified).
 | [ADR-0008](0008-canonical-constants.md) | Every constant has exactly one home (Python or JSON), JS twins are generated | Accepted |
 | [ADR-0009](0009-generated-artefact-policy.md) | Generated artefacts are uncommitted by default; published via Pages or Releases with provenance | Accepted |
 | [ADR-0010](0010-sample-and-sample-data-co-exist.md) | `samples/` and `sample-data/` are separate, complementary regimes (closes F22) | Accepted |
-| [ADR-0011](0011-schema-lineage-governance.md) | Schema lineage governance — ratify the lifecycle contract (closes F23) | Accepted |
 | [ADR-0012](0012-sample-data-canonical-shape.md) | `sample-data/` canonical shape is the top-level `positive` / `negative` array (closes F22 follow-on) | Accepted |
 | [ADR-0013](0013-frontend-rebuild-scaffold.md) | Use Vite + TypeScript + Vitest for the `apps/web/` frontend rebuild scaffold (closes P5; unblocks F16, F17) | Deprecated |
 | [ADR-0014](0014-per-uc-thresholds-field.md) | Add a structured per-UC `thresholds` field (P12 first cut; unblocks the content-quality lift-loop rubric) | Proposed |

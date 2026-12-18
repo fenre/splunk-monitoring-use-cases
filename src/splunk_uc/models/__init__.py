@@ -56,8 +56,7 @@ Stability
 This module is **stability: provisional** — the typed surface may grow
 new attributes as more fields graduate from "occasionally accessed
 dict key" to "type-checked first-class property". Removing or
-renaming an existing attribute requires a major version bump per
-:doc:`/docs/schema-versioning`.
+renaming an existing attribute requires a major version bump.
 """
 
 from __future__ import annotations

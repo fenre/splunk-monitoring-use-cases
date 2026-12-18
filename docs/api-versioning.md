@@ -2,8 +2,8 @@
 
 > **Status:** Locked at v7.0.0. This is the permanent contract for the public,
 > read-only HTTP/JSON API exposed under `/api/v{N}/` and the unversioned helper
-> endpoints under `/api/`. Schema and content URL stability are governed separately
-> by [`schema-versioning.md`](schema-versioning.md) and [`url-scheme.md`](url-scheme.md).
+> endpoints under `/api/`. Content URL stability is described in
+> [`url-scheme.md`](url-scheme.md).
 > External consumers (dashboards, CI pipelines, Splunk apps) should also
 > read `CHANGELOG.md` for every change to a public surface.
 
@@ -16,11 +16,10 @@ years without their builds breaking when we improve the catalogue.
 ## Guiding principles
 
 1. **Stable URLs.** Once a path under `/api/v{N}/` is published, its URL never
-   changes for the lifetime of major version `N`. Enforced by
-   `tools/audits/url_freeze.py`.
+   changes for the lifetime of major version `N`.
 2. **Additive-only within a major version.** New fields, endpoints, and enum values
    are allowed at any time. Removals, renames, type narrowings, and enum shrinkages
-   are forbidden. Enforced by `tools/audits/schema_diff.py`.
+   are forbidden.
 3. **Reproducible.** `tools/build/render_api.py` emits byte-identical output for the
    same source SHA. CI re-builds and diffs.
 4. **No surprises.** Breaking changes ship at a new major version with a 12-month
@@ -241,8 +240,8 @@ When `vN+1` ships:
    ```json
    { "migrationGuide": "/docs/api-v1-to-v2.md" }
    ```
-6. **Run both surfaces side-by-side in CI**, with the same Lighthouse / schema-diff
-   / URL-freeze gates applied independently to each.
+6. **Run both surfaces side-by-side in CI**, with the same gates applied
+   independently to each.
 
 ## How the API is generated
 
@@ -309,7 +308,6 @@ result as untrusted.
 
 | Surface | Versioning lives in |
 |---|---|
-| Authoring schemas (`schemas/*.json`) | [`schema-versioning.md`](schema-versioning.md) — per-schema `version` + `x-stability` |
 | Public content URLs (`/uc/`, `/category/`, `/regulation/`) | [`url-scheme.md`](url-scheme.md) — locked, never break |
 | HTML page structure | Lighthouse + axe in CI; no formal version |
 | Search-index shard format | Internal to `/browse/`; not a public API |

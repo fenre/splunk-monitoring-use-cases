@@ -1,9 +1,7 @@
 # URL Scheme
 
-> **Status:** Locked at v7.0.0. Every URL on this page is a permanent contract. The
-> `tools/audits/url_freeze.py` audit blocks merges that remove or rename a URL
-> exposed by the latest release's `dist/manifest.json`. New URLs may be added at any
-> time; existing ones are retired only via the deprecation process in
+> **Status:** Locked at v7.0.0. Every URL on this page is a permanent contract. New
+> URLs may be added at any time; existing ones are retired only via the deprecation process in
 > [`api-versioning.md`](api-versioning.md).
 > External consumers should also read `CHANGELOG.md` for every change to
 > a public surface.

@@ -188,9 +188,6 @@ Defined in [`schemas/uc.schema.json`](../schemas/uc.schema.json) (v1.6.1):
 }
 ```
 
-See [`schemas/changelogs/uc.md`](../schemas/changelogs/uc.md) for the
-schema bump note.
-
 ---
 
 ## Further reading
