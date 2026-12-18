@@ -1038,6 +1038,9 @@ def test_main_emits_catalogue_commit_warning_to_stderr(
     assert rc == 0
     assert "WARN" in cap.err
     assert "informational" in cap.err
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["status"] == "pass"
+    assert report["errors"] == []
 
 
 def test_main_require_signature_promotes_unsigned_to_fatal(
