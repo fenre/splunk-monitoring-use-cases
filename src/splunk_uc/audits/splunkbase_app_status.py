@@ -32,7 +32,6 @@ from pathlib import Path
 from typing import Any
 
 from splunk_uc.audits._uc_walk import REPO, iter_uc_sidecars
-from splunk_uc.audits.splunkbase_ids import NEARBY_NAME_RE
 
 BACKLOG = REPO / "data" / "splunkbase-app-status-backlog.json"
 API_URL = "https://splunkbase.splunk.com/api/v1/app/{app_id}/"
@@ -41,6 +40,17 @@ ID_RE = re.compile(
     r"splunkbase\.splunk\.com/app/(?P<urlid>\d+)"
     r"|\bSplunkbase(?:\s+(?:app|ID))?(?:\s*\*\*)?\s*(?P<inlineid>\d{3,5})\b",
     re.IGNORECASE,
+)
+NEARBY_NAME_RE = re.compile(
+    r"""(?P<name>
+        (?:Splunk\s+Add-[Oo]n\s+for\s+[A-Za-z0-9_\-]+(?:\s+[A-Za-z0-9_\-]+){0,5})
+        | (?:[A-Z][A-Za-z0-9_\-]*\s+Add-[Oo]n(?:\s+for\s+Splunk)?)
+        | (?:Splunk_TA_[a-z0-9_]+)
+        | (?:TA-[a-zA-Z0-9_\-]+)
+        | (?:DA-ESS-[A-Za-z0-9_]+)
+        | (?:Splunk\s+App\s+for\s+[A-Za-z0-9_\-]+(?:\s+[A-Za-z0-9_\-]+){0,5})
+    )""",
+    re.VERBOSE,
 )
 STOPWORDS = frozenset(
     {"splunk", "addon", "add", "for", "the", "app", "ta", "of", "and", "with", "via"}

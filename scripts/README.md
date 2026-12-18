@@ -13,7 +13,6 @@ make audit            # Lint and content gates (what CI runs)
 PYTHONPATH=src python3 -m splunk_uc audit-uc-structure --full   # UC JSON structure
 PYTHONPATH=src python3 -m splunk_uc audit-cim-spl-alignment     # CIM ↔ SPL alignment
 PYTHONPATH=src python3 -m splunk_uc audit-links                 # HTTP link checks (network)
-PYTHONPATH=src python3 -m splunk_uc inventory-ucs --stats   # Regenerate data/inventory/
 python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   # Regenerate eventgen manifest
 ```
 
@@ -32,10 +31,8 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `audit-splunk-cloud-compat` | `catalog.json` | SPL cloud compatibility |
 | `audit-gold-profile-v2` | `content/**/*.json` | Gold standard field completeness |
 | `audit-spl-grammar` | `catalog.json` | SPL syntax validation |
-| `audit-spl-duplicates` | `catalog.json` | Detect duplicate SPL across UCs |
 | `audit-spl-hallucinations` | `catalog.json` | Detect fabricated SPL patterns |
 | `audit-placeholders` | `catalog.json` | Find placeholder/stub content |
-| `audit-splunkbase-ids` | `catalog.json` | Validate Splunkbase app IDs |
 | `audit-compliance-mappings` | sidecars | Regulation mapping completeness |
 | `audit-compliance-gaps` | sidecars | Regulation clause coverage gaps |
 | `audit-monitoring-type` | `catalog.json` | Monitoring type enum consistency |
@@ -46,7 +43,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 
 | Command | Output | Purpose |
 |--------|--------|---------|
-| `python -m splunk_uc inventory-ucs` | `data/inventory/` | UC inventory (JSON + CSV) |
 | `scripts/parse_uc_catalog.py` | `eventgen_data/manifest-all.json` | UC manifest for eventgen |
 | ~~`generate_md_from_json.py`~~ | ~~`.md` files~~ | **Retired 2026-05-18 (F21 close)** — per-UC `.md` companions deleted from `content/`; the LLM markdown twin now lives only in `dist/uc/UC-X.Y.Z/uc.md`, emitted by `tools/build/templates/uc.py::render_markdown_twin`. |
 | `python -m splunk_uc generate-api-surface` | API payloads | Full API surface generation |

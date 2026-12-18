@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 """Sync ``data/splunkbase-catalog.json`` from the public Splunkbase REST API.
 
-The ``/api/v1/recommender/splunkbase-index.json`` endpoint and the
-migration generator (``python3 -m splunk_uc generate-splunkbase-mappings``)
-consume this catalog to describe each use case's required Splunkbase apps.
-The catalog is checked into the repository so that:
+The ``/api/v1/recommender/splunkbase-index.json`` endpoint consumes this
+catalog to describe each use case's required Splunkbase apps. The catalog is
+checked into the repository so that:
 
 - Clients of the API do not have to call splunkbase.splunk.com.
-- The audits (``python3 -m splunk_uc audit-splunkbase-ids``) run hermetically against the
-  cached metadata.
 - Diffs to the catalog are reviewable in regular pull requests.
 
 Modes:

@@ -2,7 +2,7 @@
 
 One fixture UC per registered product runs through every consumer that reads
 the registry: structure audit, gold tiers, build loader and quality score,
-UC templates, identity fingerprint, and exports.
+UC templates, and identity fingerprint.
 """
 
 from __future__ import annotations
@@ -249,22 +249,6 @@ def test_default_fingerprint_matches_pre_registry_formula() -> None:
         separators=(",", ":"),
     )
     assert id_ledger.content_fingerprint(uc) == hashlib.sha256(legacy.encode("utf-8")).hexdigest()
-
-
-@pytest.mark.parametrize("pid", NON_DEFAULT)
-def test_non_spl_products_skip_dashboards_and_alert_actions(pid: str, tmp_path: Path) -> None:
-    from splunk_uc.generators import alert_actions, dashboards
-
-    uc = FIXTURES[pid]
-    cat = tmp_path / "content" / "cat-99-fixtures"
-    cat.mkdir(parents=True)
-    (cat / f"UC-{uc['id']}.json").write_text(json.dumps(uc), encoding="utf-8")
-    report = dashboards.emit_all(tmp_path / "content", tmp_path / "dash")
-    assert report.uc_ids == [] and report.skipped == 1
-    written = alert_actions.generate_all(
-        content_dir=tmp_path / "content", out_dir=tmp_path / "alerts", dry_run=True
-    )
-    assert written == 0
 
 
 @pytest.mark.parametrize("pid", PRODUCT_IDS)

@@ -50,10 +50,9 @@ read only through `splunk_uc.products`. Each row holds:
 
 | Attribute | Used by |
 |---|---|
-| `id`, `name`, `shortName`, `docsUrl` | UC pages, SPA badge, MCP payload |
+| `id`, `name`, `shortName`, `docsUrl` | UC pages, SPA badge |
 | `requires` | `audit-uc-structure` and gold tiers (fields the primary product makes mandatory) |
-| `audits` | Lift-loop SPL-token and sourcetype checks |
-| `exports` (`savedSearches`, `dashboards`) | Recommender app saved searches, alert-action templates, dashboard generator |
+| `audits` | Build quality score, gold-profile sourcetype checks, product-fit audit |
 | `fingerprintFields` | `data/id-ledger.json` content fingerprint |
 | `qualityProfile.implementSection` | Gold step-2 heading (e.g. "Create the search and alert" vs "Create the detector") |
 | `artifactTypes` | Allowed `productArtifacts[].type` values |

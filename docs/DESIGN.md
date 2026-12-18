@@ -377,7 +377,6 @@ Renders also include:
 
 | Path | Purpose |
 |---|---|
-| `dist/dashboards/` | Per-UC Classic Simple XML and Dashboard Studio scaffolds written by `python -m splunk_uc generate-dashboards`; importable into a live Splunk instance. Generated locally, not tracked. |
 | [`eventgen_data/`](../eventgen_data/) | Sample events + manifest for driving Cribl Stream Datagen / Splunk HEC against representative UCs |
 | [`tools/`](../tools/) | Generic standalone utilities that don't belong in `scripts/` |
 
@@ -399,7 +398,6 @@ Audits are Python modules under [`src/splunk_uc/audits/`](../src/splunk_uc/audit
 | `python -m splunk_uc audit-prerequisites` ([`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py), v6.1+) | UC implementation-ordering graph: rejects unknown prereq ids, self-references, duplicates, and cycles (iterative DFS); warns on wave monotonicity; emits a deterministic graph audit report at `reports/prerequisites-audit.json` that CI diffs under `--check`. See [implementation-ordering.md](implementation-ordering.md). |
 | [`audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) | Every category+subcategory in markdown has a `non-technical-view.js` entry with exactly 3 UC refs; referenced UC IDs exist |
 | [`audit-spl-hallucinations`](../src/splunk_uc/audits/spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
-| [`audit-splunkbase-ids`](../src/splunk_uc/audits/splunkbase_ids.py) | Splunkbase app ID references cross-checked for consistent app naming |
 | [`audit-links`](../src/splunk_uc/audits/links.py) | HTTP HEAD every external URL; report broken |
 | [`audit-quality-metadata`](../src/splunk_uc/audits/quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
 | [`audit-splunk-cloud-compat`](../src/splunk_uc/audits/splunk_cloud_compat.py) (v6.0) | Flags SPL commands restricted on Splunk Cloud |

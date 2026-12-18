@@ -1,7 +1,7 @@
 """Splunk product registry accessor (ADR-0017).
 
 Every consumer that needs to know how a use case is implemented — which
-fields it must carry, which audits and exports apply, which fields form its
+fields it must carry, which audits apply, which fields form its
 identity fingerprint — asks this module. The facts live in
 ``data/splunk-products.json``; no consumer branches on a product id.
 
@@ -121,11 +121,6 @@ def requires(uc: Mapping[str, Any]) -> list[str]:
 def applies(uc: Mapping[str, Any], audit: str) -> bool:
     """Whether audit family ``audit`` applies to any product the UC lists."""
     return any(audit in row["audits"] for row in _known_rows(uc))
-
-
-def exports(uc: Mapping[str, Any], kind: str) -> bool:
-    """Whether export ``kind`` (``savedSearches`` / ``dashboards``) applies."""
-    return any(bool(row["exports"].get(kind)) for row in _known_rows(uc))
 
 
 def fingerprint_fields(uc: Mapping[str, Any]) -> list[str]:

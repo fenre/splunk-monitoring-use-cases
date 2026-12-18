@@ -36,7 +36,7 @@ Every UC is implemented in one or more Splunk products. Products are defined onc
 | Products | `products` | Product ids, primary first. Omit for the registry's `defaultProduct` (the Splunk platform: SPL on Splunk Enterprise / Splunk Cloud Platform). The primary product decides which fields are required (`requires`), which field changes count as a new detection in the identifier ledger (`fingerprintFields`), and which section heading the gold profile expects in `detailedImplementation` (`qualityProfile.implementSection`). |
 | Product artifacts | `productArtifacts` | Configuration that implements the UC in a non-SPL product. Each item: `product` (one of `products`), `type` (one of that product's `artifactTypes`), `language` (`signalflow`, `spl`, `python`, `json`, `yaml`, `text`), `title`, `body`, and an optional `docsUrl`. Rendered as copyable code blocks on the UC page and markdown twin. |
 
-`spl` and `cimModels` are required only when the primary product lists them in `requires`. SPL audits, saved-search exports, and dashboard generation run only for UCs whose products enable them in the registry.
+`spl` and `cimModels` are required only when the primary product lists them in `requires`. SPL audits run only for UCs whose products enable them in the registry.
 
 ## SPL variants (optional, uc.schema 1.10.0+)
 
@@ -161,7 +161,7 @@ Wave counts are printed in the build summary (e.g. `Waves: crawl=120, walk=85, r
 
 ## Cost impact (optional, v1.8+)
 
-Structured metadata for ranking or filtering UCs by Splunk licensing impact. All sub-fields are optional; **`cost.tier`** is the primary coverage key tracked by `python -m splunk_uc audit-cost-coverage`. Values are hand-authored (no generator for v1). Per-region pricing and FX rates are intentionally out of scope.
+Structured metadata for ranking or filtering UCs by Splunk licensing impact. All sub-fields are optional; **`cost.tier`** is the primary key. Values are hand-authored (no generator for v1). Per-region pricing and FX rates are intentionally out of scope.
 
 | Field | JSON key | Description |
 |-------|----------|-------------|

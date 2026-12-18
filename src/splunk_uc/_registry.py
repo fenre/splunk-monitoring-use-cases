@@ -216,14 +216,6 @@ register(
 )
 register(
     Verb(
-        name="audit-splunkbase-ids",
-        module="audits.splunkbase_ids",
-        help="Inventory Splunkbase app ID references and surface naming inconsistencies.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-known-fp",
         module="audits.known_fp",
         help="Flag YAML-import artefacts and placeholders in knownFalsePositives fields.",
@@ -259,14 +251,6 @@ register(
         name="audit-quality-metadata",
         module="audits.quality_metadata",
         help="Audit per-UC quality metadata coverage (status, reviewer, references, kfp).",
-        category="audits",
-    )
-)
-register(
-    Verb(
-        name="audit-spl-duplicates",
-        module="audits.spl_duplicates",
-        help="Surface near-duplicate SPL queries across content/cat-*/UC-*.json (informational).",
         category="audits",
     )
 )
@@ -336,14 +320,6 @@ register(
 )
 register(
     Verb(
-        name="audit-openapi-drift",
-        module="audits.openapi_drift",
-        help="Flag dist/api/ paths missing from openapi.yaml / api/v1/openapi.yaml.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-content-quality",
         module="audits.content_quality",
         help="Flag description==value, jargon in grandmaExplanation, broken fixtureRefs, and description/value heuristic gaps.",
@@ -400,14 +376,6 @@ register(
 )
 register(
     Verb(
-        name="audit-exclusions-coverage",
-        module="audits.exclusions_coverage",
-        help="Report UC sidecars missing useful exclusions scope text (string field).",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-spl-grammar",
         module="audits.spl_grammar",
         help="Catch SPL grammar bugs (stats span, leading pipe, glued indexes, case wildcards).",
@@ -451,33 +419,9 @@ register(
 )
 register(
     Verb(
-        name="audit-spl-anti-patterns",
-        module="audits.spl_anti_patterns",
-        help="Flag SPL style/risk anti-patterns (join, makeresults, random) for maintainer queue.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-sarif",
         module="audits.sarif",
         help="Validate SARIF 2.1.0 logs emitted by generate-sarif (--check).",
-        category="audits",
-    )
-)
-register(
-    Verb(
-        name="audit-cost-coverage",
-        module="audits.cost_coverage",
-        help="Report cost.tier coverage across UC sidecars; ratcheting threshold gate.",
-        category="audits",
-    )
-)
-register(
-    Verb(
-        name="audit-vendor-changelog",
-        module="audits.vendor_changelog",
-        help="Audit vendor product changelogs (schema, freshness, UC SPL impact).",
         category="audits",
     )
 )
@@ -546,17 +490,6 @@ register(
         name="generate-non-technical-view",
         module="generators.non_technical_view",
         help="Write non-technical-view.js from data/non-technical-view.json.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-rag-chunks",
-        module="generators.rag_chunks",
-        help=(
-            "Generate the RAG-ready chunked corpus under dist/rag/ "
-            "(first LLM-eval primitive, P17)."
-        ),
         category="generators",
     )
 )
@@ -654,41 +587,9 @@ register(
 )
 register(
     Verb(
-        name="generate-splunkbase-mappings",
-        module="generators.splunkbase_mappings",
-        help="Propose splunkbaseApps[] arrays for UC sidecars (--check / --write).",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-alert-actions",
-        module="generators.alert_actions",
-        help="Emit per-UC SOAR + email alert action templates under dist/alert-actions/.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-dashboards",
-        module="generators.dashboards",
-        help="Emit per-UC Splunk dashboard scaffolds (Simple XML + Dashboard Studio).",
-        category="generators",
-    )
-)
-register(
-    Verb(
         name="generate-sarif",
         module="generators.sarif_emit",
         help="Emit SARIF 2.1.0 logs from dist/audits/*.json for DevSecOps tooling.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="add-vendor-changelog-entry",
-        module="generators.vendor_changelog",
-        help="Append a curated entry to data/vendor-changelog/<vendor>.json.",
         category="generators",
     )
 )
@@ -784,14 +685,6 @@ register(
         name="validate-uc-schema-staged",
         module="tools.validate_uc_schema_staged",
         help="Pre-commit hook: validate staged UC sidecars against schemas/uc.schema.json.",
-        category="tools",
-    )
-)
-register(
-    Verb(
-        name="inventory-ucs",
-        module="tools.inventory_ucs",
-        help="Emit data/inventory/ucs.{json,csv} from content/cat-*/UC-*.json sidecars.",
         category="tools",
     )
 )
