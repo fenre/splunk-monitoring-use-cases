@@ -1010,8 +1010,37 @@ def test_preview_diff_is_silent_when_inputs_identical(capsys):
 # ---------------------------------------------------------------------------
 
 
-def _stub_build_ledger(monkeypatch, ledger: dict[str, Any]) -> None:
-    monkeypatch.setattr(ml, "build_ledger", lambda: ledger)
+def _stub_build_ledger(
+    monkeypatch, ledger: dict[str, Any], calls: list[bool] | None = None
+) -> None:
+    def fake(*, probe_git: bool = True) -> dict[str, Any]:
+        if calls is not None:
+            calls.append(probe_git)
+        return ledger
+
+    monkeypatch.setattr(ml, "build_ledger", fake)
+
+
+def test_main_probes_git_history_only_when_writing(monkeypatch, tmp_path: Path):
+    # --check strips the commit fields before comparing, so the ~40s history
+    # walk would be wasted there; the written ledger must still carry them.
+    _wire_repo(monkeypatch, tmp_path)
+    calls: list[bool] = []
+    _stub_build_ledger(monkeypatch, _example_ledger(), calls)
+    ml.main([])
+    ml.main(["--check"])
+    assert calls == [True, False]
+
+
+def test_build_ledger_skips_git_probe_when_asked(monkeypatch):
+    probed: list[object] = []
+    monkeypatch.setattr(ml, "load_regulation_index", lambda: {})
+    monkeypatch.setattr(ml, "build_ledger_inputs", lambda _idx: [])
+    monkeypatch.setattr(ml, "_populate_git_caches_bulk", probed.append)
+    ml.build_ledger(probe_git=False)
+    assert probed == []
+    ml.build_ledger()
+    assert probed == [[]]
 
 
 def _example_ledger(merkle: str = "f" * 64) -> dict[str, Any]:

@@ -643,7 +643,11 @@ def compute_merkle_root(entries: list[dict[str, Any]]) -> str:
     return h.hexdigest()
 
 
-def build_ledger() -> dict[str, Any]:
+def build_ledger(*, probe_git: bool = True) -> dict[str, Any]:
+    """Build the ledger. ``probe_git=False`` skips the two history walks
+    (~40s on the full history); the commit fields then fall back to HEAD.
+    Only ``--check`` uses it, because ``_structural_diff`` ignores those fields.
+    """
     regulation_index = load_regulation_index()
     inputs = build_ledger_inputs(regulation_index)
     signoffs = load_signoffs()
@@ -669,8 +673,9 @@ def build_ledger() -> dict[str, Any]:
     # Populate firstSeen / lastModified caches in one git log invocation
     # (one pass each for lastModified and firstSeen, totalling O(#commits) work
     # across *all* sidecars instead of O(#commits x #sidecars)).
-    unique_paths = sorted({e.uc_path for e in inputs})
-    _populate_git_caches_bulk(unique_paths)
+    if probe_git:
+        unique_paths = sorted({e.uc_path for e in inputs})
+        _populate_git_caches_bulk(unique_paths)
 
     records = [build_ledger_entry(e, signoffs, baselines, head_commit) for e in inputs]
 
@@ -779,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    ledger = build_ledger()
+    ledger = build_ledger(probe_git=not args.check)
     new_body = render(ledger)
 
     if args.check:
