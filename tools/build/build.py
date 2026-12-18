@@ -176,7 +176,7 @@ def _stage_exports(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
 def _stage_meta(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
     t0 = time.monotonic()
     # ``render_legacy_artifacts`` emits the SSOT-derived
-    # ``catalog.json`` / ``data.js`` / ``llms.txt`` / ``llm.txt`` /
+    # ``catalog.json`` / ``llms.txt`` / ``llm.txt`` /
     # ``llms-full.txt`` directly into ``out_dir`` so the public site
     # never serves a stale repo-root copy. Must run before
     # ``render_meta`` so the SPA's ``catalog.json`` is in place when
@@ -355,7 +355,7 @@ _PROJECT_STATIC_FILES = (
     ".nojekyll",
     "CNAME",
 )
-# ``catalog.json`` / ``data.js`` / ``llms.txt`` / ``llm.txt`` /
+# ``catalog.json`` / ``llms.txt`` / ``llm.txt`` /
 # ``llms-full.txt`` are emitted from the SSOT by
 # ``render_legacy_artifacts.render`` (invoked by the ``meta`` stage), so
 # they are intentionally **not** copied from the repo root. The legacy

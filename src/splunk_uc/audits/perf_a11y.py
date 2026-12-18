@@ -208,10 +208,8 @@ def _evaluate_budgets(budgets: list[PerfBudget]) -> tuple[list[dict[str, Any]], 
     """Return ``(records, hard_failures)``.
 
     Every field on the record is either a string or an integer — we do
-    not emit floating-point values.  The report is consumed cross-
-    language (Node drift test under ``tests/a11y/perfa11y.test.mjs``)
-    and Python's ``json.dumps(55.0)`` produces ``"55.0"`` while
-    JavaScript's ``JSON.stringify(55.0)`` produces ``"55"`` — floats
+    not emit floating-point values.  Python's ``json.dumps(55.0)``
+    produces ``"55.0"`` while JavaScript's ``JSON.stringify(55.0)`` produces ``"55"`` — floats
     that happen to have a zero fractional part therefore break the
     byte-equality contract.  Consumers that need percentage headroom
     derive it on the fly from ``headroom_bytes / budget_bytes``.  The

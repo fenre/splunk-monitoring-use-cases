@@ -1033,48 +1033,6 @@ class TestCatSlugForId:
 # ---------------------------------------------------------------------------
 
 
-class TestWriteDataJs:
-    def test_emits_documented_globals(self, tmp_path: Path):
-        data = [{"i": 1, "n": "Cat", "s": []}]
-        cat_meta = {"1": {"icon": "srv"}}
-        out_path = tmp_path / "data.js"
-        size = en.write_data_js(data, cat_meta, str(out_path))
-        assert out_path.exists()
-        assert size > 0
-        text = out_path.read_text(encoding="utf-8")
-        for needle in (
-            "const DATA = ",
-            "const CAT_META = ",
-            "const CAT_GROUPS = ",
-            "const EQUIPMENT = ",
-            "const FILTER_FACETS = ",
-            "const RECENTLY_ADDED = new Set(",
-            "const ROADMAP = ",
-        ):
-            assert needle in text
-
-    def test_recently_added_defaults_to_empty(self, tmp_path: Path):
-        out_path = tmp_path / "data.js"
-        en.write_data_js([], {}, str(out_path))
-        text = out_path.read_text(encoding="utf-8")
-        # Empty array serialization.
-        assert "new Set([])" in text
-
-    def test_recently_added_serialized(self, tmp_path: Path):
-        out_path = tmp_path / "data.js"
-        en.write_data_js([], {}, str(out_path), recently_added=["1.1.1", "2.1.1"])
-        text = out_path.read_text(encoding="utf-8")
-        assert '"1.1.1"' in text
-        assert '"2.1.1"' in text
-
-    def test_roadmap_serialized(self, tmp_path: Path):
-        out_path = tmp_path / "data.js"
-        roadmap = {"1": {"crawl": ["UC-1.1.1"], "walk": [], "run": [], "unassigned": []}}
-        en.write_data_js([], {}, str(out_path), roadmap=roadmap)
-        text = out_path.read_text(encoding="utf-8")
-        assert '"crawl":["UC-1.1.1"]' in text
-
-
 # ---------------------------------------------------------------------------
 # write_llms_txt + write_llms_full_txt
 # ---------------------------------------------------------------------------

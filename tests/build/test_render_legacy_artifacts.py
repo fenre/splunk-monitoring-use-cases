@@ -372,12 +372,6 @@ class TestRender:
                 self.calls.append(("compute_implementation_roadmap", data))
                 return {"crawl": [], "walk": [], "run": []}
 
-            def write_data_js(self, data, cat_meta, path, recently_added, roadmap):
-                self.calls.append(("write_data_js", path))
-                Path(path).write_text(
-                    "window.DATA = []; window.CAT_META = {};", encoding="utf-8"
-                )
-
             def write_llms_txt(self, data, cat_meta, files, total_uc):
                 Path(self.OUTPUT_LLMS_TXT).write_text("llms\n", encoding="utf-8")
 
@@ -405,7 +399,7 @@ class TestRender:
         rla.render(cat, out_dir, reproducible=True)
 
         # All five files landed
-        for name in ("catalog.json", "data.js", "llms.txt", "llm.txt", "llms-full.txt"):
+        for name in ("catalog.json", "llms.txt", "llm.txt", "llms-full.txt"):
             assert (out_dir / name).exists(), f"missing {name}"
 
         # catalog.json is valid JSON with the documented shape
