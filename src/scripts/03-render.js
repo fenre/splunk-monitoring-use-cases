@@ -290,7 +290,9 @@ function renderOverview() {
   var visibleCats = visibleCategories();
   var totalSubs = visibleSubcatCount();
   var quickWins = filtered.filter(function(e) { return e.uc.f === 'beginner' && (e.uc.c === 'critical' || e.uc.c === 'high'); }).length;
-  var intro = (SITE.heroIntro || '').replace('{useCases}', filtered.length).replace('{categories}', visibleCats.length);
+  var testedMeta = document.querySelector('meta[name="uc-tested-count"]');
+  var tested = testedMeta ? testedMeta.getAttribute('content') : '0';
+  var intro = (SITE.heroIntro || '').replace('{useCases}', filtered.length).replace('{categories}', visibleCats.length).replace('{tested}', tested);
 
   var html = renderFunStuffHiddenNotice();
   html += '<div class="c-kpi-strip">';

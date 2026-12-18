@@ -378,7 +378,7 @@ def _build_context(catalog: Catalog, *, reproducible: bool) -> _helpers.RenderCo
         site_name="Splunk Monitoring Use Cases",
         site_short="Splunk UCs",
         site_tagline=(
-            "A vendor-curated catalog of Splunk monitoring use cases."
+            "A catalog of Splunk monitoring use cases."
         ),
         asset_styles=asset_styles,
         asset_app_js=asset_app_js,

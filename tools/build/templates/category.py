@@ -199,7 +199,7 @@ def render_index_json(
 def _category_default_desc(name: str, cat: CatalogCategory) -> str:
     n = sum(len(s.get("u", [])) for s in cat.get("s", []))
     return (
-        f"{name} use cases for Splunk Enterprise: {n} curated detection, "
+        f"{name} use cases for Splunk Enterprise: {n} detection, "
         f"monitoring, and compliance scenarios with reusable SPL."
     )
 

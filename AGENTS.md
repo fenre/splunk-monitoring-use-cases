@@ -9,9 +9,13 @@ Work lands directly on `main` in small commits; there are no long-lived branches
 
 ## What this repository is
 
-A curated, machine-readable, versioned catalog of **16,600+ IT infrastructure
-monitoring use cases** for Splunk, organized across 25 technology domains.
-Use cases implemented on the Splunk platform carry a ready-to-run SPL query
+A machine-readable, versioned catalog of IT infrastructure monitoring use
+cases for Splunk, organized across 25 technology domains. The count is
+generated, not written here: `jq .counts.useCases dist/BUILD-INFO.json`, or
+`python -m splunk_uc honesty-report`. Treat every use case as a starting
+point: one is only checked against data when it has `samples/UC-X.Y.Z/`, and
+`status: verified` means a named person checked it on a recorded date.
+Use cases implemented on the Splunk platform carry an example SPL query
 and CIM data model mappings; use cases implemented in another Splunk product
 (for example Splunk Agent Observability) carry that product's configuration as
 `productArtifacts` instead. Every use case has criticality/difficulty ratings,

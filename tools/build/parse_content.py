@@ -198,6 +198,11 @@ class Catalog:
     def uc_count(self) -> int:
         return sum(len(sub.get("u", [])) for cat in self.categories for sub in cat.get("s", []))
 
+    @property
+    def tested_count(self) -> int:
+        """Use cases with sample events to test against (``samples/UC-*/positive.log``)."""
+        return sum(1 for _ in (self.project_root / "samples").glob("UC-*/positive.log"))
+
     def iter_ucs(
         self,
     ) -> Iterator[tuple[CatalogCategory, CatalogSubcategory, CatalogUC]]:

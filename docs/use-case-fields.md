@@ -79,7 +79,7 @@ These fields support the repository's quality and freshness tracking. They are *
 
 | Field | Markdown key | Description |
 |-------|----------------|-------------|
-| Status | **Status:** | One of `verified` (production-ready), `community` (contributed, unreviewed), `draft` (work in progress). Default `community` when absent. |
+| Status | **Status:** | One of `verified` (a named person, by GitHub handle in `reviewer`, checked the SPL against real or sample data on the date in `lastReviewed`; both fields are required), `community` (written by a contributor, not independently checked), `draft` (incomplete or generated). Absent means no claim is made. |
 | Last reviewed | **Last reviewed:** | ISO date `YYYY-MM-DD`. Shown on the dashboard as a freshness chip (green ≤6 mo, amber 6–12 mo, red >12 mo). |
 | Splunk versions | **Splunk versions:** | Versions the use case is known to work on, e.g. `9.2+`, `9.3+`, `Cloud`. |
 | Reviewer | **Reviewer:** | GitHub handle of the last reviewer, or `N/A`. |

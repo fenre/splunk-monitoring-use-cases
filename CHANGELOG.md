@@ -12,6 +12,28 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Honesty
+
+- **The catalogue no longer calls itself "curated" or "production-ready".**
+  Nobody has reviewed most of these use cases, so the README, `AGENTS.md`,
+  `ai.txt`, the site page, the API description, `llms.txt` and the generated
+  category and use-case pages say "catalog" and "example SPL" instead.
+- **Use-case counts are written by the build, not by hand.** The README,
+  `AGENTS.md`, `docs/DESIGN.md`, the API pages and the site's description
+  text carried counts that had drifted (16,644, 7,300+, 6,400+ against a real
+  16,726). The site page now takes the count from the catalogue when it is
+  built, and the repository docs give no number.
+- **The site and `llms.txt` say how much has been tested.** The home page
+  states how many use cases have sample events to test against, and
+  `llms.txt` lists that number and the number of `status: verified` use cases.
+- **`status: verified` is defined as what it should mean:** a named person
+  (GitHub handle in `reviewer`) checked the SPL against real or sample data on
+  the date in `lastReviewed`. `community` is written by a contributor and not
+  independently checked; `draft` is incomplete or generated.
+- A new check, `python -m splunk_uc audit-trust-markers --check`, fails when a
+  public file hard-codes a use-case count or calls the catalogue curated or
+  production-ready.
+
 ### Tooling
 
 - **`python -m splunk_uc honesty-report`** prints how much of what the use

@@ -403,6 +403,17 @@ def _site_base_path() -> str:
     return urlparse(site_url).path.rstrip("/")
 
 
+def _fill_count_placeholders(html: str, catalog: parse_content.Catalog) -> str:
+    """Write the real use-case and tested counts into the source page.
+
+    The page carries ``@@UC_COUNT@@`` and ``@@TESTED_COUNT@@`` instead of
+    numbers, so a count in the page can never go stale.
+    """
+    return html.replace("@@UC_COUNT@@", f"{catalog.uc_count:,}").replace(
+        "@@TESTED_COUNT@@", f"{catalog.tested_count:,}"
+    )
+
+
 def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
     """Point the SPA at its fingerprinted bundles and inject the release notes.
 
@@ -417,12 +428,17 @@ def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> N
     css_name = catalog.asset_hashes.get("styles_css")
     js_name = catalog.asset_hashes.get("app_js")
     index_path = opts.out_dir / "index.html"
-    if not (css_name or js_name) or not index_path.exists():
-        _log("html_rewrite skipped (no bundled assets or no index.html)")
+    if not index_path.exists():
+        _log("html_rewrite skipped (no index.html)")
         return
 
     html = index_path.read_text(encoding="utf-8")
     original_size = len(html)
+    html = _fill_count_placeholders(html, catalog)
+    if not (css_name or js_name):
+        index_path.write_text(html, encoding="utf-8")
+        _log("html_rewrite: counts only (no bundled assets)", t0)
+        return
     if css_name:
         html = _swap_inline_style(html, css_name, catalog.critical_css)
     if js_name:

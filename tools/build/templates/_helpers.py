@@ -38,8 +38,8 @@ class RenderContext:
     site_name: str = "Splunk Monitoring Use Cases"
     site_short: str = "Splunk UCs"
     site_tagline: str = (
-        "Vendor-curated catalog of Splunk monitoring use cases — "
-        "production-ready SPL, dashboards, and compliance mappings."
+        "A catalog of Splunk monitoring use cases — "
+        "example SPL, dashboards, and compliance mappings."
     )
     asset_styles: str = ""  # styles.<hash>.css filename, set by render_pages
     asset_app_js: str = ""  # app.<hash>.js filename, set by render_pages

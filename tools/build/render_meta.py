@@ -80,7 +80,7 @@ def _write_pwa_manifest(out_dir: Path) -> None:
     payload: dict[str, Any] = {
         "name": "Splunk Monitoring Use Cases",
         "short_name": "Splunk UCs",
-        "description": "Vendor-curated catalog of Splunk monitoring use cases.",
+        "description": "A catalog of Splunk monitoring use cases.",
         "start_url": f"{base_path}/",
         "display": "standalone",
         "background_color": "#ffffff",

@@ -6458,19 +6458,26 @@ def _cat_slug_for_id(cat_id, files):
 _cat_file_for_id = _cat_slug_for_id
 
 
-def write_llms_txt(data, cat_meta, files, total_uc):
+def write_llms_txt(data, cat_meta, files, total_uc, tested_count=0):
     """Write a concise llms.txt file following the llms.txt standard."""
+    verified_count = sum(
+        1
+        for cat in data
+        for sub in cat.get("s", [])
+        for uc in sub.get("u", [])
+        if uc.get("status") == "verified"
+    )
     lines = [
         "# Splunk Infrastructure Monitoring Use Cases",
         "",
-        f"> A curated catalog of {total_uc}+ IT infrastructure monitoring use cases for Splunk, "
+        f"> A catalog of {total_uc}+ IT infrastructure monitoring use cases for Splunk, "
         f"organized across {len(data)} technology domains. Each use case includes criticality, "
         "implementation guidance, equipment tagging, and visualization recommendations. "
         "Use cases implemented on the Splunk platform include SPL queries and CIM data model "
         "mappings; use cases implemented in another Splunk product (such as Splunk Agent "
         "Observability) include that product's configuration as productArtifacts instead.",
         "",
-        "This repository provides ready-to-use Splunk monitoring content for servers, "
+        "This repository provides example Splunk monitoring content for servers, "
         "virtualization, cloud, containers, networking, security, databases, IoT/OT, "
         "and more. Use cases range from beginner to expert difficulty and from low to "
         "critical priority.",
@@ -6481,6 +6488,14 @@ def write_llms_txt(data, cat_meta, files, total_uc):
         "",
         f"For a complete listing of all {total_uc}+ individual use cases (ID, title, "
         f"criticality), see the full index: {SITE_BASE_URL}/llms-full.txt",
+        "",
+        "## How much has been checked",
+        "",
+        f"- {tested_count} of {total_uc} use cases have sample events under "
+        "`samples/UC-X.Y.Z/` to test the search against.",
+        f"- {verified_count} use cases are `status: verified` "
+        "(a named reviewer checked the SPL on a recorded date).",
+        "- Treat every other search as a starting point to test in your own environment.",
         "",
         "## Docs",
         "",

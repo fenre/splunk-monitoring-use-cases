@@ -34,7 +34,7 @@ Every architectural claim in this document is linked to a concrete file in the r
 
 ## 1. Purpose and scope
 
-The product is a curated, machine-readable, versioned catalog of IT monitoring and detection use cases, together with a static single-page web dashboard and a set of downstream integrations (Splunk TA, ITSI content pack, Enterprise Security content pack, OpenAPI feed, LLM-readable indices).
+The product is a machine-readable, versioned catalog of IT monitoring and detection use cases, together with a static single-page web dashboard and a set of downstream integrations (Splunk TA, ITSI content pack, Enterprise Security content pack, OpenAPI feed, LLM-readable indices).
 
 The current scope is Splunk-native content: use cases implemented on the Splunk platform carry a ready-to-run SPL query, CIM data model mappings where applicable, and a TA/App reference; use cases implemented in another Splunk product (for example Splunk Agent Observability) carry that product's configuration in `productArtifacts` instead of SPL (see [ADR-0017](adr/0017-splunk-product-per-use-case.md)). The same information architecture, build pipeline, and runtime are deliberately designed to carry a non-Splunk payload (KQL for Sentinel, DQL for Datadog, SignalFlow for Splunk Observability Cloud, YARA-L for Chronicle) without structural changes; see [§14 Replication guide](#14-replication-guide).
 
@@ -287,7 +287,7 @@ All generated site files are written under `dist/` (see [docs/architecture.md](a
 
 | Path | Consumer | Content |
 |---|---|---|
-| `dist/api/catalog-index.json` | Catalog page (SPA at `/`) | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for 16,644+ UCs) |
+| `dist/api/catalog-index.json` | Catalog page (SPA at `/`) | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for every UC) |
 | `dist/api/cat-N.json` | SPA + integrations | Full category slice (lazy-loaded) |
 | `dist/api/v1/*.json` | HTTP clients | Versioned catalog, compliance, manifest, recommender, JSON-LD |
 | `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
@@ -363,7 +363,7 @@ The interactive catalog browser (`dist/index.html`) ships as static HTML plus fi
 Renders also include:
 
 - A filter strip (pillar / criticality / difficulty / monitoring type / regulation / sort).
-- A virtualised list — required because the catalog is **16,644** use cases.
+- A virtualised list — required because the catalog has more than sixteen thousand use cases.
 - A deep-link router: `#uc-10.1.5`, `#c-10`, `#s-10.1`, `#q=ransomware`.
 - Release-notes and non-technical / executive views driven by the same static bundle + injected scripts (`non-technical-view.js` where applicable).
 
@@ -532,7 +532,7 @@ Non-trivial architectural changes are captured as ADRs under [`docs/adr/`](adr/)
 ### 12.2 Performance
 
 - Cold loads fetch `catalog-index.json` (~hundreds of KB gzipped) plus sharded search JSON — not a single 30+ MB script.
-- **Virtualised list** keeps interactive browsing responsive across **16,644** UCs.
+- **Virtualised list** keeps interactive browsing responsive across the whole catalog.
 - Full-text search uses MiniSearch shards loaded from `/assets/search-shard-*.json`; merge cost scales with shard count, not a monolithic dump.
 - `api/cat-N.json` shards limit payload size for programmatic consumers who only need one category.
 
@@ -627,7 +627,7 @@ When you fork this project:
 3. Update `window.SITE_CUSTOM.siteRepoUrl` (or the `SITE` defaults in `src/scripts/01-state.js`).
 4. Replace category metadata in `content/cat-*/_category.json` + [`content/INDEX.md`](../content/INDEX.md) as needed.
 5. Replace vendor/equipment metadata loaded by the parser (see `_load_equipment` in [`tools/build/parse_content.py`](../tools/build/parse_content.py)).
-6. Maintain your catalog under `content/cat-*/UC-*.json`; keep identifiers permanent per [ADR-0016](adr/0016-permanent-uc-identifiers.md) (this repository ships **16,644** active UCs).
+6. Maintain your catalog under `content/cat-*/UC-*.json`; keep identifiers permanent per [ADR-0016](adr/0016-permanent-uc-identifiers.md) (the count is generated at build time).
 7. Keep `VERSION`, `CHANGELOG.md`, and release notes HTML in sync.
 
 ---

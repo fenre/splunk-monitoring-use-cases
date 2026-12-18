@@ -378,7 +378,7 @@ def render_markdown(
         "",
         "| Grade | Composite | Meaning |",
         "| ----- | --------- | ------- |",
-        "| **Gold** | ≥ 85 | Production-ready, well-cited, well-documented |",
+        "| **Gold** | ≥ 85 | Meets the depth rubric: well-cited, well-documented (not a review or test result) |",
         "| **Silver** | 70–84 | Solid content, minor gaps (e.g. KFP sparse) |",  # noqa: RUF001 EN-DASH preserved for byte-for-byte parity with the committed docs/scorecard.md.
         "| **Bronze** | 55–69 | Usable but needs attention (reviews overdue, light citations) |",  # noqa: RUF001 EN-DASH preserved for byte-for-byte parity with the committed docs/scorecard.md.
         "| **Needs work** | < 55 | Requires authoring effort before relying on it |",

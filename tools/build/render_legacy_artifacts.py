@@ -83,7 +83,12 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
     # writers hard-code the project root in their constants; we shim the
     # paths via the OUTPUT_* module-level globals.
     _write_llms_artefacts(
-        out_dir, data=data, cat_meta=cat_meta, files=files, total_uc=total_uc
+        out_dir,
+        data=data,
+        cat_meta=cat_meta,
+        files=files,
+        total_uc=total_uc,
+        tested_count=catalog.tested_count,
     )
 
 
@@ -167,6 +172,7 @@ def _write_llms_artefacts(
     cat_meta: dict,
     files: list,
     total_uc: int,
+    tested_count: int = 0,
 ) -> None:
     """Emit the three llms.txt-family files into ``out_dir``.
 
@@ -192,7 +198,7 @@ def _write_llms_artefacts(
         _enrichment.OUTPUT_LLMS_TXT = str(llms_path)
         _enrichment.OUTPUT_LLM_TXT = str(llm_path)
         _enrichment.OUTPUT_LLMS_FULL_TXT = str(llms_full_path)
-        _enrichment.write_llms_txt(data, cat_meta, files, total_uc)
+        _enrichment.write_llms_txt(data, cat_meta, files, total_uc, tested_count)
         if llms_path.exists():
             shutil.copy2(llms_path, llm_path)
         _enrichment.write_llms_full_txt(data, cat_meta, files, total_uc)

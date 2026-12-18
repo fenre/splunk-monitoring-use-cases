@@ -237,7 +237,7 @@ class _FakeEnrichment:
         self.calls: list[tuple[str, tuple, dict]] = []
         self._original_state: dict[str, object] = {}
 
-    def write_llms_txt(self, data, cat_meta, files, total_uc):
+    def write_llms_txt(self, data, cat_meta, files, total_uc, tested_count=0):
         self.calls.append(("write_llms_txt", (data, cat_meta, files, total_uc), {}))
         # Mimic the real writer: emit a small llms.txt at OUTPUT_LLMS_TXT
         Path(self.OUTPUT_LLMS_TXT).write_text(
@@ -372,7 +372,7 @@ class TestRender:
                 self.calls.append(("compute_implementation_roadmap", data))
                 return {"crawl": [], "walk": [], "run": []}
 
-            def write_llms_txt(self, data, cat_meta, files, total_uc):
+            def write_llms_txt(self, data, cat_meta, files, total_uc, tested_count=0):
                 Path(self.OUTPUT_LLMS_TXT).write_text("llms\n", encoding="utf-8")
 
             def write_llms_full_txt(self, data, cat_meta, files, total_uc):
