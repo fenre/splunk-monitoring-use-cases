@@ -116,15 +116,6 @@ _PERF_BUDGETS: list[PerfBudget] = [
         ),
     },
     {
-        "file": "custom-text.js",
-        "budget_bytes": 4_096,  # 4 KiB
-        "tier": "critical-path",
-        "note": (
-            "Per-deployment text overrides (watermarks, copyright). "
-            "Should never be large; budget catches accidental inlining."
-        ),
-    },
-    {
         "file": "provenance.js",
         "budget_bytes": 131_072,  # 128 KiB
         "tier": "critical-path",

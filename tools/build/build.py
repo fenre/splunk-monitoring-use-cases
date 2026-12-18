@@ -597,7 +597,6 @@ _TOPLEVEL_FILE_REWRITES = (
     # Legacy companion scripts the SPA loads via relative <script src>.
     re.compile(r'src="(provenance\.[^"#?]+)"'),
     re.compile(r'src="(non-technical-view\.js)"'),
-    re.compile(r'src="(custom-text\.js)"'),
     re.compile(r'src="(mitre_techniques\.json)"'),
     re.compile(r'src="(recently-added\.json)"'),
     re.compile(r'src="(docs-uc-map\.js)"'),

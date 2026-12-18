@@ -365,11 +365,11 @@ Renders also include:
 - A filter strip (pillar / criticality / difficulty / monitoring type / regulation / sort).
 - A virtualised list — required because the catalog is **16,644** use cases.
 - A deep-link router: `#uc-10.1.5`, `#c-10`, `#s-10.1`, `#q=ransomware`.
-- Release-notes and non-technical / executive views driven by the same static bundle + injected scripts (`custom-text.js`, `non-technical-view.js` where applicable).
+- Release-notes and non-technical / executive views driven by the same static bundle + injected scripts (`non-technical-view.js` where applicable).
 
 ### 7.3 Customisation points without forking
 
-- [`custom-text.js`](../custom-text.js) — hero copy, footer, chip labels, roadmap text. Not overwritten by `make build`.
+- The `SITE` defaults in [`src/scripts/01-state.js`](../src/scripts/01-state.js) — hero copy, chip labels, roadmap text.
 - `window.SITE_CUSTOM.siteRepoUrl` — override in `index.html` so forks point "Report issue" links at their own GitHub.
 - `window.SITE_CUSTOM.extraFooterLinks` — add external links (e.g. your internal documentation).
 
@@ -550,7 +550,7 @@ The schema is English-only today. The design permits localisation by:
 
 - Adding `n_lang` (localised name) and `v_lang` (localised value) sibling keys per language.
 - Keeping UC IDs and keys (`i`, `c`, `f`, `t`, ...) in stable English.
-- Localising static UI strings via `custom-text.js` only.
+- Localising static UI strings via the `SITE` strings in `src/scripts/01-state.js` only.
 
 Localisation is not on the current roadmap; the surface is documented so replicators can add it without schema breakage.
 
@@ -626,7 +626,7 @@ When you fork this project:
 
 1. Replace `SITE_BASE_URL` / deployment constants in [`tools/build/`](../tools/build/) (and any remaining root HTML templates) with your URLs.
 2. Replace `fenre/splunk-monitoring-use-cases` in `README.md` and `CONTRIBUTING.md`.
-3. Update `window.SITE_CUSTOM.siteRepoUrl` (or equivalent in `custom-text.js` / bundled site config).
+3. Update `window.SITE_CUSTOM.siteRepoUrl` (or the `SITE` defaults in `src/scripts/01-state.js`).
 4. Replace category metadata in `content/cat-*/_category.json` + [`content/INDEX.md`](../content/INDEX.md) as needed.
 5. Replace vendor/equipment metadata loaded by the parser (see `_load_equipment` in [`tools/build/parse_content.py`](../tools/build/parse_content.py)).
 6. Maintain your catalog under `content/cat-*/UC-*.json`; keep identifiers permanent per [ADR-0016](adr/0016-permanent-uc-identifiers.md) (this repository ships **16,644** active UCs).

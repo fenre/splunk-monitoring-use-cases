@@ -33,8 +33,8 @@ listeners. **Do not reorder.**
   — every top-level `function` and `var` is a global.
 * Loaded via `<script defer src="…">`: the bundle downloads in
   parallel with HTML parsing but executes after the DOM is parsed
-  and after the data-layer scripts (`custom-text.js`,
-  `non-technical-view.js`, …) have finished. Order with respect to
+  and after the data-layer scripts (`non-technical-view.js`, …) have
+  finished. Order with respect to
   those legacy scripts is preserved by source position in
   `dist/index.html`.
 * `initApp()` is called at the bottom of `05-app.js`; with `defer`

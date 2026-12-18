@@ -1126,7 +1126,7 @@ requests or issues advocating for any of them are welcome.
 
 ### Community & process
 
-- **Translations** — `custom-text.js` is designed to allow UI translation;
+- **Translations** — the `SITE` strings in `src/scripts/01-state.js` are the place for UI translation;
   pilot translation to one additional language (likely Norwegian or German).
 - **Contribution gamification** — Recognize top contributors per quarter in
   release notes; badges on the dashboard.
