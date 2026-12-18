@@ -105,7 +105,6 @@ CRITICAL_STEP_NAMES = [
     # the per-step names here in the same PR.
     "Cascade-generator drift gate (umbrella)",
     "Compliance mapping audit",
-    "Phase 5.4 signed provenance ledger",
     # Build job
     "Audit — URL freeze",
     "Splunk Cloud compatibility audit",

@@ -214,9 +214,7 @@ For a release to ship:
    **minus 2 points**. (A small downward move is permitted so authors
    can re-grade inflated `full` ratings down to `partial` without the
    metric blocking the release.)
-4. Every tier-1 regulation has ≥ 2 SMEs signed off in
-   `data/provenance/sme-signoffs.json`.
-5. Every tier-1 regulation has at least one `verified` UC covering
+4. Every tier-1 regulation has at least one `verified` UC covering
    each `must`-weight clause in `commonClauses[]`.
 
 ### 6.3 Anti-gaming rules
@@ -235,8 +233,7 @@ The UC catalogue carries a UC-level `status` field defined in
 
 - `draft` — work in progress.
 - `community` — contributed, unreviewed.
-- `verified` — production-ready, SME-signed-off. Requires an entry in
-  `data/provenance/sme-signoffs.json` referencing the UC.
+- `verified` — production-ready, reviewed by the maintainer.
 - *(unset)* — legacy, migrated from markdown before Phase 1.3. Treated as
   `community` for coverage purposes.
 

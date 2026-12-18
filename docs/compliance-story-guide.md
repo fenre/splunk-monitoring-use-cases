@@ -6,7 +6,7 @@ narrative for a single regulation in three parallel tracks:
 - **Buyer** — what the law is, who it affects, why it matters, what
   Splunk delivers, what *this* catalogue specifically delivers.
 - **Auditor** — coverage headline, top 5 highlights of evidence,
-  top 3 gaps, signed-provenance pointers.
+  top 3 gaps.
 - **Implementer** — quick-start playbook with a sequenced wave plan
   (crawl / walk / run) and direct catalogue deep-links.
 
@@ -97,8 +97,6 @@ Each wave lists 5–10 specific UCs with deep-links into the catalogue.
 
 - Pointer to the auditor-facing [Evidence Pack](evidence-packs/) for
   the framework.
-- Signed-provenance ledger reference (see
-  [Signed Provenance](signed-provenance.md)).
 - Last-reviewed date.
 
 ## URL parameters

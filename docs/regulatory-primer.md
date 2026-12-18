@@ -406,7 +406,7 @@ reviewed on cadence, and monitored continuously for the relevant risk
 indicators?
 
 **Why it matters:** SolarWinds, Kaseya, Log4j, MOVEit, and the broader
-2023-2025 enforcement of [supply-chain](signed-provenance.md)-focused rules (NIS2, DORA, SEC
+2023-2025 enforcement of supply-chain-focused rules (NIS2, DORA, SEC
 four-day rule, EU CRA) have elevated third-party risk from a procurement
 checklist to a primary auditable control domain. Regulators now treat
 third-party failure as if it were first-party failure, except for
@@ -418,7 +418,7 @@ security); DORA Art.28 – 30 (ICT third-party risk management); SOX ITGC
 providers), 12.9 (due diligence); ISO 27001:2022 A.5.19 – 5.23 (supplier
 relationships); NIST 800-53 SR-2 (supply chain risk management plan);
 HIPAA Security §164.308(b) (business associate contracts); SOC 2 CC9.2
-(vendor management); CMMC SA.L2-3.4.x ([supply-chain](signed-provenance.md) protection).
+(vendor management); CMMC SA.L2-3.4.x (supply-chain protection).
 
 **What the catalogue delivers:** continuous vendor-risk-score ingestion,
 [SBOM](license-inventory.md)-to-vendor cross-reference, vendor-access expiry automation,
@@ -3384,7 +3384,6 @@ See also:
 - [`docs/coverage-methodology.md`](coverage-methodology.md)
 - [`docs/guides/cisco-ise.md`](guides/cisco-ise.md)
 - [`docs/guides/vulnerability-management.md`](guides/vulnerability-management.md)
-- [`docs/signed-provenance.md`](signed-provenance.md)
 
 ### Cited by
 

@@ -4,16 +4,9 @@ name: Release
 #
 #     git tag -a v5.2.0 -m "Release v5.2.0" && git push origin v5.2.0
 #
-# Shipped artefacts: the compliance mapping ledger, attested with
-# Sigstore, and its checksums.
-#
-# It can also be triggered manually via "workflow_dispatch"; the user
-# supplies the version string in that case.
-#
-# The workflow uses the built-in GITHUB_TOKEN with `contents: write`
-# to create the release, upload the ledger files, and, when a
-# fingerprint changed since the last cut, commit the appended
-# id-ledger revision history back to main. Nothing else is committed.
+# The release body is the version's CHANGELOG.md section. When a
+# fingerprint changed since the last cut, the appended id-ledger revision
+# history is committed back to main. Nothing else is committed.
 
 on:
   push:
@@ -28,26 +21,15 @@ on:
 
 permissions:
   contents: write
-  # id-token: write is required for actions/attest-build-provenance@v4 to
-  # request an OIDC token that Sigstore Fulcio uses to mint a short-lived
-  # signing certificate bound to this workflow run. It grants nothing beyond
-  # the GitHub identity of this run and cannot be used to sign other refs.
-  id-token: write
-  # attestations: write lets the action push the resulting Sigstore bundle
-  # to the GitHub attestations store so `gh attestation verify` can resolve
-  # it by subject hash.
-  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build release files
+  release:
+    name: Publish GitHub Release
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.resolve.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,11 +37,6 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        # F19 (2026-05-12): centralised in the composite action so the
-        # toolchain pin lives in one file instead of rippling across
-        # nine workflows. ``release.yml`` does not currently pip-install
-        # anything beyond what setup-python provides, so the swap is a
-        # pure refactor — no behaviour change for this job.
         uses: ./.github/actions/setup-python
 
       - name: Resolve version
@@ -68,37 +45,28 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             VER="${{ inputs.version }}"
           else
-            # Strip leading "v" from the tag ref (refs/tags/v5.2.0 -> 5.2.0).
             VER="${GITHUB_REF_NAME#v}"
           fi
           echo "Resolved version: ${VER}"
           echo "version=${VER}" >> "${GITHUB_OUTPUT}"
 
-      - name: Sanity-check VERSION / CHANGELOG alignment
+      - name: Check the version files match the release
         run: |
           VER="${{ steps.resolve.outputs.version }}"
-          FILE_VER=$(tr -d '[:space:]' < VERSION)
-          CL_VER=$(grep -m1 -E '^## \[[0-9]' CHANGELOG.md | sed 's/## \[\(.*\)\].*/\1/')
-          if [ "${FILE_VER}" != "${VER}" ]; then
-            echo "::error::VERSION file (${FILE_VER}) does not match release (${VER})"
+          if [ "$(tr -d '[:space:]' < VERSION)" != "${VER}" ]; then
+            echo "::error::VERSION does not match release ${VER}"
             exit 1
           fi
-          if [ "${CL_VER}" != "${VER}" ]; then
-            echo "::error::CHANGELOG top entry (${CL_VER}) does not match release (${VER})"
-            exit 1
-          fi
+          PYTHONPATH=src python3 -m splunk_uc prepare-release --check
 
       - name: Record identifier fingerprint revisions
-        # Pull requests keep id, status, firstSeenVersion, and the
-        # revisions already in git. A version cut appends one revision
-        # per identifier whose title or SPL changed since the last cut.
-        # The catalogue build below copies this file into dist/.
+        # A version cut appends one revision per identifier whose title or
+        # SPL changed since the last cut.
         run: PYTHONPATH=src python3 -m splunk_uc generate-id-ledger --record-revisions
 
       - name: Commit recorded identifier revisions
-        # Tag pushes cut a version from main. workflow_dispatch can be
-        # pointed at an older ref; recording stays in that run's
-        # artefacts and is not pushed back onto main.
+        # workflow_dispatch can be pointed at an older ref; recording stays
+        # in that run and is not pushed back onto main.
         if: github.event_name == 'push'
         run: |
           git config user.name "github-actions[bot]"
@@ -109,162 +77,28 @@ jobs:
             exit 0
           fi
           git commit -m "chore(id-ledger): record content fingerprints for v${{ steps.resolve.outputs.version }}"
-          # The tag checkout is detached at the release commit. Push the
-          # new commit onto main so the recorded history stays in git.
-          # Concurrent pushes to main are rebased and retried; this commit
-          # touches only data/id-ledger.json.
           push_attempts=0
-          max_attempts=5
           until git push origin HEAD:main; do
             push_attempts=$((push_attempts + 1))
-            if [ "$push_attempts" -ge "$max_attempts" ]; then
-              echo "::error::Failed to push id-ledger revisions after $max_attempts attempts."
+            if [ "$push_attempts" -ge 5 ]; then
+              echo "::error::Failed to push id-ledger revisions after 5 attempts."
               exit 1
             fi
-            echo "Push rejected (remote advanced); rebasing and retrying ($push_attempts/$max_attempts)…"
             git fetch origin main
             git rebase origin/main
           done
 
-      - name: Regenerate catalog artefacts
-        run: python3 tools/build/build.py --out dist
-
-      # ------------------------------------------------------------------
-      # Phase 5.4 — signed provenance ledger for compliance mappings
-      # ------------------------------------------------------------------
-      # The in-repo data/provenance/mapping-ledger.json is always produced
-      # with signature.state="unsigned" so PR builds are byte-for-byte
-      # deterministic. At release time we:
-      #   1. Verify the ledger is current (generator --check).
-      #   2. Audit the ledger end-to-end (schema + hash chain + referential
-      #      integrity).
-      #   3. Copy to dist/ and promote signature.state to "attested",
-      #      populating runId / workflowRef / commit from the live run.
-      #   4. Attest the stamped file via actions/attest-build-provenance@v4
-      #      (Sigstore + GitHub transparency log).
-      #   5. Re-audit the dist/ copy with --require-signature and
-      #      --verify-signature to fail the release on any drift.
-      - name: Regenerate mapping ledger
-        # P6 (scripts taxonomy, Tier 2 batch 1, 2026-05-09): generator + audit
-        # both routed through the dispatcher.
-        run: |
-          PYTHONPATH=src python3 -m splunk_uc generate-mapping-ledger --check
-          PYTHONPATH=src python3 -m splunk_uc audit-mapping-ledger
-
-      - name: Stamp ledger with release metadata
-        env:
-          RELEASE_VERSION: ${{ steps.resolve.outputs.version }}
-          GITHUB_WORKFLOW_REF: ${{ github.workflow_ref }}
-        run: python3 scripts/stamp_ledger_release.py
-
-      - name: Attest mapping ledger provenance (Sigstore / SLSA v1)
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        id: ledger-attest
-        with:
-          subject-path: dist/mapping-ledger.json
-
-      - name: Place attestation bundle at canonical path
-        # actions/attest-build-provenance@v4 writes the Sigstore bundle to a
-        # workflow-defined path. We copy it to the filename that the stamped
-        # ledger's signature.bundlePath references so offline consumers can
-        # verify with `gh attestation verify mapping-ledger.json --bundle
-        # mapping-ledger.sigstore.bundle.json` from a single download folder.
-        run: |
-          BUNDLE_SRC="${{ steps.ledger-attest.outputs.bundle-path }}"
-          if [ -z "${BUNDLE_SRC}" ] || [ ! -f "${BUNDLE_SRC}" ]; then
-            echo "::error::attestation bundle was not produced at expected path"
-            exit 1
-          fi
-          cp "${BUNDLE_SRC}" dist/mapping-ledger.sigstore.bundle.json
-          shasum -a 256 dist/mapping-ledger.sigstore.bundle.json
-
-      - name: Verify attested ledger end-to-end
-        # Temporarily swap the stamped copy into the audit source position so
-        # the audit exercises the full release path (attested state, bundle
-        # present on disk, gh CLI verification). Restore afterwards.
-        # P6 (scripts taxonomy, 2026-05-09): routed through the dispatcher.
-        run: |
-          cp data/provenance/mapping-ledger.json /tmp/ledger.bak.json
-          cp dist/mapping-ledger.json data/provenance/mapping-ledger.json
-          PYTHONPATH=src python3 -m splunk_uc audit-mapping-ledger --require-signature --verify-signature
-          cp /tmp/ledger.bak.json data/provenance/mapping-ledger.json
-
-      - name: Generate release manifest
-        working-directory: dist
-        run: |
-          RELEASE_FILES="mapping-ledger.json mapping-ledger.sigstore.bundle.json"
-          shasum -a 256 ${RELEASE_FILES} > SHA256SUMS.txt
-          {
-            echo "## SHA-256 checksums"
-            echo
-            echo '```'
-            cat SHA256SUMS.txt
-            echo '```'
-            echo
-            echo "## File sizes"
-            echo
-            echo "| File | Size |"
-            echo "|------|------|"
-            for f in ${RELEASE_FILES}; do
-              [ -f "${f}" ] || continue
-              SIZE=$(du -h "${f}" | cut -f1)
-              echo "| \`${f}\` | ${SIZE} |"
-            done
-          } > manifest.md
-          cat manifest.md
-
-      - name: Upload release files as workflow artefact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-${{ steps.resolve.outputs.version }}
-          path: |
-            dist/SHA256SUMS.txt
-            dist/manifest.md
-            dist/mapping-ledger.json
-            dist/mapping-ledger.manifest.md
-            dist/mapping-ledger.sigstore.bundle.json
-          retention-days: 30
-
-  release:
-    name: Publish GitHub Release
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        # F19 (2026-05-12): composite action; see ``build`` job comment
-        # above. This job only runs ``splunk_uc extract-release-notes``
-        # which is stdlib + first-party, so no extras are needed.
-        uses: ./.github/actions/setup-python
-
-      - name: Download artefacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-${{ needs.build.outputs.version }}
-          path: dist/
-
       - name: Extract release notes from CHANGELOG
         run: |
           PYTHONPATH=src python3 -m splunk_uc extract-release-notes \
-            "${{ needs.build.outputs.version }}" \
-            dist/release-body.md
-          echo "--- release body preview ---"
-          cat dist/release-body.md
+            "${{ steps.resolve.outputs.version }}" release-body.md
+          cat release-body.md
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          name: "Release v${{ needs.build.outputs.version }}"
-          tag_name: "v${{ needs.build.outputs.version }}"
-          body_path: dist/release-body.md
+          name: "Release v${{ steps.resolve.outputs.version }}"
+          tag_name: "v${{ steps.resolve.outputs.version }}"
+          body_path: release-body.md
           draft: false
           prerelease: false
-          files: |
-            dist/SHA256SUMS.txt
-            dist/manifest.md
-            dist/mapping-ledger.json
-            dist/mapping-ledger.manifest.md
-            dist/mapping-ledger.sigstore.bundle.json

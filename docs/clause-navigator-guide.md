@@ -129,13 +129,12 @@ The expected workflow is:
    curated [Evidence Pack](evidence-packs/) that summarises clause
    coverage in narrative form and is easier to attach to a workpaper.
 5. **Escalate concerns** — anything missing or weak should land as a
-   GitHub issue or in the [SME Review Guide](sme-review-guide.md)
-   pipeline.
+   GitHub issue.
 
 ## Limitations
 
 - Clause-level coverage is reported but **not legally binding**. Read
-  [LEGAL.md](../LEGAL.md) and the [Legal Review Guide](legal-review-guide.md).
+  [LEGAL.md](../LEGAL.md).
 - A clause counted as "covered" means the catalogue maps **at least one
   UC** to it. The strength of the mapping (`mode`, `assurance`,
   `derivationSource`, `requires_sme_review`) is in the per-UC sidecar

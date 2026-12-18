@@ -53,7 +53,6 @@ Rules:
 - **Deterministic.** Values are sorted; the compound model ids use the `{equipmentId}_{modelId}` form consumed by the UI.
 - **Schema-validated.** `python3 -m splunk_uc audit-compliance-mappings` runs `schemas/uc.schema.json` against every sidecar; any unknown slug or pattern mismatch blocks merges.
 - **Lint-guarded.** `python3 -m splunk_uc audit-compliance-mappings` emits an informational `equipment-orphan` finding (warn-level, baselineable) whenever a cat-22 UC's narrative mentions equipment that is not in `equipment[]` / `equipmentModels[]`. This is the belt-and-suspenders check that catches drift between the generator and a hand-edited sidecar.
-- **Outside the signed provenance ledger.** Equipment tags are an attribute of the UC's detection surface, not a compliance claim. They are therefore intentionally *excluded* from the `canonicalHash` in `data/provenance/mapping-ledger.json` — adding or changing an equipment tag mutates the sidecar's git commit hash (so the ledger's `firstSeenCommit` / `lastModifiedCommit` pointers still move) but does not alter the merkle root of compliance mappings.
 
 ## API Endpoints That Surface Equipment
 

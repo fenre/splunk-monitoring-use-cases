@@ -120,10 +120,6 @@ var DOC_UC_MAP = {
   "docs/regulatory-change-watch.md": {
     title: "Regulatory Change Watch"
   },
-  "docs/legal-review-guide.md": {
-    title: "Legal Review Guide",
-    ucs: ["22.14.3"]
-  },
   "docs/nis2-monitoring-methodology.md": {
     title: "NIS2 Monitoring Methodology",
     ucs: ["22.2.1", "22.2.2", "22.2.3"]
@@ -1558,16 +1554,6 @@ var DOC_UC_MAP = {
   },
   "docs/provenance-coverage.md": {
     title: "Provenance Coverage"
-  },
-  "docs/signed-provenance.md": {
-    title: "Signed Provenance"
-  },
-  "docs/peer-review-guide.md": {
-    title: "Peer Review Guide"
-  },
-  "docs/sme-review-guide.md": {
-    title: "SME Review Guide",
-    ucs: ["22.14.3", "22.14.41"]
   },
   "docs/gold-standard-authoring-playbook.md": {
     title: "Gold Standard Authoring Playbook",

@@ -1,29 +1,14 @@
 """Extract a release-notes body from ``CHANGELOG.md`` for a given version.
 
-P6 (scripts taxonomy, 2026-05-10) relocated this driver from
-scripts/extract_release_notes.py to
-src/splunk_uc/tools/extract_release_notes.py. parents[3] resolves:
-extract_release_notes.py -> tools/ -> splunk_uc/ -> src/ -> repo
-root. The legacy ``os.path.dirname(__file__)/os.pardir`` chain
-assumed depth one and is now wrong by two levels. The legacy shim
-re-exports ``main`` so any direct CLI invocation still works during
-the soak period.
-
 Usage::
 
     python -m splunk_uc extract-release-notes <version>           # to stdout
     python -m splunk_uc extract-release-notes <version> out.md    # to file
 
-* ``<version>`` must match the ``## [x.y.z]`` heading in CHANGELOG.md
-  exactly (without the square brackets).
-* If the version heading is not found the script writes a minimal
-  fall-back body so the release workflow never fails "empty".
-* The extracted section is appended with a boilerplate paragraph that
-  lists the three content packs produced by the release workflow; this
-  keeps GitHub Release pages self-contained.
-
-Side-effect-free apart from writing the target file when an output path
-is provided. Safe to re-run.
+``<version>`` must match the ``## [x.y.z]`` heading in CHANGELOG.md
+exactly (without the square brackets). If the heading is not found the
+body points at CHANGELOG.md, so the release workflow never publishes an
+empty release.
 """
 
 from __future__ import annotations
@@ -34,18 +19,6 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 CHANGELOG = _REPO_ROOT / "CHANGELOG.md"
-
-BOILERPLATE = """
-
-## Release files
-
-This release attaches the signed compliance mapping ledger for v{ver}:
-
-- `mapping-ledger.json`, attested with Sigstore
-  (`mapping-ledger.sigstore.bundle.json`).
-
-See `SHA256SUMS.txt` for integrity verification.
-"""
 
 
 def extract_section(version: str) -> str | None:
@@ -66,11 +39,11 @@ def extract_section(version: str) -> str | None:
 
 
 def build_body(version: str) -> str:
-    """Compose the full release-notes body (extracted section + content-pack boilerplate)."""
+    """Return the release-notes body: the version's CHANGELOG section, or a pointer to it."""
     section = extract_section(version)
     if section is None:
         section = f"## {version}\n\nRelease notes are documented in [CHANGELOG.md](CHANGELOG.md).\n"
-    return section + BOILERPLATE.format(ver=version)
+    return section
 
 
 def main(argv: list[str] | None = None) -> int:

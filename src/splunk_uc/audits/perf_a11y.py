@@ -192,9 +192,8 @@ _WARNING_IMPACTS: set[str] = {"moderate", "minor"}
 
 # Allowlist of (file, rule_id) tuples that are explicitly tolerated.
 # Adding an entry here is a conscious decision that should be recorded
-# in the CHANGELOG and reviewed by a peer reviewer per
-# ``docs/peer-review-guide.md``.  Keep this list short; every entry
-# represents accessibility debt.
+# in the CHANGELOG. Keep this list short; every entry represents
+# accessibility debt.
 #
 # Each entry: {
 #   "file": "path.html",

@@ -185,9 +185,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
         Gate("NO KBF coverage matrix drift gate", r"python3 -m splunk_uc audit-no-kbf-coverage"),
         Gate(
-            "Phase 5.4 signed provenance ledger audit", r"python3 -m splunk_uc audit-mapping-ledger"
-        ),
-        Gate(
             "Phase C-2 evidence-signatures audit (hermetic)",
             r"python3 -m splunk_uc audit-evidence-signatures --check",
         ),

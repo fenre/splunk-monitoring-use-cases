@@ -455,8 +455,7 @@ def _render_report(records: list[dict], summary: dict) -> str:
             "scripts/simulate_controltest.py. Hard failures (bad "
             "technique IDs, unknown techniques, fixture polarity "
             "inversion) block CI; pending-fixture entries are tracked "
-            "gaps for Phase 5.2 SME review. See docs/peer-review-guide.md "
-            "\u00a73.2 for the assurance contract."
+            "gaps."
         ),
         "records": records,
         "summary": summary,

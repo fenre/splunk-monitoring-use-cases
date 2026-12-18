@@ -11,7 +11,7 @@
 | Workflow                | Purpose                                            | Wall-clock | Trigger                |
 |-------------------------|----------------------------------------------------|-----------:|------------------------|
 | [`ci.yml`](#ciyml-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~5 min | PR + push to `main` |
-| [`release.yml`](#release-yml)          | Tag-driven release: attested mapping ledger.       | ~10 min    | tag `v*.*.*`           |
+| [`release.yml`](#release-yml)          | Tag-driven release: GitHub Release from CHANGELOG.  | ~10 min    | tag `v*.*.*`           |
 | [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
 | [`weekly.yml`](#weeklyyml)            | Link check, change-watch, Lighthouse, evidence signing, Splunkbase sync. | ~15 min | weekly cron + manual |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
@@ -92,7 +92,7 @@ weekly workflow.
 | [`weekly.yml`](../.github/workflows/weekly.yml) | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase app status and catalog sync; a `report` job keeps one `weekly-maintenance` issue | Monday 06:00 UTC, `workflow_dispatch` | Commit (change-watch ledger), PR (Splunkbase catalog), issue |
 | [`security.yml`](../.github/workflows/security.yml) | gitleaks, dependency review (PRs), CodeQL, SARIF upload | push and PR to `main`; weekly crons; `workflow_dispatch` | No |
 | [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Two `--reproducible` builds must give the same `dist/integrity.json`; coverage budget and content-quality reports | nightly 03:00 UTC, build-pipeline PRs, `workflow_dispatch` | No |
-| [`release.yml`](../.github/workflows/release.yml) | Publish the attested mapping ledger as a GitHub Release | `v*.*.*` tag, `workflow_dispatch` | No (Release) |
+| [`release.yml`](../.github/workflows/release.yml) | Publish a GitHub Release with the version's CHANGELOG section | `v*.*.*` tag, `workflow_dispatch` | No (Release) |
 
 ### Cadence
 
@@ -126,7 +126,7 @@ Each job runs its group in one step:
 | Job | Step | Group |
 |---|---|---|
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
-| `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, mapping ledger, evidence signatures |
+| `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, evidence signatures |
 | `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, URL freeze, Splunk Cloud compatibility, version matrix |
 | `frontend` | Frontend gates | `frontend`: non-technical view syntax, scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
 
@@ -176,16 +176,11 @@ hits stay warm across runs that don't change CI deps.
 
 ## Release.yml
 
-Triggered by tag pattern `v*.*.*`. Builds the release artefacts:
+Triggered by tag pattern `v*.*.*`. One job:
 
-1. Records the id-ledger content fingerprints and pushes them to `main`.
-2. Full build via `tools/build/build.py`.
-3. Stamps the mapping ledger and attests it with Sigstore.
-4. GitHub release with the ledger, its Sigstore bundle and `SHA256SUMS.txt`.
-
-The mapping-ledger audit re-runs here with `--require-signature
---verify-signature` (vs `unsigned` on PR builds). Release.yml
-stamps the ledger.
+1. Checks `VERSION` matches the tag and runs `prepare-release --check`.
+2. Records the id-ledger content fingerprints and pushes them to `main`.
+3. Publishes a GitHub Release whose body is the version's CHANGELOG section.
 
 ## Security.yml
 
@@ -287,12 +282,7 @@ on Pages. `api/v1/` is gitignored too and regenerated with
 
 Some generated output stays committed:
 
-1. **Signed provenance.** `data/provenance/mapping-ledger.json` is the
-   signed-provenance artefact (`canonicalHash` per entry, top-level
-   `merkleRoot`; `release.yml` stamps it with
-   `--require-signature --verify-signature`). It must be committed and
-   diffable — it is evidence, not a cache.
-2. **Generator output inside source files.** Equipment tags and
+1. **Generator output inside source files.** Equipment tags and
    `grandmaExplanation` written into `content/` sidecars, and the
    References footers written into docs. The cascade drift gate
    (`make sync-generated-check`) checks these.
@@ -340,19 +330,6 @@ stacking three full validations. On **`main` pushes**
 (including rapid bot pushes) is fully validated. The `manifest` and
 `splunk-e2e` jobs are part of `ci.yml`, so the main-only `splunk-e2e`
 service-container job always runs to completion.
-
-### Mapping-ledger commit-lag
-
-`data/provenance/mapping-ledger.json` carries per-entry
-`firstSeenCommit` / `lastModifiedCommit`, derived from `git log` over
-each UC path. When the ledger is regenerated in the *same* commit as a
-UC edit, `git log` still reports commit N-1 (the edit isn't committed
-yet), so the committed ledger lags by one commit and the next CI run's
-`--check` fails with no semantic change. `_structural_diff`
-(`src/splunk_uc/generators/mapping_ledger.py`) strips those two volatile
-fields — plus `generatedAt` / `catalogueCommit` — before comparing.
-This is integrity-safe: `canonicalHash` and `merkleRoot` stay in the
-comparison, so any *real* mapping change is still caught.
 
 ## Test coverage
 

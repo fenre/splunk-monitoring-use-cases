@@ -2418,31 +2418,6 @@ PYTHONPATH=src python3 -m splunk_uc generate-api-surface
 CI runs this before every deploy. With `--check`, it regenerates into a
 temp directory and fails if any file differs from the existing tree.
 
-## Provenance and attestation
-
-Every compliance mapping surfaced through this API (under
-`compliance/`, `oscal/`, and the `regulation.*` fields of the UC JSON)
-is hashed into the signed provenance ledger at
-[`data/provenance/mapping-ledger.json`](../../data/provenance/mapping-ledger.json).
-The ledger is the single authoritative source for:
-
-- The cryptographic fingerprint (`canonicalHash`) of each
-  `(UC, regulation, clause, mode, assurance)` tuple.
-- The top-level `merkleRoot` spanning all 1,889 mappings.
-- A snapshot of peer-, legal-, and SME-review signoff state per
-  mapping at generation time.
-- `firstSeenCommit` / `lastModifiedCommit` pointers into git history.
-
-Official tagged releases ship a Sigstore-attested copy of the ledger
-(`dist/mapping-ledger.json` + `dist/mapping-ledger.sigstore.bundle.json`).
-Consumers can prove a downloaded API tree was produced by the official
-release workflow by verifying the ledger, then matching any API-level
-compliance claim back to its `canonicalHash` entry.
-
-See [`docs/signed-provenance.md`](../../docs/signed-provenance.md) for
-the full verification protocol (`gh attestation verify`,
-`python -m splunk_uc audit-mapping-ledger --require-signature --verify-signature`)
-and operator runbooks.
 """
 
 

@@ -416,14 +416,6 @@ register(
 )
 register(
     Verb(
-        name="audit-mapping-ledger",
-        module="audits.mapping_ledger",
-        help="Validate data/provenance/mapping-ledger.json (schema + hash chain + integrity).",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-perf-a11y",
         module="audits.perf_a11y",
         help="Phase 4.5f performance budgets + accessibility (axe-core under jsdom) gate.",
@@ -597,14 +589,6 @@ register(
             "Generate the RAG-ready chunked corpus under dist/rag/ "
             "(first LLM-eval primitive, P17)."
         ),
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-mapping-ledger",
-        module="generators.mapping_ledger",
-        help="Phase 5.4 signed provenance ledger generator (compliance mappings).",
         category="generators",
     )
 )

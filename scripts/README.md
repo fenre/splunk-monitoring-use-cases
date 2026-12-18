@@ -62,11 +62,9 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `augment_regulation_api.py` | Add story-layer fields to `api/v1/compliance/regulations/*.json` |
 | `check_source_links.py` | Record reachability of every URL in `data/source-references.json` |
 | `generate_backlinks.py`, `generate_doc_references.py` | Doc footers: "What links here" index and APA references |
-| `review_splunkbase_mappings.py` | SME review helper for the `splunkbaseApps[]` migration |
 | `run_uc_tests.py`, `samples_index.py` | Run UC SPL against sample events; validate and index `samples/` |
 | `simulate_controltest.py` | ATT&CK simulation gate (`reports/attack-simulation.json`) |
 | `snapshot_metrics.py` | Release-time metrics snapshots (`data/metrics-history/`) |
-| `stamp_ledger_release.py` | Release-time mapping-ledger stamping (`release.yml`) |
 | `sync_splunkbase_catalog.py` | Sync `data/splunkbase-catalog.json` from the Splunkbase API |
 | `uc_review_runner.py` | UC text-quality review runner (`make uc-review-*`) |
 

@@ -114,7 +114,6 @@ lists observed upstream changes in the one open GitHub issue labelled
 4. Clear the `openFinding` block on each reviewed watchlist entry in the
    same PR. The weekly `--check` keeps failing until findings are
    resolved.
-5. Request SME sign-off (see [`docs/sme-review-guide.md`](./sme-review-guide.md)).
 
 ### 4.3 Adding a new watchlist entry
 
@@ -176,8 +175,4 @@ the queue is clear.
 
 ## See also
 
-- [`docs/peer-review-guide.md`](./peer-review-guide.md) — Phase 4.5a peer review.
-- [`docs/legal-review-guide.md`](./legal-review-guide.md) — Phase 4.5b legal review.
-- [`docs/sme-review-guide.md`](./sme-review-guide.md) — Phase 5.2 SME review.
-- [`docs/signed-provenance.md`](./signed-provenance.md) — Phase 5.4 signed provenance ledger. Upstream regulation drift detected here cascades into the next ledger regeneration, which recomputes every affected mapping's `canonicalHash` and re-anchors the merkle root. A failed change-watch that hides a material regulation change invalidates not just the affected UCs but the attestation covering the release that shipped them.
 - [`docs/coverage-methodology.md`](./coverage-methodology.md) — how watchlist changes flow into coverage metrics.

@@ -167,7 +167,7 @@ comments — likely candidates: `parquet`, `xlsx`, OSCAL bundles.
 
 | Path | Description |
 |---|---|
-| `dist/integrity.json` | SHA-256 of every artefact, plus a Merkle root and the metadata needed for [signed-provenance](signed-provenance.md) verification. |
+| `dist/integrity.json` | SHA-256 of every artefact, plus a Merkle root. |
 | `dist/BUILD-INFO.json` | Catalogue version, git SHA, build date, schema-version pins. |
 
 The `audit-reproducibility` workflow re-runs the build and asserts
