@@ -451,16 +451,14 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 - **`llms-full.txt`** — every UC title on its own line prefixed by `UC-X.Y.Z`.
 - **`sitemap.xml`** — canonical per-UC URLs; entries auto-pruned when UCs are removed.
 
-### 9.2 Planned enterprise exports (v5.2)
+### 9.2 Enterprise exports
 
 | Artefact | Path | Format |
 |---|---|---|
-| Splunk TA | `dist/TA-splunk-monitoring-use-cases/` + `.spl` | Splunk app: `savedsearches.conf`, `macros.conf`, `views/*.xml`, `nav/default.xml`, `app.conf`, `metadata/default.meta` |
-| ITSI content pack | `dist/splunk-monitoring-use-cases-itsi.zip` | ITSI backup-restore JSON: `itsi_kpi_base_search.conf`, `itsi_service_template.conf`, entity types |
-| ES content pack | `dist/splunk-monitoring-use-cases-es/` + `.spl` | `savedsearches.conf` with ES correlation-search schema, `analyticstories.conf` |
+| Recommender app | `splunk-uc-recommender-<ver>.spl` (release asset) | Splunk app that recommends use cases from the local data and bundles the tier-1 compliance use cases as disabled saved searches; see [`recommender-app.md`](recommender-app.md) |
 | OpenAPI spec | `openapi.yaml` + `api-docs.html` | OpenAPI 3.1 + vendored Swagger UI (`vendor/swagger-ui/`) |
 
-All four are generated from `catalog.json` by scripts under [`scripts/`](../scripts/). None is hand-authored.
+Both are generated from `catalog.json`. Neither is hand-authored.
 
 ### 9.3 Consumption patterns
 

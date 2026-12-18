@@ -9,7 +9,7 @@ or Splunk Cloud vetting:
     rewritten, but sometimes represents an intentional on-prem pattern.
 
 2.  **Pack-level** patterns scanned across every ``.conf`` / manifest file
-    in ``ta/``. These are hard failures for Splunk Cloud — custom search
+    in ``splunk-apps/``. These are hard failures for Splunk Cloud — custom search
     commands, modular inputs, REST endpoints, and bundled binaries are not
     permitted in the ``cloudvet`` gate.
 
@@ -54,14 +54,7 @@ def _resolve_catalog_path() -> Path | None:
     return None
 
 
-TA_DIR = REPO_ROOT / "ta"
-# As of v9.0 the only entry under splunk-apps/ is the unified
-# splunk-uc-recommender app. Both trees still feed into Splunk Cloud
-# vetting via this audit.
-APP_DIRS = (
-    REPO_ROOT / "ta",
-    REPO_ROOT / "splunk-apps",
-)
+APP_DIRS = (REPO_ROOT / "splunk-apps",)
 DOC_OUT = REPO_ROOT / "docs" / "splunk-cloud-compat.md"
 JSON_OUT = REPO_ROOT / "test-results" / "splunk-cloud-compat.json"
 
@@ -241,7 +234,7 @@ PACK_RULES: list[PackRule] = [
 class Finding:
     rule_id: str
     severity: str
-    location: str  # "UC-1.1.1" or "ta/TA-foo/default/inputs.conf:14"
+    location: str  # "UC-1.1.1" or "splunk-apps/app/default/inputs.conf:14"
     context: str
     message: str
     remediation: str

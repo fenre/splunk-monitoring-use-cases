@@ -72,7 +72,6 @@ DEFAULT_EXTRA = [
     "CODE_OF_CONDUCT.md", "CODEBASE-DIAGRAM.md",
     "api/README.md", "mcp/README.md", "samples/README.md",
     "templates/replication-starter/README.md",
-    "ta/DA-ITSI-monitoring-use-cases/README.md",
 ]
 
 

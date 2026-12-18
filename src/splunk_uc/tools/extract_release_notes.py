@@ -37,17 +37,16 @@ CHANGELOG = _REPO_ROOT / "CHANGELOG.md"
 
 BOILERPLATE = """
 
-## Splunk content packs
+## Splunk app
 
-This release ships three self-contained Splunk apps:
+This release ships one Splunk app:
 
-- `TA-splunk-use-cases-{ver}.spl` — Quick-Start saved searches for the Splunk search head.
-- `DA-ITSI-monitoring-use-cases-{ver}.spl` — KPI base searches, thresholds and service templates for Splunk ITSI.
-- `DA-ESS-monitoring-use-cases-{ver}.spl` — Correlation searches, MITRE mappings and analytic stories for Splunk Enterprise Security.
+- `splunk-uc-recommender-{ver}.spl` — recommends use cases from the data
+  your indexes and CIM models already hold, and bundles the tier-1
+  compliance use cases as disabled saved searches.
 
 See `SHA256SUMS.txt` for integrity verification, and the
-[Enterprise deployment guide](docs/enterprise-deployment.md) for installation
-instructions and upgrade paths.
+[Recommender App guide](docs/recommender-app.md) for installation.
 """
 
 

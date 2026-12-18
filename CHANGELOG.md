@@ -14,6 +14,15 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **The TA, ITSI and ES content packs (`ta/`).** Releases no longer
+  build or attach `TA-splunk-use-cases`, `DA-ITSI-monitoring-use-cases`
+  or `DA-ESS-monitoring-use-cases`; the site no longer publishes
+  `/ta/`. Their builders (`scripts/build_ta.py`, `scripts/build_es.py`,
+  `scripts/package_{ta,itsi,es}.sh`), tests and
+  `docs/enterprise-deployment.md` are parked on the
+  `incoming/catalog-extras` branch of Project FOCUS. The release still
+  ships the Splunk recommender app (`splunk-uc-recommender-<ver>.spl`),
+  and `audit-splunk-cloud-compat` now vets `splunk-apps/` only.
 - **The Data Sizing Assessment tool (`tools/data-sizing/`) and its
   catalog hand-offs.** The site no longer publishes `/tools/data-sizing/`.
   The catalog loses what only fed the tool: the use-case checkboxes

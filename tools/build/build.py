@@ -368,7 +368,6 @@ _PROJECT_CONTENT_DIRS = (
     "schemas",
     "reports",
     "splunk-apps",
-    "ta",
     "img",
     "images",
     "embed",

@@ -236,26 +236,20 @@ and `data/crosswalks/`.
 
 ---
 
-## Splunk Content Packs
+## Splunk App
 
-Every release ships four self-contained Splunk apps built from the same `catalog.json`:
+Every release ships one Splunk app built from `catalog.json`:
 
 | Pack | File | Contents | Cloud-safe? |
 |------|------|----------|-------------|
-| Technology Add-on | `TA-splunk-use-cases-<ver>.spl` | ~115 Quick-Start saved searches, per-category index macros, eventtype aliases | Yes |
-| ITSI content pack | `DA-ITSI-monitoring-use-cases-<ver>.spl` | 6 KPI base searches, 3 threshold templates, 4 KPI templates, 3 service templates | Yes |
-| ES content pack | `DA-ESS-monitoring-use-cases-<ver>.spl` | 650 correlation searches, MITRE ATT&CK governance, analytic stories, CIM eventtypes/tags | Yes |
 | UC Recommender | `splunk-uc-recommender-<ver>.spl` | Scans local sourcetypes / indexes / CIM acceleration / apps and recommends matching UCs. **Bundles every tier-1 compliance UC** (GDPR, HIPAA<sup class="ref">[<a href="#ref-13">13</a>]</sup>, PCI-DSS, NIS2, ISO 27001, NIST CSF, NIST 800-53, DORA, CMMC, SOC 2, SOX<sup class="ref">[<a href="#ref-11">11</a>]</sup> ITGC, UK GDPR<sup class="ref">[<a href="#ref-14">14</a>]</sup>) as **disabled** saved searches with a filterable Compliance view, plus **hybrid implementation tracking** (saved-search fingerprinting + inventory signals + manual override) and **Splunkbase install guidance** as of v9.0. The 12 per-regulation companion packs and the helper TA were folded into this single app — see [docs/migration-v9.md](docs/migration-v9.md) for the upgrade path. | Yes |
 
-Every pack is **disabled by default** and passes AppInspect cloud vetting. See [docs/enterprise-deployment.md](docs/enterprise-deployment.md) for prerequisites, SHC install, macro tuning and upgrade / rollback procedures. Operator + developer docs for the recommender live at [docs/recommender-app.md](docs/recommender-app.md). Customers upgrading from a v7.x install with any of the now-retired per-regulation apps or the helper TA: see [docs/migration-v9.md](docs/migration-v9.md).
+Its saved searches are **disabled by default** and it passes AppInspect cloud vetting. Operator + developer docs for the recommender live at [docs/recommender-app.md](docs/recommender-app.md). Customers upgrading from a v7.x install with any of the now-retired per-regulation apps or the helper TA: see [docs/migration-v9.md](docs/migration-v9.md).
 
-Build the packs locally:
+Build the app locally:
 
 ```bash
 make build                                   # full site + catalog outputs under dist/
-scripts/package_ta.sh dist/
-scripts/package_itsi.sh dist/
-scripts/package_es.sh dist/
 python3 -m splunk_uc generate-recommender-app  # regenerate recommender
 scripts/package_splunk_apps.sh dist/         # ships the recommender as a single .spl
 ```
@@ -321,7 +315,6 @@ If you use this catalog in research or production, please cite it — metadata i
 | [GitHub Pages Setup](docs/github-pages-setup.md) | Step-by-step hosting instructions |
 | [Splunk Apps Comparison](docs/splunk-apps-use-cases-comparison.md) | How this repo relates to IT Essentials, ITSI content packs, and ESCU |
 | [Splunk UC Recommender app](docs/recommender-app.md) | Operator + developer guide for `splunk-uc-recommender` — scans your environment and previews matching UCs from this catalogue |
-| [Enterprise Deployment](docs/enterprise-deployment.md) | Install the TA / ITSI / ES content packs in production Splunk environments |
 | [Product Design](docs/DESIGN.md) | Full product design document describing architecture and replication targets |
 | [Replication Guide](docs/replication-guide.md) | Step-by-step guide to porting the platform to another stack |
 | [Architecture Decisions](docs/adr/) | ADRs capturing static-site, catalog.json and transcript-log choices |
@@ -381,7 +374,6 @@ This project is licensed under the MIT License. See [LICENSE](LICENSE) for detai
 - [`docs/catalog-schema.md`](docs/catalog-schema.md)
 - [`docs/category-files-and-names.md`](docs/category-files-and-names.md)
 - [`docs/cim-and-data-models.md`](docs/cim-and-data-models.md)
-- [`docs/enterprise-deployment.md`](docs/enterprise-deployment.md)
 - [`docs/equipment-table.md`](docs/equipment-table.md)
 - [`docs/github-pages-setup.md`](docs/github-pages-setup.md)
 - [`docs/grandma-explanations.md`](docs/grandma-explanations.md)

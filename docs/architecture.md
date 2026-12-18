@@ -254,7 +254,7 @@ the RFC process for breaking changes.
 * No paid hosting required — the entire stack must remain runnable on free GitHub
   Pages. CDN front, custom domain, and analytics are opt-in.
 * No login/auth/server-side state. Read-only static site.
-* No change to existing Splunk app sources (`splunk-apps/`, `ta/`,
+* No change to existing Splunk app sources (`splunk-apps/`,
   `dashboards/`) other than where they read the catalog from.
 
 ## Forward-looking work

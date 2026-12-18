@@ -108,7 +108,6 @@ def hermetic_env(
     monkeypatch.setattr(audit, "REPO_ROOT", repo)
     monkeypatch.setattr(audit, "CATALOG_PATH_PRIMARY", dist / "catalog.json")
     monkeypatch.setattr(audit, "CATALOG_PATH_LEGACY", repo / "catalog.json")
-    monkeypatch.setattr(audit, "TA_DIR", ta)
     monkeypatch.setattr(audit, "APP_DIRS", (ta, apps))
     monkeypatch.setattr(audit, "DOC_OUT", docs / "splunk-cloud-compat.md")
     monkeypatch.setattr(
