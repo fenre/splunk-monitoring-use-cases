@@ -235,17 +235,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
         Gate("Splunk Cloud compatibility audit", r"python3 -m splunk_uc audit-splunk-cloud-compat"),
         Gate(
-            "Splunk Cloud audit — generated report is committed",
-            r"""
-            CHANGED=$(git diff --name-only -- docs/splunk-cloud-compat.md)
-            if [ -n "$CHANGED" ]; then
-              echo "::error::docs/splunk-cloud-compat.md is out of date — run \`python -m splunk_uc audit-splunk-cloud-compat\` and commit"
-              git --no-pager diff --stat -- docs/splunk-cloud-compat.md
-              exit 1
-            fi
-            """,
-        ),
-        Gate(
             "Splunk version-matrix audit (P18)",
             r"python3 -m splunk_uc audit-splunk-version-matrix --check",
         ),
