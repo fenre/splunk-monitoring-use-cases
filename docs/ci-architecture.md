@@ -222,7 +222,6 @@ Sequence:
 Artefact uploads:
 
 - `splunk-cloud-compat` — JSON of compat findings.
-- `api-v1` — the regenerated `api/v1/` tree (for PR review).
 - `splunk-apps` — the generated splunk-apps tree.
 - `splunk-uc-recommender-spl` — `.spl` + `.sha256` + `SHA256SUMS.txt`
   + `splunk-apps-manifest.md`. Available on every push for manual
