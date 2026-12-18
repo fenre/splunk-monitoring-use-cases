@@ -10,8 +10,7 @@ both speak to "what ships to the end user":
    (a developer accidentally inlines a large payload, a
    merge conflict duplicates a script block, someone checks in a huge
    SVG) break that experience silently.  Each critical asset has a
-   byte budget.  Overruns are reported nightly and never fail a pull
-   request.
+   byte budget.  Overruns are reported and never fail the run.
 
 2. **Accessibility (axe-core under jsdom).**  The project is marketed
    as the "international gold standard for logging and compliance

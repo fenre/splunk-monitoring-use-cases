@@ -415,7 +415,7 @@ Representative gates (read `gates.py` for the full list):
 5. Catalog schema audit (`audit-catalog-schema`)
 6. Prerequisite graph audit (`audit-prerequisites`, during `make build`)
 7. Quality metadata coverage (`audit-quality-metadata`)
-8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml` (with a report-only byte-budget check); Lighthouse runs in `weekly.yml`.
+8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml`; Lighthouse runs in `weekly.yml`.
 9. Generated sidecar fields — the content gate fails when equipment tags or plain-language explanations in `content/` are out of date.
 
 On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
