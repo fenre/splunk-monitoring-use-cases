@@ -60,8 +60,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 |--------|---------|
 | `audit_doc_regulations.py`, `audit_doc_urls.py`, `audit_doc_vendor_products.py` | Regulation-name, URL and vendor/product-name sweeps over the prose docs |
 | `augment_regulation_api.py` | Add story-layer fields to `api/v1/compliance/regulations/*.json` |
-| `check_source_links.py` | Record reachability of every URL in `data/source-references.json` |
-| `generate_backlinks.py`, `generate_doc_references.py` | Doc footers: "What links here" index and APA references |
 | `run_uc_tests.py`, `samples_index.py` | Run UC SPL against sample events; validate and index `samples/` |
 | `simulate_controltest.py` | ATT&CK simulation gate (`reports/attack-simulation.json`) |
 | `snapshot_metrics.py` | Release-time metrics snapshots (`data/metrics-history/`) |

@@ -283,8 +283,7 @@ on Pages. `api/v1/` is gitignored too and regenerated with
 Some generated output stays committed:
 
 1. **Generator output inside source files.** Equipment tags and
-   `grandmaExplanation` written into `content/` sidecars, and the
-   References footers written into docs. The cascade drift gate
+   `grandmaExplanation` written into `content/` sidecars. The cascade drift gate
    (`make sync-generated-check`) checks these.
 
 ### The local drift tooling

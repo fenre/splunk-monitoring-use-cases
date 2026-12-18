@@ -65,8 +65,8 @@
       return stash('<code>' + escapeHtml(inner) + '</code>');
     });
 
-    // Inline HTML whitelist (produced by scripts/generate_doc_references.py
-    // and a handful of hand-authored docs).  Same-origin markdown only, so
+    // Inline HTML whitelist for a handful of hand-authored docs.
+    // Same-origin markdown only, so
     // we can pass these through without XSS risk — but we keep the whitelist
     // tight and rebuild each tag from validated capture groups.
     text = text.replace(
@@ -205,8 +205,7 @@
         i++; continue;
       }
 
-      // Block-level HTML whitelist for the auto-generated references footer
-      // emitted by scripts/generate_doc_references.py.  Pass <details>,
+      // Block-level HTML whitelist for hand-authored docs.  Pass <details>,
       // <summary>...</summary>, </details> through verbatim so the content
       // *inside* a <details> still renders as normal markdown.
       if (/^<details>\s*$/.test(stripped)) {

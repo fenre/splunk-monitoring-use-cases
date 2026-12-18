@@ -5,8 +5,8 @@ These tests cover the pure helpers that the larger
 ``_generate_all`` / ``_render_markdown_pack`` / ``_render_json_twin``
 pipelines compose. They run against fixtures only — no real
 filesystem walk, no subprocess, no network — and they monkeypatch
-``ROOT``-derived paths in the few cases (``_chain_doc_references``,
-``_check_drift``, ``_prune_orphans``) where the helper reads the
+``ROOT``-derived paths in the few cases (``_check_drift``,
+``_prune_orphans``) where the helper reads the
 repo directly.
 
 The goal is to lift the module's branch coverage from ~9 % toward
@@ -30,7 +30,6 @@ Test groups in this file (in render order):
 * markdown / JSON / README renderers smoke tests
 * inputs sha — ``_inputs_sha256``
 * drift / prune helpers — ``_check_drift`` / ``_prune_orphans``
-* chained citations — ``_chain_doc_references``
 * CLI surface — ``main``
 """
 from __future__ import annotations
@@ -908,19 +907,6 @@ def test_check_drift_reports_changed_md(monkeypatch, tmp_path: Path):
     assert any("planned body" in d for d in drift)
 
 
-def test_check_drift_strips_citation_markers_before_compare(monkeypatch, tmp_path: Path):
-    docs_dir, _api_dir = _patch_output_dirs(monkeypatch, tmp_path)
-    on_disk = docs_dir / "gdpr.md"
-    on_disk.write_text(
-        "body\n<sup class=\"ref\">[<a href=\"#ref-1\">1</a>]</sup>\n",
-        encoding="utf-8",
-    )
-    planned = {on_disk: b"body\n\n"}
-    drift = ep._check_drift(planned)
-    # After citation stripping the contents match → no drift entry.
-    assert drift == []
-
-
 def test_check_drift_reports_orphans_outside_exempt_list(monkeypatch, tmp_path: Path):
     docs_dir, _api_dir = _patch_output_dirs(monkeypatch, tmp_path)
     (docs_dir / "orphan.md").write_text("x\n", encoding="utf-8")
@@ -997,8 +983,7 @@ def test_check_drift_skips_directory_entries(monkeypatch, tmp_path: Path):
     assert ep._check_drift({}) == []
 
 
-def test_check_drift_reports_changed_json_without_citation_strip(monkeypatch, tmp_path: Path):
-    # JSON twin files bypass the citation-marker strip path
+def test_check_drift_reports_changed_json(monkeypatch, tmp_path: Path):
     # (lines 1634-1635) and still emit a unified-diff.
     _docs_dir, api_dir = _patch_output_dirs(monkeypatch, tmp_path)
     on_disk = api_dir / "gdpr.json"
@@ -1029,55 +1014,6 @@ def test_check_drift_truncates_large_diff_output(monkeypatch, tmp_path: Path):
     drift = ep._check_drift(planned)
     # Diff must include the truncation hint when more than 30 diff lines fire.
     assert any("more diff lines" in d for d in drift)
-
-
-# ---------------------------------------------------------------------------
-# _chain_doc_references
-# ---------------------------------------------------------------------------
-
-
-def test_chain_doc_references_warns_when_script_missing(monkeypatch, tmp_path: Path, capsys):
-    monkeypatch.setattr(ep, "_DOC_REFS_SCRIPT", tmp_path / "no-script.py")
-    rc = ep._chain_doc_references()
-    captured = capsys.readouterr()
-    assert rc == 0
-    assert "WARNING:" in captured.err
-
-
-def test_chain_doc_references_returns_subprocess_exit_code(monkeypatch, tmp_path: Path):
-    script = tmp_path / "fake-script.py"
-    script.write_text("# noop", encoding="utf-8")
-    monkeypatch.setattr(ep, "_DOC_REFS_SCRIPT", script)
-
-    class _Result:
-        def __init__(self, code: int) -> None:
-            self.returncode = code
-
-    calls: list[list[str]] = []
-
-    def fake_run(cmd: list[str], cwd: str | None = None) -> Any:
-        calls.append(cmd)
-        return _Result(0)
-
-    monkeypatch.setattr(ep.subprocess, "run", fake_run)
-    assert ep._chain_doc_references() == 0
-    # Script is invoked with the evidence-pack glob.
-    assert any("--only" in c for c in calls)
-
-
-def test_chain_doc_references_reports_nonzero_subprocess_exit(monkeypatch, tmp_path: Path, capsys):
-    script = tmp_path / "fake-script.py"
-    script.write_text("# noop", encoding="utf-8")
-    monkeypatch.setattr(ep, "_DOC_REFS_SCRIPT", script)
-
-    class _Result:
-        returncode = 7
-
-    monkeypatch.setattr(ep.subprocess, "run", lambda cmd, cwd=None: _Result())
-    rc = ep._chain_doc_references()
-    captured = capsys.readouterr()
-    assert rc == 7
-    assert "FAIL:" in captured.err
 
 
 # ---------------------------------------------------------------------------
@@ -1204,7 +1140,7 @@ def _wire_generate_all(monkeypatch, tmp_path: Path) -> tuple[Path, Path]:
 
 def test_generate_all_write_mode_produces_md_and_json(monkeypatch, tmp_path: Path):
     docs_dir, api_dir = _wire_generate_all(monkeypatch, tmp_path)
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 0
     assert (docs_dir / "gdpr.md").exists()
     assert (docs_dir / "uk-gdpr.md").exists()
@@ -1218,17 +1154,17 @@ def test_generate_all_check_mode_succeeds_when_output_matches(monkeypatch, tmp_p
     # First write the artifacts, then re-run in --check mode against
     # the freshly written output.
     _wire_generate_all(monkeypatch, tmp_path)
-    assert ep._generate_all(check=False, chain_citations=False) == 0
-    assert ep._generate_all(check=True, chain_citations=False) == 0
+    assert ep._generate_all(check=False) == 0
+    assert ep._generate_all(check=True) == 0
 
 
 def test_generate_all_check_mode_reports_drift(monkeypatch, tmp_path: Path, capsys):
     docs_dir, _api_dir = _wire_generate_all(monkeypatch, tmp_path)
-    assert ep._generate_all(check=False, chain_citations=False) == 0
+    assert ep._generate_all(check=False) == 0
     # Mutate one of the written markdown packs and re-check.
     md_path = docs_dir / "gdpr.md"
     md_path.write_text("totally different body\n", encoding="utf-8")
-    rc = ep._generate_all(check=True, chain_citations=False)
+    rc = ep._generate_all(check=True)
     captured = capsys.readouterr()
     assert rc == 1
     # Drift report goes to stderr.
@@ -1240,7 +1176,7 @@ def test_generate_all_errors_when_framework_missing_from_regulations(monkeypatch
     _wire_generate_all(monkeypatch, tmp_path)
     # Add an unknown target.
     monkeypatch.setattr(ep, "PACK_TARGETS", ["gdpr", "no-such-reg"])
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 1
 
 
@@ -1250,37 +1186,17 @@ def test_generate_all_errors_when_extras_missing(monkeypatch, tmp_path: Path):
     ep_extras = json.loads(ep.EXTRAS_PATH.read_text(encoding="utf-8"))
     ep_extras["regulations"].pop("uk-gdpr", None)
     ep.EXTRAS_PATH.write_text(json.dumps(ep_extras), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 1
-
-
-def test_generate_all_chains_citations_when_enabled(monkeypatch, tmp_path: Path):
-    _wire_generate_all(monkeypatch, tmp_path)
-    chained = {"called": False}
-
-    def fake_chain() -> int:
-        chained["called"] = True
-        return 0
-
-    monkeypatch.setattr(ep, "_chain_doc_references", fake_chain)
-    assert ep._generate_all(check=False, chain_citations=True) == 0
-    assert chained["called"] is True
-
-
-def test_generate_all_propagates_failing_chain_citations_exit_code(monkeypatch, tmp_path: Path):
-    _wire_generate_all(monkeypatch, tmp_path)
-    monkeypatch.setattr(ep, "_chain_doc_references", lambda: 7)
-    rc = ep._generate_all(check=False, chain_citations=True)
-    assert rc == 7
 
 
 def test_generate_all_skips_unchanged_files_on_second_write(monkeypatch, tmp_path: Path, capsys):
     _wire_generate_all(monkeypatch, tmp_path)
     # First run writes 6 files.
-    ep._generate_all(check=False, chain_citations=False)
+    ep._generate_all(check=False)
     capsys.readouterr()  # clear
     # Second run finds every file unchanged → writes 0.
-    ep._generate_all(check=False, chain_citations=False)
+    ep._generate_all(check=False)
     out = capsys.readouterr().out
     assert "OK: wrote 0 file(s); total planned 6" in out
 
@@ -1295,7 +1211,7 @@ def test_generate_all_falls_back_to_max_version_when_extras_version_unknown(
     # to the max() selection branch.
     extras_doc["regulations"]["gdpr"]["version"] = "2099-unknown"
     ep.EXTRAS_PATH.write_text(json.dumps(extras_doc), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 0  # still succeeds — picks the only available version
 
 
@@ -1307,7 +1223,7 @@ def test_generate_all_errors_when_framework_has_no_versions(monkeypatch, tmp_pat
         if fw["id"] == "gdpr":
             fw["versions"] = []
     ep.REGULATIONS_PATH.write_text(json.dumps(reg_doc), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     captured = capsys.readouterr()
     assert rc == 1
     assert "no version available for gdpr" in captured.err
@@ -1322,7 +1238,7 @@ def test_generate_all_identity_mode_handles_missing_parent_framework(
     # take the "parent_framework not found" path.
     reg_doc["derivesFrom"]["uk-gdpr"]["parent"] = "ghost-reg"
     ep.REGULATIONS_PATH.write_text(json.dumps(reg_doc), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 0
 
 
@@ -1336,7 +1252,7 @@ def test_generate_all_identity_mode_handles_missing_parent_version(
     # `if parent_common_clauses:` False branch at line 1380).
     reg_doc["derivesFrom"]["uk-gdpr"]["parentVersion"] = "non-existent"
     ep.REGULATIONS_PATH.write_text(json.dumps(reg_doc), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 0
 
 
@@ -1356,7 +1272,7 @@ def test_generate_all_identity_mode_overlays_derivative_clauses_on_parent(
                 }
             ]
     ep.REGULATIONS_PATH.write_text(json.dumps(reg_doc), encoding="utf-8")
-    rc = ep._generate_all(check=False, chain_citations=False)
+    rc = ep._generate_all(check=False)
     assert rc == 0
     pack_md = (ep.DOCS_OUT_DIR / "uk-gdpr.md").read_text(encoding="utf-8")
     assert "UK-specific principles" in pack_md
@@ -1365,19 +1281,6 @@ def test_generate_all_identity_mode_overlays_derivative_clauses_on_parent(
 # ---------------------------------------------------------------------------
 # main()
 # ---------------------------------------------------------------------------
-
-
-def test_main_passes_check_and_no_citation_chain_flags(monkeypatch):
-    captured: dict[str, Any] = {}
-
-    def fake_generate_all(check: bool, chain_citations: bool = True) -> int:
-        captured["check"] = check
-        captured["chain"] = chain_citations
-        return 0
-
-    monkeypatch.setattr(ep, "_generate_all", fake_generate_all)
-    assert ep.main(["--check", "--no-citation-chain"]) == 0
-    assert captured == {"check": True, "chain": False}
 
 
 def test_main_defaults(monkeypatch):

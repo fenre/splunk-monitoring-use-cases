@@ -153,26 +153,22 @@ stewardship-digest: ## Generate dist/stewardship-digest.{json,md}
 #   - Pure structural / schema audits (`audit-mitre-taxonomy`,
 #     `audit-known-fp`, etc.) run as gates in src/splunk_uc/gates.py.
 sync-generated: _require-py311 ## Run every cascade-style generator (write-mode) in dependency-safe order
-	@echo "==> [1/10] sidecar mutator: equipment-tags"
+	@echo "==> [1/8] sidecar mutator: equipment-tags"
 	@$(SPLUNK_UC) generate-equipment-tags
-	@echo "==> [2/10] sidecar mutator: grandma-explanations"
+	@echo "==> [2/8] sidecar mutator: grandma-explanations"
 	@$(SPLUNK_UC) generate-grandma-explanations
-	@echo "==> [3/10] derived artefact: non-technical-view.js"
+	@echo "==> [3/8] derived artefact: non-technical-view.js"
 	@$(SPLUNK_UC) generate-non-technical-view
-	@echo "==> [4/10] derived report: prerequisites graph"
+	@echo "==> [4/8] derived report: prerequisites graph"
 	@$(SPLUNK_UC) audit-prerequisites --write-report
-	@echo "==> [5/10] derived report: compliance gaps"
+	@echo "==> [5/8] derived report: compliance gaps"
 	@$(SPLUNK_UC) audit-compliance-gaps
-	@echo "==> [6/10] derived report: sandbox validation"
+	@echo "==> [6/8] derived report: sandbox validation"
 	@$(SPLUNK_UC) audit-sandbox-validation
-	@echo "==> [7/10] derived report: evidence packs"
+	@echo "==> [7/8] derived report: evidence packs"
 	@$(SPLUNK_UC) generate-evidence-packs
-	@echo "==> [8/10] derived report: Cisco portfolio coverage"
+	@echo "==> [8/8] derived report: Cisco portfolio coverage"
 	@$(SPLUNK_UC) generate-cisco-coverage
-	@echo "==> [9/10] doc footer: backlinks index"
-	@$(PYTHON) scripts/generate_backlinks.py
-	@echo "==> [10/10] doc footer: APA references + inline citations"
-	@$(PYTHON) scripts/generate_doc_references.py
 	@echo "==> sync-generated: done"
 
 # The --check gates only read, so they run side by side. Output is buffered
@@ -188,9 +184,7 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 	  "$(SPLUNK_UC) audit-prerequisites --check" \
 	  "$(SPLUNK_UC) audit-compliance-gaps --check" \
 	  "$(SPLUNK_UC) audit-sandbox-validation --check" \
-	  "$(SPLUNK_UC) generate-evidence-packs --check" \
-	  "$(PYTHON) scripts/generate_backlinks.py --check" \
-	  "$(PYTHON) scripts/generate_doc_references.py --check"; do \
+	  "$(SPLUNK_UC) generate-evidence-packs --check"; do \
 	  i=$$((i+1)); \
 	  printf '%s\n' "$$step" > "$$tmp/$$i.cmd"; \
 	  ( eval "$$step" > "$$tmp/$$i.log" 2>&1; echo $$? > "$$tmp/$$i.rc" ) & \
@@ -216,14 +210,11 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 # They are gitignored. CI sets SOURCE_DATE_EPOCH to the HEAD commit time.
 # Locally the generators read that same commit time from git. The fixed
 # fallback dates apply only when git is not available.
-# Three waves. Inside a wave the commands share no inputs, so they run side by
-# side; a wave ends before the next starts because a later command reads an
-# earlier one's output:
+# Two waves. Inside a wave the commands share no inputs, so they run side by
+# side; the second wave starts after the first because it reads its output:
 #   wave 2  evidence packs read the compliance reports;
 #           the scorecard, the review report and the perf/a11y audit read the
 #           provenance and mapping files
-#   wave 3  backlinks index every doc on disk, itself included, so they run
-#           last and twice
 # Each command's output is buffered and printed in order, so a log reads like a
 # serial run.
 generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups the build copies into dist/
@@ -250,7 +241,7 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) audit-compliance-gaps" \
 	  "$(SPLUNK_UC) audit-sandbox-validation" \
 	  "$(PYTHON) scripts/simulate_controltest.py" \
-	  "$(SPLUNK_UC) audit-splunk-version-matrix && $(PYTHON) scripts/generate_doc_references.py --only docs/splunk-version-matrix.md" \
+	  "$(SPLUNK_UC) audit-splunk-version-matrix" \
 	  "$(SPLUNK_UC) audit-compliance-mappings" \
 	  "$(SPLUNK_UC) audit-splunk-cloud-compat" \
 	  "$(PYTHON) scripts/build_provenance.py" \
@@ -262,7 +253,6 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) generate-scorecard" \
 	  "$(SPLUNK_UC) generate-uc-review-report" \
 	  "$(SPLUNK_UC) audit-perf-a11y"; \
-	wave "$(PYTHON) scripts/generate_backlinks.py && $(PYTHON) scripts/generate_backlinks.py"; \
 	echo "==> generate-published-rollups: done"
 
 # api/v1 is generated after the rollups, in order: the surface, then the
