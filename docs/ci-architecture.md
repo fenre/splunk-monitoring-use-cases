@@ -14,9 +14,7 @@
 |-------------------------|----------------------------------------------------|-----------:|------------------------|
 | [`ci.yml`](#validate-yml-five-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~30 min | PR + push to `main` |
 | [`release.yml`](#release-yml)          | Tag-driven release: SBOM, .spl, attestation.       | ~10 min    | tag `v*.*.*`           |
-| [`codeql.yml`](#codeql-yml)            | CodeQL Python + JS analysis.                       | ~8 min     | weekly + manual        |
-| [`dependency-review.yml`](#dependency-review-yml) | License + CVE gate on PR-level dep changes.        | ~30 sec    | PR                     |
-| [`gitleaks.yml`](#gitleaks-yml)        | Secret-leak detection.                             | ~30 sec    | PR + push              |
+| [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
 | [`splunkbase-sync.yml`](#splunkbase-sync-yml) | Refresh `data/splunkbase-catalog.json`.            | ~5 min     | weekly cron + manual   |
 | [`regulatory-watch.yml`](#regulatory-watch-yml) | Refresh `data/regulations-watch.json`.             | ~3 min     | weekly cron + manual   |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
@@ -96,32 +94,29 @@ Every other workflow is a scheduled maintenance probe or a release.
 | --- | --- | --- | --- | --- |
 | [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `mcp`, `frontend`; the last three reuse its artifact | `pull_request` and `push` to `main` | per PR and push | No (Pages only) |
 | [`release.yml`](../.github/workflows/release.yml) | Package + publish TA / DA / recommender `.spl` artefacts as a GitHub Release | `push` of `v*.*.*` tag, `workflow_dispatch` | per release | No (Release) |
-| [`codeql.yml`](../.github/workflows/codeql.yml) | CodeQL static analysis (Python + JavaScript) | weekly cron, `workflow_dispatch` | Mon 06:17 UTC | No |
-| [`dependency-review.yml`](../.github/workflows/dependency-review.yml) | Blocks PRs introducing dependencies with critical CVEs or non-permissive licences | `pull_request` | per PR | No |
-| [`gitleaks.yml`](../.github/workflows/gitleaks.yml) | Secret-leak detection (defence-in-depth backup to the pre-commit hook) | `push`/`pull_request` to `main`; weekly cron | Tue 03:42 UTC + per PR/push | No |
+| [`security.yml`](../.github/workflows/security.yml) | Four jobs: `Scan for secrets` (gitleaks), `Dependency review` (PRs only; blocks high CVEs and non-allowlisted licences), `Analyze` (CodeQL Python + JavaScript), `generate-and-upload-sarif` (full SARIF to Code Scanning) | `push` and `pull_request` to `main`; weekly crons; `workflow_dispatch` | per PR and push (gitleaks, dependency review); Tue 03:42 UTC (gitleaks); Mon 04:30 UTC (SARIF) and 06:17 UTC (CodeQL) | No |
 | [`link-check.yml`](../.github/workflows/link-check.yml) | External-link health audit; opens an issue on failure | `workflow_dispatch`, weekly cron | Mon 06:00 UTC | Issue |
 | [`regulatory-watch.yml`](../.github/workflows/regulatory-watch.yml) | Probes regulator artefacts (NIST OSCAL, MITRE ATT&CK<sup class="ref">[<a href="#ref-2">2</a>]</sup>, PCI SSC, HHS, EUR-Lex), commits manifest deltas | `workflow_dispatch`, weekly cron | Mon 09:00 UTC | Commit + Issue |
 | [`splunkbase-sync.yml`](../.github/workflows/splunkbase-sync.yml) | Refreshes `data/splunkbase-catalog.json` from Splunkbase<sup class="ref">[<a href="#ref-6">6</a>]</sup> REST; opens PR with diff | `workflow_dispatch`, weekly cron | Tue 08:00 UTC | PR |
 | [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Asserts two consecutive `--reproducible` builds produce byte-identical `dist/integrity.json` | `workflow_dispatch`, nightly cron, build-pipeline PRs | 03:00 UTC nightly | No |
-| [`sarif.yml`](../.github/workflows/sarif.yml) | Full SARIF upload to code scanning. The PR smoke stays in `ci.yml` | weekly cron, `workflow_dispatch` | Mon 04:30 UTC | No |
 | [`lighthouse.yml`](../.github/workflows/lighthouse.yml) | Lighthouse perf and a11y trends | weekly cron, `workflow_dispatch` | Mon 07:00 UTC | No |
 | [`traffic.yml`](../.github/workflows/traffic.yml) | Archives GitHub repo traffic data daily (extends GitHub's 14-day window) | `workflow_dispatch`, daily cron | 00:00 UTC daily | Commit |
 
 ### Cadence calendar
 
 ```
-Mon 04:30 UTC   sarif.yml                (weekly)
+Mon 04:30 UTC   security.yml (SARIF)     (weekly)
 Mon 06:00 UTC   link-check.yml           (weekly)
-Mon 06:17 UTC   codeql.yml               (weekly)
+Mon 06:17 UTC   security.yml (CodeQL)    (weekly)
 Mon 07:00 UTC   lighthouse.yml           (weekly)
 Mon 08:30 UTC   roadmap-export.yml       (weekly)
 Mon 09:00 UTC   regulatory-watch.yml     (weekly)
-Tue 03:42 UTC   gitleaks.yml             (weekly + on PR/push)
+Tue 03:42 UTC   security.yml (gitleaks)  (weekly + on PR/push)
 Tue 08:00 UTC   splunkbase-sync.yml      (weekly)
 Daily 00:00 UTC traffic.yml              (every day)
 Daily 03:00 UTC build-reproducibility.yml (every night)
-Per-PR          ci.yml, dependency-review.yml, gitleaks.yml
-Per-push-main   ci.yml (includes the Pages deploy), gitleaks.yml
+Per-PR          ci.yml, security.yml (gitleaks, dependency review)
+Per-push-main   ci.yml (includes the Pages deploy), security.yml (gitleaks)
 Per-tag         release.yml
 ```
 
@@ -345,17 +340,19 @@ Manual: emits a JSON manifest of every UC's exported fields.
 Useful for impact-analysis ahead of an `additionalProperties: false`
 change to `uc.schema.json`.
 
-## CodeQL.yml
+## Security.yml
 
-CodeQL Python + JS analysis. Runs on PR + push + weekly cron.
+One workflow, four jobs. Each job keeps its own trigger, check name and
+permissions. The weekly jobs match their own cron through
+`github.event.schedule`, so each runs only on its own schedule.
 
-## Dependency-review.yml
-
-Blocks PRs that introduce non-allowlisted licenses or known CVEs.
-
-## Gitleaks.yml
-
-Hermetic secret-leak detection across the diff.
+- `Scan for secrets` (gitleaks): hermetic secret-leak detection across
+  the diff. Runs on push and PR to `main`, and Tuesday 03:42 UTC.
+- `Dependency review`: blocks PRs that introduce non-allowlisted licences
+  or high and critical CVEs. PRs only.
+- `Analyze` (CodeQL, Python and JavaScript): Monday 06:17 UTC and on demand.
+- `generate-and-upload-sarif`: full SARIF upload to Code Scanning. Monday
+  04:30 UTC and on demand.
 
 ## Splunkbase-sync.yml
 

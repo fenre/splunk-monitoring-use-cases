@@ -209,11 +209,11 @@ def test_setup_python_exposes_install_audits() -> None:
 
 
 def test_setup_python_exposes_install_extras() -> None:
-    """``install-extras`` string input must exist; codeql.yml depends on it."""
+    """``install-extras`` string input must exist; security.yml (CodeQL) depends on it."""
     data = _load("setup-python")
     inputs = data.get("inputs", {})
     assert "install-extras" in inputs, (
-        "setup-python must declare an ``install-extras`` input — codeql.yml "
+        "setup-python must declare an ``install-extras`` input — security.yml (CodeQL) "
         "uses it to pip install -e .[audits,build,test] so the call graph "
         "matches the rest of CI"
     )
