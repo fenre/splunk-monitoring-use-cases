@@ -39,7 +39,7 @@ def test_ci_runs_every_group() -> None:
         step.get("run", "") or "" for job in workflow["jobs"].values() for step in job["steps"]
     )
     for group in gates.GATES:
-        assert f"run-gates {group}" in runs, group
+        assert f"PYTHONPATH=src python3 -m splunk_uc run-gates {group}" in runs, group
 
 
 def test_gate_names_are_unique() -> None:
