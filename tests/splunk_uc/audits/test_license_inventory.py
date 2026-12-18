@@ -557,11 +557,11 @@ def test_read_top_license_identifies_mit(tmp_path: Path) -> None:
 
 def test_enumerate_vendored_licenses_finds_recognised_files(tmp_path: Path) -> None:
     # NOTE: ``vendor/`` is in ``_SKIP_TOP_LEVEL_DIRS`` so we use
-    # ``splunk-apps/`` and ``third_party/`` instead — those mirror the
-    # real shape (the production repo vendors under ``splunk-apps/``).
+    # ``assets/mermaid/`` and ``third_party/`` instead — those mirror the
+    # real shape (the production repo vendors Mermaid under ``assets/``).
     (tmp_path / "LICENSE").write_text("Top license", encoding="utf-8")
-    (tmp_path / "splunk-apps").mkdir()
-    (tmp_path / "splunk-apps" / "LICENSE").write_text(
+    (tmp_path / "assets" / "mermaid").mkdir(parents=True)
+    (tmp_path / "assets" / "mermaid" / "LICENSE").write_text(
         "MIT License\nCopyright X", encoding="utf-8"
     )
     (tmp_path / "third_party").mkdir()
@@ -578,13 +578,13 @@ def test_enumerate_vendored_licenses_finds_recognised_files(tmp_path: Path) -> N
     (tmp_path / "vendor").mkdir()
     (tmp_path / "vendor" / "LICENSE").write_text("vendor skip", encoding="utf-8")
     # Should be skipped: not a license filename
-    (tmp_path / "splunk-apps" / "README.md").write_text("readme", encoding="utf-8")
+    (tmp_path / "assets" / "mermaid" / "README.md").write_text("readme", encoding="utf-8")
 
     vendored = audit._enumerate_vendored_licenses(tmp_path)
     paths = {v["path"] for v in vendored}
-    assert paths == {"splunk-apps/LICENSE", "third_party/LICENSE-APACHE"}
+    assert paths == {"assets/mermaid/LICENSE", "third_party/LICENSE-APACHE"}
     by_path = {v["path"]: v for v in vendored}
-    assert by_path["splunk-apps/LICENSE"]["spdx"] == "MIT"
+    assert by_path["assets/mermaid/LICENSE"]["spdx"] == "MIT"
     assert by_path["third_party/LICENSE-APACHE"]["spdx"] == "Apache-2.0"
 
 

@@ -294,8 +294,7 @@ class TestRequest:
         # exception is explicitly closed. The repo enforces
         # ``filterwarnings = ["error"]`` in pyproject.toml which
         # promotes that warning into a test failure on the NEXT test's
-        # setup. The ``try/finally err.close()`` pattern (mirroring
-        # tests/splunk_uc/audits/test_dashboard_spl.py) drains the
+        # setup. The ``try/finally err.close()`` pattern drains the
         # finalizer inside this test's scope.
         err = urllib.error.HTTPError(
             url="https://x.example",
