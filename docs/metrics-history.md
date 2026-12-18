@@ -73,7 +73,7 @@ make build
 make snapshot-metrics
 
 # 4. Commit both alongside the version bump. CI's
-#    `audit-metrics-snapshot` gate will reject the PR if you forget.
+#    "Metrics history snapshot" gate will reject the PR if you forget.
 git add VERSION CHANGELOG.md index.html \
         data/metrics-history/9.3.0.json \
         data/metrics-history/index.json
@@ -86,8 +86,8 @@ is recomputed but the rest is byte-stable).
 
 ## CI gate
 
-Workflow: `.github/workflows/validate.yml` — job `lint` — step
-**"Metrics history snapshot audit (release-time trend record)"**.
+Workflow: `.github/workflows/ci.yml` — job `audits-build` — gate
+**"Metrics history snapshot"** (`build` group in `src/splunk_uc/gates.py`).
 
 The gate runs `python3 scripts/snapshot_metrics.py --check` and
 fails the PR if any of these hold:
@@ -144,7 +144,8 @@ a new `cveTaxonomy` block):
    otherwise fire on the next build.
 
 If you want historical snapshots back-filled with the new field,
-write a one-shot script under `scripts/migrations/` that loads
+write a one-shot script (in a branch or outside the repo — one-off
+scripts never land on `main`) that loads
 each `data/metrics-history/<VERSION>.json`, computes the new field
 from a reproducible source, and writes it back. The fall-back when
 back-fill isn't possible is to add the field as `optional` in the

@@ -24,7 +24,7 @@ holds **18** schemas, 12 at the top level and 6 under `v2/`:
 schemas/
   baselines.schema.json                Repo-overhaul baseline captures (data/baselines/v*.json)
   category.schema.json                 Per-category metadata (_category.json)
-  coverage-baseline.schema.json        Coverage-tracking baseline (data/coverage-baseline.json)
+  coverage-baseline.schema.json        Coverage-tracking baseline (data/baselines/coverage-v*.json)
   evidence-pack-extras.schema.json     Auditor-facing evidence packs (cat-22)
   legal-review-signoff.schema.json     Legal review ledger entries
   license-inventory.schema.json        Dependency-license rollup (data/license-inventory.json)
@@ -33,7 +33,7 @@ schemas/
   per-regulation-phase3.2.schema.json  Per-regulation Phase 3.2 metadata bundle
   regulations-watch.schema.json        Regulatory-watch nightly diff format
   sme-review-signoff.schema.json       SME review ledger entries
-  uc-profile-gold.json                 Gold-tier authoring profile (NOT a JSON Schema; ignored by schema_meta)
+  uc-profile-gold.json                 Gold-tier authoring profile (NOT a JSON Schema)
   uc.schema.json                       Use case (the central authoring schema)
   oscal/v1.1.1/                        Pinned NIST OSCAL fragments (component-definition, vendored upstream)
   v2/
@@ -60,10 +60,9 @@ Schemas referenced but **not** yet committed (tracked as residual gaps):
   "planned"; that is stale.
 
 Every schema in `schemas/` MUST include the metadata headers listed below.
-The CI audit `tools/audits/schema_meta.py` is **live** in
-`.github/workflows/validate.yml` and blocks merges that omit them. The
-v7.0.0 baseline of this document described the audit as advisory; that
-is stale.
+No CI audit checks the full set today. `tools/audits/schema_diff.py` reads
+`version`, `x-stability`, and `$id` when it classifies a change (see
+"Automated breaking-change detection").
 
 ## Required schema metadata
 
@@ -169,22 +168,22 @@ Each schema has its own CHANGELOG at `schemas/changelogs/<name>.md`. Format:
 ## 1.3.0 — …
 ```
 
-The build's `tools/audits/schema_diff.py` cross-checks every release: if the
-schema body changed but the changelog didn't, CI fails.
+Keeping the changelog in step with the schema body is a review responsibility;
+`tools/audits/schema_diff.py` does not read the changelog.
 
 ## Automated breaking-change detection
 
-`tools/audits/schema_diff.py` runs in CI on every PR that touches
-`schemas/**` (validate.yml job `lint`, the
-`Audit — schema diff` step). At HEAD it resolves the baseline tag
-dynamically from `git describe --tags --abbrev=0`:
+`tools/audits/schema_diff.py` runs in CI on every PR as the
+`Audit — schema diff` gate (content group in `src/splunk_uc/gates.py`,
+`audits-content` job of `.github/workflows/ci.yml`). It uses the newest
+`v*` tag as the baseline:
 
 ```bash
-BASELINE_TAG="$(git describe --tags --abbrev=0)"
+BASELINE_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1)"
 python3 tools/audits/schema_diff.py --baseline-tag "${BASELINE_TAG}"
 ```
 
-If the repository has no `v*` tag yet, the step prints a workflow
+If the repository has no `v*` tag yet, the gate prints a workflow
 notice and exits 0 (no baseline ref to compare against).
 
 The audit:
@@ -197,25 +196,20 @@ The audit:
    above.
 5. Cross-checks the change class against the schema's `version` bump:
    * Additive change with a patch bump → fail (must be minor).
-   * Any change without a `version` bump → fail.
-   * Breaking change without a major bump → fail.
+   * Breaking change on a `stable` schema without a major bump → fail.
    * Breaking change on a `stable` schema without a fresh `$id` → fail.
-   * Breaking change on a `stable` schema without a deprecation marker in the
-     baseline → fail (the previous major must have flagged it deprecated for at
-     least 12 months — see [`api-versioning.md`](api-versioning.md)).
-6. Cross-checks the schema's `x-changelog` for an entry covering the new version.
 
-`tools/audits/schema_meta.py` runs alongside it in the `lint` job
-(`Schema metadata validation` step) and asserts every schema in
-`schemas/` declares the full required-metadata set above.
+The deprecation-marker rule (the previous major must have flagged a removal
+deprecated for at least 12 months — see [`api-versioning.md`](api-versioning.md))
+and the changelog entry are checked in review, not by the audit.
 
-Both audits are blocking gates in `.github/workflows/validate.yml`.
+The schema-diff audit is a blocking gate in `.github/workflows/ci.yml`.
 
 ## Validation in the build
 
-Every JSON file emitted to `dist/` is validated by `tools/build/render_*` against
-its declaring schema before the file is written. The validation set, current
-state plus planned additions:
+JSON files emitted to `dist/` declare their schema in a `$schema` key. The build
+itself validates only the source UCs (see below). The artefact-to-schema map,
+current state plus planned additions:
 
 | Artefact | Schema | Status |
 |---|---|---|
@@ -228,7 +222,7 @@ state plus planned additions:
 | `dist/stewardship-digest.json` | `schemas/v2/stewardship-digest.schema.json` | Live |
 | `dist/build-telemetry.json` | `schemas/v2/build-telemetry.schema.json` | Live (non-reproducible builds only) |
 | `data/baselines/v<VERSION>.json` | `schemas/baselines.schema.json` | Live (Phase 0) |
-| `data/coverage-baseline.json` | `schemas/coverage-baseline.schema.json` | Live |
+| `data/baselines/coverage-v*.json` | `schemas/coverage-baseline.schema.json` | Live |
 | `data/license-inventory.json` | `schemas/license-inventory.schema.json` | Live |
 | `dist/uc/UC-X.Y.Z/oscal.json` | `schemas/oscal/component-definition.schema.json` | Planned |
 | `dist/uc/UC-X.Y.Z/stix.json` | `schemas/stix/bundle.schema.json` | Planned (STIX export) |
@@ -243,19 +237,14 @@ the PR via the structure audit and the pre-commit hook
 
 ## Distribution
 
-Schemas are published independently of the catalogue, on every tag:
+Schemas are published with the site:
 
 * **GitHub Pages**: served at `https://splunk-monitoring.io/schemas/v{N}/...`.
   These URLs are the canonical `$id` values.
 * **jsDelivr**: served automatically at `https://cdn.jsdelivr.net/gh/<owner>/<repo>@v<tag>/schemas/...`
   for fixed-tag pinning.
-* **npm**: `@splunk-uc/schemas` ships every schema plus auto-generated TypeScript
-  type definitions. Package version mirrors the highest schema major.
-* **PyPI**: `splunk-uc-schemas` ships every schema plus auto-generated Pydantic
-  models. Package version mirrors the highest schema major.
 
-Both the npm and PyPI packages export a `STABILITY` constant per schema so static
-analysis can flag use of `preview` schemas.
+No npm or PyPI schema packages are published from this repo.
 
 ## Migration guides
 
@@ -301,20 +290,10 @@ successor ships, then **Deprecated** for a minimum of 12 more months before suns
 
 ## Tooling-friendly outputs
 
-To make the schemas useful to as many ecosystems as possible, the build emits, on
-every release:
-
-| Artefact | Source | Consumer |
-|---|---|---|
-| `dist/schemas/v{N}/*.schema.json` | `schemas/` | Any JSON Schema validator |
-| `dist/schemas/v{N}/index.json` | generated | Tooling discovery |
-| `dist/schemas/v{N}/types.d.ts` | json-schema-to-typescript | TypeScript consumers (also published to npm) |
-| `dist/schemas/v{N}/types.py` | datamodel-code-generator | Python/Pydantic consumers (also published to PyPI) |
-| `dist/schemas/v{N}/types.go` | go-jsonschema | Go consumers |
-| `dist/schemas/v{N}/openapi-snippets.yaml` | extracted | Stitched into `/api/v1/openapi.yaml` |
-
-Type generators run only in CI and are not required for the core build (which
-remains stdlib-only).
+The build copies `schemas/` into `dist/schemas/` verbatim, so every schema is
+served at its repository path for any JSON Schema validator. No type bindings
+(TypeScript, Python, Go) are generated; consumers can run their own generator
+against the published schemas.
 
 ## Versioning this document
 

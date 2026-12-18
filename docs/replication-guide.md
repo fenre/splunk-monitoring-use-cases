@@ -46,7 +46,7 @@ Do **not** replicate if you need:
 
 ```mermaid
 flowchart LR
-    content["Canonical JSON + prose<br/>content/cat-*/UC-*.{json,md}"]
+    content["Canonical JSON + prose<br/>content/cat-*/UC-*.json"]
     build["tools/build/build.py<br/>(or make build)"]
     out["Generated outputs<br/>dist/, catalog.json,<br/>api/cat-N.json, llms*.txt"]
     ui["Static site<br/>dist/index.html + assets"]
@@ -56,7 +56,7 @@ flowchart LR
 
 Only three parts matter. Everything else is audits, exports, and dashboards layered on top.
 
-- **Content** — per-UC JSON under `content/` (and optional companion markdown), validated against `schemas/uc.schema.json`.
+- **Content** — per-UC JSON under `content/`, validated against `schemas/uc.schema.json`.
 - **Build** — `tools/build/build.py` (stdlib-first) loads content, runs enrichment, and emits the static site plus machine exports.
 - **Runtime** — the fingerprinted SPA under `dist/` plus lazy-loaded `/api/*.json` shards.
 
@@ -66,15 +66,15 @@ Swap any of the three without touching the other two *(in a toy fork you might k
 
 ## 3. Starter template walkthrough
 
-The starter under [`templates/replication-starter/`](../templates/replication-starter/) is a **minimum viable fork**: one category, one use case, a ~30-line local `build.py`, a ~50-line dashboard **(the production repo uses `tools/build/build.py` + `content/` instead)**.
+The starter under [`templates/replication-starter/`](../templates/replication-starter/) is a **minimum viable fork**: one category, two use cases, a ~100-line local `build.py`, a ~60-line dashboard **(the production repo uses `tools/build/build.py` + `content/` instead)**.
 
 ```
 templates/replication-starter/
 ├── README.md                       # quick-start
-├── build.py                        # ~30 LOC (demo only; parent uses tools/build/build.py)
-├── use-cases/
-│   └── cat-01-example.md           # 1 category, example UCs (markdown demo)
-├── index.html                      # ~50 LOC
+├── build.py                        # ~100 LOC (demo only; parent uses tools/build/build.py)
+├── content/
+│   └── cat-01-example/             # 1 category: _category.json + UC-1.1.1.json, UC-1.1.2.json
+├── index.html                      # ~60 LOC
 └── catalog.schema.json             # JSON shape
 ```
 
@@ -87,7 +87,7 @@ python3 -m http.server 8080
 # open http://localhost:8080/
 ```
 
-You will see cards rendered from the markdown. Edit `use-cases/cat-01-example.md`, rerun `build.py`, refresh the browser. **Production forks** replace this with **`content/cat-*/UC-*.json`** and **`make build`** — see [`templates/replication-starter/README.md`](../templates/replication-starter/README.md).
+You will see cards rendered from the JSON sidecars. Edit any `content/cat-01-example/UC-*.json`, rerun `build.py`, refresh the browser. **Production forks** replace this with **`content/cat-*/UC-*.json`** and **`make build`** — see [`templates/replication-starter/README.md`](../templates/replication-starter/README.md).
 
 ---
 
@@ -95,22 +95,15 @@ You will see cards rendered from the markdown. Edit `use-cases/cat-01-example.md
 
 Five edits take you from this repo to a fork for a different domain. In each case the file to edit and the change type is listed; most are mechanical.
 
-### 4.1 Rename the query language fence
+### 4.1 Rename the query language field
 
-**Where:** `tools/build/parse_content.py` (or your starter `build.py` fence matcher)
+**Where:** the `spl` / `cimSpl` string fields in **`content/cat-*/UC-*.json`**, read by `tools/build/parse_content.py` (which maps them to the catalog keys `q` / `qs`).
 
-```python
-# was:
-if stripped.startswith("```spl") or stripped.startswith("```SPL"):
-# now:
-if stripped.startswith("```kql") or stripped.startswith("```KQL"):
-```
-
-And update your markdown `- **SPL:**` field label to `- **KQL:**` (or `DQL:`, `YARA-L:`, etc.) **or** the equivalent string fields in **`content/cat-*/UC-*.json`**. Rename the `q` key if you want; stability matters more than purity.
+Rename them for your language (`kql`, `dql`, `yaral`, etc.) or keep the names. Rename the `q` key if you want; stability matters more than purity.
 
 ### 4.2 Replace the schema / data-model vocabulary
 
-**Where:** `- **CIM Models:**` field label and the `CIM SPL:` sibling field.
+**Where:** the `cimModels` and `cimSpl` fields (shown as **CIM Models** / **CIM SPL**).
 
 For Sentinel → `- **ASIM Schemas:**` and `- **ASIM KQL:**`. For Datadog → drop CIM; use `- **Metric namespace:**`. For Chronicle → `- **UDM event types:**`.
 
@@ -140,7 +133,7 @@ The structure of `catalog.json` is the input contract; you do not need to parse 
 
 The following are **domain-agnostic** and work unchanged in any fork:
 
-- The three-part ID scheme (`UC-X.Y.Z`) and the permanent-identity ledger ([ADR-0016](docs/adr/0016-permanent-uc-identifiers.md), `data/id-ledger.json`).
+- The three-part ID scheme (`UC-X.Y.Z`) and the permanent-identity ledger ([ADR-0016](adr/0016-permanent-uc-identifiers.md), `data/id-ledger.json`).
 - The virtualised list in `index.html`.
 - The `api/cat-N.json` + `llms*.txt` output.
 - The CI audits: `audit_uc_ids.py`, `audit_uc_structure.py`, `audit_non_technical_sync.py`, `audit_links.py`, `audit_catalog_schema.py`.
@@ -287,7 +280,7 @@ rule suspicious_ps_downloadstring {
 3. Settings → Pages → Source: `Deploy from a branch`, branch `main`, folder `/ (root)`.
 4. Your site is live at `https://<user>.github.io/<repo>/`.
 
-Update `SITE_BASE_URL` and `RAW_GITHUB_URL` in **`tools/build/build.py`** (or your site-config module) to match.
+Update `SITE_BASE_URL` and `RAW_GITHUB_URL` in **`tools/build/enrichment.py`** (or your site-config module) to match.
 
 ### 8.2 AWS S3 + CloudFront
 
@@ -336,8 +329,7 @@ pages:
 
 The single biggest long-term risk for a replicated fork is **drift between the design document and the code**. The upstream repo mitigates this with:
 
-- A CI gate that runs `make build` and fails if any generated file would change. Your fork should inherit this.
-- `python3 -m splunk_uc audit-design-doc-freshness` (optional, non-gating) that checks `DESIGN.md` section headings against a canonical list and verifies every linked file resolves.
+- A CI drift gate (`make sync-generated-check`) that fails if any committed generated file would change. Your fork should inherit this.
 - An ADR workflow that requires a new ADR for any change that contradicts an existing ADR.
 - A single `VERSION` file as the source of truth, with CI enforcing triple-sync (`VERSION` ↔ top `CHANGELOG.md` entry ↔ top release-notes block).
 

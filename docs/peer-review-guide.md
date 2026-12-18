@@ -29,7 +29,7 @@ following paths change:
   tuples.
 
 Build-pipeline only changes (generators, CI, documentation tooling)
-**do not** trigger the gate; the existing `validate.yml` steps are
+**do not** trigger the gate; the CI gates in `.github/workflows/ci.yml` are
 sufficient for those.
 
 Changes that only affect `index.html`, `scorecard.html`, the
@@ -103,7 +103,8 @@ is shorter than one event; `partial` where the SPL has no `stats`/
 **Question.** Every external reference resolves to a vendored
 authoritative source.
 
-**How to check.**
+**How to check.** The `vendor/` files below are gitignored; fetch them
+with `python -m splunk_uc ingest-all`.
 
 - ATT&CK technique IDs appear in
   `vendor/attack/enterprise-attack.json` (or the Mobile / ICS
@@ -117,8 +118,8 @@ authoritative source.
   catalog's `controls[].id` graph.
 - D3FEND technique IDs appear in `vendor/d3fend/d3fend.json`.
 - Symmetric check: if the UC cites technique `T1110`, then
-  `api/v1/mitre/techniques/T1110.json` must list the UC in its
-  `ucs[]` array.
+  `techniquesToUcs["T1110"]` in `api/v1/mitre/coverage.json` must list
+  the UC.
 
 **Fail modes.** Typos in technique IDs (`T110`, `T11110`); OSCAL
 control IDs from the wrong catalog (e.g., NIST 800-53 Rev 4 when the
@@ -134,13 +135,13 @@ framework says Rev 5); symmetric index not regenerated
 - `ssc:<commit>` — lifted from the Splunk Security Content repo, where
   `<commit>` is the short SHA.
 - `vendor:<name>:<retrieval-date>` — lifted from a vendor doc (Cisco,
-  Palo Alto, Microsoft, etc.). Include the URL in `notes` and match it
-  against `data/provenance/retrieval-manifest.json`.
+  Palo Alto, Microsoft, etc.). Include the URL in `notes`.
 - `author:hand-authored` — new content authored for this repo. Require
   a reference URL in the UC's `references[]` for every factual claim
   (vendor docs, RFCs, CVE entries, regulator guidance).
-- `derived-from-parent` — reserved for the Phase 3.3 derivatives
-  generator; never appears on hand-authored content.
+- `derived-from-parent` — reserved for entries derived from a parent
+  regulation (they carry a `derivationSource`); never appears on
+  hand-authored content.
 
 **Fail modes.** Missing `provenance`; `provenance: "author:…"` with
 zero `references[]`; `ssc:<sha>` that doesn't resolve in the pinned
@@ -163,8 +164,8 @@ Splunk Security Content commit.
 
 **Fail modes.** Derived entry claims higher assurance than the parent;
 inheritance mode mismatched with the graph; parent clause that no
-longer exists in the parent version (indicates the author forgot to
-re-run `python3 -m splunk_uc generate-phase3-3-derivatives --check`).
+longer exists in the parent version (indicates the derived entry was not
+updated when the parent changed).
 
 ### 3.6 Build hygiene
 
@@ -175,7 +176,7 @@ re-run `python3 -m splunk_uc generate-phase3-3-derivatives --check`).
 ```bash
 make build
 python3 -m splunk_uc audit-compliance-mappings
-python3 -m splunk_uc generate-api-surface --check
+make sync-generated-check
 node --test tests/scorecard/render.test.mjs
 ```
 
@@ -185,10 +186,12 @@ reviewer confirms the author has seen the output locally.
 ## 4. Recording the sign-off
 
 Every PR that triggers the gate appends a signoff record to
-`data/provenance/peer-review-signoffs.json`. The record is validated
-against `schemas/peer-review-signoff.schema.json` by
-`python3 -m splunk_uc audit-peer-review-signoffs`; a PR that touches the gated
-paths **without** appending a record fails CI.
+`data/provenance/peer-review-signoffs.json`, following
+`schemas/peer-review-signoff.schema.json`. No CI check validates the
+record or fails a PR that lacks one.
+`python3 -m splunk_uc generate-mapping-ledger` reads the file and
+records each mapping's peer-review state (`signed` or `pending`) in
+`data/provenance/mapping-ledger.json`.
 
 Example record:
 
@@ -236,11 +239,10 @@ scripts, new regulation ingest) always get two sign-offs.
 ## 6. Historical baseline
 
 Content authored before Phase 4.5 was landed without peer-review
-sign-offs. That content is grandfathered and does not block merges;
-the audit script only enforces the gate on **new** (post-baseline)
-paths. The baseline cut-off is the commit that introduces
-`data/provenance/peer-review-signoffs.json` (see the Phase 4.5 entry
-in `CHANGELOG.md`).
+sign-offs. That content is grandfathered; the gate applies to **new**
+(post-baseline) changes. The baseline cut-off is the commit that
+introduces `data/provenance/peer-review-signoffs.json`, recorded as its
+`baseline_commit` (see the Phase 4.5 entry in `CHANGELOG.md`).
 
 ---
 

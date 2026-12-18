@@ -20,7 +20,8 @@ Every architecture / CI / framework / security change
    trust it (defaults: P1 → 1 minor version, P2/P4 → 7 days, P5 → 14 days,
    P9 → 1 minor version, security hardening → 24 hours).
 
-The PR templates pre-fill these fields. Reviewers must not approve a PR
+The PR template does not pre-fill these fields; add them to the PR
+description by hand. Reviewers must not approve a PR
 where they read `Revert command: TBD` or `Soak window: ???` — those are
 unfinished merge requirements, not defaults.
 
@@ -33,7 +34,7 @@ investment:
 1. **Silent reversibility loss.** Some changes appear self-contained but
    couple to downstream artefacts — a schema change that lands without
    regenerating `dist/api/v1/uc.schema.json` propagates a stale wire
-   contract to MCP and external consumers. Once a third-party caches
+   contract to external consumers. Once a third-party caches
    the broken artefact, "just revert" no longer fully unwinds the
    damage; the rollback playbook is what tells you which caches to
    invalidate.
@@ -49,8 +50,8 @@ even though there is no live service, because:
 - GitHub Pages is auto-deployed on every push to `main`.
 - Tagged releases trigger Sigstore-attested artefacts that real
   consumers pin.
-- The MCP server, the api/v1/ tree, and `catalog.json` are all
-  consumed by external scripts on a freshness contract.
+- The api/v1/ tree and `catalog.json` are consumed by external
+  scripts on a freshness contract.
 
 ## Per-phase contract
 
@@ -61,32 +62,31 @@ the phase default; **never silently take a weaker profile**.
 | Phase | Default revert | Default soak window | Default kill switch | Notes |
 |---|---|---|---|---|
 | **P0** Hygiene | `git revert <sha>` | none | none | Pre-commit hooks + cleanups; reverting is symmetric. |
-| **P1** SSOT migration | `git revert <sha>` + rerun `make build` | one minor version | toggle in `tools/build/build.py:_PROJECT_STATIC_FILES` | Deletions of legacy artefacts are one-way; gated by `tests/build/test_legacy_artifacts_parity.py`. |
+| **P1** SSOT migration | `git revert <sha>` + rerun `make build` | one minor version | toggle in `tools/build/build.py:_PROJECT_STATIC_FILES` | Deletions of legacy artefacts are one-way. |
 | **P2** CI hardening | `git revert <sha>` | 7 days | `continue-on-error: true` on the offending step | New gates land green on `main` first, then are made required. |
 | **P2.5** Action pinning | `git revert <sha>` | 7 days | none | Pinning is purely defensive; the only failure mode is a missed upgrade. |
 | **P3** Docs / ADR | `git revert <sha>` | none | none | ADRs are append-only; reverts that remove an ADR are forbidden once `Accepted`. |
-| **P4** Typed models | `git revert <sha>` | 7 days | `_TYPED_MODELS_ENABLED = False` | Typed-model adoption is consumer-by-consumer; each PR is small. |
+| **P4** Typed models | `git revert <sha>` | 7 days | none | Typed-model adoption is consumer-by-consumer; each PR is small. |
 | **P5** Frontend | `git revert <sha>` + clear Pages cache | 14 days | feature flag in `index.html` | The biggest user-facing surface; warrants the longest soak. |
-| **P6** Scripts taxonomy | `git revert <sha>` + rerun `make audit-full` | 7 days | redirect shims in `scripts/` | Renames preserve a one-release-cycle redirect shim. |
+| **P6** Scripts taxonomy | `git revert <sha>` + rerun `make ci` | 7 days | redirect shims in `scripts/` | Renames preserve a one-release-cycle redirect shim. |
 | **P7** Search API | `git revert <sha>` + DNS rollback | 7 days | feature flag at edge | Optional Cloudflare/Deno layer; falls through to Pages if disabled. |
 | **P8** Observability | `git revert <sha>` | none | none | `dist/metrics.json` is informational; consumers don't pin to it. |
 | **P9** Monorepo | `git revert <sha>` | one minor version | none — this is a structural change | Restructuring is the highest-risk operation; gate behind explicit go/no-go. |
-| **P10** Perf budgets | relax the budget | 7 days | budget threshold in `lighthouse-budgets.json` | Budgets ride main before being enforced. |
+| **P10** Perf budgets | relax the budget | 7 days | score floors in `.lighthouserc.json` | Budgets ride main before being enforced. |
 | **P11–P19** | per-PR | per-PR | per-PR | These phases are heterogeneous; declare explicitly. |
 | **Security** (any phase) | `git revert <sha>` | 24 hours active monitoring | feature flag where defensible | A security regression is a P0 incident; bias toward fast rollback. |
 
 ## What the PR description must spell out
 
-Architecture / security PR templates already include the **Rollback**
-heading; this section pins what each line in that heading actually
-requires.
+Add a **Rollback** heading to the PR description; this section pins
+what each line in that heading actually requires.
 
 ### Revert command
 
 - **Self-contained PR**: `git revert <merge-sha>`.
 - **Squash-merge of a multi-step migration**: name the squash SHA *and*
   list the un-migrate script if a data migration ran. Example:
-  > `git revert <squash-sha> && python3 scripts/migrations/p1_step5b_undo.py`
+  > `git revert <squash-sha> && python3 <path-to-undo-script>.py`
 - **PR that bumps a version pin (e.g. an action SHA in `.github/workflows/`)**:
   if the upstream is irrecoverable (force-pushed tag), name the
   fallback SHA we will repin to.
@@ -145,10 +145,11 @@ Reviewers reject these immediately:
 1. **Confirm the regression.** Run `make audit` and `make build`
    locally on the suspected merge SHA; reproduce the failure.
    If the failure is "it builds locally but fails in CI", check
-   `validate.yml` step output for environment differences.
+   the `ci.yml` job logs for environment differences.
 2. **Read the PR's Rollback section.** This is what the contract is
    for. Follow the literal command.
-3. **Verify the revert builds clean.** `make build && make audit-full`.
+3. **Verify the revert builds clean.** `make ci` (build, drift checks,
+   unit tests and every CI gate).
 4. **Land the revert as its own PR**, citing the original merge SHA
    and the symptom that triggered the rollback. Do **not** force-push
    `main` — that would break Sigstore attestation chains for the
@@ -178,8 +179,7 @@ unverifiable. To roll back a release:
 
 ## Links
 
-- PR templates: `architecture.md`,
-  `security.md`
+- PR template: [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md)
 - Release pipeline: [`release.yml`](../.github/workflows/release.yml)
 - Pages pipeline: the `build` and `deploy` jobs in [`ci.yml`](../.github/workflows/ci.yml)
 - Public URLs that any rollback must preserve:

@@ -10,7 +10,7 @@ maintainers (Lane N) drain the queue by handwriting better text.
 # Full corpus scan (legacy mode — fails on unbaselined legacy violations)
 PYTHONPATH=src python3 -m splunk_uc audit-content-quality
 
-# CI gate: write report + apply generous fail-level cap (ratchet over time)
+# Gate: write report + apply generous fail-level cap (ratchet over time)
 PYTHONPATH=src python3 -m splunk_uc audit-content-quality \
   --check --severity fail --max-findings 6500
 
@@ -21,8 +21,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-content-quality \
 # Report only
 PYTHONPATH=src python3 -m splunk_uc audit-content-quality --report
 ```
-
-Makefile shortcut: `make audit-content-quality`.
 
 ## Report shape
 
@@ -90,20 +88,18 @@ and `schemas/uc-profile-gold.json` tier ladders — they do not modify schema.
 
 ## Threshold ratchet
 
-CI runs with a **generous initial cap** so the live corpus passes while the
-queue is visible in reports:
+This audit is **not a CI gate**. The nightly run of
+`.github/workflows/build-reproducibility.yml` prints its counts to the job
+summary as a report and never fails on them.
 
-```yaml
-# .github/workflows/validate.yml — Content quality audit (B-6)
-# Cap counts legacy violations + fail-level description/value findings.
-# Lower --max-findings as Lane N burns down the queue (~5929 surfaced at launch).
-run: PYTHONPATH=src python3 -m splunk_uc audit-content-quality --check --severity fail --max-findings 6500
-```
+The `--check --severity fail --max-findings 6500` form above gates locally with
+a **generous cap**. The cap counts legacy violations + fail-level
+description/value findings (~5929 surfaced at launch).
 
 Ratchet protocol:
 
 1. Lane N clears a batch of `fail` findings.
-2. Lower `--max-findings` in `validate.yml` toward the new steady-state count.
+2. Lower `--max-findings` toward the new steady-state count.
 3. Never raise schema `minLength` in the same PR — schema cycle (F-1) owns that slot.
 
 ## Related tooling

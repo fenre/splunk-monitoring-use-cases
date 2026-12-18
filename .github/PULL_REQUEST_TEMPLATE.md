@@ -16,7 +16,6 @@ Please fill in the sections below. Delete anything that doesn't apply.
 - [ ] Existing use case(s) improved (SPL, fields, KFP, references, MITRE, …)
 - [ ] Build pipeline / script change
 - [ ] Dashboard (UI / UX) change
-- [ ] Splunkbase content pack (TA / ITSI / ES) change
 - [ ] Documentation-only change
 - [ ] Governance / process change
 - [ ] Bug fix
@@ -37,7 +36,7 @@ Please fill in the sections below. Delete anything that doesn't apply.
 - [ ] If adding a new **Splunkbase app reference**, the `Splunkbase #NNNN`
       ID is correct (verified on splunkbase.splunk.com).
 - [ ] If adding a new **MITRE ATT&CK** mapping, the technique ID is valid.
-- [ ] If adding a new category or subcategory, updated `non-technical-view.js`
+- [ ] If adding a new category or subcategory, updated `data/non-technical-view.json`
       (per `.cursor/rules/non-technical-sync.mdc`).
 - [ ] If adding or renaming a doc under `docs/`, or adding a UC that exemplifies
       an existing doc, updated `docs-uc-map.js`
@@ -77,7 +76,7 @@ Detailed rubric: `docs/peer-review-guide.md`.
       or `author:hand-authored`). Unsourced content blocks merge.
 - [ ] **Signoff recorded** — reviewer name/handle, date, commit SHA, and
       scope (UC IDs reviewed) appended to
-      `data/provenance/peer-review-signoffs.json` and validated against
+      `data/provenance/peer-review-signoffs.json`, following
       `schemas/peer-review-signoff.schema.json`.
 
 ## Phase 4.5 QA gate — legal review (compliance content only)
@@ -110,8 +109,7 @@ Detailed rubric: `docs/legal-review-guide.md`.
 
 <!--
 Use cases that claim `compliance[].assurance == "full"` against a
-tier-1 regulation, or that ship SPL material to a hand-authored
-Splunk app under `splunk-apps/`, MUST pass an SME review. The SME
+tier-1 regulation MUST pass an SME review. The SME
 validates (1) that the SPL actually detects what it claims on the
 authoring data source, and (2) that an auditor for the cited
 regulation would accept the Splunk output as evidence. Detailed
@@ -133,9 +131,9 @@ rubric: `docs/sme-review-guide.md`.
       falsePositiveAssessment). An `approved` outcome has no `fail`
       grades.
 - [ ] **Dual-SME review where required** — content listed in
-      `docs/sme-review-guide.md` \u00a75 (high-penalty tier-1 clauses,
-      headline evidence-pack UCs, hand-authored Splunk-app additions)
-      carries two independent signoff records on the same commit.
+      `docs/sme-review-guide.md` \u00a75 (high-penalty tier-1 clauses and
+      headline evidence-pack UCs) carries two independent signoff records
+      on the same commit.
 - [ ] **Caveats mirrored in UC sidecar** — where `outcome=='conditional'`,
       each `caveats[]` entry is copied into an `smeCaveat` field on the
       relevant `compliance[]` entry of the UC sidecar.

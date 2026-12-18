@@ -19,7 +19,7 @@ The audit does **not** auto-fix sidecars. It emits a maintainer queue:
 - `dist/audits/spl-anti-patterns.md` — human summary (top offenders, histograms)
 
 Lane N maintainers pick UCs from the queue and fix them by hand. After
-each burndown tranche, tighten the CI ratchet (see below).
+each burndown tranche, tighten the ratchet (see below).
 
 ## Quick start
 
@@ -35,9 +35,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-spl-anti-patterns \
   --include-pattern ANTIPAT-001 --out /tmp/audits
 ```
 
-Makefile targets: `make audit-spl-anti-patterns` (report),
-`make audit-spl-anti-patterns-check` (CI gate).
-
 ## Pattern catalogue
 
 Patterns live in [`data/spl-anti-patterns.json`](../data/spl-anti-patterns.json).
@@ -50,7 +47,7 @@ Each entry carries:
 | `severity` | `low` / `medium` / `high` |
 | `category` | Grouping (`performance`, `fabrication`, …) |
 | `remediation` | One-line fix guidance |
-| `doc_anchor` | Link into `.cursor/rules/splunk-conf-and-spl.mdc` |
+| `doc_anchor` | Anchor into the `splunk-conf-and-spl.mdc` rule (that rule file is not in this repository) |
 
 ### Adding a new pattern
 
@@ -60,7 +57,7 @@ Each entry carries:
 2. Extend `tests/splunk_uc/audits/test_spl_anti_patterns.py` with a positive
    snippet that fires the rule.
 3. Run `pytest tests/splunk_uc/audits/test_spl_anti_patterns.py`.
-4. Re-run the audit against `content/` and update the CI `--limit` if the
+4. Re-run the audit against `content/` and update the `--limit` if the
    new rule surfaces existing catalogue debt you accept temporarily.
 
 For `pattern_kind: semantic`, implement the detector in
@@ -89,18 +86,20 @@ Some rules are intentionally conservative:
 Tune severity before adding exclusions; prefer `--exclude-pattern` in
 investigation, not permanent catalogue edits.
 
-## CI ratchet
+## Ratchet
 
-CI runs:
+This audit is **not a CI gate**. The nightly run of
+`.github/workflows/build-reproducibility.yml` prints its report to the job
+summary and never fails on it. To gate locally:
 
-```yaml
+```bash
 python3 -m splunk_uc audit-spl-anti-patterns --check --severity high --limit 2060
 ```
 
 The `--limit` allows the current high-severity backlog while **blocking
 new** high-severity offenders. As Lane N drains the queue:
 
-1. Lower `--limit` in `.github/workflows/ci.yml` to the new count.
+1. Lower `--limit` to the new count.
 2. Optionally raise `--severity` to `medium` once high-severity debt is gone.
 
 ### ESCU waivers

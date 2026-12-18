@@ -127,7 +127,7 @@ vocabulary is narrower).
 
 ```bash
 # Quick check (CI-friendly, exits 1 on any HIGH finding)
-make audit-spl-references
+PYTHONPATH=src python -m splunk_uc audit-spl-references --check
 
 # Full report (HIGH + MEDIUM + LOW)
 PYTHONPATH=src python -m splunk_uc audit-spl-references --severity LOW
@@ -170,7 +170,7 @@ demand:
 # 2. (Optional) clone splunk/security_content into ./external/
 #    git clone https://github.com/splunk/security_content external/security_content
 # 3. Rebuild the reference vocabulary
-make audit-spl-references-build
+python -m tools.research.build_spl_reference --out data/spl-reference.local.json
 # → writes data/spl-reference.local.json
 ```
 
@@ -240,18 +240,23 @@ import test — adding entries is a single-line PR.
      real, append it to `_spl_well_known.py`.
 3. **Commit** and let CI re-confirm the HIGH gate is clean.
 
-## CI integration (proposed)
+## CI integration
 
-Adding the audit to `.github/workflows/validate.yml` requires only:
+The audit runs as the **"SPL reference validation"** gate in the
+`content` group (`src/splunk_uc/gates.py`, job `audits-content` in
+`.github/workflows/ci.yml`). On a pull request it checks only the
+changed use-case sidecars:
 
-```yaml
-      - name: Validate SPL identifiers
-        run: PYTHONPATH=src python -m splunk_uc audit-spl-references --check
+```bash
+python3 -m splunk_uc audit-spl-references --check --files <changed UC-*.json>
 ```
 
+When the audit itself changes (`spl_references.py`, `_spl_*.py`,
+`data/escu-macros.json`), or there is no base commit, it scans the whole
+catalogue with `--check --summary-only`.
+
 The `--check` mode fails only on HIGH (unknown command / invalid
-datamodel). The catalogue currently has zero such findings, so the
-gate is green from day one.
+datamodel).
 
 ## Internals — why the parser is a separate module
 

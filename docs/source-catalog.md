@@ -18,7 +18,8 @@ Last reviewed: 2026-05-01 (catalogue v7.3)
 > deep `commonClauses[]` matrix with `obligationText`, and the
 > catalogue ships clause-level machine APIs under `api/v1/compliance/`
 > (story, clause-navigator, and per-regulation payloads). The MCP
-> server (`mcp/`) now exposes ten tools covering the whole corpus.
+> server (`mcp/`) exposed ten tools covering the whole corpus; it was
+> removed in catalogue 9.0.0.
 >
 > **v7.2 (2026-04-29):** 195 UCs rewritten to the true-gold standard
 > across cat-01, cat-18, cat-19, and cat-23; cat-23 Business Analytics
@@ -276,17 +277,15 @@ listed below.
 
 Machine-readable endpoints at `api/v1/compliance/regulations/{id}.json`
 expose the full per-framework detail including `clauseCoverageMatrix[]`.
-Browse interactively at `regulatory-primer.html` or query via MCP
-tool `get_regulation(regulation_id)`.
+Browse interactively at `regulatory-primer.html`.
 
 Full corpus: **69 frameworks**, **994 clauses**, **1,452 compliance-tagged UCs**,
 **2,082 compliance entries**.
 
 #### Tier 1 &mdash; primary frameworks (11)
 
-Deep clause coverage, evidence packs, story payloads, and per-regulation
-Splunk apps. These frameworks are the foundation of the compliance
-programme.
+Deep clause coverage, evidence packs, and story payloads. These
+frameworks are the foundation of the compliance programme.
 
 | Framework | Jurisdiction | Authoritative Source | Issuing Body |
 |---|---|---|---|
@@ -502,38 +501,11 @@ Generator: `python3 -m splunk_uc generate-evidence-packs`.
 | `docs/evidence-packs/cmmc.md` | CMMC Level 2 | ✅ USED |
 | `docs/evidence-packs/soc-2.md` | SOC 2 | ✅ USED |
 
-### MCP server (`mcp/`, v1.6.x) &mdash; ten tools
+### MCP server and per-regulation Splunk apps (removed)
 
-The Model Context Protocol server exposes the catalogue to LLM clients
-(Claude, GPT, Gemini, Mistral) via JSON-RPC with stable output
-schemas. Install with `pip install -e mcp/[test]`. Drift-guarded by
-`python3 -m splunk_uc audit-mcp-tool-schemas` in CI.
-
-| Tool | Status | Notes |
-|---|---|---|
-| `search_use_cases(query, category, regulation, equipment, mitre, limit)` | ✅ USED | Keyword + facet search; returns slim UC records |
-| `get_use_case(uc_id)` | ✅ USED | Full UC detail; `compliance[]` always present (empty for non-compliance UCs) |
-| `list_categories()` | ✅ USED | 23 categories &times; 212 subcategories with UC counts |
-| `list_regulations(tier?)` | ✅ USED | 69 frameworks with jurisdiction / tags / UC counts |
-| `get_regulation(regulation_id, version?)` | ✅ USED | Per-framework detail with `clauseCoverageMatrix[]` |
-| `list_equipment(min_use_case_count?, regulation_id?)` | ✅ USED | Equipment inventory rollup |
-| `get_equipment(equipment_id)` | ✅ USED | Equipment detail (tag, UCs, regulations, categories) |
-| `find_compliance_gap(regulations[], equipment_id?)` | ✅ USED | Uncovered clauses with optional equipment overlay |
-| `get_clause_coverage(regulation_id, clause, version?)` | ✅ USED (v7.1) | Per-clause detail: `coverageState`, `coveringUcs`, deep link to the clause navigator |
-| `list_uncovered_clauses(regulations[], tier?, include_common_only?, limit?)` | ✅ USED (v7.1) | Uncovered clauses sorted by priority weight |
-| `list_starter_packs(goal?, equipment_id?, include_drafts?)` | ✅ USED (v8.26, preview) | Guided-onboarding packs; published only by default |
-| `get_starter_pack(pack_id, include_drafts?)` | ✅ USED (v8.26, preview) | One pack with required data and ordered steps |
-| `plan_rollout(goal, level?, sourcetypes?, indexes?, equipment?, paste?, include_drafts?, max_steps?)` | ✅ USED (v8.26, preview) | Ordered starter plan (max 10 UCs) plus next data sources to onboard |
-
-### Per-regulation Splunk apps (`splunk-apps/`)
-
-Phase 1.8+ POC &rarr; v7.x: one AppInspect-shaped Splunk app per
-tier-1 regulation. Each app ships `metadata/default.meta`, a
-regulation-specific README, a correlation-search alert action
-(`action.uc_compliance.param.{clauses,versions,uc_id,regulation}`),
-and a `savedsearches.conf` block driven by the compliance tuples from
-`tests/golden/compliance-truth.json`. Packaged via `scripts/pack_apps.py`
-and published under `dist/splunk-apps/`.
+The MCP server (`mcp/`) and the per-regulation Splunk apps
+(`splunk-apps/`) were removed in catalogue 9.0.0. Use the `api/v1/`
+endpoints above or `llms.txt` instead.
 
 ---
 
@@ -645,7 +617,7 @@ Sources to check on a regular cadence for updates:
 | Unique clauses in `api/v1/compliance/clauses/index.json` | 994 |
 | Story payloads (`api/v1/compliance/story/*.json`) | 70 |
 | Evidence packs (`docs/evidence-packs/*.md`) | 13 |
-| MCP tools exposed to LLM clients | 10 |
+| MCP tools exposed to LLM clients | 10 (MCP server removed in 9.0.0) |
 | Audience surfaces (HTML pages) | 6 (index, clause-navigator, compliance-story, regulatory-primer, scorecard, graph) |
 | Schema version &mdash; UC sidecars | 1.6.1 |
 | Schema version &mdash; `data/regulations.json` | 1.1.0 |
@@ -666,4 +638,4 @@ Sources to check on a regular cadence for updates:
 | Compliance APIs | 12 | 0 | 0 | Story, clauses, regulations, ucs, oscal endpoints |
 | Audience surfaces | 6 | 0 | 0 | index, clause-navigator, compliance-story, regulatory-primer, scorecard, graph (v7.3) |
 | Evidence packs | 13 | 0 | 0 | All tier-1 + SOC 2 + DORA + NIS2 + CIP + IEC 62443 |
-| MCP tools | 10 | 0 | 0 | All ten shipped and drift-guarded |
+| MCP tools | 10 | 0 | 0 | Shipped in v7.3; the MCP server was removed in 9.0.0 |

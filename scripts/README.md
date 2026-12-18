@@ -1,54 +1,74 @@
 # scripts/
 
-Utility and audit scripts for the Splunk monitoring use cases catalog.
-All scripts read from `content/cat-*/UC-*.json` (the v7 canonical source)
-unless noted otherwise.
+Utility scripts for the Splunk monitoring use cases catalog.
+The audits and most generators live in the `splunk_uc` package
+(`src/splunk_uc/`) and run as `python -m splunk_uc <verb>`; this folder
+keeps the remaining standalone scripts. Everything reads from
+`content/cat-*/UC-*.json` (the v7 canonical source) unless noted otherwise.
 
 ## Quick reference
 
 ```
-make audit            # Run all audit checks
-make audit-structure  # UC JSON structure
-make audit-cim        # CIM ↔ SPL alignment
-make audit-links      # HTTP link checks (network)
+make audit            # Lint and content gates (what CI runs)
+PYTHONPATH=src python3 -m splunk_uc audit-uc-structure --full   # UC JSON structure
+PYTHONPATH=src python3 -m splunk_uc audit-cim-spl-alignment     # CIM ↔ SPL alignment
+PYTHONPATH=src python3 -m splunk_uc audit-links                 # HTTP link checks (network)
 PYTHONPATH=src python3 -m splunk_uc inventory-ucs --stats   # Regenerate data/inventory/
 python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   # Regenerate eventgen manifest
 ```
 
-## Audits (CI-safe)
+## Audits (`python -m splunk_uc <verb>`)
 
-| Script | Reads from | Purpose |
+| Verb | Reads from | Purpose |
 |--------|-----------|---------|
-| `audit_uc_structure.py` | `content/**/*.json` | Audit per-UC sidecar shape (required fields, enums, SPL presence). Canonical JSON validation also runs in the build pipeline via [`tools/build/parse_content.py`](../tools/build/parse_content.py). |
-| `audit_cim_spl_alignment.py` | `content/**/*.json` | CIM Models vs CIM SPL datamodel alignment |
-| `audit_links.py` | `content/**/*.json` | HTTP check all URLs in `references` arrays |
-| `audit_non_technical_sync.py` | `content/**/*.json` | non-technical-view.js vs UC/category coverage |
-| `audit_perf_a11y.py` | committed assets | Performance budgets + axe-core accessibility |
-| `audit_catalog_schema.py` | `catalog.json` | Validate catalog JSON shape |
-| `audit_prerequisites.py` | `catalog.json` | Prerequisite graph integrity |
-| `audit_quality_metadata.py` | `catalog.json` | Quality metadata coverage |
-| `audit_splunk_cloud_compat.py` | `catalog.json` | SPL cloud compatibility |
-| `audit_gold_profile.py` | `content/**/*.json` | Gold standard field completeness |
-| `audit_spl_grammar.py` | `catalog.json` | SPL syntax validation |
-| `audit_spl_duplicates.py` | `catalog.json` | Detect duplicate SPL across UCs |
-| `audit_spl_hallucinations.py` | `catalog.json` | Detect fabricated SPL patterns |
-| `audit_placeholders.py` | `catalog.json` | Find placeholder/stub content |
-| `audit_splunkbase_ids.py` | `catalog.json` | Validate Splunkbase app IDs |
-| `audit_compliance_mappings.py` | sidecars | Regulation mapping completeness |
-| `audit_compliance_gaps.py` | sidecars | Regulation clause coverage gaps |
-| `audit_monitoring_type.py` | `catalog.json` | Monitoring type enum consistency |
+| `audit-uc-structure` | `content/**/*.json` | Audit per-UC sidecar shape (required fields, enums, SPL presence). Canonical JSON validation also runs in the build pipeline via [`tools/build/parse_content.py`](../tools/build/parse_content.py). |
+| `audit-cim-spl-alignment` | `content/**/*.json` | CIM Models vs CIM SPL datamodel alignment |
+| `audit-links` | `content/**/*.json` | HTTP check all URLs in `references` arrays (network; runs weekly in `weekly.yml`) |
+| `audit-non-technical-sync` | `content/**/*.json` | non-technical-view.js vs UC/category coverage |
+| `audit-perf-a11y` | committed assets | Performance budgets + axe-core accessibility |
+| `audit-catalog-schema` | `catalog.json` | Validate catalog JSON shape |
+| `audit-prerequisites` | `catalog.json` | Prerequisite graph integrity |
+| `audit-quality-metadata` | `catalog.json` | Quality metadata coverage |
+| `audit-splunk-cloud-compat` | `catalog.json` | SPL cloud compatibility |
+| `audit-gold-profile-v2` | `content/**/*.json` | Gold standard field completeness |
+| `audit-spl-grammar` | `catalog.json` | SPL syntax validation |
+| `audit-spl-duplicates` | `catalog.json` | Detect duplicate SPL across UCs |
+| `audit-spl-hallucinations` | `catalog.json` | Detect fabricated SPL patterns |
+| `audit-placeholders` | `catalog.json` | Find placeholder/stub content |
+| `audit-splunkbase-ids` | `catalog.json` | Validate Splunkbase app IDs |
+| `audit-compliance-mappings` | sidecars | Regulation mapping completeness |
+| `audit-compliance-gaps` | sidecars | Regulation clause coverage gaps |
+| `audit-monitoring-type` | `catalog.json` | Monitoring type enum consistency |
+
+`python -m splunk_uc run-gates --list` shows which of these run as CI gates.
 
 ## Generators
 
-| Script | Output | Purpose |
+| Command | Output | Purpose |
 |--------|--------|---------|
-| `inventory_ucs.py` | `data/inventory/` | UC inventory (JSON + CSV) |
-| `parse_uc_catalog.py` | `eventgen_data/manifest-all.json` | UC manifest for eventgen |
-| ~~`generate_md_from_json.py`~~ | ~~`.md` files~~ | **Retired 2026-05-18 (F21 close)** — per-UC `.md` companions deleted from `content/`; the LLM markdown twin now lives only in `dist/uc/UC-X.Y.Z/uc.md`, emitted by `tools/build/templates/uc.py::render_markdown_twin`. The `src/splunk_uc/generators/md_from_json.py` module remains as a deprecation stub. |
-| `generate_api_surface.py` | API payloads | Full API surface generation |
-| `generate_scorecard.py` | scorecard report | Quality scorecard markdown |
-| `generate_equipment_tags.py` | equipment tags | Equipment tag generation |
-| `build_provenance.py` | provenance ledger | Per-UC source provenance |
+| `python -m splunk_uc inventory-ucs` | `data/inventory/` | UC inventory (JSON + CSV) |
+| `scripts/parse_uc_catalog.py` | `eventgen_data/manifest-all.json` | UC manifest for eventgen |
+| ~~`generate_md_from_json.py`~~ | ~~`.md` files~~ | **Retired 2026-05-18 (F21 close)** — per-UC `.md` companions deleted from `content/`; the LLM markdown twin now lives only in `dist/uc/UC-X.Y.Z/uc.md`, emitted by `tools/build/templates/uc.py::render_markdown_twin`. |
+| `python -m splunk_uc generate-api-surface` | API payloads | Full API surface generation |
+| `python -m splunk_uc generate-scorecard` | scorecard report | Quality scorecard markdown |
+| `python -m splunk_uc generate-equipment-tags` | equipment tags | Equipment tag generation |
+| `scripts/build_provenance.py` | provenance ledger | Per-UC source provenance |
+
+## Other scripts in this folder
+
+| Script | Purpose |
+|--------|---------|
+| `audit_doc_regulations.py`, `audit_doc_urls.py`, `audit_doc_vendor_products.py` | Regulation-name, URL and vendor/product-name sweeps over the prose docs |
+| `augment_regulation_api.py` | Add story-layer fields to `api/v1/compliance/regulations/*.json` |
+| `check_source_links.py` | Record reachability of every URL in `data/source-references.json` |
+| `generate_backlinks.py`, `generate_doc_references.py` | Doc footers: "What links here" index and APA references |
+| `review_splunkbase_mappings.py` | SME review helper for the `splunkbaseApps[]` migration |
+| `run_uc_tests.py`, `samples_index.py` | Run UC SPL against sample events; validate and index `samples/` |
+| `simulate_controltest.py` | ATT&CK simulation gate (`reports/attack-simulation.json`) |
+| `snapshot_metrics.py` | Release-time metrics snapshots (`data/metrics-history/`) |
+| `stamp_ledger_release.py` | Release-time mapping-ledger stamping (`release.yml`) |
+| `sync_splunkbase_catalog.py` | Sync `data/splunkbase-catalog.json` from the Splunkbase API |
+| `uc_review_runner.py` | UC text-quality review runner (`make uc-review-*`) |
 
 ## Shared libraries
 

@@ -44,10 +44,10 @@ fetch. The remaining files load via `<link rel="preload">` with an
 ## Adding a new component
 
 1. Append the rules to `03-components.css` if they belong to an
-   existing component family, or create `06-<feature>.css` with the
+   existing component family, or create `07-<feature>.css` with the
    next free numeric prefix.
 2. Run `python3 tools/build/build.py --out dist` and inspect
    `dist/assets/styles.<hash>.css` — the hash will change to reflect
    the new content.
 
-See `docs/architecture.md` § "Asset pipeline" for the rationale.
+See `docs/architecture.md` § "Build pipeline" for the rationale.

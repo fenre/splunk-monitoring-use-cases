@@ -50,7 +50,7 @@ schema minimum of 10).
 # Emit dist/audits/exclusions-coverage.{json,md}
 python -m splunk_uc audit-exclusions-coverage
 
-# CI warn-only gate (threshold 0 % — always passes until ratcheted)
+# Warn-only gate (threshold 0 % — always passes until ratcheted)
 python -m splunk_uc audit-exclusions-coverage --check --threshold 0
 
 # Custom output directory + markdown backlog cap
@@ -60,8 +60,6 @@ python -m splunk_uc audit-exclusions-coverage --out dist/audits --limit 50
 python -m splunk_uc audit-exclusions-coverage --criticality high
 ```
 
-Makefile target: `make audit-exclusions-coverage`.
-
 Outputs live under `dist/audits/` and are gitignored. The JSON report is
 schema-versioned (`version: "1.0"`) and includes corpus counters,
 per-category histograms, and a `prioritized_queue` sorted by criticality
@@ -69,8 +67,8 @@ per-category histograms, and a `prioritized_queue` sorted by criticality
 
 ## Threshold-ratchet policy
 
-CI starts at **`--threshold 0`**: the step is warn-only and documents baseline
-coverage without blocking merges. As Lane N backfills exclusions strings,
+The audit is not a CI gate today. At **`--threshold 0`** `--check` is
+warn-only and documents baseline coverage. As Lane N backfills exclusions strings,
 maintainers ratchet the threshold upward (for example 5 → 25 → 50 percent
 `populated` + `verbose`) until the catalogue reaches the target coverage
 agreed with stewards.
@@ -104,7 +102,7 @@ Good exclusions text:
    (high criticality first).
 3. Hand-author `exclusions` on each sidecar (string, ≥10 chars, target 80+).
 4. Re-run the audit locally; when corpus coverage improves, propose a higher
-   `--threshold` in `.github/workflows/validate.yml`.
+   `--threshold`.
 
 Do **not** bulk-generate placeholder strings — exclusions require domain
 judgment about intentional scope limits.

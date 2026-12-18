@@ -17,7 +17,7 @@ but `metrics.json` deliberately does not duplicate:
 | Prometheus | `dist/observability/catalogue.prom` | Text exposition of the same rollups for scrape-friendly monitoring |
 
 All four files are **build outputs** (gitignored under `dist/`) and are
-regenerated on demand or in CI.
+regenerated on demand.
 
 ## Generate
 
@@ -33,12 +33,6 @@ python -m splunk_uc generate-observability-metrics --check
 
 # Single family
 python -m splunk_uc generate-observability-metrics --family freshness
-```
-
-Makefile targets:
-
-```bash
-PYTHONPATH=src python3 -m splunk_uc generate-observability-metrics
 ```
 
 ## Validate
@@ -94,4 +88,4 @@ No workflow runs the generator.
 | `make build` | Emits `dist/metrics.json` (do not duplicate here) |
 | `make snapshot-metrics` | Archives `metrics.json` into `data/metrics-history/` |
 | `make stewardship-digest` | Release-over-release delta digest |
-| `python -m splunk_uc audit-gold-profile` | Source rubric for tier classification |
+| `src/splunk_uc/audits/gold_profile.py` (module, no CLI verb; `make build` calls it) | Source rubric for tier classification |

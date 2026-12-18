@@ -10,8 +10,8 @@ This repository aspires to be the international gold standard for
 compliance-monitoring use cases. That promise is only as strong as the
 regulatory provenance behind it. Phase 5.3 adds an auditable change-watch
 layer that (a) records every regulatory artefact we depend on, (b) probes
-them on a weekly cadence, and (c) fails CI if the ledger is allowed to go
-stale.
+them on a weekly cadence, and (c) fails the weekly maintenance run if the
+ledger is allowed to go stale.
 
 ## 1. Components
 
@@ -20,7 +20,7 @@ stale.
 | `data/regulations-watch.json` | Ledger of every regulation we track, the detection strategy, and the last observed state. |
 | `schemas/regulations-watch.schema.json` | JSON Schema (Draft 2020-12) that governs the ledger. |
 | `python3 -m splunk_uc audit-regulatory-change-watch` | Audit + fetch + freeze tool. Three modes: `--check` (hermetic CI), `--fetch` (network probe), `--freeze` (seed/reset timestamps). |
-| `.github/workflows/weekly.yml` (`regulatory-watch` job) | Runs `--fetch` weekly (Monday 06:00 UTC), commits the refreshed ledger; the run's `report` job lists findings in the `weekly-maintenance` issue when upstream changes are detected, then runs `--check`; the job fails when the ledger is too stale or disagrees with the ingest manifest. Pull requests do not run it. |
+| `.github/workflows/weekly.yml` (`regulatory-watch` job) | Runs `--fetch` weekly (Monday 06:00 UTC), commits the refreshed ledger, then runs `--check`; the job fails when the ledger is too stale or disagrees with the ingest manifest. The run's `report` job lists findings in the `weekly-maintenance` issue when upstream changes are detected. Pull requests do not run it. |
 | `reports/regulatory-change-watch.json` | Latest fetch snapshot — bundled into the QA-gates artifact. |
 
 ## 2. Detection strategies
@@ -57,8 +57,8 @@ Semantics:
 - **Fail** — the weekly job fails. Fix by running `--fetch` locally or
   re-triggering the scheduled workflow, then commit the refreshed ledger.
 
-Tier is chosen per entry. Use **tier 1** for any regulation that Phase 5.1
-ships a Splunk app for (GDPR, HIPAA Security, PCI DSS, SOC 2, SOX ITGC,
+Tier is chosen per entry. Use **tier 1** for the tier-1 regulations
+(GDPR, HIPAA Security, PCI DSS, SOC 2, SOX ITGC,
 ISO 27001, NIST CSF, NIST 800-53, NIS2, DORA, CMMC). Use **tier 2** for
 derivative jurisdictions (UK GDPR, CCPA, nFADP, LGPD, APPI), MITRE
 frameworks, and anything else where a slow cadence is acceptable.
@@ -79,16 +79,17 @@ frameworks, and anything else where a slow cadence is acceptable.
 
 ### 4.2 Weekly — scheduled job maintainer
 
-The scheduled workflow commits manifest refreshes and opens or updates a
-GitHub issue labelled `regulatory-change-watch` whenever an upstream change
-is observed. Rotate through the following steps:
+The scheduled workflow commits manifest refreshes, and its `report` job
+lists observed upstream changes in the one open GitHub issue labelled
+`weekly-maintenance`. Rotate through the following steps:
 
 1. Triage the open issue. For each finding:
    - Open the publisher URL in the corresponding `strategy` block.
    - Confirm the change is real (not a transient ETag flap).
 2. If the change is material, bump
-   `data/provenance/ingest-manifest.json` (via the ingest scripts in
-   `scripts/ingest/`) so the downstream crosswalks consume the new
+   `data/provenance/ingest-manifest.json` (via the
+   `python -m splunk_uc ingest-<source>` commands, code in
+   `src/splunk_uc/ingest/`) so the downstream crosswalks consume the new
    artefact.
 
    > **Cache pitfall (2026-05-18).** `python -m splunk_uc ingest-<source>`
@@ -111,8 +112,8 @@ is observed. Rotate through the following steps:
    > agree before you commit the adoption PR.
 3. Update affected UC sidecars and `data/regulations.json` clauses.
 4. Clear the `openFinding` block on each reviewed watchlist entry in the
-   same PR. `--check` will enforce that findings are resolved before
-   release.
+   same PR. The weekly `--check` keeps failing until findings are
+   resolved.
 5. Request SME sign-off (see [`docs/sme-review-guide.md`](./sme-review-guide.md)).
 
 ### 4.3 Adding a new watchlist entry
@@ -148,7 +149,7 @@ is observed. Rotate through the following steps:
 - **Single source of truth** — Watch entries backed by
   `data/provenance/ingest-manifest.json` are cross-referenced on every
   `--check` run; drift between the two files is a hard error.
-- **Fail loud, fail fast** — A stale tier-1 regulation blocks release.
+- **Fail loud, fail fast** — A stale tier-1 regulation fails the weekly run.
   This is deliberate: our customers rely on clause-level mappings being
   current, not approximately current.
 
@@ -170,13 +171,13 @@ python3 -m splunk_uc audit-regulatory-change-watch --fetch --strict
 
 The audit honours the `stalenessPolicy` block, so a shorter deadline
 (e.g., `tier1FailDays: 30`) can be used during regulatory events — set it,
-let CI fail on the laggards, run `--fetch`, and relax the threshold once
+let the weekly check fail on the laggards, run `--fetch`, and relax the threshold once
 the queue is clear.
 
 ## See also
 
-- [`docs/peer-review-guide.md`](./peer-review-guide.md) — Phase 4.5a peer review gate.
-- [`docs/legal-review-guide.md`](./legal-review-guide.md) — Phase 4.5b legal review gate.
-- [`docs/sme-review-guide.md`](./sme-review-guide.md) — Phase 5.2 SME review gate.
+- [`docs/peer-review-guide.md`](./peer-review-guide.md) — Phase 4.5a peer review.
+- [`docs/legal-review-guide.md`](./legal-review-guide.md) — Phase 4.5b legal review.
+- [`docs/sme-review-guide.md`](./sme-review-guide.md) — Phase 5.2 SME review.
 - [`docs/signed-provenance.md`](./signed-provenance.md) — Phase 5.4 signed provenance ledger. Upstream regulation drift detected here cascades into the next ledger regeneration, which recomputes every affected mapping's `canonicalHash` and re-anchors the merkle root. A failed change-watch that hides a material regulation change invalidates not just the affected UCs but the attestation covering the release that shipped them.
 - [`docs/coverage-methodology.md`](./coverage-methodology.md) — how watchlist changes flow into coverage metrics.

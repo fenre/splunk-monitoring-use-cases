@@ -161,7 +161,6 @@ Each pack record is the source of truth for facts in that family. When authoring
 6. **Author the `detailedImplementation`** following the 5-section structure. Pull from the pack's `kfps` and `troubleshooting` lists for that section. Add UC-specific thresholds, runbooks, and rationale.
 7. **Build `controlTest`** with a positive and negative narrative. Drop a `sample-data/uc-X.Y.Z-fixture.json` that exercises the positive case.
 8. **Validate**:
-   - `python3 -m splunk_uc audit-gold-profile --files content/cat-22-regulatory-compliance/UC-22.2.{n}.json`
    - `PYTHONPATH=src python3 -m splunk_uc audit-gold-profile-v2 --files content/cat-22-regulatory-compliance/UC-22.2.{n}.json`
    - `python3 -m splunk_uc audit-uc-structure --full`
 9. **Regenerate** dependent artifacts:
@@ -184,8 +183,8 @@ The methodology above is regulation-agnostic. To apply it to DORA, GDPR, ISO 270
 | Survey the regulation's obligation taxonomy | A row-per-obligation matrix at `data/per-regulation/{reg}-coverage-expansion.json` | Author + Legal/Compliance SME |
 | Build the domain packs | `data/{reg}-domain-packs.json` (use the NIS2 file as a template) | Author |
 | Wire up the source map | `data/{reg}-source-map.json` (regulation-text URLs, supervisory-authority URLs, certified-translation URLs) | Author |
-| Add the no-gap audit | `scripts/audit_{reg}_no_gap.py` (clone of `audit_nis2_no_gap.py`) | Author |
-| Update the gold-profile-v2 audit's regulation registry to include `{reg}` so it runs in CI | One-line change to `src/splunk_uc/audits/gold_profile_v2.py` | Author |
+| Add the no-gap audit | `src/splunk_uc/audits/{reg}_no_gap.py` (clone of `nis2_no_gap.py`), registered as `audit-{reg}-no-gap` in `src/splunk_uc/_registry.py` | Author |
+| Confirm the gold-profile-v2 audit selects the regulation's UCs | `audit-gold-profile-v2 --regulation {reg}` matches `compliance[].regulation`; no code change | Author |
 
 ### 5.2 Phase 1 — Anchor UC per domain pack
 
@@ -199,7 +198,7 @@ For each non-anchor UC in the regulation, draw from the anchor's pattern. The si
 
 ### 5.4 Phase 3 — Audit and lock
 
-Run `audit_gold_profile_v2.py` against every UC in the regulation. Any UC with depth_score < 80 fails CI. Re-author until the audit is green.
+Run `python -m splunk_uc audit-gold-profile-v2 --regulation {REG} --check` against every UC in the regulation. Any UC scoring below 80/100 makes it exit 1. Re-author until the audit is green. (The audit is not a CI gate; the nightly `build-reproducibility.yml` run only reports its summary.)
 
 ### 5.5 Phase 4 — Web surfaces
 
@@ -225,7 +224,7 @@ Confirm the regulation's compliance-story page (`compliance-story.html?reg={reg}
 
 ## 7. Maintenance discipline
 
-- The domain packs are versioned. Bumping a TA's minimum version (because Splunkbase released a new one) updates the pack first; sibling UC sidecars are then re-validated with `audit_gold_profile_v2.py --pack`.
+- The domain packs are versioned. Bumping a TA's minimum version (because Splunkbase released a new one) updates the pack first; sibling UC sidecars are then re-validated with `python -m splunk_uc audit-gold-profile-v2 --pack`.
 - The regulation matrix is the source of truth for **what's covered**; the domain packs are the source of truth for **how it's covered**; the UC sidecars are the source of truth for **how a specific obligation is monitored**.
 - When the regulation changes (new implementing act, new ENISA guidance, transposition deadline), update the matrix first, then re-derive whichever UCs are affected.
 - Every UC's `lastReviewed` must be updated when the UC is materially changed. UCs older than 12 months are flagged by the audit.
@@ -304,7 +303,6 @@ python3 -m splunk_uc audit-compliance-mappings
 python3 -m splunk_uc audit-compliance-gaps
 python3 -m splunk_uc audit-uc-structure
 python3 -m splunk_uc audit-catalog-schema
-python3 -m splunk_uc audit-repo-consistency
 python3 -m splunk_uc audit-non-technical-sync
 python3 -m splunk_uc audit-placeholders
 ```
@@ -327,10 +325,10 @@ python3 -m splunk_uc audit-placeholders
 
 1. **Group by data-source domain, not by article number.** Articles reference overlapping obligations; domain packs group by the data that enters Splunk. This keeps sibling UCs coherent.
 2. **Preserve `compliance[]` arrays verbatim.** They are the regulatory mapping layer; rewriting them introduces golden-tuple failures and audit regressions.
-3. **The v2 audit is the gate, not the legacy audit.** The legacy `audit_gold_profile.py` scores on different criteria (depth score, tier assignment). The v2 audit enforces the specific field-level requirements that make UCs implementable. Both can coexist; v2 is the mandatory gate.
+3. **The v2 audit is the gate, not the legacy audit.** The legacy v1 audit scored on different criteria (depth score, tier assignment); its `audit-gold-profile` command has been removed. The v2 audit enforces the specific field-level requirements that make UCs implementable.
 4. **Domain packs prevent drift.** When 9 Art.23 UCs all name "Splunk Enterprise Security (Splunkbase 263)" with the same macro and field names, the catalogue reads as a coherent system, not a collection of independent drafts.
 5. **KFP quality is the hardest requirement to meet.** Authors default to generic phrases. The "name a system, state how to distinguish, name the suppression mechanism" structure is non-negotiable and must be enforced by the audit.
-6. **Regenerate API surface with elevated permissions.** The `generate_api_surface.py` script writes thousands of files and may require sandbox-free execution.
+6. **Regenerate API surface with elevated permissions.** The `generate-api-surface` command writes thousands of files and may require sandbox-free execution.
 
 ---
 
@@ -343,17 +341,17 @@ Use this checklist when starting a new regulation uplift. Copy the table into a 
 | 1 | Create obligation matrix | `data/per-regulation/{reg}-coverage-expansion.json` | [ ] |
 | 2 | Create domain packs | `data/{reg}-domain-packs.json` | [ ] |
 | 3 | Create source map | `data/{reg}-source-map.json` | [ ] |
-| 4 | Add no-gap audit | `scripts/audit_{reg}_no_gap.py` | [ ] |
-| 5 | Register regulation in v2 audit | One-line change to `audit_gold_profile_v2.py` | [ ] |
+| 4 | Add no-gap audit | `src/splunk_uc/audits/{reg}_no_gap.py` + entry in `src/splunk_uc/_registry.py` | [ ] |
+| 5 | Confirm v2 audit selects the regulation | `audit-gold-profile-v2 --regulation {REG}` (no code change) | [ ] |
 | 6 | Add golden tuples to `tests/golden/compliance-mappings.yaml` | At least 1 per anchor UC | [ ] |
 | 7 | Author anchor UCs (1 per domain pack) | `content/cat-22-regulatory-compliance/UC-22.{sub}.{n}.json` | [ ] |
-| 8 | Validate anchors pass v2 at 100/100 | `audit_gold_profile_v2.py --regulation {REG}` | [ ] |
+| 8 | Validate anchors pass v2 at 100/100 | `python -m splunk_uc audit-gold-profile-v2 --regulation {REG}` | [ ] |
 | 9 | Author sibling UCs in batches | Grouped by domain pack | [ ] |
 | 10 | Validate all UCs pass v2 at 100/100 | Same as step 8 | [ ] |
-| 11 | Run no-gap audit | `audit_{reg}_no_gap.py` | [ ] |
+| 11 | Run no-gap audit | `python -m splunk_uc audit-{reg}-no-gap` | [ ] |
 | 12 | Regenerate all downstream artifacts | evidence packs, story payloads, API surface | [ ] |
-| 13 | Run full audit sweep | compliance mappings, gaps, structure, schema, consistency | [ ] |
-| 14 | Update `docs/compliance-coverage.md` with new regulation stats | Manual or script | [ ] |
+| 13 | Run full audit sweep | compliance mappings, gaps, structure, schema | [ ] |
+| 14 | Check the new regulation's stats in `docs/compliance-coverage.md` | Regenerated (gitignored) by `python -m splunk_uc audit-compliance-mappings` | [ ] |
 
 ---
 
@@ -361,7 +359,6 @@ Use this checklist when starting a new regulation uplift. Copy the table into a 
 
 - Bar definition: `docs/gold-standard-template.md`
 - Profile schema: `schemas/uc-profile-gold.json`
-- Legacy audit: `python3 -m splunk_uc audit-gold-profile`
 - Tightened audit: `python -m splunk_uc audit-gold-profile-v2`
   (implementation: `src/splunk_uc/audits/gold_profile_v2.py`)
 - NIS2 domain packs: `data/nis2-domain-packs.json`

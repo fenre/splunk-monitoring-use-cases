@@ -103,7 +103,7 @@ published in `dist/api/manifest.json` for tooling.
 /equipment/<slug>/index.json         JSON
 ```
 
-`<slug>` is derived from `data/equipment.json` model IDs.
+`<slug>` is an equipment ID from the `EQUIPMENT` list in `tools/build/enrichment.py`.
 
 ### Embeddable widgets
 

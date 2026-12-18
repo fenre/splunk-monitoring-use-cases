@@ -51,7 +51,7 @@ The scope explicitly excludes:
 ### Goals
 
 - **Single source of truth for authoring** — per-UC JSON under `content/cat-*/UC-*.json` (plus optional companion prose), reviewable in a pull request.
-- **Multiple machine-readable projections** — JSON for programmatic access, Splunk conf for direct deployment, LLM text for AI agents, Simple XML for dashboards.
+- **Multiple machine-readable projections** — JSON for programmatic access, LLM text for AI agents, Simple XML for dashboards.
 - **Zero build-time external dependencies** — a fresh clone can build the entire site with a stock Python 3 interpreter and a browser. No npm, no pip, no database.
 - **Static hosting** — the entire dashboard runs on GitHub Pages, S3+CloudFront, or any static host. No server-side rendering, no API gateway, no login.
 - **Audit-gated quality** — every pull request passes automated audits for ID uniqueness, structural completeness, schema conformance, and link integrity.
@@ -102,13 +102,13 @@ The catalog is a three-level tree: **Category → Subcategory → Use Case**. Ev
 - **Use Case ID `X.Y.Z`** — dotted triple. Within a subcategory, `Z` increments but **gaps are expected** when a use case is removed or relocated.
 - **Full UC-ID** is `UC-X.Y.Z` (with the `UC-` prefix) whenever the ID is rendered for humans; the `UC-` prefix is dropped in JSON keys.
 
-Uniqueness and permanent identity are enforced repo-wide by [`python3 -m splunk_uc audit-uc-ids`](../../src/splunk_uc/audits/uc_ids.py) against [`data/id-ledger.json`](../data/id-ledger.json). **An identifier, once published, permanently refers to one use case; it is never reused for different content.** Gaps left by removal or relocation are correct. See [ADR-0016](adr/0016-permanent-uc-identifiers.md).
+Uniqueness and permanent identity are enforced repo-wide by [`python3 -m splunk_uc audit-uc-ids`](../src/splunk_uc/audits/uc_ids.py) against [`data/id-ledger.json`](../data/id-ledger.json). **An identifier, once published, permanently refers to one use case; it is never reused for different content.** Gaps left by removal or relocation are correct. See [ADR-0016](adr/0016-permanent-uc-identifiers.md).
 
 ### 4.3 Field taxonomy
 
 Every UC carries a set of typed fields. Fields fall into four classes:
 
-- **Required** — must be present and non-empty on every UC. Enforced by [`python3 -m splunk_uc audit-uc-structure`](../scripts/audit_uc_structure.py).
+- **Required** — must be present and non-empty on every UC. Enforced by [`python3 -m splunk_uc audit-uc-structure`](../src/splunk_uc/audits/uc_structure.py).
 - **Optional catalogued** — appear on some UCs, parsed into the JSON schema, surfaced in the dashboard.
 - **Optional quality** — references, false positives, MITRE, detection type, reviewer, last-reviewed date. Target coverage tracked in [§8 Quality system](#8-quality-system).
 - **Derived** — auto-assigned during catalog load in [`tools/build/parse_content.py`](../tools/build/parse_content.py) (equipment IDs, pillar, premium-app inference, regulation merge, and related post-processing).
@@ -152,7 +152,7 @@ content/
     └── UC-X.Y.Z.json                # canonical structured UC (required)
 ```
 
-Optional long-form markdown companions may exist alongside specific UCs where curators split prose from JSON. UC IDs in filenames and `_category.json` must stay in sync; [`python3 -m splunk_uc audit-uc-ids`](../../src/splunk_uc/audits/uc_ids.py) enforces uniqueness and permanent-identity ledger rules across all `content/cat-*/UC-*.json` files.
+Optional long-form markdown companions may exist alongside specific UCs where curators split prose from JSON. UC IDs in filenames and `_category.json` must stay in sync; [`python3 -m splunk_uc audit-uc-ids`](../src/splunk_uc/audits/uc_ids.py) enforces uniqueness and permanent-identity ledger rules across all `content/cat-*/UC-*.json` files.
 
 ### 5.2 Authoring shape
 
@@ -240,7 +240,7 @@ If there is no sensible CIM data model, use `- **CIM Models:** N/A` and omit the
 - The SPL fenced block must immediately follow the `- **SPL:**` line. Intervening prose breaks the parser.
 - Multi-model CIM lists are comma-separated: `- **CIM Models:** Authentication, Change`.
 - MITRE IDs that do not match `T\d{4}(\.\d{3})?` are dropped silently. This is a deliberate defence against typos; fix the typo, don't work around the regex.
-- The [`non-technical-view.js`](../non-technical-view.js) file must have an entry for every category and every subcategory referenced in markdown. [`audit_non_technical_sync.py`](../scripts/audit_non_technical_sync.py) enforces this.
+- The [`non-technical-view.js`](../non-technical-view.js) file must have an entry for every category and every subcategory referenced in markdown. [`python3 -m splunk_uc audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) enforces this.
 
 ### 5.6 Implementation ordering
 
@@ -257,8 +257,8 @@ The full curator rubric, legal syntax, and downstream surfaces are documented in
 **Validation & enforcement.** Three independent gates guard the graph:
 
 1. Catalog build (`make build` / [`tools/build/build.py`](../tools/build/build.py)) — runs prerequisite validation over the assembled catalog (unknown ids, cycles, wave monotonicity); prints a deterministic `Waves:` summary.
-2. [`python3 -m splunk_uc audit-catalog-schema`](../scripts/audit_catalog_schema.py) — per-UC shape checks against the committed `catalog.json` (`wv ∈ {crawl, walk, run}`, `pre[]` entries match the `UC-X.Y.Z` grammar, no self-references, no duplicates).
-3. `python -m splunk_uc audit-prerequisites` (implementation: [`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py)) — standalone graph audit: re-runs every invariant against the committed `catalog.json`, emits a deterministic JSON report at `reports/prerequisites-audit.json`, and `--check` diffs the regenerated report against the committed file. This is the **artefact-diffable CI gate** — reviewers can download the report as an action artefact and inspect the full forward/reverse graph without re-running Python locally. `--strict` promotes wave-monotonicity warnings to hard errors (used by `release.yml`).
+2. [`python3 -m splunk_uc audit-catalog-schema`](../src/splunk_uc/audits/catalog_schema.py) — per-UC shape checks against the committed `catalog.json` (`wv ∈ {crawl, walk, run}`, `pre[]` entries match the `UC-X.Y.Z` grammar, no self-references, no duplicates).
+3. `python -m splunk_uc audit-prerequisites` (implementation: [`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py)) — standalone graph audit: re-runs every invariant against the committed `catalog.json`, emits a deterministic JSON report at `reports/prerequisites-audit.json`, and `--check` diffs the regenerated report against the committed file. This is the **artefact-diffable CI gate** — reviewers can download the report as an action artefact and inspect the full forward/reverse graph without re-running Python locally. `--strict` promotes wave-monotonicity warnings to hard errors.
 
 **Runtime surfaces.** The fields are projected into:
 
@@ -278,7 +278,7 @@ The full curator rubric, legal syntax, and downstream surfaces are documented in
 - `non-technical-view.js` (plain-language outcomes per category; validated, not always emitted inline).
 - `data/` (regulations, crosswalks, inventory, provenance, etc.).
 - `schemas/` (JSON Schema for UCs and emitted artefacts).
-- `src/` (styles, scripts, partials, pages) and `public/` (static assets copied verbatim).
+- `src/` (styles, scripts) and `public/` (static assets copied verbatim).
 - `mitre_techniques.json` and other enrichment inputs referenced by the pipeline.
 
 ### 6.2 Outputs (`dist/`)
@@ -377,7 +377,7 @@ Renders also include:
 
 | Path | Purpose |
 |---|---|
-| `dashboards/` (gitignored) | Splunk Dashboard Studio JSON exports with synthetic `makeresults` data; importable into a live Splunk instance. Generated locally, not tracked. |
+| `dist/dashboards/` | Per-UC Classic Simple XML and Dashboard Studio scaffolds written by `python -m splunk_uc generate-dashboards`; importable into a live Splunk instance. Generated locally, not tracked. |
 | [`eventgen_data/`](../eventgen_data/) | Sample events + manifest for driving Cribl Stream Datagen / Splunk HEC against representative UCs |
 | [`tools/`](../tools/) | Generic standalone utilities that don't belong in `scripts/` |
 
@@ -387,43 +387,38 @@ Renders also include:
 
 ### 8.1 Audit scripts
 
-All audits are pure Python (stdlib) and live under [`scripts/`](../scripts/). Each script exits 0 on success, non-zero on failure. The current set:
+Audits are Python modules under [`src/splunk_uc/audits/`](../src/splunk_uc/audits/), run as `python -m splunk_uc <verb>`; a few live under [`tools/audits/`](../tools/audits/) and [`scripts/`](../scripts/). Each exits 0 on success, non-zero on failure. A representative set:
 
-| Script | Checks |
+| Command | Checks |
 |---|---|
-| [`audit-uc-ids`](../../src/splunk_uc/audits/uc_ids.py) | Repo-wide UC ID uniqueness; `X` vs filename; permanent-identity ledger invariants |
-| [`generate-id-ledger`](../../src/splunk_uc/generators/id_ledger.py) | Refresh `id`, `status`, and `firstSeenVersion` in `data/id-ledger.json`. `--record-revisions` appends fingerprint history at release |
-| [`audit-uc-id-migration-blast`](../../src/splunk_uc/audits/uc_id_migration_blast.py) | Block bulk identifier remaps without a committed migration manifest |
-| [`audit_uc_structure.py`](../scripts/audit_uc_structure.py) | Required fields present; enum values valid; SPL fenced block present |
-| [`audit_catalog_schema.py`](../scripts/audit_catalog_schema.py) | `catalog.json` shape: categories, subcategories, required keys, enum values (including per-UC `wv` / `pre` shape and the top-level `implementationRoadmap` object) |
+| [`audit-uc-ids`](../src/splunk_uc/audits/uc_ids.py) | Repo-wide UC ID uniqueness; `X` vs filename; permanent-identity ledger invariants |
+| [`generate-id-ledger`](../src/splunk_uc/generators/id_ledger.py) | Refresh `id`, `status`, and `firstSeenVersion` in `data/id-ledger.json`. `--record-revisions` appends fingerprint history at release |
+| [`audit-uc-id-migration-blast`](../src/splunk_uc/audits/uc_id_migration_blast.py) | Block bulk identifier remaps without a committed migration manifest |
+| [`audit-uc-structure`](../src/splunk_uc/audits/uc_structure.py) | Required fields present; enum values valid; SPL fenced block present |
+| [`audit-catalog-schema`](../src/splunk_uc/audits/catalog_schema.py) | `catalog.json` shape: categories, subcategories, required keys, enum values (including per-UC `wv` / `pre` shape and the top-level `implementationRoadmap` object) |
 | `python -m splunk_uc audit-prerequisites` ([`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py), v6.1+) | UC implementation-ordering graph: rejects unknown prereq ids, self-references, duplicates, and cycles (iterative DFS); warns on wave monotonicity; emits a deterministic graph audit report at `reports/prerequisites-audit.json` that CI diffs under `--check`. See [implementation-ordering.md](implementation-ordering.md). |
-| [`audit_non_technical_sync.py`](../scripts/audit_non_technical_sync.py) | Every category+subcategory in markdown has a `non-technical-view.js` entry with exactly 3 UC refs; referenced UC IDs exist |
-| [`audit_changelog_uc_refs.py`](../scripts/audit_changelog_uc_refs.py) | CHANGELOG version headers (shape, dates, ordering, uniqueness); UC references in markdown point at real UCs |
-| [`audit_repo_consistency.py`](../scripts/audit_repo_consistency.py) | `INDEX.md` / `content/` vs HTML; icons; Quick Start entries; `CAT_GROUPS` coverage |
-| [`audit_spl_hallucinations.py`](../scripts/audit_spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
-| [`audit_splunkbase_ids.py`](../scripts/audit_splunkbase_ids.py) | Splunkbase app ID references cross-checked for consistent app naming |
-| [`audit_links.py`](../scripts/audit_links.py) | HTTP HEAD every external URL; report broken |
-| [`audit_quality_metadata.py`](../scripts/audit_quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
-| [`audit_splunk_cloud_compat.py`](../scripts/audit_splunk_cloud_compat.py) (v6.0) | Flags SPL commands restricted on Splunk Cloud |
-| [`audit_design_doc_freshness.py`](../scripts/audit_design_doc_freshness.py) | DESIGN.md section headings match canonical list; every linked-file reference resolves |
+| [`audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) | Every category+subcategory in markdown has a `non-technical-view.js` entry with exactly 3 UC refs; referenced UC IDs exist |
+| [`audit-spl-hallucinations`](../src/splunk_uc/audits/spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
+| [`audit-splunkbase-ids`](../src/splunk_uc/audits/splunkbase_ids.py) | Splunkbase app ID references cross-checked for consistent app naming |
+| [`audit-links`](../src/splunk_uc/audits/links.py) | HTTP HEAD every external URL; report broken |
+| [`audit-quality-metadata`](../src/splunk_uc/audits/quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
+| [`audit-splunk-cloud-compat`](../src/splunk_uc/audits/splunk_cloud_compat.py) (v6.0) | Flags SPL commands restricted on Splunk Cloud |
 
 ### 8.2 CI enforcement
 
-The PR workflow [`.github/workflows/validate.yml`](../.github/workflows/validate.yml) runs on pull requests touching catalog sources (`content/**`, `data/**`, `schemas/**`, `src/**`, `tools/**`, `scripts/**`, and related paths—see the workflow `paths` filter).
+The PR workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull request to `main` and every push to `main`. Its `lint`, `audits-content`, `audits-build`, and `frontend` jobs each run one group of the gates defined in [`src/splunk_uc/gates.py`](../src/splunk_uc/gates.py) with `python -m splunk_uc run-gates <group>`. `python -m splunk_uc run-gates --list` prints every gate; `make audit` runs the lint and content groups locally and `make ci` runs everything.
 
-Representative steps (order may evolve—read the workflow for truth):
+Representative gates (read `gates.py` for the full list):
 
 1. UC ID audit (`audit-uc-ids` + `data/id-ledger.json`)
-2. UC structure audit (`audit_uc_structure.py --full`)
-3. Non-technical view sync (`audit_non_technical_sync.py`)
-4. CHANGELOG and cross-references (`audit_changelog_uc_refs.py`)
-5. Repository consistency (`audit_repo_consistency.py`)
-6. Catalog / schema audits (`audit_catalog_schema.py`, `tools/audits/*` as wired)
-7. Prerequisite graph audit (`audit_prerequisites.py --check`)
-8. Quality metadata coverage (`audit_quality_metadata.py`)
-9. Design / regulatory primer freshness guards
-10. Build reproducibility + budgets + Lighthouse / axe (per [docs/architecture.md](architecture.md))
-11. Build freshness — `make build` / `python3 tools/build/build.py --out dist` must match committed generated artefacts enumerated in `.github/workflows/validate.yml` (catalog mirrors, API shards, LLM exports, sitemaps, scorecard outputs, etc.).
+2. UC structure audit (`audit-uc-structure --full`)
+3. Non-technical view sync (`audit-non-technical-sync`)
+4. Version consistency (`prepare-release --check`)
+5. Catalog / schema audits (`audit-catalog-schema`, `tools/audits/schema_diff.py`)
+6. Prerequisite graph audit (`audit-prerequisites --check`, through `make sync-generated-check`)
+7. Quality metadata coverage (`audit-quality-metadata`)
+8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml` (with a report-only byte-budget check); Lighthouse runs in `weekly.yml`.
+9. Generated-artefact drift — `make sync-generated-check` in the `audits-build` job fails when a committed generated file is stale.
 
 On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
 
@@ -431,7 +426,9 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase sync; one tracking issue |
+| `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase app status, Splunkbase sync; one tracking issue |
+| `security.yml` | push, PR, weekly cron | Secret scanning (gitleaks), dependency review, CodeQL, SARIF upload |
+| `build-reproducibility.yml` | nightly cron, build-pipeline PRs | Two `--reproducible` builds must match; test-coverage ratchet; nightly content-quality and byte-budget reports (report-only) |
 | `release.yml` | tag push | Publish the attested mapping ledger as a GitHub Release |
 
 ---
@@ -485,7 +482,7 @@ Maintainers always ask the user/PM before bumping. Never pick a version autonomo
 
 ### 10.3 CI freshness gate
 
-On every PR, CI runs the catalog build and fails if tracked generated files drift. The remediation is `make build` (or `python3 tools/build/build.py --out dist`), then commit the regenerated outputs the workflow lists.
+On every PR, CI runs `make sync-generated-check` and fails if tracked generated files drift. The remediation is `make sync-generated` (or `make preflight` for every committed derived artefact), then commit the regenerated outputs.
 
 ---
 
@@ -508,9 +505,9 @@ flowchart LR
     fork["Fork / branch"]
     edit["Edit content/cat-*/UC-*.json"]
     build["Run make build"]
-    audit["Run scripts/audit_*.py locally"]
+    audit["Run make audit locally"]
     pr["Open PR"]
-    ci["CI runs validate.yml"]
+    ci["CI runs ci.yml"]
     review["Category owner review"]
     merge["Maintainer merge"]
 
@@ -561,8 +558,8 @@ Localisation is not on the current roadmap; the surface is documented so replica
 
 - No secrets in the repo (enforced by workspace rules).
 - No server-side code, no back-end attack surface.
-- External link integrity enforced via `audit_links.py` and the weekly link check in `weekly.yml`.
-- `.github/workflows/*.yml` uses pinned action versions (@v4, @v5) to limit supply-chain risk.
+- External link integrity enforced via `python -m splunk_uc audit-links` and the weekly link check in `weekly.yml`.
+- `.github/workflows/*.yml` pins every action to a full commit SHA (checked by `python -m splunk_uc audit-action-pins`) to limit supply-chain risk.
 
 ---
 
@@ -572,12 +569,12 @@ Localisation is not on the current roadmap; the surface is documented so replica
 |---|---|---|
 | Authoring | `content/cat-*/UC-*.json` + `_category.json` | Small PR diffs; schema-validated JSON |
 | Build | [`tools/build/build.py`](../tools/build/build.py) (`make build`), Python 3.12 stdlib | Reproducible `dist/`; modular `parse_content` / `render_*` stages |
-| Validation | Python stdlib under [`scripts/`](../scripts/); one Node eval for JS syntax check | Same reasoning |
+| Validation | Python under [`src/splunk_uc/`](../src/splunk_uc/) (`python -m splunk_uc`) and [`tools/audits/`](../tools/audits/); Node for JS syntax, UI smoke and accessibility checks | Same reasoning |
 | Runtime | Static HTML + JS; no bundler; no framework | Forkability; editor can open `index.html` directly |
 | Hosting | GitHub Pages | Free, native for GitHub repos, integrates with CI |
 | CI | GitHub Actions | Matches hosting; free for public repos |
 
-The only non-optional external dependency is Python 3. Node is invoked exactly once by CI to syntax-check `non-technical-view.js` (a JS file); the runtime never needs Node.
+The only non-optional external dependency for the build is Python 3. CI also uses Node for JavaScript syntax checks, UI smoke tests, and the accessibility gate; the runtime never needs Node.
 
 ---
 
@@ -592,7 +589,7 @@ To replicate for **Microsoft Sentinel analytic rules** (KQL):
 1. Keep the JSON schema fields. Swap `splQuery` (or equivalent) payloads from SPL to KQL in each `UC-*.json`.
 2. Replace equipment / connector maps in the shared metadata the parser loads so tags reflect Sentinel data sources.
 3. Replace CIM-oriented fields with ASIM (or your normalised schema) in the schema + templates.
-4. Replace the Splunk TA generator with an **Azure Sentinel solution package** generator (`azuresentinel/Solutions/<name>/`).
+4. Add an **Azure Sentinel solution package** generator (`azuresentinel/Solutions/<name>/`) if you want to ship packaged content.
 
 Everything else — the ID scheme, the audits, the static site, the OpenAPI spec, the `llms.txt` convention — remains structurally the same.
 
@@ -602,13 +599,13 @@ For **Datadog monitors** (DQL):
 
 1. Change stored query language field(s) in `UC-*.json` from SPL blocks to ` ```dql ` fenced prose in long-form markdown companions (or a first-class JSON field, after you extend the schema).
 2. Drop CIM fields; add Datadog-specific metadata the schema allows.
-3. Replace the Splunk TA generator with a Terraform module generator that emits `datadog_monitor` resources.
+3. Add a Terraform module generator that emits `datadog_monitor` resources.
 
 For **Google Chronicle** (YARA-L):
 
 1. Store rules as YARA-L in JSON (extend schema + templates accordingly).
 2. Add Chronicle UDM mapping fields.
-3. Replace the Splunk TA generator with a Chronicle rules pack (JSON array of rule objects).
+3. Add a Chronicle rules pack generator (JSON array of rule objects).
 
 ### 14.3 Swap the host
 
@@ -685,11 +682,11 @@ The product is designed to be extended without forking the parser. These are the
 | Extension | Where | How |
 |---|---|---|
 | Add a new UC field | `schemas/uc.schema.json` + [`tools/build/parse_content.py`](../tools/build/parse_content.py) canonical→legacy mapping | Extend schema, conversion, and audits |
-| Add a new audit | `scripts/audit_*.py` or `tools/audits/*` + `.github/workflows/validate.yml` | New script exiting non-zero on failure; wire a workflow step |
+| Add a new audit | `src/splunk_uc/audits/*.py` + [`src/splunk_uc/_registry.py`](../src/splunk_uc/_registry.py) + [`src/splunk_uc/gates.py`](../src/splunk_uc/gates.py) | New module exiting non-zero on failure; register the verb and add a `Gate` to a group |
 | Add a new equipment vendor | Equipment metadata consumed by `_load_equipment` / post-processing | Append patterns; no per-UC JSON edits required for the map itself |
 | Add a new category group | `CAT_GROUPS` source used by `parse_content` | Extend group map; update browse filters |
 | Add a new generated output | New `render_*` module + [`tools/build/build.py`](../tools/build/build.py) stage list | Register stage; add integrity coverage |
 | Replace the query language | UC JSON + templates + SPL audits | Swap validators and field names; keep URLs stable |
-| Replace the runtime UI | `src/` pages + scripts | Keep `/api/*` contracts stable for integrators |
+| Replace the runtime UI | `src/` scripts + styles | Keep `/api/*` contracts stable for integrators |
 
 This list is exhaustive for the purpose of adding content, automations, or exports. Anything beyond it needs an ADR.

@@ -16,10 +16,10 @@ contributors without re-architecting again.
 ```mermaid
 flowchart LR
   subgraph src["Source of truth (tracked in git)"]
-    content["content/cat-NN-slug/UC-X.Y.Z.{md,json}"]
+    content["content/cat-NN-slug/UC-X.Y.Z.json"]
     metadata["content/INDEX.md, _category.json"]
     data["data/ (regulations, crosswalks, inventory)"]
-    assets["src/styles, src/scripts, src/partials, src/pages"]
+    assets["src/styles, src/scripts"]
     schemas["schemas/ (versioned, stable | preview | deprecated)"]
   end
   subgraph build["tools/build/ (Python stdlib, reproducible)"]
@@ -46,18 +46,13 @@ flowchart LR
   end
   subgraph distribution["Distribution channels"]
     ghp["GitHub Pages (primary)"]
-    jsd["jsDelivr CDN (auto from repo)"]
+    jsd["jsDelivr CDN (tracked repo files only)"]
     cf["Cloudflare/Fastly front (optional)"]
-    npm["npm: @splunk-uc/schemas"]
-    pypi["PyPI: splunk-uc-schemas / -client"]
-    sb["Splunkbase apps (existing)"]
   end
   src --> build --> dist
   dist --> ghp
-  dist --> jsd
+  src --> jsd
   dist --> cf
-  schemas --> npm
-  schemas --> pypi
 ```
 
 ## Layered model
@@ -67,18 +62,18 @@ flowchart LR
 | **Source** (`content/`, `data/`, `schemas/`, `src/`, `public/`) | Authored truth | Yes |
 | **Build** (`tools/build/`, `tools/audits/`, `tools/validate/`) | Pure-Python pipeline | Yes |
 | **Distribution** (`dist/`) | Generated artefacts deployed to GitHub Pages | No (`.gitignore`) |
-| **Channels** (Pages, jsDelivr, Cloudflare, npm, PyPI, Splunkbase) | Read-only consumers of `dist/` | n/a |
+| **Channels** (Pages, jsDelivr, Cloudflare) | Read-only consumers of `dist/` (jsDelivr: tracked repo files) | n/a |
 
 ### Source
 
-* `content/cat-NN-slug/` is the unit of authoring. One UC = one `.md` (prose) + one
-  `.json` (structured fields). Subcategory metadata lives in the directory's
+* `content/cat-NN-slug/` is the unit of authoring. One UC = one `.json` file
+  (`UC-X.Y.Z.json`). Subcategory metadata lives in the directory's
   `_category.json`. Sample fixtures live in `samples/UC-X.Y.Z/`.
 * `data/` holds cross-UC data: regulations, crosswalks (ATT&CK, D3FEND, OSCAL, OLIR),
   per-regulation rollups, inventory, provenance ledger, regulatory watch.
 * `schemas/` holds JSON Schemas, versioned per [`schema-versioning.md`](schema-versioning.md).
-* `src/styles/`, `src/scripts/`, `src/partials/`, `src/pages/` are hand-authored web
-  assets the build pipeline bundles, fingerprints, and inlines.
+* `src/styles/` and `src/scripts/` are hand-authored web assets the build pipeline
+  bundles, fingerprints, and inlines.
 * `public/` is copied verbatim to `dist/` (favicons, robots.txt, OG previews,
   `.nojekyll`).
 
@@ -114,23 +109,20 @@ flowchart LR
 * Discovery: sitemap-index, `llms.txt`, `llms-full.txt`, `feed.xml`, `openapi.yaml`.
 * Integrity: `integrity.json` (SHA-256 of every artefact), `BUILD-INFO.json`
   (git SHA, schema versions, UC count, asset hashes), both Sigstore-signed by the
-  GitHub OIDC identity that produced the release.
+  GitHub OIDC identity of the `build` job on every Pages deploy.
 
 ### Channels
 
 * **GitHub Pages** is the primary host. On every push to `main`, the `build` job in
   `ci.yml` uploads `dist/` as the Pages artifact and the `deploy` job publishes it
   with `actions/deploy-pages`.
-* **jsDelivr** automatically mirrors the repo at
-  `https://cdn.jsdelivr.net/gh/<owner>/<repo>@v<version>/api/v1/...`. No setup
-  required.
+* **jsDelivr** automatically mirrors tracked repository files at
+  `https://cdn.jsdelivr.net/gh/<owner>/<repo>@v<version>/...`. No setup required.
+  `dist/` and `api/v1/` are not tracked in git, so jsDelivr does not serve them.
 * **Cloudflare/Fastly** can front Pages without changes — fingerprinted assets carry
   `<meta http-equiv="Cache-Control" content="public, max-age=31536000, immutable">`,
   no cookies, no auth, no `Vary` beyond `Accept-Encoding`.
-* **npm**: `@splunk-uc/schemas` (JSON Schemas + TypeScript types) ships from CI on
-  every tag.
-* **PyPI**: `splunk-uc-schemas` (schemas + Pydantic models) and `splunk-uc-client`
-  (thin async client around `/api/v1/`) ship from CI on every tag.
+* **npm / PyPI**: none. This repo publishes no packages.
 * **Splunk apps**: none. Since catalogue 9.0.0 this repo releases no
   Splunk app; the `/api/v1/recommender/*.json` indexes stay in the API.
 
@@ -144,8 +136,9 @@ flowchart LR
 | `/regulation/<slug>/` | ≤120 KB | ≥0.95 |
 | `/browse/` | ≤1 MB | ≥0.90 |
 
-Budgets are enforced in CI by `tools/audits/budgets.py` reading
-`tools/build/budgets.json`. A failing budget blocks merge.
+`tools/audits/budgets.py` checks byte budgets from `tools/build/budgets.json` in the
+nightly `build-reproducibility.yml` run and reports the result in the job summary; it
+does not block merges. Lighthouse runs weekly in `weekly.yml`.
 
 ## Loading model
 
@@ -156,13 +149,10 @@ Budgets are enforced in CI by `tools/audits/budgets.py` reading
   `/api/catalog-index.json` (UC stub: `{i, n, c, d, cat, sub, mtype, regs,
   search_blob}`), on the order of **~1.6 MB gzipped** at the current **16,644** UC scale and ~4 MB at 60 K UCs.
 * **Per-category lazy load.** Opening a category fetches `/api/cat-N.json` (cached in
-  memory and Service Worker).
+  memory).
 * **Sharded search.** Full-text search uses MiniSearch shards
   (`/assets/search-shard-<n>.json`, ~100 KB each, 16–32 shards). Loaded on first
   keystroke; merged client-side.
-* **Service Worker.** `src/scripts/sw.js` pre-caches the app shell + landing +
-  catalog index, cache-first for fingerprinted `/assets/`, network-first for
-  `/api/cat-N.json`.
 * **Fingerprinted assets.** Every file in `/assets/` is content-hashed and served
   with `Cache-Control: public, max-age=31536000, immutable`.
 
@@ -201,7 +191,7 @@ CI wall-clock target: ≤4 min for a full release build.
 | `/api/v{N}/` | semver per [`api-versioning.md`](api-versioning.md). 12-month parallel-release window for breaking changes. |
 | JSON Schemas | per-schema `version` + `x-stability` per [`schema-versioning.md`](schema-versioning.md). `tools/audits/schema_diff.py` blocks breaking changes on `stable` schemas. |
 | Build output | `--reproducible` produces byte-identical artefacts from the same SHA. CI re-builds and diffs. |
-| Provenance | `dist/integrity.json` + `dist/BUILD-INFO.json` Sigstore-signed via `actions/attest-build-provenance@v1`. |
+| Provenance | `dist/integrity.json` + `dist/BUILD-INFO.json` Sigstore-signed via `actions/attest-build-provenance@v4`. |
 
 ## Scalability (current + headroom)
 
@@ -216,25 +206,31 @@ CI wall-clock target: ≤4 min for a full release build.
 
 ## Quality gates (CI-enforced, blocking)
 
-`.github/workflows/validate.yml` is split into five **parallel** jobs (see
-[`docs/ci-architecture.md`](ci-architecture.md) for the full job-by-job
-playbook); the merge gate to `main` is the union of every job's success.
+`.github/workflows/ci.yml` runs the gates defined in `src/splunk_uc/gates.py` in four
+**parallel** jobs (`lint`, `audits-content`, `audits-build`, `frontend`), next to the
+`build` and `unit-tests` jobs (see [`docs/ci-architecture.md`](ci-architecture.md) for
+the full job-by-job playbook); the merge gate to `main` is the union of every job's
+success.
 
 The major gate categories:
 
-1. **Build & reproducibility** — two builds → byte diff.
-2. **Schema validation** — every UC validates against `schemas/uc.schema.json`; every
+1. **Schema validation** — every UC validates against `schemas/uc.schema.json`; every
    emitted JSON validates against its declared schema.
-3. **Schema-diff** — `tools/audits/schema_diff.py` against the previous tag.
-4. **URL freeze** — `tools/audits/url_freeze.py` against the latest tag's
+2. **Schema-diff** — `tools/audits/schema_diff.py` against the newest `v*` tag.
+3. **URL freeze** — `tools/audits/url_freeze.py` against the latest tag's
    `manifest.json`.
-5. **Lighthouse CI** — perf/a11y/best-practices/SEO ≥0.95 on `/`, `/browse/`, sample
-   `/uc/`, `/category/`, `/regulation/`.
-6. **axe-core a11y** — zero violations of `wcag2a wcag2aa wcag22aa`.
-7. **Bundle-size budgets** — see table above.
-8. **Link checker** — internal + external (allow-list).
-9. **SPL syntax + CIM compliance** — `scripts/audit_*` consolidated under
-   `tools/audits/`.
+4. **axe-core a11y** — zero violations of `wcag2a wcag2aa wcag22aa`.
+5. **SPL syntax + CIM alignment** — `python -m splunk_uc audit-spl-grammar`,
+   `audit-spl-hallucinations`, `audit-spl-references`, and `audit-cim-spl-alignment`.
+
+Checks in other workflows:
+
+* **Build & reproducibility** — two builds → byte diff (`build-reproducibility.yml`,
+  nightly and on PRs that touch the build pipeline).
+* **Bundle-size budgets** — see table above (nightly report).
+* **Lighthouse CI** — warn-only perf/a11y/best-practices/SEO floors on the landing
+  page, scorecard, clause navigator, and one UC page (`weekly.yml`).
+* **Link checker** — internal + external (`weekly.yml`).
 
 A breaking change to these gates is recorded in an ADR and in
 `CHANGELOG.md`.
@@ -242,8 +238,7 @@ A breaking change to these gates is recorded in an ADR and in
 ## Non-goals
 
 * No SPA framework (React/Vue/Svelte) and no Node build step in the **content/page**
-  pipeline. (npm is allowed only for publishing the schemas package and for
-  Lighthouse CI / Playwright in CI runners.)
+  pipeline. (npm is used only for CI tooling: ajv, axe-core, and jsdom.)
 * No paid hosting required — the entire stack must remain runnable on free GitHub
   Pages. CDN front, custom domain, and analytics are opt-in.
 * No login/auth/server-side state. Read-only static site.

@@ -83,7 +83,7 @@ everything.
 
 | Surface | Source of truth |
 |---|---|
-| Equipment slugs and models | `data/equipment.json` + the loader in `splunk_uc.equipment` |
+| Equipment slugs and models | The `EQUIPMENT` list in `tools/build/enrichment.py` (re-exported by `scripts/equipment_lib.py`) |
 | Per-UC equipment tagging | `equipment[]` and `equipmentModels[]` in `content/cat-NN-*/UC-X.Y.Z.json` |
 | Catalogue-side counts and filtering | Build-time enrichment in `tools/build/enrichment.py` (writes `EQUIPMENT` block of `catalog.json`) |
 | Per-equipment API | `api/v1/equipment/index.json` and `api/v1/equipment/<slug>.json` |

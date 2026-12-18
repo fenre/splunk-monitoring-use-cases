@@ -13,6 +13,8 @@ The original multi-vendor plan (Cisco + CrowdStrike + AWS + Microsoft) was re-sc
 | J-5c | Microsoft | `data/vendor-changelog/microsoft.json` |
 | J-5d | CrowdStrike | `data/vendor-changelog/crowdstrike.json` |
 
+Only `cisco.json` exists today; the AWS, Microsoft and CrowdStrike files are planned.
+
 v1 does **not** auto-fetch vendor portals. Maintainers commit curated entries; the audit validates schema, freshness, and UC impact.
 
 ## Data layout
@@ -72,8 +74,6 @@ The helper assigns the next sequential id, re-sorts entries, stamps `generated`,
 ## Audit behaviour
 
 ```bash
-make audit-vendor-changelog
-# or
 PYTHONPATH=src python3 -m splunk_uc audit-vendor-changelog --check --max-age-days 180
 PYTHONPATH=src python3 -m splunk_uc audit-vendor-changelog --out dist/audits --show-impact
 ```
@@ -91,7 +91,7 @@ Outputs (gitignored under `dist/audits/`):
 | 91–180 days | WARN (stderr) |
 | > 180 days (`--check`) | FAIL (exit 1) |
 
-CI uses `--max-age-days 180` with headroom while the seed file stabilises; ratchet down as maintainers refresh the file each release.
+The nightly report uses `--max-age-days 180` with headroom while the seed file stabilises; ratchet down as maintainers refresh the file each release.
 
 ### UC impact rules
 
@@ -108,11 +108,6 @@ Impacts are advisory for v1 — they surface review candidates, not CI hard-fail
 
 Adding `data/vendor-changelog/aws.json` without registering `aws` in `KNOWN_VENDORS` inside `src/splunk_uc/audits/vendor_changelog.py` fails fast. Each new vendor PR must extend that registry and its allowed `schema_version` set.
 
-## Makefile targets
+## CI
 
-- `make audit-vendor-changelog` — schema + freshness gate
-- `make add-vendor-changelog-entry` — prints helper usage (pass flags as needed)
-
-Both are included in `make audit-full`.
-
-The freshness check does not run on pull requests: a calendar date turning stale should not turn unrelated PRs red. It runs in the nightly `build-reproducibility` workflow as a report, and its output appears in that run's job summary.
+Neither command is a CI gate. The freshness check does not run on pull requests: a calendar date turning stale should not turn unrelated PRs red. It runs in the nightly `build-reproducibility` workflow as a report, and its output appears in that run's job summary.

@@ -45,7 +45,7 @@ The composite actions reduce that to **two** pin sites. Centralisation:
 - Makes Renovate / Dependabot bumps a one-file change.
 - Surfaces upstream advisories early — bumping a SHA in one place
   triggers the audit + structural tests once, not eleven times.
-- Makes [`python3 -m splunk_uc audit-action-pins`](../scripts/audit_action_pins.py)'s job
+- Makes [`python3 -m splunk_uc audit-action-pins`](../src/splunk_uc/audits/action_pins.py)'s job
   smaller — it now walks both `.github/workflows/*.yml` *and*
   `.github/actions/*/action.yml` and the surface area is smaller.
 - Makes the tests in [`tests/build/test_composite_actions.py`](../tests/build/test_composite_actions.py)
@@ -64,7 +64,8 @@ Tag-only references (e.g. `@v4`) are forbidden because:
   means they can only bump a pin when the upstream releases a new
   version (rather than silently inheriting a force-push).
 
-The audit at [`python3 -m splunk_uc audit-action-pins`](../scripts/audit_action_pins.py)
+The audit at [`python3 -m splunk_uc audit-action-pins`](../src/splunk_uc/audits/action_pins.py)
+(tests in `tests/scripts/test_audit_action_pins.py`)
 enforces both the SHA-pinning and the SHA↔tag-comment integrity.
 [Three classes of attack](../SECURITY.md) are caught:
 
@@ -170,7 +171,7 @@ hits stay warm across runs that don't change CI deps.
 
 | Input          | Default | Purpose                                                |
 |----------------|---------|--------------------------------------------------------|
-| `node-version` | `20`    | Pin override (e.g. `"22"` for Playwright matrix).      |
+| `node-version` | `22`    | Pin override. Default is the project-wide pin.         |
 | `install-deps` | `true`  | When `true`, runs `npm ci --no-audit --no-fund`.       |
 
 ## Release.yml
@@ -245,58 +246,56 @@ against the same git HEAD produce byte-identical output. Asserted via
 `dist/integrity.json` between two builds. Triggers: nightly 03:00 UTC,
 `workflow_dispatch` (with `keep_artifacts` input), and `pull_request`
 filtered to the build pipeline itself (`tools/build/**`,
-`schemas/v2/build-info.schema.json`, `schemas/v2/integrity.schema.json`,
 `src/splunk_uc/audits/build_reproducibility.py`,
-`src/splunk_uc/__main__.py`, `src/splunk_uc/_registry.py`). Per-PR cost
+`src/splunk_uc/__main__.py`, `src/splunk_uc/_registry.py`, the
+workflow file). Per-PR cost
 (~90s) is acceptable here because if we change build code we must
 know we didn't break reproducibility. On failure both build trees
 are uploaded as artefacts so the maintainer can diff them locally.
-The same nightly run prints the Gold quality-tier summary, runs one
-build smoke (`audit-reproducibility --first-build-only`), reruns the
-RAG chunker with `--check`, and runs the unit suite under coverage
-plus `audit-coverage-budget`. With pytest-xdist, coverage added
-several minutes on the pull-request runner, so it is not a pull-request
-gate. The other three were not gates either.
+The same workflow runs the unit suite under coverage plus
+`audit-coverage-budget`, and one build smoke
+(`audit-reproducibility --first-build-only`). Nightly and manual runs
+then build the full site and print content-quality reports to the job
+summary (Gold profile v2, text quality, template provenance, content
+quality, SPL anti-patterns, byte budgets, perf/a11y, vendor-changelog
+freshness); the reports never fail the run. With pytest-xdist, coverage
+added several minutes on the pull-request runner, so it is not a
+`ci.yml` gate.
 
-## Committed generated artefacts & the drift gates
+## Generated artefacts & the drift gates
 
-The single most common red build on this repo is **a stale committed
+The single most common red build on this repo is **a stale
 *generated* file** — you edit a JSON sidecar (or the typed
 non-technical source) and forget to regenerate one of its many
 downstream artefacts, and a `--check` drift gate fails in CI. This
-section documents (a) why those artefacts are committed in the first
-place rather than generated only in CI, and (b) the local tooling that
-catches the drift before a CI round-trip.
+section documents (a) which generated files are committed and which
+CI generates, and (b) the local tooling that catches the drift before
+a CI round-trip.
 
-### Why we don't de-commit the derived reports
+### Which generated files are committed
 
-It is tempting to delete the committed `reports/*.json`,
-`docs/*-coverage.md`, `data/provenance/mapping-ledger.json`, etc. and
-regenerate them only in CI — no committed artefact, no drift gate, no
-failure. We deliberately **do not** do this. Three hard constraints
-make de-committing unsafe:
+The published rollups — `reports/*.json` (compliance coverage and
+gaps, attack simulation, OSCAL round trip, perf/a11y, prerequisites),
+`docs/compliance-coverage.md`, `docs/scorecard.md`, `scorecard.json`, `provenance.json`,
+`non-technical-view.js` and the rest of the list in `.gitignore` — are
+**gitignored**. The `build` job in `ci.yml` regenerates them with
+`make generate-published-rollups`, and `tools/build/build.py` copies
+them into `dist/`, so `scorecard.html` still finds
+`reports/compliance-coverage.json` and `reports/compliance-gaps.json`
+on Pages. `api/v1/` is gitignored too and regenerated with
+`make generate-api-v1`.
 
-1. **GitHub Pages runtime dependencies.** `scorecard.html` fetches
-   `reports/compliance-coverage.json` and `reports/compliance-gaps.json`
-   *client-side at runtime*. The Pages build in `ci.yml` does **not** regenerate
-   reports — `tools/build/build.py` copies the committed files into
-   `dist/`. De-committing them yields a 404 on the live scorecard.
-2. **Signed provenance.** `data/provenance/mapping-ledger.json` is the
+Some generated output stays committed:
+
+1. **Signed provenance.** `data/provenance/mapping-ledger.json` is the
    signed-provenance artefact (`canonicalHash` per entry, top-level
    `merkleRoot`; `release.yml` stamps it with
    `--require-signature --verify-signature`). It must be committed and
    diffable — it is evidence, not a cache.
-3. **PR-reviewable diffs.** The drift-checked reports
-   (`attack-simulation.json`, `oscal-roundtrip.json`, `perf-a11y.json`,
-   `prerequisites-audit.json`, the compliance reports) are committed so
-   a reviewer sees the *semantic* delta of a content change in the PR,
-   and so CI can detect "you changed X but not its regen footprint".
-   Moving regeneration entirely into CI removes that review signal.
-
-The Pages-safe de-commit subset that would actually reduce build
-failures is therefore effectively **empty** — the files that cause the
-drift gates are exactly the files something else depends on. The win
-comes from *better drift tooling* (below), not from deleting artefacts.
+2. **Generator output inside source files.** Equipment tags and
+   `grandmaExplanation` written into `content/` sidecars, and the
+   References footers written into docs. The cascade drift gate
+   (`make sync-generated-check`) checks these.
 
 ### The local drift tooling
 
@@ -305,7 +304,7 @@ comes from *better drift tooling* (below), not from deleting artefacts.
 | `make preflight` | **Regenerate** every committed derived artefact (cascade via `sync-generated`, full build, `api/v1`, splunk-cloud-compat, OSCAL round-trip, perf/a11y, `non-technical-view.js`). | ~3–5 min | Before committing a content change — fixes drift in one shot. |
 | `make preflight-check` | **CI-faithful drift mirror** — runs the same set in `--check` mode (or `git diff` for writers without a `--check` flag). Read-only. | ~3–5 min | Reproduce a CI drift failure locally. |
 | `make preflight-fast` | The ~30s subset: `sync-generated-check`. | ~30 s | Pre-push hook (below). |
-| `make ci` | **Full local mirror of the merge gate** — `preflight-check` (drift) + `test-unit` (pytest) + `audit-full` (content audits). Aggregates failures instead of stopping at the first, mirroring the un-masked CI gates. | ~5–8 min | Reproduce the *whole* `validate.yml` verdict before pushing a large or risky change. |
+| `make ci` | **Full local mirror of the merge gate** — `preflight-check` (drift) + `make test` (pytest) + `run-gates lint content build frontend` (every CI gate). Aggregates failures instead of stopping at the first, mirroring the un-masked CI gates. | ~5–8 min | Reproduce the *whole* `ci.yml` verdict before pushing a large or risky change. |
 
 `make bootstrap` provisions a Python ≥ 3.11 environment (the
 `_require-py311` guard refuses older interpreters — `datetime.UTC` and
@@ -319,10 +318,11 @@ before CI ever sees the branch.
 `audits-build` and `frontend` historically failed *fast*: the first
 stale artefact aborted the job and masked every later one, so fixing a
 drift failure became a slow "fix one → push → discover the next" loop.
-Both jobs now mark their independent drift checks with
-`if: ${{ !cancelled() }}` so a single CI run reports **all** stale
-artefacts at once. (The umbrella cascade gate in `audits-content`
-already had this property via `make sync-generated-check`.)
+Every gate job now runs its group with `run-gates`, which runs every
+gate even when an earlier one fails, so a single CI run reports **all**
+failures at once. (The umbrella cascade gate,
+`make sync-generated-check` in the `build` group, also runs all its
+checks before failing.)
 
 When any of `audits-content` / `audits-build` / `frontend` fails, a final
 `Drift summary (on failure)` step (`.github/scripts/drift-summary.sh`)
@@ -332,15 +332,14 @@ of buried in a collapsed step log.
 
 ### Concurrency: superseded PR runs are cancelled
 
-`validate.yml` carries a `concurrency` group keyed on the PR number (or
+`ci.yml` carries a `concurrency` group keyed on the PR number (or
 ref). On a **pull request**, `cancel-in-progress` is `true`, so a
 push-push-push to a branch cancels the older, now-stale runs instead of
-stacking three full ~13-min, 6-job validations. On **`main` pushes**
+stacking three full validations. On **`main` pushes**
 `cancel-in-progress` is `false`, so every commit that lands on `main`
-(including rapid bot pushes) is fully validated. `uc-manifest.yml` and
-`uc-tests.yml` use the same PR-cancel / main-protect idiom; the latter's
-main-only `splunk-e2e` service-container job therefore always runs to
-completion.
+(including rapid bot pushes) is fully validated. The `manifest` and
+`splunk-e2e` jobs are part of `ci.yml`, so the main-only `splunk-e2e`
+service-container job always runs to completion.
 
 ### Mapping-ledger commit-lag
 
@@ -358,7 +357,7 @@ comparison, so any *real* mapping change is still caught.
 ## Test coverage
 
 The tests under `tests/build/test_composite_actions.py` (19 tests)
-and `tests/build/test_validate_workflow_partition.py` (72 tests)
+and `tests/build/test_validate_workflow_partition.py` (53 tests)
 encode the structural invariants of this architecture. They
 intentionally do **not** snapshot the YAML — that would create a
 rubber-stamp class of PR. They pin invariants:
@@ -381,8 +380,7 @@ hard — the tests are the contract.
 | Symptom                                         | Diagnostic                                                                       |
 |-------------------------------------------------|----------------------------------------------------------------------------------|
 | Any "generated file out-of-date" / `--check` drift gate fails | Run `make preflight` to regenerate every committed artefact in one shot, then `git add -A` and commit. Use `make preflight-check` to reproduce CI's read-only drift verdict first. |
-| `audit_action_pins.py` fails on PR              | Run locally with `GITHUB_TOKEN=$(gh auth token)` to bypass rate-limit warnings. |
-| `Build check` fails — generated files out-of-date | Run `make build` and commit the diff.                                            |
+| `GitHub Actions pin audit` fails on PR          | Run locally with `GITHUB_TOKEN=$(gh auth token)` to bypass rate-limit warnings. |
 | `Cascade-generator drift gate (umbrella)` fails | Run `make sync-generated && git add -A && git diff --staged` and commit the regenerated tree. |
 | Other named generator `--check` fails           | Re-run the named script without `--check` and commit the regenerated output.    |
 | `URL freeze` fails                              | URL change is breaking — see url-scheme.md. |

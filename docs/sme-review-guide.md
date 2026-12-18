@@ -39,10 +39,6 @@ following are true for a UC sidecar under `content/cat-*/UC-*.json`:
 - The UC's `provenance` changes from `derived-from-parent` to
   `author:hand-authored` (the author is now asserting first-party
   technical correctness rather than inheriting it).
-- A Splunk app under `splunk-apps/splunk-uc-<reg>/` ships a saved
-  search, dashboard, or lookup that is not byte-identical to its
-  generator input — i.e. a hand-authored addition inside the
-  generated tree.
 
 ### 1.2 Content that does **not** trigger SME review
 
@@ -51,9 +47,8 @@ following are true for a UC sidecar under `content/cat-*/UC-*.json`:
 - Tier-2/tier-3 regulation-only UCs (CCPA, nFADP, LGPD, APPI, PIPEDA,
   POPIA, AU Privacy, KVKK, NIST 800-171, FedRAMP, NIST SSDF,
   IEC 62443, NERC CIP, TISAX, CSA CCM, SWIFT CSCF, etc.).
-- Derivative content propagated by
-  `python3 -m splunk_uc generate-phase3-3-derivatives`. Derivatives inherit the
-  parent's SME review — the derivation is mechanical and one-way
+- Derivative content (entries carrying a `derivationSource`, derived
+  from a parent regulation). Derivatives inherit the parent's SME review — the derivation is mechanical and one-way
   (assurance never rises).
 - UC sidecar edits that change metadata only (primer text, `notes`,
   `references`, `industry`, `tags`) without SPL or `controlTest`
@@ -100,7 +95,7 @@ signoff.
 
 | `reviewerRole`          | Who it means                                                   | Typical content                                                                 |
 | ----------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `splunk-engineer`       | Professional-services or customer-success Splunk engineer.     | SPL correctness against the authoring data source; [AppInspect](splunk-cloud-compat.md)-friendly constructs; field-extraction prerequisites. |
+| `splunk-engineer`       | Professional-services or customer-success Splunk engineer.     | SPL correctness against the authoring data source; [Splunk Cloud](splunk-cloud-compat.md)-compatible constructs; field-extraction prerequisites. |
 | `regulatory-auditor`    | Qualified auditor holding a recognised credential.             | Auditor-evidence acceptability; retention / redaction posture; mapping of the SPL output to the cited clause. |
 | `security-architect`    | Enterprise security architect with detection-engineering depth. | Detection logic robustness, false-positive posture, cross-UC correlation, [ATT&CK](mitre-attack-mapping.md) coverage. |
 | `industry-sme`          | Industry-specific expert.                                       | Domain-specific realism (e.g. clinician for HIPAA, controller for SOX/ITGC, power-system engineer for NERC CIP). |
@@ -202,29 +197,23 @@ pattern (e.g. "<1 min" on a source that only ingests daily).
 
 ### 3.3 Splunk compatibility (`splunkCompat`)
 
-**Question.** Does the SPL pass Splunk Cloud vetting and AppInspect
-without warnings relevant to the UC's deployment target?
+**Question.** Does the SPL pass Splunk Cloud vetting without warnings
+relevant to the UC's deployment target?
 
 **How to check.**
 
 1. Run `python3 -m splunk_uc audit-splunk-cloud-compat` locally; the SME
    confirms the UC has no `severity=fail` entries.
-2. Inspect the SPL for AppInspect-incompatible constructs:
+2. Inspect the SPL for Splunk Cloud-incompatible constructs:
    - Custom scripted commands (`| script …`, `| custom_cmd …`) are
      **forbidden** in Splunk Cloud apps.
    - Deprecated commands (`| input …`, `| indexpreview`,
      `| convert dur2sec`) are **forbidden**.
-   - External lookups (`| lookup external.py …`) must be shipped in
-     the repo under `lookups/` with a matching `transforms.conf`.
-3. If the UC ships in a per-regulation Splunk app (`splunk-apps/`),
-   the SME confirms the generated `savedsearches.conf` stanza
-   round-trips through Splunk AppInspect (or through the project's
-   packaged AppInspect gate once it lands).
+   - External lookups (`| lookup external.py …`) are flagged; this repo
+     ships no lookup files or `transforms.conf`.
 
 **Fail modes.** Custom scripted commands; missing TAs; SPL that
-only works in an on-prem SH with legacy commands; dashboard that
-queries a live index rather than the shipped `uc_compliance_mappings`
-lookup.
+only works in an on-prem SH with legacy commands.
 
 ### 3.4 Evidence completeness (`evidenceCompleteness`)
 
@@ -320,10 +309,10 @@ apply — `controlTest` should also be absent or minimal.
 
 The signoff file `data/provenance/sme-signoffs.json` is append-only.
 To add a record, edit the file on the same PR that contains the
-reviewed content. CI validates the file against
-`schemas/sme-review-signoff.schema.json` and enforces semantic
-invariants via `python -m splunk_uc audit-sme-review-signoffs`
-(implementation: `src/splunk_uc/audits/sme_review_signoffs.py`).
+reviewed content, following `schemas/sme-review-signoff.schema.json`.
+No CI check validates the file. `python -m splunk_uc generate-mapping-ledger`
+reads it and records each mapping's SME review state (`signed` or
+`pending`) in `data/provenance/mapping-ledger.json`.
 
 Example record:
 
@@ -368,8 +357,8 @@ Example record:
 When an SME gives a `conditional` sign-off, the maintainer adds an
 `smeCaveat` field on the relevant `compliance[]` entry in the UC
 sidecar. The project's JSON schema (`schemas/uc.schema.json`)
-already permits the field; it is rendered on the scorecard and in
-the generated Splunk app help text. Example:
+already permits the field; it is mirrored to the clause index and
+shown in the clause navigator. Example:
 
 ```json
 {
@@ -396,8 +385,8 @@ present, it MUST be self-consistent:
   - Both `true` → `pass`.
   - Either `false` → `fail` (and `notes` must explain).
 
-The audit script surfaces inconsistencies as warnings (not hard
-failures) so that an SME can record a realistic fixture replay with
+No script checks this. Reviewers treat inconsistencies as warnings
+(not hard failures) so that an SME can record a realistic fixture replay with
 notes like "positive fixture fires on Event 4624 but the intended
 detection is on Event 4625; the UC's polarity was corrected before
 merge."
@@ -413,13 +402,10 @@ typically one `splunk-engineer` and one `regulatory-auditor`:
 - Any UC cited in the top-12 evidence pack for its regulation as the
   headline evidence for a clause (see
   `docs/evidence-packs/<reg>.md` §"Headline UCs").
-- Any Splunk app under `splunk-apps/` that introduces a hand-authored
-  saved search, dashboard, or lookup outside the generator's default
-  output.
 
 Two signoff records are appended — one per SME — each pointing at
-the same commit. The audit script tolerates multiple records per
-commit so long as the `reviewer` differs.
+the same commit. Multiple records per commit are allowed so long as
+the `reviewer` differs.
 
 ## 6. Privacy of the SME's identity
 
@@ -447,7 +433,7 @@ than legal reviews:
 
 - **`splunk-engineer` review** — typically completes within 1–2
   business days. Replaying a fixture against a Splunk instance and
-  reviewing AppInspect compatibility is a routine task.
+  reviewing Splunk Cloud compatibility is a routine task.
 - **`regulatory-auditor` review** — 3–10 business days depending on
   the regulation's complexity and the auditor's current caseload.
 - **`industry-sme` review** — variable; some domains (healthcare,
@@ -482,7 +468,8 @@ The final commit must pass **all three** gates before merge.
   §5 escalation rules.
 - `schemas/sme-review-signoff.schema.json` — machine-readable schema
   the signoff file validates against.
-- `python -m splunk_uc audit-sme-review-signoffs` — CI validator
-  (implementation: `src/splunk_uc/audits/sme_review_signoffs.py`).
+- `python -m splunk_uc generate-mapping-ledger` — reads the signoff
+  file and snapshots each mapping's SME review state into the ledger
+  (implementation: `src/splunk_uc/generators/mapping_ledger.py`).
 - [`LEGAL.md`](../LEGAL.md) — project-wide licence, attribution, and
   disclaimer document.

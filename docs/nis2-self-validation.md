@@ -14,7 +14,7 @@ This record captures the validation evidence for the best-in-class NIS2 Splunk m
 
 ```bash
 python3 -m splunk_uc audit-nis2-no-gap
-python3 -m splunk_uc audit-gold-profile --check --files <NIS2 UC JSON files>
+python3 -m splunk_uc audit-gold-profile-v2 --check --files <NIS2 UC JSON files>
 python3 -m splunk_uc generate-evidence-packs
 python3 -m splunk_uc generate-api-surface
 python3 scripts/augment_regulation_api.py

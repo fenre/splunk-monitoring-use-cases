@@ -49,10 +49,10 @@ Review quarterly and after: NVE veileder updates, Lovdata amendments, material S
 Run after matrix or UC changes:
 
 ```bash
-make audit-regulation-alignment
-make audit-compliance-mappings
-make audit-compliance-gaps
-make audit-no-kbf-coverage
+PYTHONPATH=src python3 -m splunk_uc audit-regulation-alignment
+PYTHONPATH=src python3 -m splunk_uc audit-compliance-mappings
+PYTHONPATH=src python3 -m splunk_uc audit-compliance-gaps
+PYTHONPATH=src python3 -m splunk_uc audit-no-kbf-coverage
 PYTHONPATH=src python3 -m splunk_uc generate-evidence-packs
 PYTHONPATH=src python3 -m splunk_uc generate-api-surface
 ```

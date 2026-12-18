@@ -31,20 +31,20 @@ make sync-generated-check
 make sync-generated
 git add -A && git diff --staged   # review; commit only if user asked
 
+PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
+```
+
 ## Reproduce `audits-build` drift locally
 
 `audits-build` unpacks the `catalog-dist` artifact before
 `make sync-generated-check`. That tarball carries generated
-`docs/evidence-packs/`, which changes `generate-doc-references` output
+`docs/evidence-packs/`, which changes `scripts/generate_doc_references.py` output
 (related-doc links in APA footers). A bare tree can pass
 `scripts/generate_doc_references.py --check` while CI fails.
 
 ```bash
 make build    # or: gh run download <run-id> -n catalog-dist && tar -xzf catalog-dist.tar.gz
 make sync-generated-check
-```
-
-PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 ```
 
 ## Target audits by change type
@@ -57,7 +57,6 @@ PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 | Equipment / Cisco tags | `audit-equipment-app-map --check`, `audit-cisco-tag-evidence --check` |
 | Compliance mappings | `audit-compliance-mappings`, `audit-regulation-alignment` |
 | ID add/remove | `generate-id-ledger --check`, `audit-uc-ids` |
-| MCP tools | `audit-mcp-tool-schemas` |
 | Non-technical copy | `audit-non-technical-sync` |
 
 ## Full suite
@@ -83,5 +82,7 @@ make audit-reproducibility        # ~90s two-build compare
 
 ## CI map
 
-PR jobs live in `.github/workflows/validate.yml` (lint, audits-content,
-audits-build, mcp, frontend). Detail: `docs/ci-architecture.md`.
+PR jobs live in `.github/workflows/ci.yml` (build, lint, unit-tests,
+audits-content, audits-build, frontend). The gate jobs run
+`python -m splunk_uc run-gates <group>`; the gates are listed in
+`src/splunk_uc/gates.py`. Detail: `docs/ci-architecture.md`.

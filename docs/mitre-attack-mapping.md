@@ -153,8 +153,9 @@ agents fetching the underlying crosswalk JSON.
   technique, tag the parent (`T1110`), not a sub-technique (`T1110.003`).
 - **Stale technique IDs** — when MITRE retires or renames a technique,
   the change-watch flow updates `mitre_techniques.json` and the per-UC
-  fields need to be migrated. The audit `python -m splunk_uc audit-mitre`
-  catches drift.
+  fields need to be migrated. The `MITRE ATT&CK taxonomy` CI gate
+  (`python -m splunk_uc audit-mitre-taxonomy`) checks only the ID format,
+  not whether a technique was retired, so migrate retired IDs by hand.
 
 ## Where to go next
 

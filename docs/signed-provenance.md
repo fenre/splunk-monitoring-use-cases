@@ -3,8 +3,7 @@
 > **Status:** required for any change to
 > `data/provenance/mapping-ledger.json`, `schemas/mapping-ledger.schema.json`,
 > `src/splunk_uc/generators/mapping_ledger.py`
-> (verb: `python -m splunk_uc generate-mapping-ledger`; legacy
-> `python3 -m splunk_uc generate-mapping-ledger` shim still works during soak),
+> (verb: `python -m splunk_uc generate-mapping-ledger`),
 > `src/splunk_uc/audits/mapping_ledger.py`
 > (verb: `python -m splunk_uc audit-mapping-ledger`),
 > `scripts/stamp_ledger_release.py`, or the ledger-signing steps in
@@ -46,7 +45,7 @@ merkle root of the ledger to a specific commit and workflow run.
    legal, and SME signoff records.
 4. **Origin and non-repudiation (release artefacts only).** Official
    tagged releases carry a Sigstore bundle produced by
-   `actions/attest-build-provenance@v2` inside the
+   `actions/attest-build-provenance@v4` inside the
    `fenre/splunk-monitoring-use-cases` GitHub Actions environment.
    Verification with `gh attestation verify` proves the ledger was
    produced by the release workflow at that commit and was not altered
@@ -79,10 +78,10 @@ the ledger establishes the truth of the record.
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemas/mapping-ledger.schema.json`               | JSON Schema (Draft 2020-12) that governs the ledger. Defines entry shape, canonicalisation contract, and the `oneOf` signature envelope (`unsigned` or `attested`).                                                                                                                                        |
 | `data/provenance/mapping-ledger.json`              | The in-repo ledger. Always `signature.state = "unsigned"` on `main` (so PR CI is deterministic); the attested copy lives in `dist/` at release time.                                                                                                                                                       |
-| `python -m splunk_uc generate-mapping-ledger` (impl. `src/splunk_uc/generators/mapping_ledger.py`; legacy `python3 -m splunk_uc generate-mapping-ledger` shim) | Deterministic generator. Walks every `content/cat-*/UC-*.json`, canonicalises regulation names against `data/regulations.json`, probes git history in a single bulk `git log` pass, snapshots peer/legal/SME signoffs, hashes each entry, and emits the sorted-leaf merkle root. `--check` mode diff-gates. |
+| `python -m splunk_uc generate-mapping-ledger` (impl. `src/splunk_uc/generators/mapping_ledger.py`) | Deterministic generator. Walks every `content/cat-*/UC-*.json`, canonicalises regulation names against `data/regulations.json`, probes git history in a single bulk `git log` pass, snapshots peer/legal/SME signoffs, hashes each entry, and emits the sorted-leaf merkle root. `--check` mode diff-gates. |
 | `python -m splunk_uc audit-mapping-ledger`        | Independent verifier (implementation: `src/splunk_uc/audits/mapping_ledger.py`). Re-reads the ledger, recomputes all `canonicalHash`es and the `merkleRoot`, validates against the schema, performs referential integrity against current sidecars, and — when `--verify-signature` is passed — shells out to `gh attestation verify` against the Sigstore bundle. |
 | `scripts/stamp_ledger_release.py`                  | Release-time stamper. Copies the in-repo ledger to `dist/mapping-ledger.json` and flips `signature.state` from `unsigned` to `attested` _before_ Sigstore attestation (because attestation binds the file-at-rest).                                                                                         |
-| `.github/workflows/validate.yml`                   | Runs `--check` (regeneration drift) and the audit on every pull request. Uploads the ledger as part of the `qa-gates` artifact.                                                                                                                                                                             |
+| `.github/workflows/ci.yml`                         | On every pull request, runs `generate-mapping-ledger --check` (regeneration drift) in the `audits-build` job through `make sync-generated-check`, and the audit in the `audits-content` job. The `frontend` job uploads the ledger as part of the `qa-gates` artifact.                                       |
 | `.github/workflows/release.yml`                    | Generates, audits, stamps, and attests the ledger on `v*.*.*` tags. Produces `dist/mapping-ledger.json`, `dist/mapping-ledger.sigstore.bundle.json`, and `dist/mapping-ledger.manifest.md` as release assets.                                                                                                 |
 
 ## 3. Record anatomy
@@ -109,10 +108,10 @@ Every entry follows the same shape. Abbreviated from a real entry:
 }
 ```
 
-Derivative entries (propagated by
-`python3 -m splunk_uc generate-phase3-3-derivatives`) additionally carry a
-`derivationSource` block pointing at the parent regulation, version,
-and clause. The derivationSource participates in the hash — mutating
+Derivative entries (sidecar `compliance[]` entries derived from a parent
+regulation through the `derivesFrom` graph in `data/regulations.json`)
+additionally carry a `derivationSource` block pointing at the parent
+regulation, version, and clause. The derivationSource participates in the hash — mutating
 the parent pointer is a different ledger entry.
 
 ### 3.1 What feeds the hash
@@ -250,7 +249,7 @@ The release workflow
    populating `attestationUrl`, `bundlePath`, `workflowRef`, `runId`,
    and `commit` from the GitHub Actions environment. The in-repo file
    is **not** mutated.
-4. **Attest** via `actions/attest-build-provenance@v2` with
+4. **Attest** via `actions/attest-build-provenance@v4` with
    `subject-path: dist/mapping-ledger.json`. This produces a Sigstore
    bundle signed by a Fulcio-issued OIDC identity certificate for the
    workflow.
@@ -260,7 +259,7 @@ The release workflow
    This exercises the same verification path a downstream consumer
    would use; if it fails, the release is aborted.
 
-Why stamp _before_ attestation? `actions/attest-build-provenance@v2`
+Why stamp _before_ attestation? `actions/attest-build-provenance@v4`
 attests the file at the path you give it. Mutating the file after
 attestation would invalidate the signature. So the pipeline is
 generator → auditor → stamper → attester, never the other way around.
@@ -269,7 +268,7 @@ Outputs published as release assets:
 
 - `mapping-ledger.json` — the stamped, `attested`-state ledger.
 - `mapping-ledger.sigstore.bundle.json` — the Sigstore bundle produced
-  by `actions/attest-build-provenance@v2`, renamed to the canonical
+  by `actions/attest-build-provenance@v4`, renamed to the canonical
   path the ledger's `signature.bundlePath` points at.
 - `mapping-ledger.manifest.md` — human-readable release manifest with
   merkle root, entry count, per-review signoff aggregates, and the

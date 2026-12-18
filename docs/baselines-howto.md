@@ -27,20 +27,20 @@ The output is `data/baselines/v<VERSION>.json` and it must validate against
 | `tracked_file_sizes_bytes`  | Per-file raw + gzipped byte counts for every file the plan refers to.       | `os.stat` + `gzip.compress` |
 | `counts.uc_json_sidecars`   | Total UC JSON sidecars under `content/cat-*/UC-*.json`.                     | rglob          |
 | ~~`counts.uc_md_companions`~~   | ~~Total `.md` companions under `content/cat-*/UC-*.md`.~~ **Retired 2026-05-18 (F21 close)** — the companions were deleted from git; the LLM markdown twin now lives only in `dist/uc/UC-X.Y.Z/uc.md`. | rglob          |
-| `counts.use_cases_md_headings` | Total `### UC-*` headings in legacy `use-cases/cat-*.md`.                | grep           |
+| `counts.use_cases_md_headings` | Total `### UC-*` headings in legacy `use-cases/cat-*.md`. That folder was removed in v8.2.0, so the count is 0. | grep           |
 | `counts.scripts_total`      | Files in `scripts/` (folders count as 1).                                   | iterdir        |
 | `counts.categories`         | Files matching `_category.json` under `content/`.                           | rglob          |
 | `counts.schemas`            | Files matching `*.schema.json` under `schemas/`.                            | rglob          |
 | `counts.tests_python`       | `test_*.py` + `*_test.py` under `tests/`.                                   | rglob          |
 | `counts.tests_mjs`          | `*.test.mjs` under `tests/`.                                                | rglob          |
 | `counts.workflows`          | `.yml` files under `.github/workflows/`.                                    | rglob          |
-| `counts.validate_yml_steps` | Number of `- name:` entries in `.github/workflows/validate.yml`.            | line scan      |
+| `counts.validate_yml_steps` | Number of `- name:` entries in `.github/workflows/validate.yml`. That workflow no longer exists (CI is `ci.yml`), so the field is `null`. | line scan      |
 | `counts.samples_dirs`       | Subdirectories of `samples/` (one per UC fixture).                          | iterdir        |
 | `counts.sample_data_files`  | `*.json` files under `sample-data/`.                                        | rglob          |
 | `tree_sizes_kb`             | Recursive disk usage of top-level directories.                              | os.walk + stat |
 | `timing.make_build_*`       | Wall-clock seconds + dist file count + dist MiB. Filled when `--build`.    | subprocess     |
 | `timing.lighthouse_*`       | Captured manually (Phase 10/16). `null` until done.                         | manual         |
-| `timing.mcp_search_*`       | Captured manually with `mcp/bench/`. `null` until Phase 17 lands.           | manual         |
+| `timing.mcp_search_*`       | Always `null`. The MCP server was removed in 9.0.0.                          | —              |
 
 ## When to capture
 
@@ -72,10 +72,9 @@ they need a browser, a network, or a live Splunk instance:
 * **Lighthouse scores** — run `npx lighthouse https://<page>` against the
   GitHub Pages preview deployment. Record the Performance / Accessibility /
   Best-Practices / SEO scores in `timing.lighthouse_<page>`.
-* **MCP latency** — `python3 mcp/bench/run_bench.py --tool search_use_cases`
-  (Phase 17 deliverable). Record p50/p99 in `timing.mcp_search_*`.
-* **CI wall-clock** — read it off a recent green `validate.yml` run on
-  `main`; record in `timing.validate_yml_wall_seconds`.
+* **CI wall-clock** — read it off a recent green `ci.yml` run on
+  `main`; record in `timing.validate_yml_wall_seconds` (the field kept its
+  old name).
 * **Coverage %** — `coverage run -m pytest && coverage json -o /tmp/cov.json`
   (Phase 16 deliverable). Record per-module under `coverage.<path>`.
 

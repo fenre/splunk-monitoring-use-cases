@@ -1,6 +1,6 @@
 # Plain-language explanations (`grandmaExplanation`)
 
-> **Status:** shipped v7.1 (2026-04-20) · **Schema:** `uc.schema.json` v1.6.1 · **Writer:** `python -m splunk_uc generate-grandma-explanations` (legacy [`python3 -m splunk_uc generate-grandma-explanations`](../scripts/generate_grandma_explanations.py) shim still works during soak) · **CI guard:** `python -m splunk_uc generate-grandma-explanations --check`
+> **Status:** shipped v7.1 (2026-04-20) · **Schema:** `uc.schema.json` v1.6.1 · **Writer:** [`python -m splunk_uc generate-grandma-explanations`](../src/splunk_uc/generators/grandma_explanations.py) · **CI guard:** `python -m splunk_uc generate-grandma-explanations --check`
 
 Every use case in the catalogue carries a short, jargon-free "explain it
 to my grandma" sentence in the sidecar field `grandmaExplanation`
@@ -101,9 +101,7 @@ the existing curated copy and then curator-polishable.
 `python -m splunk_uc generate-grandma-explanations` is the **sole writer**
 of this field. It is deterministic (byte-for-byte identical output on
 re-runs at the same catalogue state) and curator-respecting (existing
-non-empty values are never touched unless `--force` is passed). The
-legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works
-during the soak window before the legacy `scripts/` tree is retired.
+non-empty values are never touched unless `--force` is passed).
 
 ### Common invocations
 
@@ -162,13 +160,14 @@ hand-fixing hundreds of UCs.
 
 ## CI guard
 
-`.github/workflows/validate.yml` runs:
+The `audits-build` job in `.github/workflows/ci.yml` runs the
+cascade drift gate (`make sync-generated-check`), which includes:
 
 ```bash
 PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations --check
 ```
 
-on every PR that touches use-case content. It exits non-zero — and
+on every PR. It exits non-zero — and
 blocks merge — if any UC sidecar is missing, empty, or out-of-bounds
 for the `grandmaExplanation` field. Contributors who add a new UC or
 meaningfully edit an existing UC's `title` / `description` / `value`
