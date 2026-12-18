@@ -25,7 +25,7 @@ PAGE_CSS = """
   --bg-card: light-dark(#FFFFFF, #161B18);
   --fg: light-dark(#14181C, #EEF2EC);
   --fg-soft: light-dark(#3D4650, #B7C0B8);
-  --fg-muted: light-dark(#6A7380, #879188);
+  --fg-muted: light-dark(#55606B, #949E95);
   --accent: light-dark(#197301, #9ED36A);
   --accent-soft: light-dark(#eef6e6, #1a2818);
   --accent-fg: #FFFFFF;

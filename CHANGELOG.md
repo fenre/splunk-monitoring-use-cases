@@ -34,6 +34,15 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Readable muted text, and Regulations hub links into the catalogue.**
+  `--text-tertiary` is now `#55606B` in light mode and `#949E95` in dark
+  mode on Catalog, Documentation, the Regulations hub, and the secondary
+  regulation pages, so sidebar counts, breadcrumbs, and table headers
+  stay distinct from body copy and clear WCAG AA. Docs card and tool
+  descriptions use secondary text. The Regulations hub follows the site
+  theme instead of the operating system, and framework detail links
+  use cases, regulation rollups, evidence packs, the compliance story,
+  the clause navigator, and the authoritative source.
 - **Dark mode is the site-wide default.** Interactive pages boot dark
   unless `localStorage['smuc-theme']` (or the legacy `cisco-ui-theme`
   key) is explicitly `light`. Static SSG pages use `color-scheme: dark`
