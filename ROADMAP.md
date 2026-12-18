@@ -6,6 +6,23 @@
 
 ## Current release
 
+**v9.0.0 — A smaller catalog repository (16,726 use cases)** *(shipped 2026-12-18)*
+
+Theme: **the repository holds the catalog and the tools that build and
+check it; everything else moved out.**
+
+### Shipped outcomes
+
+- **Moved out:** the MCP server, the data-sizing tool, the TA, ITSI and ES content packs, the content-quality lift loop, the `apps/web` scaffold, team-process docs, and the machinery for parallel PR lanes. The git history keeps all of it.
+- **Simpler CI:** one list of gates for CI and `make ci`, one `security.yml`, one `weekly.yml` that keeps a single maintenance issue, and 32 Makefile targets instead of 103.
+- **Release notes come from `CHANGELOG.md`** at build time, and `prepare-release` keeps `VERSION`, `CITATION.cff`, `openapi.yaml` and `regulations.html` in step.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.0.0 release entry.
+
+---
+
+## Previous releases
+
 **v8.28.0 — Cisco portfolio, review corrections, and guided onboarding (16,731 use cases)** *(shipped 2026-11-04)*
 
 Theme: **Cisco products with a published sourcetype have a use case, reviewed
@@ -19,10 +36,6 @@ text names the product it describes, and a new reader can start from a pack.**
 - **Two draft use cases:** Kubernetes OOMKilled (UC-3.2.47) and Palo Alto HA failover (UC-10.11.131).
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the full v8.28.0 release entry.
-
----
-
-## Previous releases
 
 **v8.27.0 — Splunk product per use case + evidence-based Cisco tags (16,689 use cases)** *(shipped 2026-11-03)*
 

@@ -12,6 +12,35 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-18
+
+### Breaking changes
+
+Everything removed in this release stays in the git history.
+
+- **The MCP server is no longer part of the catalog.** AI agents use the
+  JSON API (`/catalog.json`, `/api/v1/`, `/uc/UC-X.Y.Z/index.json`) or the
+  LLM files (`/llms.txt`, `/uc/UC-X.Y.Z/uc.md`); see `AGENTS.md`.
+- **`/tools/data-sizing/` is gone from the site,** and `dsaSourceIds` is
+  gone from `data/equipment-app-map.json` (schema 2.0.0) and
+  `/api/v1/equipment/*.json`. The catalog no longer offers use-case
+  checkboxes or the sizing tray.
+- **Releases ship one Splunk app.** The TA, ITSI and ES content packs
+  are no longer built or attached; `splunk-uc-recommender-<ver>.spl`
+  remains.
+- **Removed commands.** `lift-score`, `lift-prompt`, `lift-validate`,
+  `lift-batch`, `audit-mcp-tool-schemas`, `audit-roadmap-consistency`,
+  `audit-subagent-uc-firewall`, `audit-codeowners-coverage`,
+  `migrate-cat22-ntv`, `splunk-fortune`, and 71 Makefile targets that
+  only aliased one `python -m splunk_uc` command (among them
+  `make audit-full`, `make export-roadmap` and `make worktree-new`).
+- **Removed workflows.** `codeql.yml`, `dependency-review.yml`,
+  `gitleaks.yml` and `sarif.yml` are jobs of `security.yml`;
+  `lighthouse.yml`, `link-check.yml`, `regulatory-watch.yml`,
+  `sign-evidence.yml` and `splunkbase-sync.yml` are jobs of `weekly.yml`;
+  `roadmap-export.yml` and `traffic.yml` are gone. Branch protection and
+  badges that name an old workflow need the new name.
+
 ### Removed
 
 - **71 Makefile aliases, `splunk-fortune` and the retired
@@ -64,8 +93,8 @@ the release notes block in `index.html` by hand.
   Everything stays in the git history.
 - **The content-quality lift loop.** The `lift-score`, `lift-prompt`,
   `lift-validate` and `lift-batch` commands, their tests, the
-  `smuc-lift` skill and the loop's design and plan docs are parked on
-  the `incoming/catalog-extras` branch of Project FOCUS. The domain-pack
+  `smuc-lift` skill and the loop's design and plan docs are moved out of
+  the repository (the git history keeps them). The domain-pack
   loader the UC text review uses moved to `splunk_uc.review`, and the
   helpers only `lift-validate` called are gone.
 - **The TA, ITSI and ES content packs (`ta/`).** Releases no longer
@@ -73,8 +102,7 @@ the release notes block in `index.html` by hand.
   or `DA-ESS-monitoring-use-cases`; the site no longer publishes
   `/ta/`. Their builders (`scripts/build_ta.py`, `scripts/build_es.py`,
   `scripts/package_{ta,itsi,es}.sh`), tests and
-  `docs/enterprise-deployment.md` are parked on the
-  `incoming/catalog-extras` branch of Project FOCUS. The release still
+  `docs/enterprise-deployment.md` are moved out of the repository (the git history keeps them). The release still
   ships the Splunk recommender app (`splunk-uc-recommender-<ver>.spl`),
   and `audit-splunk-cloud-compat` now vets `splunk-apps/` only.
 - **The Data Sizing Assessment tool (`tools/data-sizing/`) and its
@@ -88,11 +116,9 @@ the release notes block in `index.html` by hand.
   `/api/v1/equipment/*.json` drop `dsaSourceIds`; equipment without a
   corroborated Splunkbase app has no app-map entry and shows ingest
   guidance in the picker. CI drops the `data-sizing-catalogue` job. The
-  tool, its docs and the removed hand-off code are parked on the
-  `incoming/catalog-extras` branch of Project FOCUS.
+  tool, its docs and the removed hand-off code are moved out of the repository (the git history keeps them).
 - **The MCP server (`mcp/`, package `splunk-uc-mcp`).** It moved out of
-  the catalog to the `incoming/catalog-extras` branch of Project FOCUS,
-  with `docs/mcp-server.md`. CI drops the `mcp` job, the
+  the repository with `docs/mcp-server.md` (the git history keeps both). CI drops the `mcp` job, the
   `audit-mcp-tool-schemas` gate and the editable installs of the
   package; Dependabot no longer watches `/mcp`, and the root test extra
   no longer pulls in `pytest-asyncio` and `respx`. `AGENTS.md`,
@@ -107,46 +133,38 @@ the release notes block in `index.html` by hand.
   the TypeScript emitter ran. The build no longer runs `npm ci` for the
   scaffold, and the frontend job drops its four scaffold steps; the
   shape rules its Vitest suite checked now run in pytest. The scaffold
-  is parked on the `incoming/catalog-extras` branch of Project FOCUS.
+  is moved out of the repository (the git history keeps it).
 
-### Fixed
 
-- **The weekly Splunkbase sync runs green again.** The Splunkbase
-  listing leaves out archived apps, so archived apps that use cases
-  still cite (1352 and 4413) dropped out of
-  `data/splunkbase-catalog.json` and their vendor overrides failed
-  validation. The sync now keeps the last known entry for every cited
-  app the listing no longer returns.
-- **Documentation diagrams render in the docs reader.** Mermaid
-  blocks in guides and reference docs are drawn on the page. The
-  reader previously replaced every diagram with a note pointing at
-  GitHub. The renderer is the vendored Mermaid 11.12.2 build
-  (`assets/mermaid/mermaid.min.js`), loaded only when a document
-  contains a diagram. The infrastructure monitoring architecture
-  diagram quotes the PowerScale (Isilon) label so Mermaid can parse it.
 
-### Security
-
-- **Dependency upgrades that clear the open advisories.** undici 7.30.1
-  (the jsdom override; undici 8 needs Node 22.19), fast-uri 3.1.9 and
-  source-map-js 1.2.2 in the root and apps/web lockfiles; apps/web vite
-  8.3.5, vitest and @vitest/mocker 4.1.12, happy-dom 21.0.4 and nanoid
-  3.3.20; the MCP lock moves to mcp and mcp-types 2.3.0, anyio 4.15.1
-  and httpx2 2.16.0. `puppeteer` is removed from the root package:
-  nothing imported it, and it pulled in a vulnerable zod. jsdom stays
-  on 30.0.1 and axe-core on 4.13.0.
-
-### Added
-
-- **`regulations.html` — Regulations catalogue hub.** Browse every
-  framework the catalogue maps monitoring to: region / topic / depth
-  filters, priority-weighted coverage meters, and a NIS2 clause-level
-  worked example. Ships with the shared green docs chrome; the
-  plain-language primer stays at `regulatory-primer.html` as a secondary
-  surface (header Primer chip + footer).
+- Warn-only CI steps: product fit, Splunkbase ids, cost, exclusions,
+  CODEOWNERS.
+- One-off verbs and their tests: `audit-no-use-cases-dir`,
+  `audit-baseline-clause-grammar-free`, the `feasibility` package, the
+  three `generate-phase3-*` backfills, `migrate-compliance-phase4`,
+  the gap-analysis migration, and the scripted review fixer.
+- Checks on outputs nobody publishes: observability drift, retrieval
+  eval and RAG generation in CI, `audit-dashboards`, alert actions
+  `--check`, the SARIF smoke. The generators stay.
+- Duplicates: `audit-meraki-spl`, `audit-gold-profile` (v1),
+  `tools/audits/splunkbase_ids.py`, the second recommender regeneration
+  step, the repeated Cisco coverage and prerequisite runs, the Node
+  drift guards, and `sync-catalogue-rollups` (the rollups are not
+  committed).
+- Doc and process lints: design-doc freshness, regulatory primer,
+  CHANGELOG UC refs, repo consistency, doc counts, guide xrefs, the
+  peer, legal and SME signoff audits, auto-generated docs provenance,
+  the doc-reference library check, the review ledger schema check,
+  asset drift, schema metadata and the schema-cycle gate.
 
 ### Changed
-
+- **One command sets and checks the version.** `prepare-release
+  --version X.Y.Z` writes `VERSION`, both versions in `CITATION.cff`
+  (stuck at 8.20.0), `openapi.yaml` `info.version` (also 8.20.0) and the
+  footer of `regulations.html`; `prepare-release --check` is the
+  `Version consistency` gate and also requires the newest `CHANGELOG.md`
+  heading to match. The build gates now run `snapshot_metrics.py
+  --check`, the metrics-history check `AGENTS.md` already listed.
 - **The release notes are built from `CHANGELOG.md`.** The catalog's
   release-notes modal used to be a hand-edited HTML block in
   `index.html` (1,700 lines); the sync script that once wrote it was long
@@ -379,27 +397,41 @@ the release notes block in `index.html` by hand.
   matching, so entries must be removed; a test caps the file at 59 use
   cases and 65 matches. The cap is unchanged; the count is back to 2,042.
 
-### Removed
+### Added
 
-- Warn-only CI steps: product fit, Splunkbase ids, cost, exclusions,
-  CODEOWNERS.
-- One-off verbs and their tests: `audit-no-use-cases-dir`,
-  `audit-baseline-clause-grammar-free`, the `feasibility` package, the
-  three `generate-phase3-*` backfills, `migrate-compliance-phase4`,
-  the gap-analysis migration, and the scripted review fixer.
-- Checks on outputs nobody publishes: observability drift, retrieval
-  eval and RAG generation in CI, `audit-dashboards`, alert actions
-  `--check`, the SARIF smoke. The generators stay.
-- Duplicates: `audit-meraki-spl`, `audit-gold-profile` (v1),
-  `tools/audits/splunkbase_ids.py`, the second recommender regeneration
-  step, the repeated Cisco coverage and prerequisite runs, the Node
-  drift guards, and `sync-catalogue-rollups` (the rollups are not
-  committed).
-- Doc and process lints: design-doc freshness, regulatory primer,
-  CHANGELOG UC refs, repo consistency, doc counts, guide xrefs, the
-  peer, legal and SME signoff audits, auto-generated docs provenance,
-  the doc-reference library check, the review ledger schema check,
-  asset drift, schema metadata and the schema-cycle gate.
+- **`regulations.html` — Regulations catalogue hub.** Browse every
+  framework the catalogue maps monitoring to: region / topic / depth
+  filters, priority-weighted coverage meters, and a NIS2 clause-level
+  worked example. Ships with the shared green docs chrome; the
+  plain-language primer stays at `regulatory-primer.html` as a secondary
+  surface (header Primer chip + footer).
+
+### Fixed
+
+- **The weekly Splunkbase sync runs green again.** The Splunkbase
+  listing leaves out archived apps, so archived apps that use cases
+  still cite (1352 and 4413) dropped out of
+  `data/splunkbase-catalog.json` and their vendor overrides failed
+  validation. The sync now keeps the last known entry for every cited
+  app the listing no longer returns.
+- **Documentation diagrams render in the docs reader.** Mermaid
+  blocks in guides and reference docs are drawn on the page. The
+  reader previously replaced every diagram with a note pointing at
+  GitHub. The renderer is the vendored Mermaid 11.12.2 build
+  (`assets/mermaid/mermaid.min.js`), loaded only when a document
+  contains a diagram. The infrastructure monitoring architecture
+  diagram quotes the PowerScale (Isilon) label so Mermaid can parse it.
+
+### Security
+
+- **Dependency upgrades that clear the open advisories.** undici 7.30.1
+  (the jsdom override; undici 8 needs Node 22.19), fast-uri 3.1.9 and
+  source-map-js 1.2.2 in the root and apps/web lockfiles; apps/web vite
+  8.3.5, vitest and @vitest/mocker 4.1.12, happy-dom 21.0.4 and nanoid
+  3.3.20; the MCP lock moves to mcp and mcp-types 2.3.0, anyio 4.15.1
+  and httpx2 2.16.0. `puppeteer` is removed from the root package:
+  nothing imported it, and it pulled in a vulnerable zod. jsdom stays
+  on 30.0.1 and axe-core on 4.13.0.
 
 ## [8.28.0] - 2026-11-04
 

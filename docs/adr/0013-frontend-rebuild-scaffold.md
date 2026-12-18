@@ -1,8 +1,7 @@
 # ADR-0013: Use Vite + TypeScript + Vitest for the `apps/web/` frontend rebuild scaffold
 
-- **Status:** Deprecated (2026-12-18). The scaffold left the repository: it
-  was parked in Project FOCUS (`fenre/project-FOCUS`, branch
-  `incoming/catalog-extras`). The non-technical view data it owned is
+- **Status:** Deprecated (2026-12-18). The scaffold left the repository
+  (the git history keeps it). The non-technical view data it owned is
   `data/non-technical-view.json`, written to `non-technical-view.js` by
   `python -m splunk_uc generate-non-technical-view`.
 - **Date:** 2026-05-16
