@@ -20,7 +20,6 @@ from splunk_uc.audits._template_fingerprints import (  # noqa: E402
     detect_template_flags_v2,
     v2_flags_in_fields,
 )
-from splunk_uc.review._ledger import validate_record  # noqa: E402
 
 
 def _generated_uc() -> dict[str, object]:
@@ -101,7 +100,6 @@ def test_review_uc_flags_correctness_checks() -> None:
     assert "premium_app_pillar_mismatch" in checks
     assert "cim_models_missing" in checks
     assert "splunkbase_name_mismatch" in checks
-    assert validate_record(record) == []
 
 
 def test_review_uc_clean_record_is_valid_and_empty() -> None:
@@ -114,7 +112,6 @@ def test_review_uc_clean_record_is_valid_and_empty() -> None:
     )
     assert record["findings"] == []
     assert record["firewalled_field_flags"] == []
-    assert validate_record(record) == []
 
 
 def test_template_quote_is_the_offending_sentence() -> None:
@@ -239,35 +236,20 @@ def test_placeholder_title_and_sourcetype_are_firewalled_flags() -> None:
     assert [f["field"] for f in flags] == ["title", "spl"]
 
 
-def test_main_writes_ledger_and_summary(tmp_path: Path) -> None:
+def test_main_prints_one_record_per_uc(capsys: pytest.CaptureFixture[str]) -> None:
     uc_path = REPO_ROOT / "content" / "cat-05-network-infrastructure" / "UC-5.1.1.json"
-    out = tmp_path / "ledger.jsonl"
-    summary = tmp_path / "summary.json"
-    rc = tq.main(
-        [
-            "--files",
-            str(uc_path),
-            "--no-clusters",
-            "--no-spelling",
-            "--out",
-            str(out),
-            "--summary",
-            str(summary),
-        ]
-    )
+    rc = tq.main(["--files", str(uc_path), "--no-clusters", "--no-spelling", "--stdout"])
     assert rc == 0
-    lines = out.read_text(encoding="utf-8").splitlines()
+    lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
     assert record["uc_id"] == "UC-5.1.1"
-    assert validate_record(record) == []
-    payload = json.loads(summary.read_text(encoding="utf-8"))
-    assert payload["ucs"] == 1
+    assert record["file"] == "content/cat-05-network-infrastructure/UC-5.1.1.json"
 
 
 def test_main_check_caps(tmp_path: Path) -> None:
     uc_path = REPO_ROOT / "content" / "cat-05-network-infrastructure" / "UC-5.1.1.json"
     rc = tq.main(
-        ["--files", str(uc_path), "--no-clusters", "--no-write", "--check", "--max-major", "0"]
+        ["--files", str(uc_path), "--no-clusters", "--check", "--max-major", "0"]
     )
     assert rc == 1

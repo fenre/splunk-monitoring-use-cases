@@ -173,7 +173,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
               echo "No use-case sidecars changed."
               exit 0
             fi
-            python3 -m splunk_uc audit-text-quality --files "${files[@]}" --no-clusters --no-spelling --no-write --check --max-blocker 0
+            python3 -m splunk_uc audit-text-quality --files "${files[@]}" --no-clusters --no-spelling --check --max-blocker 0
             """,
         ),
         Gate(

@@ -43,8 +43,7 @@ class Verb:
         Keep below 80 characters; this is a human-facing summary.
     category
         Subpackage label used to group verbs in ``--help`` output.
-        Currently one of ``audits``, ``generators``, ``ingest``,
-        ``review``, ``tools``.
+        Currently one of ``audits``, ``generators``, ``ingest``, ``tools``.
     """
 
     name: str
@@ -697,25 +696,3 @@ register(
     )
 )
 
-# ----------------------------------------------------------------------
-# UC text-quality review -- tiered review of every UC's text (deterministic
-# pre-pass, fast-model triage, heavy-model deep review, cross-model
-# adjudication). See docs/uc-text-review-rubric.md and
-# docs/superpowers/plans/2026-10-26-uc-text-quality-review.md.
-# ----------------------------------------------------------------------
-register(
-    Verb(
-        name="review-prompt",
-        module="review.prompt",
-        help="Emit the UC review prompt for one tier (triage batch / deep / adjudication).",
-        category="review",
-    )
-)
-register(
-    Verb(
-        name="generate-uc-review-report",
-        module="review.report",
-        help="Roll the UC review ledger up into summary.json, fix-queue.json and docs/uc-review-findings.md.",
-        category="review",
-    )
-)

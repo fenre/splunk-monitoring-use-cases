@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Deterministic text-quality pre-pass for the UC review (Phase 0, no LLM).
+"""Deterministic text-quality checks over UC sidecars.
 
-Writes one review record per UC to ``reports/uc-review/deterministic.jsonl``
-(schema ``schemas/v2/uc-review-finding.schema.json``, ``tier=deterministic``)
-plus a roll-up in ``reports/uc-review/deterministic-summary.json``. The model
-tiers receive these findings pre-attached so they do not spend tokens
-re-discovering template residue.
+Prints a roll-up of findings by severity; ``--stdout`` prints one JSON record
+per UC instead. ``--check`` with ``--max-blocker`` / ``--max-major`` sets the
+exit code.
 
 Checks
 ------
@@ -42,6 +40,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
@@ -56,16 +55,9 @@ from splunk_uc.audits.cim_spl_alignment import (
     CANONICAL_DATAMODELS,
     TOKEN_NORMALISATION,
 )
-from splunk_uc.review._ledger import (
-    DETERMINISTIC_LEDGER,
-    REPO_ROOT,
-    REVIEW_ROOT,
-    iter_sidecars,
-    new_record,
-)
 
-MODEL_ID = "deterministic:audit-text-quality"
-SUMMARY_PATH = REVIEW_ROOT / "deterministic-summary.json"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+CONTENT_DIR = REPO_ROOT / "content"
 SPLUNKBASE_CATALOG = REPO_ROOT / "data" / "splunkbase-catalog.json"
 SPELLING_ALLOWLIST = REPO_ROOT / "data" / "text-quality-spelling-allowlist.txt"
 QUOTE_MAX = 200
@@ -776,6 +768,33 @@ def check_spelling(uc: dict[str, Any], dictionary: dict[str, str]) -> list[dict[
 # --------------------------------------------------------------------------
 
 
+def _rel_file(path: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT.resolve()))
+    except ValueError:
+        if path.parent.parent.name == "content":
+            return f"content/{path.parent.name}/{path.name}"
+        return str(path)
+
+
+def iter_sidecars(
+    *, files: list[str] | None = None, category: str | None = None
+) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Yield ``(path, payload)`` for the selected UC sidecars, sorted by path."""
+    if files:
+        paths = [Path(raw) if Path(raw).is_absolute() else REPO_ROOT / raw for raw in files]
+    else:
+        pattern = f"{category}*/UC-*.json" if category else "cat-*/UC-*.json"
+        paths = list(CONTENT_DIR.glob(pattern))
+    for path in sorted(paths):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if isinstance(payload, dict):
+            yield path, payload
+
+
 def review_uc(
     path: Path,
     uc: dict[str, Any],
@@ -784,7 +803,11 @@ def review_uc(
     min_cluster: int,
     spelling: dict[str, str],
 ) -> dict[str, Any]:
-    record = new_record(uc=uc, path=path, tier="deterministic", model=MODEL_ID)
+    raw_id = str(uc.get("id", "")).strip()
+    record: dict[str, Any] = {
+        "uc_id": raw_id if raw_id.startswith("UC-") else f"UC-{raw_id}",
+        "file": _rel_file(path),
+    }
     findings = check_templates(uc)
     templated_fields = {f["field"] for f in findings}
     if skeleton_index is not None:
@@ -829,9 +852,6 @@ def summarise(records: list[dict[str, Any]]) -> dict[str, Any]:
             by_severity[finding["severity"]] += 1
             by_category[category][finding["severity"]] += 1
     return {
-        "$comment": "Roll-up of reports/uc-review/deterministic.jsonl (audit-text-quality).",
-        "schema_version": "1.0",
-        "model": MODEL_ID,
         "ucs": len(records),
         "ucs_with_findings": ucs_with_findings,
         "by_severity": dict(sorted(by_severity.items())),
@@ -883,12 +903,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-spelling", action="store_true", help="Skip codespell dictionary checks"
     )
-    parser.add_argument("--out", type=Path, default=DETERMINISTIC_LEDGER, help="JSONL ledger path")
-    parser.add_argument("--summary", type=Path, default=SUMMARY_PATH, help="Summary JSON path")
-    parser.add_argument("--no-write", action="store_true", help="Print the summary only")
-    parser.add_argument(
-        "--stdout", action="store_true", help="Print records as JSONL to stdout instead of writing"
-    )
+    parser.add_argument("--stdout", action="store_true", help="Print one JSON record per UC")
     parser.add_argument("--check", action="store_true", help="Apply --max-* caps to the exit code")
     parser.add_argument(
         "--max-major", type=int, default=None, help="Fail --check above this many major findings"
@@ -913,16 +928,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.stdout:
         for record in records:
             print(json.dumps(record, sort_keys=True, ensure_ascii=False))
-    elif not args.no_write:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        with args.out.open("w", encoding="utf-8") as fh:
-            for record in records:
-                fh.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
-        args.summary.parent.mkdir(parents=True, exist_ok=True)
-        args.summary.write_text(
-            json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        print(f"Wrote {args.out} and {args.summary}", file=sys.stderr)
 
     sev = summary["by_severity"]
     print(

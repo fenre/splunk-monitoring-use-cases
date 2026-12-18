@@ -1,4 +1,4 @@
-.PHONY: _require-py311 bootstrap help build serve clean clean-tree audit audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate uc-review-status uc-review-calibrate-select uc-review-report devcontainer-init sync-generated sync-generated-check generate-published-rollups generate-api-v1 ci audit-reproducibility audit-reproducibility-fast splunk-uc-help test
+.PHONY: _require-py311 bootstrap help build serve clean clean-tree audit audit-text-quality devcontainer-init sync-generated sync-generated-check generate-published-rollups generate-api-v1 ci audit-reproducibility audit-reproducibility-fast splunk-uc-help test
 
 PYTHON ?= python3
 BUILD  := $(PYTHON) tools/build/build.py --out dist --reproducible
@@ -73,39 +73,10 @@ clean-tree: ## Remove every local build-output directory (dist/, dist1/, dist2/,
 audit: ## Run the lint and content gates CI runs (src/splunk_uc/gates.py)
 	$(SPLUNK_UC) run-gates lint content
 
-# --- UC text review ---
+# --- UC text quality ---
 
-audit-text-quality: ## Deterministic UC text-quality pre-pass -> reports/uc-review/deterministic.jsonl
+audit-text-quality: ## Deterministic UC text-quality checks over every sidecar
 	$(SPLUNK_UC) audit-text-quality
-
-# --- UC text-quality review (docs/uc-text-review-rubric.md) ---
-# Model tiers need `pip install cursor-sdk` and CURSOR_API_KEY. Pass
-# CAT=cat-NN to scope a run and ARGS="--dry-run" (or --limit N, --model ID)
-# to adjust it. Unscoped runs skip cat-25 (the fun category); CAT=cat-25
-# or ARGS=--include-fun includes it.
-UC_REVIEW := $(PYTHON) scripts/uc_review_runner.py
-UC_REVIEW_SCOPE = $(if $(CAT),--category $(CAT),)
-
-uc-review-triage: ## Fast-model triage of stale UCs (CAT=cat-NN, ARGS=...)
-	$(UC_REVIEW) triage $(UC_REVIEW_SCOPE) $(ARGS)
-
-uc-review-route: ## Show which UCs the deep tier would review, and why (CAT=cat-NN)
-	$(UC_REVIEW) route $(UC_REVIEW_SCOPE) $(ARGS)
-
-uc-review-deep: ## Heavy-model deep review of routed UCs (CAT=cat-NN, ARGS=...)
-	$(UC_REVIEW) deep $(UC_REVIEW_SCOPE) $(ARGS)
-
-uc-review-adjudicate: ## Second-opinion review of deep-review blockers (CAT=cat-NN)
-	$(UC_REVIEW) adjudicate $(UC_REVIEW_SCOPE) $(ARGS)
-
-uc-review-status: ## UC review record counts per tier and category
-	$(UC_REVIEW) status
-
-uc-review-calibrate-select: ## Write the stratified 150-UC calibration set
-	$(UC_REVIEW) calibrate select
-
-uc-review-report: ## Roll the review ledger into summary.json, fix-queue.json, docs/uc-review-findings.md
-	$(SPLUNK_UC) generate-uc-review-report
 
 devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/devcontainer.json postCreateCommand)
 	# Repo-overhaul plan §P11 (2026-05-13): single source of truth for
@@ -146,8 +117,7 @@ sync-generated-check: _require-py311 ## Fail if a generated sidecar field is out
 # Two waves. Inside a wave the commands share no inputs, so they run side by
 # side; the second wave starts after the first because it reads its output:
 #   wave 2  evidence packs read the compliance reports;
-#           the scorecard and the review report read the provenance and
-#           mapping files
+#           the scorecard reads the provenance and mapping files
 # Each command's output is buffered and printed in order, so a log reads like a
 # serial run.
 generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups the build copies into dist/
@@ -182,8 +152,7 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) generate-non-technical-view"; \
 	wave \
 	  "$(SPLUNK_UC) generate-evidence-packs" \
-	  "$(SPLUNK_UC) generate-scorecard" \
-	  "$(SPLUNK_UC) generate-uc-review-report"; \
+	  "$(SPLUNK_UC) generate-scorecard"; \
 	echo "==> generate-published-rollups: done"
 
 # api/v1 is generated after the rollups, in order: the surface, then the

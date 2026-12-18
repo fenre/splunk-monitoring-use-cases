@@ -58,7 +58,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `run_uc_tests.py`, `samples_index.py` | Run UC SPL against sample events; validate and index `samples/` |
 | `simulate_controltest.py` | ATT&CK simulation gate (`reports/attack-simulation.json`) |
 | `sync_splunkbase_catalog.py` | Sync `data/splunkbase-catalog.json` from the Splunkbase API |
-| `uc_review_runner.py` | UC text-quality review runner (`make uc-review-*`) |
 
 ## Shared libraries
 
