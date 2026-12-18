@@ -26,7 +26,7 @@ PYTHONPATH=src python3 -m splunk_uc generate-equipment-app-map
 PYTHONPATH=src python3 -m splunk_uc audit-equipment-app-map --check
 ```
 
-CI runs both in `--check` mode (drift gate + audit gate).
+CI runs both in the "Equipment app map" content gate; the file is not committed.
 
 The generator looks at every registry entry with `kind=equipment` and
 writes an entry for each slug with at least one corroborated app. Do not

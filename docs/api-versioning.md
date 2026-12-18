@@ -286,7 +286,7 @@ release, check out its tag and regenerate the tree locally:
 
 ```bash
 git checkout v<version>
-make build && make generate-published-rollups && make generate-api-v1
+make build
 ```
 
 ### Client code

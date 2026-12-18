@@ -329,7 +329,7 @@ pages:
 
 The single biggest long-term risk for a replicated fork is **drift between the design document and the code**. The upstream repo mitigates this with:
 
-- A CI drift gate (`make sync-generated-check`) that fails if any committed generated file would change. Your fork should inherit this.
+- A CI check (`make sync-generated-check`) that fails if a generated field in a committed sidecar would change. Your fork should inherit this.
 - An ADR workflow that requires a new ADR for any change that contradicts an existing ADR.
 - A single `VERSION` file as the source of truth, with CI enforcing triple-sync (`VERSION` ↔ top `CHANGELOG.md` entry ↔ top release-notes block).
 

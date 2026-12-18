@@ -118,23 +118,24 @@ Each job runs its group in one step:
 | Job | Step | Group |
 |---|---|---|
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
-| `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, evidence signatures |
-| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, Splunk Cloud compatibility, version matrix |
+| `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, generated sidecar fields, starter packs, MITRE, CIM, compliance mappings |
+| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, story-layer smoke tests, Splunk Cloud compatibility, version matrix |
 | `frontend` | Frontend gates | `frontend`: non-technical view syntax, scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
 
 `python -m splunk_uc run-gates --list` prints every gate.
-`run-gates <group>` runs a group: every gate runs even when an earlier
-one fails, each gate's log is a collapsible group in the job log, and the
-step fails at the end with the list of gates that failed. `make audit`
-runs `lint` and `content`; `make ci` runs the drift mirror, the unit
-tests and all four groups.
+`run-gates <group>` runs a group's gates in parallel, one per CPU. Every
+gate runs even when another fails, each gate's log is a collapsible group
+in the job log (printed in list order), and the step fails at the end with
+the list of gates that failed. `make audit` runs `lint` and `content`;
+`make ci` runs `make build`, the unit tests and all four groups.
 
 `unit-tests` runs `pytest tests/build/ tests/scripts/ tests/splunk_uc/
 -n auto` on fixtures (also `make test`).
 
 **When a gate fails:** read its group in the job log, then run the
-gate's command locally (`make audit` covers lint and content). For the
-cascade drift gate run `make sync-generated && git add -A`.
+gate's command locally (`make audit` covers lint and content). When
+"Generated sidecar fields are current" fails, run `make sync-generated`
+and commit.
 
 `audits-build` also uploads the Splunk Cloud compatibility JSON.
 
@@ -217,67 +218,22 @@ workflow file). Per-PR cost
 know we didn't break reproducibility. On failure both build trees
 are uploaded as artefacts so the maintainer can diff them locally.
 
-## Generated artefacts & the drift gates
+## Generated files
 
-The single most common red build on this repo is **a stale
-*generated* file** — you edit a JSON sidecar (or the typed
-non-technical source) and forget to regenerate one of its many
-downstream artefacts, and a `--check` drift gate fails in CI. This
-section documents (a) which generated files are committed and which
-CI generates, and (b) the local tooling that catches the drift before
-a CI round-trip.
+Generated reports are not committed. `reports/*.json`,
+`docs/compliance-coverage.md`, `docs/scorecard.md`, `scorecard.json`,
+`provenance.json`, `non-technical-view.js`, `api/v1/` and the rest of the
+list in `.gitignore` are written by `make build` (in CI, the `build` job),
+and `tools/build/build.py` copies them into `dist/`.
 
-### Which generated files are committed
+The only generated values in git are fields that generators write into
+`content/` sidecars: equipment tags and `grandmaExplanation`. The content
+gate "Generated sidecar fields are current" fails when they are stale;
+`make sync-generated` rewrites them, and the pre-push hook installed by
+`make bootstrap` runs `make sync-generated-check`.
 
-The published rollups — `reports/*.json` (compliance coverage and
-gaps, attack simulation, OSCAL round trip, perf/a11y, prerequisites),
-`docs/compliance-coverage.md`, `docs/scorecard.md`, `scorecard.json`, `provenance.json`,
-`non-technical-view.js` and the rest of the list in `.gitignore` — are
-**gitignored**. The `build` job in `ci.yml` regenerates them with
-`make generate-published-rollups`, and `tools/build/build.py` copies
-them into `dist/`, so `scorecard.html` still finds
-`reports/compliance-coverage.json` and `reports/compliance-gaps.json`
-on Pages. `api/v1/` is gitignored too and regenerated with
-`make generate-api-v1`.
-
-Some generated output stays committed:
-
-1. **Generator output inside source files.** Equipment tags and
-   `grandmaExplanation` written into `content/` sidecars. The cascade drift gate
-   (`make sync-generated-check`) checks these.
-
-### The local drift tooling
-
-| Target | Scope | Cost | Use |
-|--------|-------|-----:|-----|
-| `make preflight` | **Regenerate** every committed derived artefact (cascade via `sync-generated`, full build, `api/v1`, splunk-cloud-compat, OSCAL round-trip, perf/a11y, `non-technical-view.js`). | ~3–5 min | Before committing a content change — fixes drift in one shot. |
-| `make preflight-check` | **CI-faithful drift mirror** — runs the same set in `--check` mode (or `git diff` for writers without a `--check` flag). Read-only. | ~3–5 min | Reproduce a CI drift failure locally. |
-| `make preflight-fast` | The ~30s subset: `sync-generated-check`. | ~30 s | Pre-push hook (below). |
-| `make ci` | **Full local mirror of the merge gate** — `preflight-check` (drift) + `make test` (pytest) + `run-gates lint content build frontend` (every CI gate). Aggregates failures instead of stopping at the first, mirroring the un-masked CI gates. | ~5–8 min | Reproduce the *whole* `ci.yml` verdict before pushing a large or risky change. |
-
-`make bootstrap` provisions a Python ≥ 3.11 environment (the
-`_require-py311` guard refuses older interpreters — `datetime.UTC` and
-`tomllib` are hard requirements) and registers the git hooks, including
-the **pre-push** hook that runs `make preflight-fast`. That hook catches
-the highest-frequency drift class (cascade reports) on `git push`,
-before CI ever sees the branch.
-
-### Un-masked drift gates (report every stale file in one run)
-
-`audits-build` and `frontend` historically failed *fast*: the first
-stale artefact aborted the job and masked every later one, so fixing a
-drift failure became a slow "fix one → push → discover the next" loop.
-Every gate job now runs its group with `run-gates`, which runs every
-gate even when an earlier one fails, so a single CI run reports **all**
-failures at once. (The umbrella cascade gate,
-`make sync-generated-check` in the `build` group, also runs all its
-checks before failing.)
-
-When any of `audits-content` / `audits-build` / `frontend` fails, a final
-`Drift summary (on failure)` step (`.github/scripts/drift-summary.sh`)
-writes an actionable recovery block to the run's **Job Summary** — the
-`make preflight` fix command surfaces at the top of the run page instead
-of buried in a collapsed step log.
+`make ci` runs what CI runs: `make build`, the unit tests and every gate
+group.
 
 ### Concurrency: superseded PR runs are cancelled
 
@@ -294,9 +250,7 @@ service-container job always runs to completion.
 
 | Symptom                                         | Diagnostic                                                                       |
 |-------------------------------------------------|----------------------------------------------------------------------------------|
-| Any "generated file out-of-date" / `--check` drift gate fails | Run `make preflight` to regenerate every committed artefact in one shot, then `git add -A` and commit. Use `make preflight-check` to reproduce CI's read-only drift verdict first. |
 | `GitHub Actions pin audit` fails on PR          | Run locally with `GITHUB_TOKEN=$(gh auth token)` to bypass rate-limit warnings. |
-| `Cascade-generator drift gate (umbrella)` fails | Run `make sync-generated && git add -A && git diff --staged` and commit the regenerated tree. |
 | Other named generator `--check` fails           | Re-run the named script without `--check` and commit the regenerated output.    |
 | Node test "module not found"                    | `npm ci` in the workspace root; the composite handles this in CI.                |
 

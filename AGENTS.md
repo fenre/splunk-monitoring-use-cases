@@ -154,8 +154,8 @@ make build                                          # rebuild full site into dis
 make audit                                          # run the lint and content gates CI runs
 make ci                                             # run what CI runs: drift, unit tests, every gate group
 make test                                           # unit tests (same command as CI)
-make sync-generated                                 # write-mode: run every cascade generator in dep-safe order
-make sync-generated-check                           # CI drift gate: same generators with --check (umbrella, ~30s)
+make sync-generated                                 # rewrite generated sidecar fields (equipment tags, plain-language explanations)
+make sync-generated-check                           # fail if those fields are stale (also a content gate)
 make audit-reproducibility                          # two --reproducible builds must match (~90s)
 make audit-reproducibility-fast                     # single --reproducible build smoke (~30s)
 PYTHONPATH=src python3 -m splunk_uc run-gates --list # every CI gate, by group (src/splunk_uc/gates.py)

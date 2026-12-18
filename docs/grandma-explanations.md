@@ -160,8 +160,8 @@ hand-fixing hundreds of UCs.
 
 ## CI guard
 
-The `audits-build` job in `.github/workflows/ci.yml` runs the
-cascade drift gate (`make sync-generated-check`), which includes:
+The content gate "Generated sidecar fields are current" in
+`.github/workflows/ci.yml` runs:
 
 ```bash
 PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations --check

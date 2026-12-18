@@ -413,10 +413,10 @@ Representative gates (read `gates.py` for the full list):
 3. Non-technical view sync (`audit-non-technical-sync`)
 4. Version consistency (`prepare-release --check`)
 5. Catalog schema audit (`audit-catalog-schema`)
-6. Prerequisite graph audit (`audit-prerequisites --check`, through `make sync-generated-check`)
+6. Prerequisite graph audit (`audit-prerequisites`, during `make build`)
 7. Quality metadata coverage (`audit-quality-metadata`)
 8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml` (with a report-only byte-budget check); Lighthouse runs in `weekly.yml`.
-9. Generated-artefact drift — `make sync-generated-check` in the `audits-build` job fails when a committed generated file is stale.
+9. Generated sidecar fields — the content gate fails when equipment tags or plain-language explanations in `content/` are out of date.
 
 On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
 
@@ -480,7 +480,7 @@ Maintainers always ask the user/PM before bumping. Never pick a version autonomo
 
 ### 10.3 CI freshness gate
 
-On every PR, CI runs `make sync-generated-check` and fails if tracked generated files drift. The remediation is `make sync-generated` (or `make preflight` for every committed derived artefact), then commit the regenerated outputs.
+Generated reports are not committed; `make build` writes them. The only generated values in git are fields the generators write into `content/` sidecars: on every PR the content gates fail if those are stale, and `make sync-generated` rewrites them.
 
 ---
 

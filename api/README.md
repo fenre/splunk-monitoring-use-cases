@@ -33,16 +33,10 @@ Do not confuse the static site rollups / path manifest with the versioned API ma
 
 The generator is run by:
 
-- `make generate-api-v1` — local regeneration of `api/v1/` (idempotent;
-  rerun twice should be byte-identical). It reads `dist/catalog.json` and
-  the rollups, so run `make build` and `make generate-published-rollups`
-  first.
-- The `build` job of `.github/workflows/ci.yml` — CI runs
-  `make generate-api-v1` before the full build, so the published tree is
-  always regenerated from the inputs.
-- `make preflight-check` and `make ci` — run
-  `python -m splunk_uc generate-api-surface --check` against your local
-  `api/v1/` tree.
+- `make build`, locally and in the `build` job of
+  `.github/workflows/ci.yml`. It writes `dist/catalog.json` and the rollups,
+  runs `make generate-api-v1`, then builds the whole site, so the published
+  tree is always regenerated from the inputs.
 
 ## What lives here at runtime
 

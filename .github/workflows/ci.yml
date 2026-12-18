@@ -66,14 +66,6 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           install-audits: "true"
-          # The license inventory resolves every declared dependency.
-          install-extras: "audits,test,dev"
-
-      - name: Set up Node.js
-        # Root npm ci: axe-core and jsdom for perf + a11y.
-        uses: ./.github/actions/setup-node
-        with:
-          install-deps: "true"
 
       - name: Restore sidecar quality-score cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -83,36 +75,11 @@ jobs:
           restore-keys: |
             sidecar-quality-
 
-      # api/v1 generation order is load-bearing (issue #68).
-      # generate-api-surface reads dist/catalog.json. build.py mirrors
-      # api/ into dist/ and does not populate api/v1 itself. Order:
-      # parse+meta, generators, one full build, then compare catalogs.
-      - name: Write catalog.json (parse + meta only)
-        run: |
-          python3 tools/build/build.py --out dist --only parse meta --reproducible
-          test -s dist/catalog.json || { echo "::error::dist/catalog.json missing/empty after parse+meta — generators would emit empty api/v1 indexes (issue #68)"; exit 1; }
-          cp dist/catalog.json "$RUNNER_TEMP/catalog-parse-meta.json"
-
-      - name: Generate published rollups
-        # These files are gitignored. generate-api-surface reads the
-        # equipment app map and the compliance coverage report, so this
-        # step is before that regeneration. SOURCE_DATE_EPOCH is the
-        # HEAD commit time (set by setup-python). The full build copies
-        # the files into dist/.
-        run: make generate-published-rollups
-
-      - name: Regenerate api/v1/
-        run: make generate-api-v1
-
-      - name: Publish dist/ (one full build)
-        run: python3 tools/build/build.py --out dist --reproducible
-
-      - name: catalog.json matches the parse+meta output
-        run: |
-          if ! cmp -s "$RUNNER_TEMP/catalog-parse-meta.json" dist/catalog.json; then
-            echo "::error::dist/catalog.json differs from the catalog written by --only parse meta"
-            exit 1
-          fi
+      - name: Build the site
+        # make build: parse + meta, the published rollups and api/v1 from that
+        # catalog, then the full site. SOURCE_DATE_EPOCH is the HEAD commit
+        # time (set by setup-python).
+        run: make build
 
       - name: Guard — api/v1 recommender + equipment indexes are non-empty
         run: python3 tools/audits/api_surface_nonempty.py dist
@@ -167,7 +134,6 @@ jobs:
             reports/uc-review/summary.json \
             reports/uc-review/fix-queue.json \
             reports/uc-review/human-lane.md \
-            reports/perf-a11y.json \
             non-technical-view.js
 
       - name: Upload catalog build
@@ -308,19 +274,8 @@ jobs:
   # UC content audits. Reads sidecars and committed data only; it does
   # not generate the rollups. Steps that need dist/ or a generated file
   # run in audits-build, which downloads the artifact from the build job.
-  # The unit tests run in parallel in unit-tests.
-  #
-  # The 14 cascade-style "generator regeneration check" steps that used
-  # to fan out one CI step each were collapsed into a single umbrella
-  # step (``Cascade-generator drift gate (umbrella)`` → ``make
-  # sync-generated-check``) in PR-2 lean-mode (2026-05-17, drift ledger
-  # #20). When the umbrella fails, the log lists every drifting
-  # generator; recovery is ``make sync-generated && git add -A``
-  # locally.
-  #
-  # Most other failures in this job are "you edited a JSON sidecar but
-  # forgot to regenerate the report" — ``make build`` or the named
-  # generator without ``--check`` will fix it.
+  # The unit tests run in parallel in unit-tests. When "Generated sidecar
+  # fields are current" fails, run ``make sync-generated`` and commit.
   audits-content:
     name: audits-content
     runs-on: ubuntu-latest
@@ -357,15 +312,6 @@ jobs:
           path: reports/compliance-coverage.json
           if-no-files-found: ignore
 
-      - name: Drift summary (on failure)
-        # Surfaces the recovery hint in the run's Job Summary so a red
-        # drift/audit run shows the fix at the TOP of the page instead of
-        # buried in step logs. Fires only when an earlier step in this job
-        # failed; pairs with the un-masked ``if: ${{ !cancelled() }}`` gates
-        # so all stale artefacts surface in one run.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
 
   # ============================================================================
   # Job 3: audits-build (~30 min budget)
@@ -428,14 +374,6 @@ jobs:
           path: test-results/splunk-cloud-compat.json
           if-no-files-found: ignore
 
-      - name: Drift summary (on failure)
-        # See audits-content for rationale. audits-build is the job that
-        # runs the full build + byte-budget / URL-freeze / API-surface /
-        # Splunk-Cloud drift gates, so its red runs benefit most from a
-        # single recovery block in the Job Summary.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
 
   # ============================================================================
   # Job 4: frontend (~15 min budget)
@@ -486,14 +424,6 @@ jobs:
         # Render and QA checks over the built catalog, in src/splunk_uc/gates.py.
         run: PYTHONPATH=src python3 -m splunk_uc run-gates frontend
 
-      - name: Drift summary (on failure)
-        # See audits-content for rationale. frontend runs the Phase 4.5
-        # Node drift guards (scorecard / sandbox / ATT&CK / OSCAL / perf+a11y)
-        # and the non-technical-view.js SOT guard, all un-masked, so a red
-        # run can carry several independent drift failures at once.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
   deploy:
     # Waits only for the catalog build. Once main has been green for a
     # week, this job should also need the content checks:
