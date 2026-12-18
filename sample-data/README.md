@@ -74,9 +74,8 @@ Many `content/cat-22-regulatory-compliance/UC-*.json` entries set
 **intended evidence**, not guaranteed artefacts. Conversely, several
 committed fixtures are **not referenced** by any UC JSON today.
 Replacing placeholder fixtures with real evidence records and
-aligning `fixtureRef` values is content-authoring work tracked in
-`docs/health-check-2026-progress.md` §P12, not a structural problem
-with this directory.
+aligning `fixtureRef` values is content-authoring work, not a
+structural problem with this directory.
 
 ## Cross-tree reference rule (ADR-0010)
 

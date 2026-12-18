@@ -1612,13 +1612,6 @@ var DOC_UC_MAP = {
   },
 
   /* ── Product Overview ───────────────────────────────────────────────── */
-  "docs/PITCH.md": {
-    title: "Product Pitch"
-  },
-  "docs/implementation-brief-v7.1.md": {
-    title: "Implementation Brief v7.1",
-    ucs: ["1.1.1", "1.1.2", "1.1.3", "22.2.1", "22.2.48"]
-  },
 
   /* ── Migration & Release Reports ─────────────────────────────────────── */
   "docs/migration-build-parity.md": {

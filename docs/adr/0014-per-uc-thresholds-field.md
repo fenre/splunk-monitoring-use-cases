@@ -376,7 +376,7 @@ PR 7 is the long-tail cloud-deployer story.
   [`docs/gold-standard-template.md`](../gold-standard-template.md),
   [`docs/gold-standard-authoring-playbook.md`](../gold-standard-authoring-playbook.md),
   [`docs/superpowers/specs/2026-05-17-content-quality-lift-loop-design.md`](../superpowers/specs/2026-05-17-content-quality-lift-loop-design.md),
-  [`docs/health-check-2026-progress.md`](../health-check-2026-progress.md) §P12
+  `docs/health-check-2026-progress.md` §P12
 - Related ADRs:
   [ADR-0007](0007-json-as-source-of-truth.md) (JSON as SoT — preserved),
   [ADR-0009](0009-generated-artefact-policy.md) (generated artefact policy —

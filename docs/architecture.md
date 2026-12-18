@@ -1,8 +1,8 @@
 # Architecture
 
 > **Status:** Locked at v7.0.0. This document is the permanent contract for the
-> repository's build, hosting, and distribution architecture. Changes follow the
-> RFC process documented in [`GOVERNANCE.md`](../GOVERNANCE.md).
+> repository's build, hosting, and distribution architecture. A change to it is
+> recorded in an ADR and in `CHANGELOG.md`.
 
 ## Mission
 
@@ -243,8 +243,8 @@ The major gate categories:
 9. **SPL syntax + CIM compliance** — `scripts/audit_*` consolidated under
    `tools/audits/`.
 
-See [`GOVERNANCE.md`](../GOVERNANCE.md) for how these gates relate to release cadence and
-the RFC process for breaking changes.
+A breaking change to these gates is recorded in an ADR and in
+`CHANGELOG.md`.
 
 ## Non-goals
 
@@ -264,8 +264,7 @@ current architecture. Forward-looking architectural work lives in
 two places, not in a separate `architecture-2027.md` placeholder:
 
 * **[`ROADMAP.md`](../ROADMAP.md)** — release-aligned forward plan
-  (current target, in-progress, backlog), kept in sync with `VERSION`
-  by the `audit-roadmap-consistency` audit.
+  (current target, in-progress, backlog).
 * **[`docs/adr/`](adr/)** — Architecture Decision Records numbered
   by acceptance. The cadence is healthy: ADR-0010, ADR-0011, and
   ADR-0012 all landed 2026-05-13 (sample-regime split, schema-lineage
@@ -275,13 +274,10 @@ two places, not in a separate `architecture-2027.md` placeholder:
   actually made (see [`ADR-0011 §"Alternatives considered"`](adr/0011-schema-lineage-governance.md)
   point C for why placeholder reservation is rejected).
 
-The Repo Health Check tracker at
-[`docs/health-check-2026-progress.md`](health-check-2026-progress.md)
-is the active "what's next" backlog the project executes from. When
-it lands a deliverable, it folds its narrative back into either an
-ADR (one-decision-per-doc), a section update inside this document (a
-locked-contract revision), or a `[Unreleased]` `CHANGELOG.md` entry
-that becomes part of the next minor release.
+A finished piece of work lands as an ADR (one decision per doc), a
+section update inside this document (a locked-contract revision), or a
+`[Unreleased]` `CHANGELOG.md` entry that becomes part of the next
+release.
 
 ---
 

@@ -350,7 +350,7 @@ result as untrusted.
 ## Versioning this document
 
 When this policy changes, note the diff in `CHANGELOG.md` under "Policy" and link
-the originating RFC under [`GOVERNANCE.md`](../GOVERNANCE.md). The current policy
+the ADR that records it. The current policy
 is effective from **catalogue 7.0.0** and **API v1**.
 
 ---

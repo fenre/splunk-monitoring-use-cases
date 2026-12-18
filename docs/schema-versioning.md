@@ -110,8 +110,7 @@ ignored by validators that don't understand them and surfaced by tooling that do
 | **deprecated** | Frozen. Use the schema in `x-replacedBy`. | None. |
 
 A `stable` schema can never silently relax to `preview`. Going `stable → preview`
-requires a major version bump and an RFC under
-[`GOVERNANCE.md`](../GOVERNANCE.md). Going `preview → stable` is a free
+requires a major version bump and an ADR. Going `preview → stable` is a free
 operation: it only happens when the maintainers commit to the additive-only
 constraint.
 
@@ -320,7 +319,7 @@ remains stdlib-only).
 ## Versioning this document
 
 When this policy changes, note the diff in `CHANGELOG.md` under "Policy" and link
-the originating RFC under [`GOVERNANCE.md`](../GOVERNANCE.md). The current policy
+the ADR that records it. The current policy
 is effective from **catalogue 7.0.0**.
 
 ---

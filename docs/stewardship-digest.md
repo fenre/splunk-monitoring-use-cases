@@ -1,8 +1,7 @@
 # Stewardship digest (on-demand)
 
 > Repo-overhaul plan §P8 step 4 — landed 2026-05-09. The weekly
-> scheduled workflow was retired 2026-05-17 (drift ledger #19 in
-> `docs/health-check-2026-progress.md`); the generator is preserved
+> scheduled workflow was retired 2026-05-17; the generator is preserved
 > and still produces the same JSON + markdown twin on demand.
 
 The **stewardship digest** is a small JSON + markdown twin emitted by

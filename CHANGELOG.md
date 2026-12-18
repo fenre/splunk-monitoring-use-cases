@@ -14,6 +14,16 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **Team-process documents and tooling for a team the project does not
+  have.** `GOVERNANCE.md`, the capacity-and-staffing playbook, the
+  north-star scorecard, the pitch deck, the v7.1 implementation brief,
+  the 2026 health-check tracker, the roadmap Project-board sync
+  (`roadmap-export.yml`, `audit-roadmap-consistency`,
+  `make audit-roadmap`, `make export-roadmap`) and the architecture and
+  security PR-template variants are gone, with the tests that only
+  checked their wording (including three skipped as "deferred to
+  v8.x"). Docs that cited them now point at ADRs and `CHANGELOG.md`.
+  Everything stays in the git history.
 - **The content-quality lift loop.** The `lift-score`, `lift-prompt`,
   `lift-validate` and `lift-batch` commands, their tests, the
   `smuc-lift` skill and the loop's design and plan docs are parked on

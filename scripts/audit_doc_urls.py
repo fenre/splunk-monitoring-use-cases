@@ -178,15 +178,13 @@ URL_RE = re.compile(r'https?://[^\s<>"\'`)\]]+')
 TRAILING_PUNCT = ".,;:!?)]\u201d\u2019"  # ASCII + curly quotes
 
 DEFAULT_EXTRA = [
-    "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md", "GOVERNANCE.md",
+    "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md",
     "ROADMAP.md", "README.md", "SECURITY.md", "LEGAL.md",
     "CODE_OF_CONDUCT.md", "CODEBASE-DIAGRAM.md",
     "api/README.md", "mcp/README.md", "samples/README.md",
     "templates/replication-starter/README.md",
     "eventgen_data/README.md",
     ".github/PULL_REQUEST_TEMPLATE.md",
-    ".github/PULL_REQUEST_TEMPLATE/architecture.md",
-    ".github/PULL_REQUEST_TEMPLATE/security.md",
 ]
 
 

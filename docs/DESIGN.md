@@ -1,7 +1,7 @@
 # Product Design Document
 
 **Status:** Living document. Authoritative reference for implementation, CI, and replication.
-**Owner:** Repository maintainers. See [GOVERNANCE.md](../GOVERNANCE.md).
+**Owner:** The repository maintainer.
 **Last reviewed:** 2026-07-24
 
 This document describes the full product (v7 build and runtime), with the layered system contract detailed in [`docs/architecture.md`](architecture.md). It covers what the product is, how it is organised, how it is built, how it runs, how it is governed, and — critically — how to replicate it on a different platform, for a different vendor, or for a different content domain.
@@ -501,17 +501,11 @@ On every PR, CI runs the catalog build and fails if tracked generated files drif
 
 | Role | Responsibility |
 |---|---|
-| Maintainer | Merge PRs; cut releases; bump `VERSION`; keep audit suite green |
-| Category owner | Subject-matter review for a category or group of categories (see `.github/CODEOWNERS`) |
-| Contributor | Opens PRs adding or editing UCs, exports, or tooling |
+| Maintainer | Lands changes on `main`; cuts releases; bumps `VERSION`; keeps the audit suite green |
+| Contributor | Opens PRs or issues adding or editing UCs, exports, or tooling |
 | Reviewer (v5.1+) | Named in `- **Reviewer:**` on a UC; attests the UC is production-ready |
 
-The role table above describes who *does* the work. The standing
-capacity assumption that sizes the repo-overhaul plan — 1–2
-platform engineers, 0.5 FTE curator, tier-1 legal-review capacity
-on demand — and the reduced/solo scope-down lists that activate
-when capacity drops below that line are documented in
-[`docs/capacity-and-staffing.md`](capacity-and-staffing.md).
+One maintainer, working with an AI agent, runs the project.
 
 ### 11.2 Contribution flow
 
@@ -756,7 +750,6 @@ This list is exhaustive for the purpose of adding content, automations, or expor
 
 ### Related repository documents
 
-- [`GOVERNANCE.md`](../GOVERNANCE.md)
 - [`docs/adr/0001-markdown-as-source-of-truth.md`](adr/0001-markdown-as-source-of-truth.md)
 - [`docs/adr/0002-static-single-page-app.md`](adr/0002-static-single-page-app.md)
 - [`docs/adr/0003-single-catalog-json-plus-per-category-api.md`](adr/0003-single-catalog-json-plus-per-category-api.md)

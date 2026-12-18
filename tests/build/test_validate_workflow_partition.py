@@ -114,7 +114,6 @@ CRITICAL_STEP_NAMES = [
     "Splunk Cloud compatibility audit",
     "Generate published rollups",
     "Story-layer UI smoke tests",
-    "Roadmap consistency",
     "Tests that read the built catalogue",
     "Package recommender .spl",
     # Frontend job

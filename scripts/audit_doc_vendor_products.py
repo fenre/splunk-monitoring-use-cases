@@ -67,7 +67,7 @@ STATUS_PATH = REPO / "data" / "doc-vendor-mentions.json"
 
 DOCS_DIR = REPO / "docs"
 DEFAULT_EXTRA = [
-    "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md", "GOVERNANCE.md",
+    "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md",
     "ROADMAP.md", "README.md", "SECURITY.md", "LEGAL.md",
     "CODE_OF_CONDUCT.md", "CODEBASE-DIAGRAM.md",
     "api/README.md", "mcp/README.md", "samples/README.md",

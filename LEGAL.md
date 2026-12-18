@@ -152,7 +152,6 @@ Generated artefacts under `api/v1/`, `data/crosswalks/`, and `dist/` are SHA-256
 ## 7. Contact
 
 Security issues: see [`SECURITY.md`](SECURITY.md).
-Governance questions: see [`GOVERNANCE.md`](GOVERNANCE.md).
 Legal concerns about the licence, attribution, or redistribution of any content in this repository: file an issue tagged `legal`.
 
 ---

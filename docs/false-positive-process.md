@@ -71,9 +71,7 @@ future searchers understand the decision.
 ## SLA
 
 The catalogue commits to **acknowledging new false-positive reports within
-10 business days** under full operating mode, consistent with the contributor
-PR triage target in [`docs/capacity-and-staffing.md`](capacity-and-staffing.md)
-("Contributor PR median triage ≤ 10 business days"). Resolution time depends on
+10 business days**. Resolution time depends on
 reproducibility and whether a sidecar lift is required; maintainers will post
 status updates on long-running items.
 

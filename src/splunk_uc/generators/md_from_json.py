@@ -33,7 +33,6 @@ in ``AGENTS.md`` and on every UC HTML page via the
 See also
 --------
 
-* ``docs/health-check-2026-progress.md`` — F21 row (DONE 2026-05-18)
 * ``docs/adr/0007-json-as-source-of-truth.md`` — generated-artefact contract
 * ``docs/adr/0009-generated-artefact-policy.md`` — when a generated artefact
   should live in-tree vs. dist-only
@@ -47,7 +46,7 @@ _RETIRED_MSG = (
     "the F21 close (deletion of the 7,929 content/cat-*/UC-*.md companions). "
     "The per-UC markdown twin is now emitted at build time only by "
     "tools/build/templates/uc.py::render_markdown_twin into "
-    "dist/uc/UC-X.Y.Z/uc.md. See docs/health-check-2026-progress.md F21."
+    "dist/uc/UC-X.Y.Z/uc.md."
 )
 
 

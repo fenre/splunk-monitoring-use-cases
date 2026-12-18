@@ -54,7 +54,6 @@ DEFAULT_EXTRA = [
     "CHANGELOG.md",
     "CODEBASE-DIAGRAM.md",
     "CONTRIBUTING.md",
-    "GOVERNANCE.md",
     "README.md",
     "LEGAL.md",
     "api/README.md",

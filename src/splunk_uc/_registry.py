@@ -127,14 +127,6 @@ register(
 )
 register(
     Verb(
-        name="audit-roadmap-consistency",
-        module="audits.roadmap_consistency",
-        help="Lint ROADMAP.md (sections, links, version drift) + emit JSON snapshot.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-license-inventory",
         module="audits.license_inventory",
         help="Verify data/license-inventory.json matches live pyproject + vendored LICENSE files.",

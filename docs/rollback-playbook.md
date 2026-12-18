@@ -7,9 +7,7 @@
 
 ## TL;DR
 
-Every architecture / CI / framework / security PR (anything authored against
-[`PULL_REQUEST_TEMPLATE/architecture.md`](../.github/PULL_REQUEST_TEMPLATE/architecture.md)
-or [`PULL_REQUEST_TEMPLATE/security.md`](../.github/PULL_REQUEST_TEMPLATE/security.md))
+Every architecture / CI / framework / security change
 **must declare its rollback path in the PR description**, with:
 
 1. The exact `git revert` command — usually `git revert <merge-sha>`, but
@@ -180,12 +178,10 @@ unverifiable. To roll back a release:
 
 ## Links
 
-- PR templates: [`architecture.md`](../.github/PULL_REQUEST_TEMPLATE/architecture.md),
-  [`security.md`](../.github/PULL_REQUEST_TEMPLATE/security.md)
+- PR templates: `architecture.md`,
+  `security.md`
 - Release pipeline: [`release.yml`](../.github/workflows/release.yml)
 - Pages pipeline: the `build` and `deploy` jobs in [`ci.yml`](../.github/workflows/ci.yml)
-- Capacity calibration that sizes the rollback workload:
-  [`docs/capacity-and-staffing.md`](capacity-and-staffing.md)
 - External-consumer surfaces that any rollback must preserve:
   [`docs/external-consumer-matrix.md`](external-consumer-matrix.md)
 - ADRs that constrain rollback shape: [ADR-0007](adr/0007-json-as-source-of-truth.md)

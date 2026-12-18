@@ -53,7 +53,6 @@ URL). All paths below are relative to that origin.
 | `/browse/` | HTML+JS | Interactive SPA. Bootstraps from `/api/catalog-index.json`. URL hash carries filter state, e.g. `/browse/#cat=10&pillar=security&q=okta`. |
 | `/about/` | HTML | Project mission, governance link. |
 | `/changelog/` | HTML | Mirror of `CHANGELOG.md`. |
-| `/governance/` | HTML | Mirror of `GOVERNANCE.md` (repo root). |
 
 ### Content pages (the contract)
 
@@ -210,7 +209,7 @@ fallbacks (GitHub Pages) for the most-trafficked v6.x URLs:
 | `/api-docs.html` | `/openapi.yaml` |
 
 After v7.0.0, **no further URL breaks are permitted**. Any future change goes through
-the RFC process in [`GOVERNANCE.md`](../GOVERNANCE.md), with a minimum 12-month parallel
+an ADR, with a minimum 12-month parallel
 support window matching the API deprecation policy.
 
 ## Why this layout

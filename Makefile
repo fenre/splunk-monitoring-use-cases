@@ -3,7 +3,7 @@
        audit-mitre audit-gold audit-spl-duplicates audit-spl-grammar audit-ids \
        audit-spl-hallucinations audit-spl-references audit-spl-references-build \
 	audit-spl-anti-patterns audit-splunk-cloud-compat audit-splunk-version-matrix audit-cost-coverage \
-       audit-monitoring-type audit-roadmap export-roadmap audit-license-inventory \
+       audit-monitoring-type audit-license-inventory \
        audit-codeowners-coverage \
        write-license-inventory audit-metrics-snapshot snapshot-metrics \
        audit-regulation-alignment audit-nis2-no-gap audit-no-kbf-coverage audit-oscal \
@@ -271,12 +271,6 @@ audit-mapping-ledger: ## Validate data/provenance/mapping-ledger.json (schema + 
 
 audit-evidence-signatures: ## Audit dist/evidence manifests and evidence-pack signatures
 	$(SPLUNK_UC) audit-evidence-signatures --check
-
-audit-roadmap: ## Validate ROADMAP.md structure + repo-relative links
-	$(SPLUNK_UC) audit-roadmap-consistency --check
-
-export-roadmap: ## Emit a Project-board JSON snapshot of ROADMAP.md
-	$(SPLUNK_UC) audit-roadmap-consistency --export reports/roadmap-export.json
 
 audit-license-inventory: ## Validate dependency licenses against allowlist
 	$(SPLUNK_UC) audit-license-inventory --check

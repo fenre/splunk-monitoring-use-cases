@@ -1,9 +1,7 @@
 """Unit tests for pure helpers in ``splunk_uc.generators.api_surface``.
 
 The module is large (~2,500 lines, 747 statements) and was at **0% line
-coverage** in ``data/baselines/coverage-v9.1.0.json`` as of v9.1.0 — one
-of the two top zero-coverage surfaces called out in §P16 of
-``docs/health-check-2026-progress.md``.
+coverage** in ``data/baselines/coverage-v9.1.0.json`` as of v9.1.0.
 
 This test file ratchets the floor from 0% by exercising the module's
 pure-function helpers: deterministic string transforms, sort-key

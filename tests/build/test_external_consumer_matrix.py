@@ -23,8 +23,8 @@ What we lock here
 * api-versioning.md and url-scheme.md (the two locked-contract
   documents the matrix is the index for) cross-link it so a
   downstream consumer reading either one finds the matrix.
-* The rollback / capacity / north-star triad references it so
-  internal maintainers see it from every operational angle.
+* The rollback playbook references it so internal maintainers see
+  it from the operational side.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ MATRIX_DOC = REPO_ROOT / "docs" / "external-consumer-matrix.md"
 API_VERSIONING = REPO_ROOT / "docs" / "api-versioning.md"
 URL_SCHEME = REPO_ROOT / "docs" / "url-scheme.md"
 ROLLBACK_PLAYBOOK = REPO_ROOT / "docs" / "rollback-playbook.md"
-CAPACITY = REPO_ROOT / "docs" / "capacity-and-staffing.md"
 
 REQUIRED_SURFACES: tuple[tuple[str, str], ...] = (
     ("MCP tool names", r"MCP tool names"),
@@ -163,12 +162,3 @@ def test_rollback_playbook_links_matrix() -> None:
         "to look first."
     )
 
-
-def test_capacity_doc_links_matrix() -> None:
-    text = CAPACITY.read_text(encoding="utf-8")
-    assert "external-consumer-matrix.md" in text, (
-        "docs/capacity-and-staffing.md must link external-consumer-matrix.md. "
-        "Reduced and solo operating modes still preserve the consumer-"
-        "surface contract; the cross-link is what makes that promise "
-        "discoverable."
-    )

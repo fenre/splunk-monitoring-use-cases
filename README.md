@@ -287,7 +287,6 @@ See also:
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — more detailed contribution guidance
 - [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — community expectations
-- [`GOVERNANCE.md`](GOVERNANCE.md) — how decisions are made
 - [`SECURITY.md`](SECURITY.md) — how to report security vulnerabilities
 - [`ROADMAP.md`](ROADMAP.md) — what's next for the project
 - [`samples/README.md`](samples/README.md) — sample-event fixtures and how to contribute new ones

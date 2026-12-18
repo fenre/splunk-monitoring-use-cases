@@ -61,7 +61,7 @@ the JSON sidecar and tracked in git as a round-trip artefact. F21 close
 (2026-05-18) deleted those 7,929 companions and retired the
 `generate-md-from-json` generator. The build pipeline never read them;
 the only consumer was the round-trip `--check` gate. See
-[`docs/health-check-2026-progress.md`](../health-check-2026-progress.md)
+`docs/health-check-2026-progress.md`
 F21 row for the deletion rationale.
 
 If a generated artefact disagrees with its source JSON sidecar, the
@@ -165,9 +165,7 @@ version, then is deleted.
 - [`docs/adr/0012-sample-data-canonical-shape.md`](0012-sample-data-canonical-shape.md)
 - [`docs/adr/0014-per-uc-thresholds-field.md`](0014-per-uc-thresholds-field.md)
 - [`docs/adr/README.md`](README.md)
-- [`docs/capacity-and-staffing.md`](../capacity-and-staffing.md)
 - [`docs/external-consumer-matrix.md`](../external-consumer-matrix.md)
-- [`docs/north-star-scorecard.md`](../north-star-scorecard.md)
 - [`docs/parallel-execution-substrate.md`](../parallel-execution-substrate.md)
 - [`docs/rollback-playbook.md`](../rollback-playbook.md)
 

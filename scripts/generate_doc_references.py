@@ -189,15 +189,13 @@ def collect_md_nodes() -> list[Path]:
         if p.is_file():
             nodes.append(p)
     extras = [
-        "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md", "GOVERNANCE.md",
+        "AGENTS.md", "AGENTS-EXAMPLES.md", "CONTRIBUTING.md",
         "ROADMAP.md", "README.md", "SECURITY.md", "LEGAL.md",
         "CODE_OF_CONDUCT.md", "CODEBASE-DIAGRAM.md",
         "samples/README.md", "mcp/README.md", "api/README.md",
         "templates/replication-starter/README.md",
         "eventgen_data/README.md",
         ".github/PULL_REQUEST_TEMPLATE.md",
-        ".github/PULL_REQUEST_TEMPLATE/architecture.md",
-        ".github/PULL_REQUEST_TEMPLATE/security.md",
     ]
     for rel in extras:
         p = REPO / rel

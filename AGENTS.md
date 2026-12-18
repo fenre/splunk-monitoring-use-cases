@@ -150,7 +150,6 @@ All audits are in `.github/workflows/ci.yml`. Key steps:
 - Equipment model tags (`python -m splunk_uc audit-equipment-models --check`)
 - Build freshness (regenerate and diff)
 - Version triple consistency (`VERSION` ↔ `CHANGELOG.md` ↔ `index.html`)
-- Roadmap consistency (`python3 -m splunk_uc audit-roadmap-consistency --check --strict-version`, in audits-build where the generated docs it links to exist)
 - License inventory (`python3 -m splunk_uc audit-license-inventory --check`)
 - Metrics history snapshot (`scripts/snapshot_metrics.py --check` — fails when `VERSION` is bumped without a matching `data/metrics-history/<VERSION>.json`)
 - Metrics shape (`dist/metrics.json` validates against `schemas/v2/metrics.schema.json` on every reproducible build)
@@ -171,8 +170,6 @@ make audit-full                                     # run ALL audit checks
 make test                                           # unit tests + build validation
 make sync-generated                                 # write-mode: run every cascade generator in dep-safe order
 make sync-generated-check                           # CI drift gate: same generators with --check (umbrella, ~30s)
-make audit-roadmap                                  # validate ROADMAP.md structure + links
-make export-roadmap                                 # emit Project-board JSON snapshot
 make audit-license-inventory                        # validate dependency licenses against allowlist
 make write-license-inventory                        # regenerate data/license-inventory.json baseline
 make audit-metrics-snapshot                         # ensure release-time metrics snapshot exists
@@ -199,7 +196,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-uc-id-migration-blast --check # bulk i
 ## Further reading
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution workflow
-- [`GOVERNANCE.md`](GOVERNANCE.md) — decision-making process
 - [`docs/adr/`](docs/adr/) — architecture decision records
 - [`CODEBASE-DIAGRAM.md`](CODEBASE-DIAGRAM.md) — Mermaid diagrams
 - [`docs/replication-guide.md`](docs/replication-guide.md) — port to another platform
@@ -207,7 +203,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-uc-id-migration-blast --check # bulk i
 - [`docs/metrics-history.md`](docs/metrics-history.md) — release-time trend-record runbook
 - [`docs/license-inventory.md`](docs/license-inventory.md) — dependency-license rollup
 - [`docs/stewardship-digest.md`](docs/stewardship-digest.md) — weekly stewardship digest runbook
-- [`docs/roadmap-sync.md`](docs/roadmap-sync.md) — Project-board sync runbook
 - [`docs/scripts-taxonomy.md`](docs/scripts-taxonomy.md) — `splunk_uc` package + dispatcher runbook (P6)
 - [`docs/spl-reference-validation.md`](docs/spl-reference-validation.md) — three-layer SPL identifier validation (commands, macros, sourcetypes, datamodels) and how to grow the curated vocabulary
 

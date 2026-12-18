@@ -118,7 +118,7 @@ The catalogue **ingests** OASIS-related security standards data where upstream c
 
 **Not yet on this branch:** RAG chunk corpus (`dist/rag/chunks/`) and retrieval-eval baseline generators are documented on `main` in project planning materials but are **not** present in the `O/substrate` lineage at time of drafting. Do not cite chunk counts or BM25 baselines in NIST/OCSF submissions until those artefacts ship on the release branch.
 
-**Adoption honesty:** The project is maintainer-led ([`GOVERNANCE.md`](../GOVERNANCE.md)); download/analytics for GitHub Pages and MCP installs are not published here. Cite MCP tool surface and API stability commitments, not download volume.
+**Adoption honesty:** The project is maintainer-led (`GOVERNANCE.md`); download/analytics for GitHub Pages and MCP installs are not published here. Cite MCP tool surface and API stability commitments, not download volume.
 
 ---
 
@@ -126,7 +126,7 @@ The catalogue **ingests** OASIS-related security standards data where upstream c
 
 | Mechanism | Reference |
 |---|---|
-| Decision-making | [`GOVERNANCE.md`](../GOVERNANCE.md) — lead maintainer; lightweight issue-first process for non-trivial changes |
+| Decision-making | `GOVERNANCE.md` — lead maintainer; lightweight issue-first process for non-trivial changes |
 | Architecture decisions | [`docs/adr/`](adr/) — ADR index (e.g. ADR-0007 JSON SSOT, ADR-0013 frontend scaffold) |
 | Reproducible builds | `make audit-reproducibility` — two consecutive `--reproducible` builds must produce byte-identical `dist/integrity.json` |
 | Supply-chain attestation | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Sigstore keyless attestation via `actions/attest-build-provenance@v4` |
@@ -212,7 +212,7 @@ Abandon formal submission efforts and publish this document as **awareness-only*
 
 - No substantive response after **≥3** follow-ups over **≥90** days per body, **or**
 - Body declines reference implementation / crosswalk contribution with no alternate venue, **or**
-- Maintainer capacity falls below solo-mode threshold ([`docs/capacity-and-staffing.md`](capacity-and-staffing.md)).
+- Maintainer capacity falls below solo-mode threshold (`docs/capacity-and-staffing.md`).
 
 ---
 
@@ -271,7 +271,6 @@ No formal work-item wording is recommended for OASIS at this time. The catalogue
 | [`reports/compliance-coverage.json`](../reports/compliance-coverage.json) | Yes | Latest coverage metrics |
 | [`openapi.yaml`](../openapi.yaml) | Yes | OpenAPI 3.1 root spec |
 | [`docs/evidence-packs/`](../docs/evidence-packs/) | Yes | Auditor evidence packs |
-| [`GOVERNANCE.md`](../GOVERNANCE.md) | Yes | Governance model |
 | [`CITATION.cff`](../CITATION.cff) | Yes | Dataset citation |
 | `api/v1/` tree | Generated (gitignored) | Run `python -m splunk_uc generate-api-surface`; see [`api/README.md`](../api/README.md) |
 | `dist/llms.txt` | Generated (gitignored) | Run `make build` |

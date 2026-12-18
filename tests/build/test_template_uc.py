@@ -1,8 +1,7 @@
 """Tests for ``tools/build/templates/uc.py`` — per-UC HTML / JSON / Markdown twins.
 
 The module was at **4.77% line coverage** in ``data/baselines/coverage-v9.1.0.json``
-as of v9.1.0 — second of the two zero-or-near-zero coverage surfaces called
-out in §P16 of ``docs/health-check-2026-progress.md``.
+as of v9.1.0.
 
 Strategy
 --------

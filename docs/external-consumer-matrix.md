@@ -178,8 +178,8 @@ consumer surface row touched.
   [`docs/migration-status.md`](migration-status.md).
 - Operational pair:
   [`docs/rollback-playbook.md`](rollback-playbook.md),
-  [`docs/capacity-and-staffing.md`](capacity-and-staffing.md),
-  [`docs/north-star-scorecard.md`](north-star-scorecard.md).
+  `docs/capacity-and-staffing.md`,
+  `docs/north-star-scorecard.md`.
 - ADRs that constrain consumer-facing shape: [ADR-0007](adr/0007-json-as-source-of-truth.md)
   (UC content), [ADR-0008](adr/0008-canonical-constants.md)
   (constants), [ADR-0009](adr/0009-generated-artefact-policy.md)
