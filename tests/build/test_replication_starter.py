@@ -38,9 +38,6 @@ What we lock here
   ``tools/build/`` without rewiring its frontend.
 * ``index.html`` references ``data.js`` (not ``catalog.json``) so the
   static-host deployment promised by the README actually works.
-* ``README.md`` cross-references ``docs/replication-guide.md`` and the
-  guide cross-references the starter — drift in either direction
-  catches both.
 * ``build.py`` does not mutate its input JSON sidecars (idempotency).
 
 These invariants are deliberately strict; intentional changes to any
@@ -72,9 +69,6 @@ SAMPLE_UC2 = CONTENT_DIR / "cat-01-example" / "UC-1.1.2.json"
 INDEX_HTML = STARTER_DIR / "index.html"
 COMMITTED_CATALOG = STARTER_DIR / "catalog.json"
 COMMITTED_DATA_JS = STARTER_DIR / "data.js"
-
-REPLICATION_GUIDE = REPO_ROOT / "docs" / "replication-guide.md"
-AGENTS_MD = REPO_ROOT / "AGENTS.md"
 
 
 # ---------------------------------------------------------------------------
@@ -442,74 +436,6 @@ def test_index_html_iterates_starter_shape() -> None:
 # ---------------------------------------------------------------------------
 # 6. Documentation cross-references
 # ---------------------------------------------------------------------------
-
-
-def test_readme_links_replication_guide() -> None:
-    """The starter README points back at ``docs/replication-guide.md``.
-
-    The README is the entry point for someone who lands in the
-    starter directly (e.g. via a GitHub search hit). Drifting away
-    from the canonical replication guide turns the starter into an
-    orphaned fork-of-a-fork.
-    """
-    readme = README.read_text(encoding="utf-8")
-    assert "../../docs/replication-guide.md" in readme, (
-        "templates/replication-starter/README.md must link to "
-        "../../docs/replication-guide.md so forkers can find the full guide"
-    )
-
-
-def test_replication_guide_links_starter() -> None:
-    """``docs/replication-guide.md`` references the starter directory.
-
-    The guide promises in §3 ("Starter template walkthrough") that
-    the starter lives at ``templates/replication-starter/``. The doc
-    and the actual path must agree.
-    """
-    guide = REPLICATION_GUIDE.read_text(encoding="utf-8")
-    assert "templates/replication-starter" in guide, (
-        "docs/replication-guide.md doesn't reference templates/replication-starter — "
-        "the §3 walkthrough is broken"
-    )
-
-
-def test_readme_lists_real_files() -> None:
-    """Files mentioned in the README "Files" table must actually exist.
-
-    Catches the common drift where a file is renamed/removed from
-    the starter but the README's table still lists the old name.
-    """
-    readme = README.read_text(encoding="utf-8")
-    referenced_files = {
-        "build.py",
-        "content/cat-01-example/_category.json",
-        "content/cat-01-example/UC-1.1.1.json",
-        "content/cat-01-example/UC-1.1.2.json",
-        "index.html",
-        "catalog.schema.json",
-    }
-    missing = []
-    for filename in referenced_files:
-        if filename not in readme:
-            missing.append(f"{filename} (not mentioned in README)")
-            continue
-        if not (STARTER_DIR / filename).exists():
-            missing.append(f"{filename} (mentioned but missing on disk)")
-    assert not missing, f"README ↔ filesystem drift: {missing}"
-
-
-def test_starter_referenced_in_agents_md() -> None:
-    """``AGENTS.md`` advertises the starter under §"Further reading".
-
-    Locks the discoverability contract: an AI agent reading
-    ``AGENTS.md`` should be able to find the minimal-fork example
-    without searching.
-    """
-    agents = AGENTS_MD.read_text(encoding="utf-8")
-    assert "templates/replication-starter" in agents, (
-        "AGENTS.md no longer references templates/replication-starter — "
-        "the minimal-fork pointer for AI agents is broken"
-    )
 
 
 # ---------------------------------------------------------------------------

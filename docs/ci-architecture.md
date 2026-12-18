@@ -31,25 +31,18 @@ across 9 workflows — every Renovate bump fanned out across the tree
 and the comment-drift class of bug (someone bumps the SHA without
 updating the `# vX.Y.Z` comment) silently grew.
 
-§P2-F19 (May 12 2026) completed the migration: every workflow under
-`.github/workflows/*.yml` now consumes `./.github/actions/setup-python`
-(and `./.github/actions/setup-node` where applicable). The active guard
-at `tests/build/test_composite_actions.py::test_no_workflow_pins_setup_python_directly`
-keeps it that way — a future PR that re-introduces a raw
-`actions/setup-python@<sha>` pin in any workflow file fails the test
-in the `unit-tests` job.
+Every workflow under `.github/workflows/*.yml` consumes
+`./.github/actions/setup-python` (and `./.github/actions/setup-node` where
+applicable).
 
 The composite actions reduce that to **two** pin sites. Centralisation:
 
 - Makes Renovate / Dependabot bumps a one-file change.
 - Surfaces upstream advisories early — bumping a SHA in one place
-  triggers the audit + structural tests once, not eleven times.
+  triggers the audit once, not eleven times.
 - Makes [`python3 -m splunk_uc audit-action-pins`](../src/splunk_uc/audits/action_pins.py)'s job
   smaller — it now walks both `.github/workflows/*.yml` *and*
   `.github/actions/*/action.yml` and the surface area is smaller.
-- Makes the tests in [`tests/build/test_composite_actions.py`](../tests/build/test_composite_actions.py)
-  the single point of contract enforcement (Python 3.12 default,
-  Node 22 default, every `run:` declares a `shell:`).
 
 ## Pinning policy
 
@@ -296,27 +289,6 @@ stacking three full validations. On **`main` pushes**
 (including rapid bot pushes) is fully validated. The `manifest` and
 `splunk-e2e` jobs are part of `ci.yml`, so the main-only `splunk-e2e`
 service-container job always runs to completion.
-
-## Test coverage
-
-The tests under `tests/build/test_composite_actions.py` (19 tests)
-and `tests/build/test_validate_workflow_partition.py` (53 tests)
-encode the structural invariants of this architecture. They
-intentionally do **not** snapshot the YAML — that would create a
-rubber-stamp class of PR. They pin invariants:
-
-- Five jobs exist (the partition is a partition).
-- Every job uses the composite setup, never a direct SHA pin.
-- Every job declares `timeout-minutes`.
-- Total content-step count stays at or above the partition floor
-  (drift below the floor means a step was silently dropped).
-- Every critical step is present somewhere (substring match;
-  insensitive to title-format edits).
-- Every Python script and Node test file referenced in a `run:`
-  step exists on disk.
-
-Editing this architecture without updating the tests is intentionally
-hard — the tests are the contract.
 
 ## Troubleshooting
 
