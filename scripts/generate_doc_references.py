@@ -88,6 +88,15 @@ SKIP: set[str] = {
     "reports/cisco-coverage/matrix.md",
 }
 
+# Only published guides, evidence packs and the regulatory primer carry
+# a references footer and inline citation markers. Every other doc is
+# kept free of them (the generator strips any it finds).
+FOOTER_SCOPE: tuple[str, ...] = (
+    "docs/guides/",
+    "docs/evidence-packs/",
+    "docs/regulatory-primer.md",
+)
+
 # URL exclusion patterns — these aren't real sources, just badges /
 # anchors / placeholders.
 URL_EXCLUDE_PATTERNS = [
@@ -1002,6 +1011,17 @@ def apply_to_file(
     return original, new
 
 
+def strip_auto_references(text: str) -> str:
+    """Remove the references footer and inline citation markers from ``text``."""
+    new = re.sub(
+        r"\n*(?:---\n+)?" + re.escape(BEGIN_MARKER) + r".*?" + re.escape(END_MARKER) + r"\n*",
+        "\n",
+        text,
+        flags=re.DOTALL,
+    )
+    return INLINE_CITE_RE.sub("", new)
+
+
 # ─────────────────────────────────────────────────────────────────────────
 # Entrypoint
 # ─────────────────────────────────────────────────────────────────────────
@@ -1065,10 +1085,14 @@ def main(argv: list[str] | None = None) -> int:
         if src_rel in SKIP:
             skipped += 1
             continue
-        outs = out_links_map.get(src_rel, set())
-        ins = in_links_map.get(src_rel, set())
-        original, new = apply_to_file(src, src_rel, library, mappings,
-                                      keywords, inline_phrases, outs, ins)
+        if src_rel.startswith(FOOTER_SCOPE):
+            outs = out_links_map.get(src_rel, set())
+            ins = in_links_map.get(src_rel, set())
+            original, new = apply_to_file(src, src_rel, library, mappings,
+                                          keywords, inline_phrases, outs, ins)
+        else:
+            original = src.read_text(encoding="utf-8", errors="replace")
+            new = strip_auto_references(original)
         if original == new:
             continue
         changed += 1

@@ -2062,6 +2062,7 @@ def _wire_full_repo(
 ) -> dict[str, Any]:
     """Wire a complete pretend-repo under ``tmp_path``."""
     paths = _patch_paths(gdr, monkeypatch, tmp_path)
+    monkeypatch.setattr(gdr, "FOOTER_SCOPE", ("",))
     _seed_library(paths["library"], records=library_records)
     _seed_mappings(
         paths["mappings"],
@@ -2676,3 +2677,30 @@ class TestCoverageClosers:
         link_start = body.index("[link]")
         link_end = body.index("(url)") + len("(url)")
         assert (link_start, link_end) in spans
+
+
+class TestFooterScope:
+    def test_docs_outside_the_scope_lose_footer_and_markers(
+        self,
+        gdr: types.ModuleType,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        marker = '<sup class="ref">[<a href="#ref-1">1</a>]</sup>'
+        body = (
+            f"# Ops\nSee Splunk{marker} docs.\n\n---\n\n"
+            f"{gdr.BEGIN_MARKER}\n## References\n{gdr.END_MARKER}\n"
+        )
+        wired = _wire_full_repo(
+            gdr, monkeypatch, tmp_path,
+            extra_docs={"docs/ops.md": body, "docs/guides/g.md": "# Guide"},
+        )
+        monkeypatch.setattr(gdr, "FOOTER_SCOPE", ("docs/guides/",))
+        assert gdr.main([]) == 0
+        assert wired["docs"]["docs/ops.md"].read_text(encoding="utf-8") == "# Ops\nSee Splunk docs.\n"
+        assert gdr.BEGIN_MARKER in wired["docs"]["docs/guides/g.md"].read_text(encoding="utf-8")
+        monkeypatch.setattr(gdr, "_ACCESSED_DATE_RESOLVED", None)
+        assert gdr.main(["--check"]) == 0
+
+    def test_strip_leaves_a_clean_doc_unchanged(self, gdr: types.ModuleType) -> None:
+        assert gdr.strip_auto_references("# Plain\n\nText.\n") == "# Plain\n\nText.\n"

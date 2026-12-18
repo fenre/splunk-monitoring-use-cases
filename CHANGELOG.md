@@ -147,6 +147,19 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **The release notes are built from `CHANGELOG.md`.** The catalog's
+  release-notes modal used to be a hand-edited HTML block in
+  `index.html` (1,700 lines); the sync script that once wrote it was long
+  gone. The source now carries empty markers, and the build fills them
+  with the ten newest releases from `CHANGELOG.md` plus a link to the
+  full history. A release edits `VERSION` and `CHANGELOG.md` only; the
+  version gate checks that pair.
+- **Citation footers only where readers need them.** The references
+  footer and the inline `[N]` markers stay on the published guides, the
+  evidence packs and the regulatory primer. The 105 other docs, among
+  them `AGENTS.md`, `README.md` and the engineering docs, lose them, and
+  the generator keeps them clean. `data/source-mappings.json` drops the
+  82 mappings it no longer uses.
 - **One weekly maintenance workflow and one tracking issue.**
   `lighthouse.yml`, `link-check.yml`, `regulatory-watch.yml`,
   `sign-evidence.yml` and `splunkbase-sync.yml` become jobs of
