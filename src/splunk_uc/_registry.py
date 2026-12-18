@@ -573,13 +573,6 @@ register(
 # ----------------------------------------------------------------------
 # Generators (Tier 2)
 # ----------------------------------------------------------------------
-# 2026-05-18 (F21 close): ``generate-md-from-json`` retired. The 7,761
-# ``content/cat-*/UC-*.md`` companions it wrote were deleted from the
-# repository; the per-UC LLM-friendly markdown twin is now emitted at
-# build time only by ``tools/build/templates/uc.py::render_markdown_twin``
-# into ``dist/uc/UC-X.Y.Z/uc.md``. The ``generators/md_from_json.py``
-# module remains importable so any out-of-tree caller imports without an
-# AttributeError, but the verb itself is no longer dispatchable.
 register(
     Verb(
         name="generate-grandma-explanations",
@@ -852,14 +845,6 @@ register(
 # ----------------------------------------------------------------------
 register(
     Verb(
-        name="splunk-fortune",
-        module="tools.splunk_fortune",
-        help="Random Splunk monitoring use case from catalog.json (decorative CLI).",
-        category="tools",
-    )
-)
-register(
-    Verb(
         name="extract-release-notes",
         module="tools.extract_release_notes",
         help="Extract a release-notes body from CHANGELOG.md for a given version.",
@@ -887,6 +872,14 @@ register(
         name="inventory-ucs",
         module="tools.inventory_ucs",
         help="Emit data/inventory/ucs.{json,csv} from content/cat-*/UC-*.json sidecars.",
+        category="tools",
+    )
+)
+register(
+    Verb(
+        name="run-gates",
+        module="gates",
+        help="Run the CI gates of one or more groups (lint, content, build, frontend).",
         category="tools",
     )
 )

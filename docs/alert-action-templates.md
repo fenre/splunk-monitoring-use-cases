@@ -28,7 +28,7 @@ PYTHONPATH=src python3 -m splunk_uc generate-alert-actions --only UC-1.1.1
 PYTHONPATH=src python3 -m splunk_uc generate-alert-actions --criticality high
 ```
 
-Makefile targets: `make generate-alert-actions`, `make audit-alert-actions`.
+Commands: `python -m splunk_uc generate-alert-actions` (add `--check --limit 20` for the golden-fixture drift check).
 
 ## Severity tiering
 

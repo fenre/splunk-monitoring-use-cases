@@ -45,14 +45,6 @@ PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations --check   # CI
 
 Writes a short, jargon-free `grandmaExplanation` (the "explain it to my grandma" sentence) into every `content/cat-*/UC-*.json` sidecar. This is the primary text the non-technical view renders on UC cards, search results, subcategory lists, recently-added, and at the top of the UC detail panel. Existing non-empty values are preserved; pass `--force` to overwrite. CI enforces the `--check` step on every PR. Full authoring guide: [docs/grandma-explanations.md](docs/grandma-explanations.md).
 
-### Random “Splunk fortune” (fun)
-
-```bash
-python3 -m splunk_uc splunk-fortune
-```
-
-Prints a random use case from the catalog with a sample SPL line — like a fortune cookie for operators. Use `-n 3` for three picks.
-
 ### Customize Dashboard Text
 
 Edit `custom-text.js` to change hero text, roadmap labels, filter chip names, footer, and other UI strings. This file is never overwritten by the build.

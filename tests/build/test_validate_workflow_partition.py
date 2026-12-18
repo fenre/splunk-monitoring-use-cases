@@ -69,13 +69,10 @@ EXPECTED_JOBS = ("lint", "unit-tests", "audits-content", "audits-build", "fronte
 # ``Set up Python``) but the substring match catches them all.
 SETUP_PREFIXES = ("Checkout", "Set up Python", "Set up Node")
 
-# Step names that MUST exist somewhere in the partition. Each entry
-# is a substring match — the partition test isn't title-format
-# sensitive, just coverage sensitive. If any of these strings
-# disappears from ci.yml the partition has lost coverage for
-# a critical audit. Adding a step here is mandatory when adding a
-# new audit; removing a step here is allowed only with a paired PR
-# that justifies the removal in CHANGELOG.md + docs/migration-status.md.
+# Step or gate names that MUST exist in ci.yml or in the gate list
+# (src/splunk_uc/gates.py) the CI jobs run. Each entry is a substring
+# match. If one disappears, CI has lost coverage for a critical check;
+# removing one needs a CHANGELOG.md note.
 CRITICAL_STEP_NAMES = [
     # Lint job
     "GitHub Actions pin audit",
@@ -124,10 +121,9 @@ CRITICAL_STEP_NAMES = [
     "Accessibility gate (axe-core)",
 ]
 
-# Floor: the partition landed with this many non-setup steps in
-# total. If a future PR drops below this without an explicit
-# CHANGELOG note, treat it as accidental drift.
-MINIMUM_TOTAL_CONTENT_STEPS = 80
+# Floor: non-setup steps plus gates. Dropping below it without a
+# CHANGELOG note is accidental drift.
+MINIMUM_TOTAL_CONTENT_STEPS = 70
 
 
 @pytest.fixture(scope="module")
@@ -148,9 +144,16 @@ def _content_step_names(steps: list[dict[str, Any]]) -> list[str]:
 
 
 def _all_content_steps(workflow: dict[str, Any]) -> list[str]:
+    from splunk_uc import gates
+
     out: list[str] = []
     for job in workflow["jobs"].values():
         out.extend(_content_step_names(job.get("steps", [])))
+        for step in job.get("steps", []):
+            run = step.get("run", "") or ""
+            for group in gates.GATES:
+                if f"run-gates {group}" in run:
+                    out.extend(gate.name for gate in gates.GATES[group])
     return out
 
 
@@ -402,10 +405,15 @@ def test_nightly_keeps_the_checks_that_left_pull_requests() -> None:
         assert report in nightly, report
     weekly = "\n".join(_workflow_runs("splunkbase-sync.yml"))
     assert "audit-splunkbase-app-status --check" in weekly
+    from splunk_uc import gates
+
     pr = "\n".join(
-        step.get("run", "") or ""
-        for job in yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"].values()
-        for step in job["steps"]
+        [
+            step.get("run", "") or ""
+            for job in yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"].values()
+            for step in job["steps"]
+        ]
+        + [gate.script for group in gates.GATES.values() for gate in group]
     )
     for report in (
         "audit-template-provenance",

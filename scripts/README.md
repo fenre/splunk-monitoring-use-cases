@@ -11,8 +11,8 @@ make audit            # Run all audit checks
 make audit-structure  # UC JSON structure
 make audit-cim        # CIM ↔ SPL alignment
 make audit-links      # HTTP link checks (network)
-make inventory        # Regenerate data/inventory/
-make manifest         # Regenerate eventgen manifest
+PYTHONPATH=src python3 -m splunk_uc inventory-ucs --stats   # Regenerate data/inventory/
+python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   # Regenerate eventgen manifest
 ```
 
 ## Audits (CI-safe)

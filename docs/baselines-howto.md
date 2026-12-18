@@ -8,7 +8,7 @@ gets captured, what it covers, and how reviewers should use it during PR review.
 
 ```bash
 # Capture a fresh baseline at the current VERSION
-make baseline
+python3 tools/capture_baselines.py
 
 # Capture a baseline AND time `make build`
 python3 tools/capture_baselines.py --build

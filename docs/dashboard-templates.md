@@ -15,7 +15,7 @@ Generated output is **gitignored** (`dist/`). CI does not generate it.
 
 ```bash
 # Generate all dashboard pairs (~7,900 UCs)
-make generate-dashboards
+PYTHONPATH=src python3 -m splunk_uc generate-dashboards
 
 # Single UC
 PYTHONPATH=src python3 -m splunk_uc generate-dashboards --only UC-1.1.1
@@ -86,7 +86,7 @@ Other banned patterns (enforced by `audit-dashboards --check`):
 ## Validate after editing
 
 ```bash
-make generate-dashboards
+PYTHONPATH=src python3 -m splunk_uc generate-dashboards
 PYTHONPATH=src python3 -m splunk_uc generate-dashboards --check
 ```
 

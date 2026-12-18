@@ -14,6 +14,14 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **71 Makefile aliases, `splunk-fortune` and the retired
+  `md_from_json` stub.** Each removed target only ran one
+  `python -m splunk_uc` command; docs now show that command. The
+  Makefile keeps 32 targets: build, serve, audit, ci, test, the drift and
+  rollup targets, the release snapshot targets and the UC review
+  targets. `make audit-full` is gone: `make audit` runs the gates CI
+  runs. The two dead targets that called the deleted
+  `generate-phase2-*` commands go too.
 - **Historical working documents.** The v6.0 and v7.1 release reports,
   the phase-0 checkpoint, the feasibility-spike results, the build-parity
   migration report, the phase-6 hand-off, the F8 frontend-hardening
@@ -138,6 +146,16 @@ the release notes block in `index.html` by hand.
   surface (header Primer chip + footer).
 
 ### Changed
+
+- **One list of CI gates.** Every gate CI runs is listed once, in
+  `src/splunk_uc/gates.py`, in four groups: `lint`, `content`, `build`
+  and `frontend`. Each CI job runs its group in one step with
+  `python -m splunk_uc run-gates <group>`; the 29 steps of
+  `audits-content` become one. Every gate in a group runs even when an
+  earlier one fails, and the step fails at the end with the list of
+  failed gates. The commands are unchanged. `make audit` runs `lint` and
+  `content`, and `make ci` runs the drift mirror, the unit tests and all
+  four groups, so the local check is the CI check.
 
 - **Use-case links open the catalog detail panel.** Regulations hub
   rows, regulation rollups, category pages, and prerequisite chips

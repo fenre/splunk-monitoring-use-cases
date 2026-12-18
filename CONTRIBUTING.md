@@ -72,8 +72,8 @@ Optional: `mitreAttack`, `cimSpl`, `references`, `wave`, `prerequisiteUseCases`,
 
 ```bash
 make build                      # full site build
-make audit                      # core audit suite
-make sync-generated-check       # 14 cascade-generator drift gates (PR-2 umbrella)
+make audit                      # the lint and content gates CI runs
+make sync-generated-check       # cascade-generator drift gate
 PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 ```
 

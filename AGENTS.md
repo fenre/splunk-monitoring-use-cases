@@ -133,7 +133,7 @@ Workflow skills under [`.cursor/skills/`](.cursor/skills/). Start with
 
 ## CI gates
 
-All audits are in `.github/workflows/ci.yml`. Key steps:
+Every gate is listed once, in `GATES` in [`src/splunk_uc/gates.py`](src/splunk_uc/gates.py); each `ci.yml` job runs its group with `python -m splunk_uc run-gates <group>`, and `make ci` runs them all. Key gates:
 
 - UC ID uniqueness and permanent-identity ledger (`audit-uc-ids`, `data/id-ledger.json`; id, status, firstSeenVersion, and recorded history — the live content fingerprint is computed at build time and appended in `release.yml`)
 - UC identifier blast-radius guard (`audit-uc-id-migration-blast` — bulk remaps require a manifest)
@@ -164,24 +164,21 @@ All audits are in `.github/workflows/ci.yml`. Key steps:
 
 ```bash
 make build                                          # rebuild full site into dist/
-make audit                                          # run core audit checks
-make audit-full                                     # run ALL audit checks
-make test                                           # unit tests + build validation
+make audit                                          # run the lint and content gates CI runs
+make ci                                             # run what CI runs: drift, unit tests, every gate group
+make test                                           # unit tests (same command as CI)
 make sync-generated                                 # write-mode: run every cascade generator in dep-safe order
 make sync-generated-check                           # CI drift gate: same generators with --check (umbrella, ~30s)
-make audit-license-inventory                        # validate dependency licenses against allowlist
-make write-license-inventory                        # regenerate data/license-inventory.json baseline
 make audit-metrics-snapshot                         # ensure release-time metrics snapshot exists
 make snapshot-metrics                               # write data/metrics-history/<VERSION>.json from dist/metrics.json
 make stewardship-digest                             # generate dist/stewardship-digest.{json,md}
 make audit-reproducibility                          # two --reproducible builds must match (~90s)
 make audit-reproducibility-fast                     # single --reproducible build smoke (~30s)
-make audit-spl-references                           # validate macros / sourcetypes / datamodel paths in catalog SPL
-make audit-spl-references-build                     # rebuild data/spl-reference.local.json (local-only)
+PYTHONPATH=src python3 -m splunk_uc run-gates --list # every CI gate, by group (src/splunk_uc/gates.py)
+PYTHONPATH=src python3 -m splunk_uc audit-license-inventory --write # regenerate data/license-inventory.json
 make splunk-uc-help                                 # show the python -m splunk_uc CLI help
 PYTHONPATH=src python3 -m splunk_uc --help          # canonical splunk_uc dispatcher entry point (P6)
 PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations  # fill missing plain-language fields
-python3 -m splunk_uc splunk-fortune                   # random UC "fortune cookie"
 PYTHONPATH=src python3 -m splunk_uc audit-prerequisites --check  # validate implementation ordering
 PYTHONPATH=src python3 -m splunk_uc generate-equipment-app-map       # regenerate equipment slug → Splunkbase map
 PYTHONPATH=src python3 -m splunk_uc audit-equipment-app-map --check  # validate data/equipment-app-map.json

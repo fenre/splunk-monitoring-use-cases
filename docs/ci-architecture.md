@@ -10,7 +10,7 @@
 
 | Workflow                | Purpose                                            | Wall-clock | Trigger                |
 |-------------------------|----------------------------------------------------|-----------:|------------------------|
-| [`ci.yml`](#validate-yml-five-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~30 min | PR + push to `main` |
+| [`ci.yml`](#ciyml-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~5 min | PR + push to `main` |
 | [`release.yml`](#release-yml)          | Tag-driven release: SBOM, .spl, attestation.       | ~10 min    | tag `v*.*.*`           |
 | [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
 | [`splunkbase-sync.yml`](#splunkbase-sync-yml) | Refresh `data/splunkbase-catalog.json`.            | ~5 min     | weekly cron + manual   |
@@ -127,133 +127,44 @@ the audit is the source of truth).
 
 ## ci.yml (parallel jobs)
 
-The merge gate. PRs cannot merge until every required job in this
-workflow returns success. `lint`, `unit-tests` and `audits-content`
-start immediately. `audits-build` and `frontend` wait for the `build`
-job and download its `dist/` and `api/v1/` artifact instead of
-building the catalog again. Deploy waits only for `build`.
+The merge gate. `lint`, `unit-tests` and `audits-content` start
+immediately. `audits-build` and `frontend` wait for the `build` job and
+download its `dist/` and `api/v1/` artifact instead of building the
+catalog again. Deploy waits only for `build`.
 
-### Job 1: `lint` (~5 min budget)
+**The gates live in one list,** `GATES` in
+[`src/splunk_uc/gates.py`](../src/splunk_uc/gates.py), grouped by job.
+Each job runs its group in one step:
 
-Fast feedback. Stdlib-only Python + tiny `node -e` evaluations. No
-audit dependencies install. No `npm ci`.
+| Job | Step | Group |
+|---|---|---|
+| `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version triple |
+| `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, mapping ledger, evidence signatures |
+| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, URL freeze, Splunk Cloud compatibility, version matrix |
+| `frontend` | Frontend gates | `frontend`: non-technical view syntax, recommender and scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
 
-| Step                                         | Script / command                                    |
-|----------------------------------------------|-----------------------------------------------------|
-| GitHub Actions pin audit                     | `python3 -m splunk_uc audit-action-pins`                      |
-| Non-technical view JS syntax                 | `node -e` over `non-technical-view.js`              |
-| Docs-UC map JS syntax                        | `node -e` over `docs-uc-map.js`                     |
-| Version consistency                          | inline shell over `VERSION` ↔ `CHANGELOG.md` ↔ `index.html` |
+`python -m splunk_uc run-gates --list` prints every gate.
+`run-gates <group>` runs a group: every gate runs even when an earlier
+one fails, each gate's log is a collapsible group in the job log, and the
+step fails at the end with the list of gates that failed. `make audit`
+runs `lint` and `content`; `make ci` runs the drift mirror, the unit
+tests and all four groups.
 
-**When this job fails:** something fundamental is wrong with the
-PR's metadata, version triple, or supply-chain pins. Look at the
-job's first failing step — every step is independent.
-
-### Job 2a: `unit-tests` (~30 min budget)
-
-`pytest tests/build/ tests/scripts/ tests/splunk_uc/ -n auto`. Every
-test runs on fixtures: the job builds no catalogue and generates no
-rollups. The few tests that read the built catalogue run in
-`audits-build`. Coverage and its per-file budget
+`unit-tests` runs `pytest tests/build/ tests/scripts/ tests/splunk_uc/
+-n auto` on fixtures (also `make test`). Coverage and its per-file budget
 (`audit-coverage-budget` against
 [`data/baselines/coverage-v9.1.0.json`](../data/baselines/coverage-v9.1.0.json))
-run nightly in `build-reproducibility.yml`.
+run nightly in `build-reproducibility.yml`, with the content-quality
+counts that are reports rather than gates.
 
-### Job 2: `audits-content` (~25 min budget)
+**When a gate fails:** read its group in the job log, then run the
+gate's command locally (`make audit` covers lint and content). For the
+cascade drift gate run `make sync-generated && git add -A`. URL freeze
+failures usually mean a deliberate URL change — see
+[url-scheme.md](url-scheme.md).
 
-UC content audits. Reads sidecars and committed data only: no
-catalogue build, no rollups, no tests.
-
-- Per-UC structure (audit_uc_ids, audit_uc_structure, audit_spl_*,
-  audit_mitre_taxonomy, audit_monitoring_type, audit_cim_spl_alignment,
-  audit_known_fp, equipment app map, equipment model tags).
-- SPL reference validation. Pull requests check the changed use cases
-  (`--files`); pushes to `main` and changes to the vocabulary check the
-  whole catalogue.
-- UC text-quality blockers on the changed use cases
-  (`--max-blocker 0`). The full-catalogue major count is a nightly
-  report.
-- Compliance graph (audit_compliance_mappings, baseline drift guard,
-  regulation alignment).
-- Mapping ledger and regulatory change-watch.
-
-Content-quality counts that are not gates (text-quality majors,
-template provenance, content quality, SPL anti-patterns, byte budgets,
-file-size budgets) are written to the job summary of the nightly
-`build-reproducibility.yml` run. They never fail a run.
-
-**When this job fails:** consult the failing audit's `--help`. Most
-failures are a sidecar edit that broke a content rule.
-
-### Job 3: `audits-build` (~30 min budget)
-
-Downloads the catalog artifact. The `build` job is the one that runs `tools/build/build.py`.
-
-Sequence:
-
-1. Catalog schema validation and non-technical view sync.
-2. Tests that read the built catalogue (typed models, dashboard SPL).
-3. **Cascade-generator drift gate (umbrella)** — `make
-   sync-generated-check` runs every cascade generator with `--check`
-   in dependency-safe order (`generate-equipment-tags`,
-   `generate-grandma-explanations`,
-   `audit-prerequisites`, `audit-compliance-gaps`,
-   `audit-sandbox-validation`, `generate-evidence-packs`,
-   `generate-mapping-ledger`, the recommender app, `generate-backlinks`,
-   `generate-doc-references`). Local recovery: `make sync-generated &&
-   git add -A`.
-5. Story-layer Node smoke tests (`tools/audits/_phase3*_smoke.js` +
-   `_phase5_primer_smoke.js`).
-6. Post-build audits: URL freeze, quality metadata, Splunk Cloud
-   compatibility, Splunk version matrix.
-7. Package the recommender `.spl`.
-
-Artefact uploads:
-
-- `splunk-cloud-compat` — JSON of compat findings.
-- `splunk-apps` — the generated splunk-apps tree.
-- `splunk-uc-recommender-spl` — `.spl` + `.sha256` + `SHA256SUMS.txt`
-  + `splunk-apps-manifest.md`. Available on every push for manual
-  install testing without waiting for a release tag.
-
-**When this job fails:** the most common failure is a missing
-`make build` commit. The job's diff output names the offending
-files. URL freeze failures usually mean a deliberate URL change — see
-[url-scheme.md](url-scheme.md) for the URL stability contract.
-
-`generate-doc-references --check` can fail on a clean checkout even when
-those same markdown files look current: this job unpacks the build
-artifact first, which includes generated `docs/evidence-packs/`. The
-footer generator then adds **Related repository documents** links to
-evidence-pack pages. Local recovery: run `make build` (or download and
-unpack the PR's `catalog-dist` artifact), then `make sync-generated`,
-and commit any `docs/**/*.md` footer drift.
-
-### Job 4: `frontend` (~10 min budget)
-
-Render-tier and Phase 4.5 drift-guard tests. The Python `--check`
-halves of the Phase 4.5d/e/f gates run here too because they share
-the npm-installed Node deps.
-
-| Step                                              | Script / command                                |
-|---------------------------------------------------|-------------------------------------------------|
-| Recommender frontend unit tests                   | `node --test tests/recommender/match.test.mjs`  |
-| Phase 4.4 scorecard.html render test              | `node --test tests/scorecard/render.test.mjs`   |
-| Phase 4.5c sandbox validation Node drift guard    | `node --test tests/sandbox/validate.test.mjs`   |
-| Phase 4.5d ATT&CK simulation gate (Python)        | `scripts/simulate_controltest.py --check`       |
-| Phase 4.5d ATT&CK simulation Node drift guard     | `node --test tests/attack/simulate.test.mjs`    |
-| Phase 4.5e OSCAL round-trip gate (Python)         | `python3 -m splunk_uc audit-oscal-roundtrip --check`      |
-| Phase 4.5e OSCAL round-trip Node drift guard      | `node --test tests/oscal/roundtrip.test.mjs`    |
-| Phase 4.5f perf + a11y audit gate (Python)        | `python3 -m splunk_uc audit-perf-a11y --check`            |
-| Phase 4.5f perf + a11y Node drift guard           | `node --test tests/a11y/perfa11y.test.mjs`      |
-
-**When this job fails:** UI / render regression. The Node tests
-boot the inline `<script>` from the page under jsdom — most
-failures are a missing field in a JSON source feed (regenerate
-the upstream report) or an introduced XSS sink (innerHTML, eval,
-document.write). The Python `--check` halves diff against the
-committed `reports/*.json` — drift is usually a missed
-regeneration.
+`audits-build` also packages the recommender `.spl` and uploads it with
+the Splunk Cloud compatibility JSON and the `splunk-apps` tree.
 
 ## Composite: setup-python
 

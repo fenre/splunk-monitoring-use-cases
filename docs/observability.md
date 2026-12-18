@@ -38,7 +38,7 @@ python -m splunk_uc generate-observability-metrics --family freshness
 Makefile targets:
 
 ```bash
-make generate-observability-metrics
+PYTHONPATH=src python3 -m splunk_uc generate-observability-metrics
 ```
 
 ## Validate

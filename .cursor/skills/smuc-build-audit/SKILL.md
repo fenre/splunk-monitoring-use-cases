@@ -63,7 +63,7 @@ PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
 ## Full suite
 
 ```bash
-make audit-full   # long; use when unsure
+make ci   # long: drift, unit tests and every CI gate
 ```
 
 ## Never hand-edit

@@ -63,7 +63,7 @@ PYTHONPATH=src python3 -m splunk_uc generate-sarif --audit spl-grammar --limit 1
 PYTHONPATH=src python3 -m splunk_uc audit-sarif --check
 ```
 
-Makefile shortcuts: `make generate-sarif`, `make audit-sarif`.
+Commands: `python -m splunk_uc generate-sarif --out dist/sarif` and `python -m splunk_uc audit-sarif --check`.
 
 ## GitHub Code Scanning upload
 

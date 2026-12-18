@@ -1,39 +1,4 @@
-.PHONY: build serve clean clean-tree audit audit-full audit-cisco-coverage audit-ntv audit-structure \
-       audit-cim audit-links audit-perf audit-placeholders \
-       audit-mitre audit-gold audit-spl-duplicates audit-spl-grammar audit-ids \
-       audit-spl-hallucinations audit-spl-references audit-spl-references-build \
-	audit-spl-anti-patterns audit-splunk-cloud-compat audit-splunk-version-matrix audit-cost-coverage \
-       audit-monitoring-type audit-license-inventory \
-       write-license-inventory audit-metrics-snapshot snapshot-metrics \
-       audit-regulation-alignment audit-nis2-no-gap audit-no-kbf-coverage audit-oscal \
-       audit-regulatory-change-watch \
-	audit-compliance-gaps audit-compliance-mappings audit-evidence-signatures \
-	audit-vendor-changelog \
-	audit-openapi-drift audit-content-quality audit-exclusions-coverage \
-	audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate \
-	uc-review-status uc-review-calibrate-select uc-review-report \
-       audit-cisco-tag-evidence audit-escu-drilldown-spl \
-       audit-splunkbase-app-status \
-       stewardship-digest audit-reproducibility audit-reproducibility-fast \
-       baseline devcontainer-init \
-       generate-grandma-explanations \
-       generate-stewardship-digest generate-mapping-ledger \
-       generate-manifest-samples generate-equipment-tags \
-       generate-evidence-packs generate-evidence-signatures generate-api-surface \
-       generate-starter-packs audit-starter-packs \
-       generate-rag-chunks \
-	generate-alert-actions audit-alert-actions \
-	generate-dashboards \
-       generate-phase2-mini-categories generate-phase2-3-per-regulation \
-	generate-sarif \
-	audit-sarif \
-	generate-observability-metrics \
-       generate-backlinks generate-doc-references \
-       sync-generated sync-generated-check \
-       preflight preflight-check preflight-fast ci \
-       bootstrap _require-py311 \
-       splunk-uc splunk-uc-help \
-       inventory manifest test test-unit help
+.PHONY: _require-py311 bootstrap help build serve clean clean-tree audit audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate uc-review-status uc-review-calibrate-select uc-review-report audit-metrics-snapshot snapshot-metrics devcontainer-init stewardship-digest sync-generated sync-generated-check generate-published-rollups generate-api-v1 preflight preflight-fast preflight-check ci audit-reproducibility audit-reproducibility-fast splunk-uc-help test
 
 PYTHON ?= python3
 BUILD  := $(PYTHON) tools/build/build.py --out dist
@@ -99,127 +64,12 @@ clean: ## Remove dist/ and build artefacts
 clean-tree: ## Remove every local build-output directory (dist/, dist1/, dist2/, dist-*/, .build-tmp/)
 	rm -rf dist dist[0-9] dist-* .build-tmp
 
-# --- Audits (quick) ---
+# --- Gates ---
 
-audit: audit-structure audit-cim ## Run core audit checks
+audit: ## Run the lint and content gates CI runs (src/splunk_uc/gates.py)
+	$(SPLUNK_UC) run-gates lint content
 
-# --- Audits (comprehensive) ---
-
-audit-full: audit audit-placeholders audit-mitre audit-spl-duplicates audit-spl-grammar audit-spl-anti-patterns-check audit-ids audit-monitoring-type audit-exclusions-coverage audit-sarif audit-cost-coverage audit-vendor-changelog audit-cisco-tag-evidence audit-escu-drilldown-spl audit-splunkbase-app-status audit-cisco-coverage ## Run ALL audit checks
-
-audit-structure: ## Audit UC JSON structure (content/cat-*/UC-*.json)
-	$(SPLUNK_UC) audit-uc-structure --full
-
-audit-cim: ## Audit CIM ↔ SPL alignment
-	$(SPLUNK_UC) audit-cim-spl-alignment
-
-audit-links: ## Check HTTP(S) URLs in UC references (network required)
-	$(SPLUNK_UC) audit-links
-
-audit-perf: ## File size budgets (report) + accessibility gate
-	$(SPLUNK_UC) audit-perf-a11y
-
-audit-placeholders: ## Detect placeholder/scaffolded content
-	$(SPLUNK_UC) audit-placeholders
-
-audit-mitre: ## Validate MITRE ATT&CK taxonomy
-	$(SPLUNK_UC) audit-mitre-taxonomy
-
-audit-gold: ## Gold standard quality profile audit
-	$(SPLUNK_UC) audit-gold-profile-v2
-
-audit-ntv:
-	$(SPLUNK_UC) audit-non-technical-sync
-
-audit-spl-duplicates: ## Find duplicate SPL queries across UCs
-	$(SPLUNK_UC) audit-spl-duplicates
-
-audit-spl-grammar: ## Check SPL grammar issues
-	$(SPLUNK_UC) audit-spl-grammar
-
-audit-spl-hallucinations: ## Detect SPL hallucinations (unknown commands, bad CIM datasets)
-	$(SPLUNK_UC) audit-spl-hallucinations
-
-audit-spl-references: ## Validate SPL identifiers against curated vocabulary (HIGH gate)
-	$(SPLUNK_UC) audit-spl-references --check
-
-audit-cisco-coverage: ## Ratchet gate: Cisco portfolio capability coverage (data/cisco-coverage-baseline.json)
-	$(SPLUNK_UC) audit-cisco-coverage --check
-
-audit-spl-anti-patterns: ## Report SPL style/risk anti-patterns (writes dist/audits/)
-	$(SPLUNK_UC) audit-spl-anti-patterns
-
-audit-spl-anti-patterns-check: ## CI gate: fail on new high-severity SPL anti-patterns
-	$(SPLUNK_UC) audit-spl-anti-patterns --check --severity high --limit 2060
-
-audit-spl-references-build: ## Rebuild data/spl-reference.local.json from external/ corpora
-	$(PYTHON) -m tools.research.build_spl_reference
-
-audit-splunk-cloud-compat: ## Audit SPL + content packs for Splunk Cloud compatibility
-	$(SPLUNK_UC) audit-splunk-cloud-compat
-
-audit-splunk-version-matrix: ## Audit the 2-D Splunk-version compatibility matrix
-	$(SPLUNK_UC) audit-splunk-version-matrix --check
-
-audit-cost-coverage: ## Report cost.tier coverage (threshold ratchet for Lane N backfill)
-	$(SPLUNK_UC) audit-cost-coverage --check --threshold 0
-
-generate-backlinks: ## Refresh docs/backlinks.md (wiki "What links here" index)
-	$(PYTHON) scripts/generate_backlinks.py
-
-generate-doc-references: ## Refresh APA-style References footer + inline `[N]` markers on every doc
-	$(PYTHON) scripts/generate_doc_references.py
-
-audit-ids: ## Validate UC IDs (duplicates, category match, permanent-identity ledger)
-	$(SPLUNK_UC) audit-uc-ids
-
-audit-uc-id-migration-blast: ## Fail when bulk identifier changes lack a migration manifest
-	$(SPLUNK_UC) audit-uc-id-migration-blast --check
-
-audit-monitoring-type: ## Validate monitoringType values and MITRE consistency
-	$(SPLUNK_UC) audit-monitoring-type
-
-audit-regulation-alignment: ## Lint compliance[].regulation against data/regulations.json
-	$(SPLUNK_UC) audit-regulation-alignment
-
-audit-nis2-no-gap: ## Validate the NIS2 no-gap obligation matrix and per-UC traceability
-	$(SPLUNK_UC) audit-nis2-no-gap
-
-audit-no-kbf-coverage: ## Validate the NO KBF coverage matrix and per-UC traceability
-	$(SPLUNK_UC) audit-no-kbf-coverage
-
-audit-oscal: ## NIST OSCAL component-definition schema + canonical-byte gate
-	$(SPLUNK_UC) audit-oscal-roundtrip --check
-
-audit-regulatory-change-watch: ## Hermetic regulatory change-watch ledger audit (no network)
-	$(SPLUNK_UC) audit-regulatory-change-watch --check
-
-audit-vendor-changelog: ## Validate vendor changelogs (schema, freshness, UC impact advisory)
-	$(SPLUNK_UC) audit-vendor-changelog --check --max-age-days 180
-
-audit-cisco-tag-evidence: ## Fail when a cisco model tag has no producible sourcetype or CIM model
-	$(SPLUNK_UC) audit-cisco-tag-evidence --check
-
-audit-escu-drilldown-spl: ## Fail when a UC search is the ESCU risk drill-down
-	$(SPLUNK_UC) audit-escu-drilldown-spl --check
-
-audit-splunkbase-app-status: ## Fail when a cited Splunkbase app is missing, archived, or a different app
-	$(SPLUNK_UC) audit-splunkbase-app-status --check
-
-add-vendor-changelog-entry: ## Append an entry to data/vendor-changelog/<vendor>.json (pass CLI flags)
-	$(SPLUNK_UC) add-vendor-changelog-entry --help
-
-audit-compliance-gaps: ## Per-regulation clause-level gap analysis (--check ensures no drift)
-	$(SPLUNK_UC) audit-compliance-gaps --check
-
-audit-compliance-mappings: ## Validate compliance[] mappings + golden tuple gate + coverage metrics
-	$(SPLUNK_UC) audit-compliance-mappings
-
-audit-openapi-drift: ## Flag dist/api/ paths missing from openapi.yaml / api/v1/openapi.yaml
-	$(SPLUNK_UC) audit-openapi-drift
-
-audit-content-quality: ## Flag description==value, jargon in grandmaExplanation, broken fixtureRefs, description/value gaps
-	$(SPLUNK_UC) audit-content-quality
+# --- UC text review ---
 
 audit-text-quality: ## Deterministic UC text-quality pre-pass -> reports/uc-review/deterministic.jsonl
 	$(SPLUNK_UC) audit-text-quality
@@ -253,38 +103,11 @@ uc-review-calibrate-select: ## Write the stratified 150-UC calibration set
 uc-review-report: ## Roll the review ledger into summary.json, fix-queue.json, docs/uc-review-findings.md
 	$(SPLUNK_UC) generate-uc-review-report
 
-audit-gold-profile-v2: ## Gold-standard v2 audit (SPL provenance, KFP, suppressions)
-	$(SPLUNK_UC) audit-gold-profile-v2
-
-audit-prerequisites: ## Validate UC prerequisite graph (cycles, unknown IDs, wave monotonicity)
-	$(SPLUNK_UC) audit-prerequisites --check
-
-audit-exclusions-coverage: ## Report UC sidecars missing useful exclusions scope text
-	$(SPLUNK_UC) audit-exclusions-coverage --check --threshold 0
-
-audit-sandbox-validation: ## Audit sample-data/ fixture coverage and shape vs UC controlTest blocks
-	$(SPLUNK_UC) audit-sandbox-validation --check
-
-audit-mapping-ledger: ## Validate data/provenance/mapping-ledger.json (schema + hash chain + integrity)
-	$(SPLUNK_UC) audit-mapping-ledger
-
-audit-evidence-signatures: ## Audit dist/evidence manifests and evidence-pack signatures
-	$(SPLUNK_UC) audit-evidence-signatures --check
-
-audit-license-inventory: ## Validate dependency licenses against allowlist
-	$(SPLUNK_UC) audit-license-inventory --check
-
-write-license-inventory: ## Regenerate data/license-inventory.json baseline
-	$(SPLUNK_UC) audit-license-inventory --write
-
 audit-metrics-snapshot: ## Ensure release-time metrics snapshot exists
 	$(PYTHON) scripts/snapshot_metrics.py --check
 
 snapshot-metrics: ## Write data/metrics-history/<VERSION>.json from dist/metrics.json
 	$(PYTHON) scripts/snapshot_metrics.py --write
-
-baseline: ## Capture data/baselines/v<VERSION>.json (size/timing snapshot)
-	$(PYTHON) tools/capture_baselines.py
 
 devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/devcontainer.json postCreateCommand)
 	# Repo-overhaul plan §P11 (2026-05-13): single source of truth for
@@ -309,68 +132,9 @@ devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/de
 stewardship-digest: ## Generate dist/stewardship-digest.{json,md}
 	$(SPLUNK_UC) generate-stewardship-digest
 
-generate-grandma-explanations: ## Fill missing plain-language `grandmaExplanation` fields
-	$(SPLUNK_UC) generate-grandma-explanations
-
-generate-stewardship-digest: ## Alias for stewardship-digest (dispatcher verb name)
-	$(SPLUNK_UC) generate-stewardship-digest
-
-generate-rag-chunks: ## Build the RAG-ready chunked corpus under dist/rag/ (P17)
-	$(SPLUNK_UC) generate-rag-chunks
-
-generate-alert-actions: ## Emit per-UC SOAR + email alert action templates (Task H-4)
-	$(SPLUNK_UC) generate-alert-actions
-
-audit-alert-actions: ## Drift-guard alert-action golden fixtures (Task H-4)
-	$(SPLUNK_UC) generate-alert-actions --check --limit 20
-
-generate-dashboards: ## Emit per-UC Splunk dashboard scaffolds (Simple XML + Studio)
-	$(SPLUNK_UC) generate-dashboards
-
-generate-mapping-ledger: ## Regenerate data/provenance/mapping-ledger.json
-	$(SPLUNK_UC) generate-mapping-ledger
-
-generate-manifest-samples: ## Replay samples/manifest.json fixtures through HEC
-	$(SPLUNK_UC) generate-manifest-samples
-
-generate-equipment-tags: ## Strip stored equipment[]/equipmentModels[] (the build computes them)
-	$(SPLUNK_UC) generate-equipment-tags
-
-generate-evidence-packs: ## Build per-regulation evidence packs
-	$(SPLUNK_UC) generate-evidence-packs
-
-generate-evidence-signatures: ## Generate dist/evidence manifests (unsigned; workflow signs)
-	$(SPLUNK_UC) generate-evidence-signatures --all
-
-generate-api-surface: ## Regenerate api/v1/* static JSON surface
-	$(SPLUNK_UC) generate-api-surface
-
-generate-starter-packs: ## Build api/v1/starter-packs/* from data/starter-packs/
-	$(SPLUNK_UC) generate-starter-packs
-
-audit-starter-packs: ## Validate data/starter-packs/*.json (errors fail; warnings block publish)
-	$(SPLUNK_UC) audit-starter-packs --check
-
-generate-phase2-mini-categories: ## Phase 2.2 generator (cat-22.35-22.49 mini-category UCs)
-	$(SPLUNK_UC) generate-phase2-mini-categories
-
-generate-phase2-3-per-regulation: ## Phase 2.3 generator (per-regulation content fills)
-	$(SPLUNK_UC) generate-phase2-3-per-regulation
-
-generate-sarif: ## Emit SARIF 2.1.0 logs from dist/audits/*.json
-	$(SPLUNK_UC) generate-sarif --out dist/sarif
-
-audit-sarif: ## Validate SARIF logs emitted by generate-sarif
-	$(SPLUNK_UC) audit-sarif --check
-
-generate-observability-metrics: ## Emit dist/observability freshness/quality/coverage + catalogue.prom
-	$(SPLUNK_UC) generate-observability-metrics
-
 # --- Sync-generated umbrella (PR-2 lean-mode) ---
 #
-# Lean-mode PR-2 collapses 14 cascade-style per-generator `--check`
-# gates in `.github/workflows/validate.yml` into one umbrella drift
-# gate. `make sync-generated` runs every cascade generator in
+# One umbrella drift gate for the cascade-style generators. `make sync-generated` runs every cascade generator in
 # dependency-safe order; `make sync-generated-check` runs the same
 # set with `--check` flags (no writes, exits non-zero on any drift).
 #
@@ -387,9 +151,7 @@ generate-observability-metrics: ## Emit dist/observability freshness/quality/cov
 #   - `generate-api-surface --check` lives in audits-build because
 #     it depends on a fresh `make build`.
 #   - Pure structural / schema audits (`audit-mitre-taxonomy`,
-#     `audit-known-fp`, `audit-regulatory-change-watch`, etc.) keep
-#     their own CI steps because their failure messages carry
-#     useful per-domain context.
+#     `audit-known-fp`, etc.) run as gates in src/splunk_uc/gates.py.
 sync-generated: _require-py311 ## Run every cascade-style generator (write-mode) in dependency-safe order
 	@echo "==> [1/12] sidecar mutator: equipment-tags"
 	@$(SPLUNK_UC) generate-equipment-tags
@@ -598,30 +360,21 @@ preflight-check: _require-py311 ## CI-faithful drift mirror: fail if any committ
 	fi; \
 	echo "==> preflight-check: clean — safe to push"
 
-ci: _require-py311 ## Full local mirror of the validate.yml merge gate: drift + unit tests + content audits (~5-8 min)
-	# One command to reproduce the merge gate before pushing. Unlike
-	# ``preflight-check`` (drift-only, ~fast), ``make ci`` also runs the unit
-	# tests and the content-audit suite, so it mirrors all five validate.yml
-	# jobs (lint/audits-content/audits-build/mcp/frontend) as closely as a
-	# local run can. Like the un-masked CI drift gates, it runs every phase
-	# and aggregates failures instead of stopping at the first. Assumes a
-	# bootstrapped env (``make bootstrap`` installs pytest + audit extras).
+ci: _require-py311 ## Run what CI runs: drift, unit tests and every gate group (~5-8 min)
 	@set -e; failed=0; \
-	echo "==> make ci [1/3] drift mirror (preflight-check: build + cascade + api + reports + legacy)"; \
+	echo "==> make ci [1/3] drift (preflight-check: build + cascade + api + reports)"; \
 	$(MAKE) --no-print-directory preflight-check || failed=1; \
-	echo "==> make ci [2/3] unit tests (pytest tests/build)"; \
-	$(MAKE) --no-print-directory test-unit || failed=1; \
-	echo "==> make ci [3/3] content audits (audit-full)"; \
-	$(MAKE) --no-print-directory audit-full || failed=1; \
+	echo "==> make ci [2/3] unit tests"; \
+	$(MAKE) --no-print-directory test || failed=1; \
+	echo "==> make ci [3/3] gates (lint, content, build, frontend)"; \
+	$(SPLUNK_UC) run-gates lint content build frontend || failed=1; \
 	if [ $$failed -ne 0 ]; then \
 	  echo ""; \
-	  echo "FAIL: make ci found problems above (drift, tests, or audits)."; \
-	  echo "      This mirrors the validate.yml merge gate — fix before pushing."; \
-	  echo "      For stale generated artefacts specifically: run \`make preflight\`."; \
+	  echo "FAIL: make ci found problems above. For stale generated artefacts: make preflight"; \
 	  exit 1; \
 	fi; \
 	echo ""; \
-	echo "==> make ci: clean — local mirror of the merge gate is green"
+	echo "==> make ci: clean"
 
 audit-reproducibility: ## Two consecutive --reproducible builds must match (~90s)
 	$(SPLUNK_UC) audit-reproducibility
@@ -631,26 +384,10 @@ audit-reproducibility-fast: ## Single --reproducible build smoke (~30s)
 
 # --- splunk_uc dispatcher (P6) ---
 
-splunk-uc: ## Show the splunk_uc CLI help (alias for `splunk-uc-help`)
-	@$(SPLUNK_UC) --help
-
 splunk-uc-help: ## Show the splunk_uc CLI help
 	@$(SPLUNK_UC) --help
 
-# --- Data generation ---
-
-inventory: ## Regenerate data/inventory/ucs.json + ucs.csv
-	$(SPLUNK_UC) inventory-ucs --stats
-
-manifest: ## Regenerate eventgen_data/manifest-all.json
-	$(PYTHON) scripts/parse_uc_catalog.py --check --output eventgen_data/manifest-all.json
-
 # --- Tests ---
 
-test: test-unit build ## Run unit tests + build validation
-	@echo "Build succeeded — $(DIST)/ is up to date."
-	@test -f $(DIST)/api/catalog-index.json || (echo "FAIL: catalog-index.json missing" && exit 1)
-	@echo "All checks passed."
-
-test-unit: ## Run pytest unit tests for tools/build
-	$(PYTHON) -m pytest tests/build/ -v
+test: ## Run the unit tests CI runs
+	PYTHONPATH=src $(PYTHON) -m pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope -m "not nightly"

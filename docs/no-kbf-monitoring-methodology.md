@@ -53,8 +53,8 @@ make audit-regulation-alignment
 make audit-compliance-mappings
 make audit-compliance-gaps
 make audit-no-kbf-coverage
-make generate-evidence-packs
-make generate-api-surface
+PYTHONPATH=src python3 -m splunk_uc generate-evidence-packs
+PYTHONPATH=src python3 -m splunk_uc generate-api-surface
 ```
 
 ## No-overclaiming policy
