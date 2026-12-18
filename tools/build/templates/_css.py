@@ -1,9 +1,9 @@
-"""tools.build.templates._css — shared inline stylesheet for SSG pages.
+"""tools.build.templates._css — shared stylesheet for SSG pages.
 
-Inlined into every static page so it renders the moment the HTML
-arrives — no CSS round-trip, no FOUC, no JS dependency. Target ~5 KB
-raw / ~1.5 KB gzipped. The richer SPA bundle at
-``/assets/styles.<hash>.css`` is loaded only by ``/browse/``.
+Written once per build as ``/assets/page.<hash>.css`` and linked from
+every static page; inlining it repeated ~11 KB across 16k+ pages. The
+richer SPA bundle at ``/assets/styles.<hash>.css`` is loaded only by
+``/browse/``.
 
 Tokens use ``light-dark()`` so we don't need a JS theme switcher on
 static pages. The used scheme defaults to dark (``color-scheme: dark``)
@@ -15,6 +15,8 @@ emit; keep the two in sync when adding sections.
 """
 
 from __future__ import annotations
+
+import hashlib
 
 
 PAGE_CSS = """
@@ -211,3 +213,9 @@ ul.link-list a:hover { text-decoration: underline; }
 def page_css() -> str:
     """Return the page stylesheet as a single string (already minified-ish)."""
     return PAGE_CSS.strip()
+
+
+def page_css_filename() -> str:
+    """Return the content-hashed file name of the page stylesheet under ``assets/``."""
+    digest = hashlib.sha256(page_css().encode("utf-8")).hexdigest()[:10]
+    return f"page.{digest}.css"

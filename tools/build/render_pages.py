@@ -28,8 +28,9 @@ Threat model
 ------------
 Static pages are pure data — no inline ``<script>`` other than JSON-LD
 serialised through ``_helpers.jsonld_script`` which escapes ``</`` to
-neutralise tag-injection attempts. CSS is inlined from the trusted
-``templates/_css.py`` constant. Asset references are root-absolute so
+neutralise tag-injection attempts. CSS comes from the trusted
+``templates/_css.py`` constant, written once as ``assets/page.<hash>.css``
+and linked from every page. Asset references are root-absolute so
 the SPA at ``/browse/`` and the SSG pages share a single byte-pinned
 asset bundle.
 """
@@ -46,6 +47,7 @@ from typing import Any, Iterator
 
 from .parse_content import Catalog
 from .templates import (
+    _css,
     _helpers,
     category as t_category,
     landing as t_landing,
@@ -75,6 +77,9 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
         return
 
     ctx = _build_context(catalog, reproducible=reproducible)
+    assets_dir = out_dir / "assets"
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    (assets_dir / _css.page_css_filename()).write_text(_css.page_css(), encoding="utf-8")
     cat_slug_for = _build_slug_map(catalog)
     cat_name_for: dict[int, str] = {}
     for cat in catalog.categories:

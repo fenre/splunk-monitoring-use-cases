@@ -74,7 +74,7 @@ def render_html(
         _helpers.jsonld_breadcrumb(breadcrumbs),
     )
 
-    css = _css.page_css()
+    css_href = _helpers.attr(_helpers.asset_url(_css.page_css_filename(), ctx.site_url))
     asset_styles = _helpers.asset_url(ctx.asset_styles, ctx.site_url) if ctx.asset_styles else ""
     extra_link = (
         f'<link rel="prefetch" href="{_helpers.attr(asset_styles)}" as="style">'
@@ -89,7 +89,7 @@ def render_html(
         og_url=_helpers.attr(f"{ctx.site_url}/"),
         og_image=_helpers.attr(f"{ctx.site_url}/og-image-1200.png"),
         site_name=_helpers.attr(ctx.site_name),
-        css=css,
+        css_href=css_href,
         extra_link=extra_link,
         site_short=_helpers.escape(ctx.site_short),
         site_root=_helpers.attr(ctx.site_url),
@@ -299,7 +299,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>{css}</style>
+<link rel="stylesheet" href="{css_href}">
 {extra_link}
 {jsonld}
 </head>
