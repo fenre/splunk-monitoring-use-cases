@@ -10,8 +10,8 @@ Checks performed:
 3. ``generic-suffix-model`` — no ``equipmentModels[]`` compounds or registry
    model ids end with the ``_generic`` suffix.
 4. ``equipment-missing-from-groups`` — every registry entry with
-   ``kind=equipment`` appears in ``tools/data-sizing/mapping.js``
-   ``EQUIPMENT_GROUPS``.
+   ``kind=equipment`` appears in ``EQUIPMENT_GROUPS`` in
+   ``src/scripts/01-state.js`` (the equipment picker's category view).
 5. ``vendor-spelling-inconsistent`` — registry entries sharing the same
    normalized vendor name use one canonical spelling.
 
@@ -34,7 +34,7 @@ from typing import Any
 from splunk_uc.audits._uc_walk import get_list_field, iter_uc_sidecars, uc_label
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MAPPING_JS = REPO_ROOT / "tools" / "data-sizing" / "mapping.js"
+GROUPS_JS = REPO_ROOT / "src" / "scripts" / "01-state.js"
 _SCRIPTS_DIR = REPO_ROOT / "scripts"
 _TOOLS_DIR = REPO_ROOT / "tools"
 
@@ -71,12 +71,11 @@ def _load_registry() -> tuple[set[str], set[str], list[dict[str, Any]]]:
     return equipment_ids, compounds, entries
 
 
-def parse_equipment_group_ids(mapping_text: str) -> set[str]:
-    """Extract equipment ids referenced by ``window.EQUIPMENT_GROUPS``."""
-    marker = "window.EQUIPMENT_GROUPS = ["
-    start = mapping_text.index(marker)
-    end = mapping_text.index("window.DSA_EQUIPMENT_MAP", start)
-    block = mapping_text[start:end]
+def parse_equipment_group_ids(script_text: str) -> set[str]:
+    """Extract equipment ids referenced by ``var EQUIPMENT_GROUPS``."""
+    start = script_text.index("var EQUIPMENT_GROUPS = [")
+    end = script_text.index("];", start)
+    block = script_text[start:end]
     ids: set[str] = set()
     for match in _GROUP_IDS_RE.finditer(block):
         ids.update(re.findall(r"'([^']+)'", match.group(1)))
@@ -101,7 +100,7 @@ def audit_registry(entries: list[dict[str, Any]], group_ids: set[str]) -> list[F
                     kind="equipment-missing-from-groups",
                     message=(
                         f"registry entry {eq_id!r} has kind=equipment but is absent "
-                        f"from tools/data-sizing/mapping.js EQUIPMENT_GROUPS"
+                        f"from EQUIPMENT_GROUPS in src/scripts/01-state.js"
                     ),
                 )
             )
@@ -197,8 +196,7 @@ def audit_sidecars(
 
 def run_audit() -> list[Finding]:
     equipment_ids, compounds, entries = _load_registry()
-    mapping_text = MAPPING_JS.read_text(encoding="utf-8")
-    group_ids = parse_equipment_group_ids(mapping_text)
+    group_ids = parse_equipment_group_ids(GROUPS_JS.read_text(encoding="utf-8"))
     findings = audit_registry(entries, group_ids)
     findings.extend(audit_sidecars(equipment_ids, compounds))
     return findings

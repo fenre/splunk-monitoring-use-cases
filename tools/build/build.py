@@ -316,24 +316,6 @@ def _copy_project_assets(out: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dst)
 
-    # Companion tools that ship as public content.
-    for tool_rel in _COMPANION_TOOLS:
-        src = PROJECT_ROOT / Path(tool_rel)
-        if not src.exists() or not src.is_dir():
-            continue
-        for path in src.rglob("*"):
-            if path.is_dir():
-                continue
-            rel_to_tool = path.relative_to(src)
-            if any(part in skip_dirs for part in rel_to_tool.parts):
-                continue
-            if path.suffix in skip_extensions:
-                continue
-            rel = path.relative_to(PROJECT_ROOT)
-            dst = out / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, dst)
-
 
 _PROJECT_STATIC_FILES = (
     "index.html",
@@ -392,9 +374,6 @@ _PROJECT_CONTENT_DIRS = (
     "embed",
     "vendor",
 )
-
-_COMPANION_TOOLS = ("tools/data-sizing",)
-
 
 def _looks_like_ssg_landing(path: Path) -> bool:
     """Detect the SSG landing page at dist/index.html via a small fingerprint.
@@ -561,9 +540,8 @@ def _inject_base_path_config(html: str, base_path: str) -> str:
     (e.g. ``/splunk-monitoring-use-cases``), so the overrides are needed.
 
     Also exposes ``window.__SITE_BASE_PATH`` so SPA code that builds
-    links programmatically (e.g. ``window.open`` into the companion
-    Data Sizing Tool under ``/tools/data-sizing/``) can produce a
-    root-absolute URL that survives being served from ``/browse/``.
+    links programmatically can produce a root-absolute URL that
+    survives being served from ``/browse/``.
     """
     if not base_path:
         return html
@@ -636,13 +614,6 @@ _TOPLEVEL_FILE_REWRITES = (
     re.compile(r'href="(og-image(?:-\d+)?\.png)"'),
     re.compile(r'href="(docs\.html)"'),
     re.compile(r'href="(guide-reader\.html[^"]*)"'),
-    # Legacy nested scripts and links shipped under tools/data-sizing/.
-    # Covers both the <script src="..."> bootstrap include and the
-    # "Data Sizing Tool" <a href="..."> in the footer / help text, so
-    # the /browse/ copy resolves them to the GitHub Pages base path
-    # instead of /browse/tools/... (which 404s).
-    re.compile(r'src="(tools/data-sizing/[^"#?]+)"'),
-    re.compile(r'href="(tools/data-sizing/[^"#?]+)"'),
 )
 
 

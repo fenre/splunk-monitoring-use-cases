@@ -15,18 +15,18 @@ from splunk_uc.audits import _uc_walk
 def fake_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "tools" / "data-sizing").mkdir(parents=True)
+    (repo / "src" / "scripts").mkdir(parents=True)
     (repo / "content" / "cat-01-test").mkdir(parents=True)
 
-    mapping = """window.EQUIPMENT_GROUPS = [
-  { name: 'Test', ids: ['paloalto', 'missing_from_registry'] },
+    state = """var EQUIPMENT_GROUPS = [
+  { name: 'Test', ids: ['paloalto', 'missing_from_registry'] }
 ];
-window.DSA_EQUIPMENT_MAP = {};
+var SI = {};
 """
-    (repo / "tools" / "data-sizing" / "mapping.js").write_text(mapping, encoding="utf-8")
+    (repo / "src" / "scripts" / "01-state.js").write_text(state, encoding="utf-8")
 
     monkeypatch.setattr(em, "REPO_ROOT", repo)
-    monkeypatch.setattr(em, "MAPPING_JS", repo / "tools" / "data-sizing" / "mapping.js")
+    monkeypatch.setattr(em, "GROUPS_JS", repo / "src" / "scripts" / "01-state.js")
     monkeypatch.setattr(_uc_walk, "REPO", repo)
     monkeypatch.setattr(_uc_walk, "CONTENT", repo / "content")
 
@@ -60,12 +60,12 @@ def _write_sidecar(repo: Path, payload: dict[str, object]) -> None:
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
-def test_parse_equipment_group_ids_reads_mapping_js() -> None:
-    text = """window.EQUIPMENT_GROUPS = [
+def test_parse_equipment_group_ids_reads_the_state_script() -> None:
+    text = """var EQUIPMENT_GROUPS = [
   { name: 'A', ids: ['linux','windows'] },
-  { name: 'B', ids: ['paloalto'] },
+  { name: 'B', ids: ['paloalto'] }
 ];
-window.DSA_EQUIPMENT_MAP = { "linux": [] };
+var OTHER = [{ ids: ['not_a_group'] }];
 """
     assert em.parse_equipment_group_ids(text) == {"linux", "windows", "paloalto"}
 
@@ -129,9 +129,9 @@ def test_main_passes_when_clean(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(em, "audit_sidecars", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(em, "parse_equipment_group_ids", lambda _text: {"paloalto"})
 
-    class _MappingPath:
+    class _StatePath:
         def read_text(self, encoding: str = "utf-8") -> str:
-            return "window.EQUIPMENT_GROUPS = [];\nwindow.DSA_EQUIPMENT_MAP = {};"
+            return "var EQUIPMENT_GROUPS = [];\n"
 
-    monkeypatch.setattr(em, "MAPPING_JS", _MappingPath())
+    monkeypatch.setattr(em, "GROUPS_JS", _StatePath())
     assert em.main(["--check"]) == 0

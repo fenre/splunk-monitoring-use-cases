@@ -6,11 +6,9 @@ Builds ``data/equipment-app-map.json`` for every registry entry with
 
 * Matches ``SPLUNK_TAS`` / ``SPLUNK_APPS`` from ``tools/build/enrichment.py``
   against the equipment's ``tas`` patterns.
-* Pulls ``dsaSourceIds`` from ``tools/data-sizing/mapping.js``
-  (``DSA_EQUIPMENT_MAP``).
 * Keeps only Splunkbase app ids that UC sidecars corroborate (equipment tag
-  + Splunkbase reference in the same sidecar). When no app is corroborated,
-  emits an ingest-only entry (``dsaSourceIds`` only).
+  + Splunkbase reference in the same sidecar). A slug with no corroborated
+  app gets no entry; the picker shows ingest guidance for it.
 
 Gated by ``python3 -m splunk_uc audit-equipment-app-map --check``.
 
@@ -41,19 +39,12 @@ MAP_PATH = REPO_ROOT / "data" / "equipment-app-map.json"
 ENRICHMENT_PATH = REPO_ROOT / "tools" / "build" / "enrichment.py"
 CATALOG_PATH = REPO_ROOT / "data" / "splunkbase-catalog.json"
 OVERRIDES_PATH = REPO_ROOT / "data" / "splunkbase-catalog-overrides.json"
-DSA_MAPPING = REPO_ROOT / "tools" / "data-sizing" / "mapping.js"
 _SCHEMA_REF = "../schemas/equipment-app-map.schema.json"
 
 SPLUNKBASE_ID_RE = re.compile(
     r"(?:Splunkbase\s+|splunkbase\.splunk\.com/app/)(\d{2,6})",
     re.IGNORECASE,
 )
-
-# Slugs absent from DSA_EQUIPMENT_MAP but still needing ingest-only coverage.
-_DSA_FALLBACK: dict[str, list[str]] = {
-    "alibaba": ["dsa_it_cloud_iaas"],
-    "openshift": ["dsa_it_cloud_iaas"],
-}
 
 _PREMIUM_APP_IDS = frozenset({"2686"})
 _OPTIONAL_APP_IDS = frozenset({"2686", "5709"})
@@ -121,30 +112,6 @@ def _load_catalog() -> dict[str, dict[str, Any]]:
     return merged
 
 
-def _load_dsa_equipment_map() -> dict[str, list[str]]:
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            "global.window = {};"
-            f"require({json.dumps(str(DSA_MAPPING))});"
-            "process.stdout.write(JSON.stringify(window.DSA_EQUIPMENT_MAP));",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        cwd=str(REPO_ROOT),
-    )
-    payload = json.loads(proc.stdout)
-    if not isinstance(payload, dict):
-        raise ValueError("DSA_EQUIPMENT_MAP did not parse to an object")
-    out: dict[str, list[str]] = {}
-    for slug, ids in payload.items():
-        if isinstance(slug, str) and isinstance(ids, list):
-            out[slug] = [str(item) for item in ids if isinstance(item, str) and item]
-    return out
-
-
 def _equipment_patterns(eq: dict[str, Any]) -> list[str]:
     patterns = [str(p).lower() for p in eq.get("tas") or []]
     for model in eq.get("models") or []:
@@ -209,11 +176,6 @@ def build_corroboration_index() -> Counter[tuple[str, str]]:
     return counts
 
 
-def _dsa_source_ids(slug: str, dsa_map: dict[str, list[str]]) -> list[str]:
-    ids = list(dict.fromkeys(dsa_map.get(slug) or _DSA_FALLBACK.get(slug, [])))
-    return ids
-
-
 def _build_app_refs(
     corroborated_ids: list[str],
     catalog: dict[str, dict[str, Any]],
@@ -254,7 +216,6 @@ def _build_app_refs(
 def generate_map() -> dict[str, Any]:
     enrichment = _load_enrichment_module()
     catalog = _load_catalog()
-    dsa_map = _load_dsa_equipment_map()
     corroboration = build_corroboration_index()
 
     equipment = sorted(
@@ -276,22 +237,12 @@ def generate_map() -> dict[str, Any]:
             for app_id in candidate_ids
             if corroboration.get((slug, app_id), 0) > 0 and app_id in catalog
         )
-        dsa_ids = _dsa_source_ids(slug, dsa_map)
-
-        entry: dict[str, Any] = {}
         if corroborated_ids:
-            entry["apps"] = _build_app_refs(corroborated_ids, catalog, enrichment)
-        if dsa_ids:
-            entry["dsaSourceIds"] = dsa_ids
-        if not entry.get("apps") and not entry.get("dsaSourceIds"):
-            raise RuntimeError(
-                f"{slug}: no corroborated Splunkbase apps and no DSA source ids"
-            )
-        entries[slug] = entry
+            entries[slug] = {"apps": _build_app_refs(corroborated_ids, catalog, enrichment)}
 
     return {
         "$schema": _SCHEMA_REF,
-        "version": "1.0.0",
+        "version": "2.0.0",
         "generatedAt": _deterministic_timestamp(),
         "entries": entries,
     }
@@ -327,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         generated = generate_map()
-    except (OSError, json.JSONDecodeError, subprocess.CalledProcessError, ValueError) as exc:
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"[generate-equipment-app-map] ERROR: {exc}", file=sys.stderr)
         return 2
 

@@ -14,6 +14,19 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **The Data Sizing Assessment tool (`tools/data-sizing/`) and its
+  catalog hand-offs.** The site no longer publishes `/tools/data-sizing/`.
+  The catalog loses what only fed the tool: the use-case checkboxes
+  and the sizing tray at the bottom of the page, the **Estimate
+  Sizing** button and the data-source counts in **My Equipment**, the
+  footer link, and the help section. The equipment picker keeps its
+  category groups, which now live in `src/scripts/01-state.js`.
+  `data/equipment-app-map.json` (schema 2.0.0) and
+  `/api/v1/equipment/*.json` drop `dsaSourceIds`; equipment without a
+  corroborated Splunkbase app has no app-map entry and shows ingest
+  guidance in the picker. CI drops the `data-sizing-catalogue` job. The
+  tool, its docs and the removed hand-off code are parked on the
+  `incoming/catalog-extras` branch of Project FOCUS.
 - **The MCP server (`mcp/`, package `splunk-uc-mcp`).** It moved out of
   the catalog to the `incoming/catalog-extras` branch of Project FOCUS,
   with `docs/mcp-server.md`. CI drops the `mcp` job, the

@@ -255,7 +255,7 @@ the RFC process for breaking changes.
   Pages. CDN front, custom domain, and analytics are opt-in.
 * No login/auth/server-side state. Read-only static site.
 * No change to existing Splunk app sources (`splunk-apps/`, `ta/`,
-  `dashboards/`, `tools/data-sizing/`) other than where they read the catalog from.
+  `dashboards/`) other than where they read the catalog from.
 
 ## Forward-looking work
 

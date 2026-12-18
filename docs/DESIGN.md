@@ -377,7 +377,6 @@ Renders also include:
 
 | Path | Purpose |
 |---|---|
-| [`tools/data-sizing/`](../tools/data-sizing/) | Data Sizing Assessment — ingest volume estimator, standalone static app, cross-linked to UCs |
 | `dashboards/` (gitignored) | Splunk Dashboard Studio JSON exports with synthetic `makeresults` data; importable into a live Splunk instance. Generated locally, not tracked. |
 | [`eventgen_data/`](../eventgen_data/) | Sample events + manifest for driving Cribl Stream Datagen / Splunk HEC against representative UCs |
 | [`tools/`](../tools/) | Generic standalone utilities that don't belong in `scripts/` |

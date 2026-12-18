@@ -7,8 +7,7 @@ Validates ``data/equipment-app-map.json`` against
 * Splunkbase ids resolve in ``data/splunkbase-catalog.json`` (merged with
   overrides) and ``displayName`` matches the catalog entry exactly.
 * Equipment slugs resolve in ``EQUIPMENT`` with ``kind=equipment``.
-* ``dsaSourceIds`` resolve in ``tools/data-sizing/ot-data-sources.js``.
-* Every entry has at least one of ``apps[]`` or ``dsaSourceIds[]``.
+* Every entry has at least one app.
 * Corroboration: every ``(equipment slug, app id)`` pair must be supported by
   at least one UC sidecar that tags the equipment and references the app.
 
@@ -23,7 +22,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -36,7 +34,6 @@ MAP_PATH = REPO_ROOT / "data" / "equipment-app-map.json"
 SCHEMA_PATH = REPO_ROOT / "schemas" / "equipment-app-map.schema.json"
 CATALOG_PATH = REPO_ROOT / "data" / "splunkbase-catalog.json"
 OVERRIDES_PATH = REPO_ROOT / "data" / "splunkbase-catalog-overrides.json"
-DSA_CATALOGUE = REPO_ROOT / "tools" / "data-sizing" / "ot-data-sources.js"
 _SCRIPTS_DIR = REPO_ROOT / "scripts"
 _TOOLS_DIR = REPO_ROOT / "tools"
 
@@ -81,29 +78,6 @@ def _load_catalog() -> dict[str, dict[str, Any]]:
         else:
             apps[str(key)] = dict(entry)
     return apps
-
-
-def _load_dsa_source_ids() -> set[str]:
-    """Extract ``OT_DATA_SOURCES[].id`` values from the DSA catalogue."""
-    if not DSA_CATALOGUE.is_file():
-        raise FileNotFoundError(f"DSA catalogue not found: {DSA_CATALOGUE}")
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            "global.window = {};"
-            f"require({json.dumps(str(DSA_CATALOGUE))});"
-            "process.stdout.write(JSON.stringify("
-            "global.window.OT_DATA_SOURCES.map((s) => s.id)));",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    payload = json.loads(proc.stdout)
-    if not isinstance(payload, list):
-        raise ValueError("OT_DATA_SOURCES did not parse to a list")
-    return {str(item) for item in payload}
 
 
 def _validate_schema(document: dict[str, Any]) -> list[str]:
@@ -163,7 +137,6 @@ def audit_map(
     *,
     catalog: dict[str, dict[str, Any]],
     equipment_kinds: dict[str, str],
-    dsa_ids: set[str],
     corroboration: Counter[tuple[str, str]],
 ) -> list[str]:
     errors: list[str] = []
@@ -186,13 +159,8 @@ def audit_map(
             )
 
         apps = entry.get("apps") or []
-        dsa_source_ids = entry.get("dsaSourceIds") or []
-        if not apps and not dsa_source_ids:
-            errors.append(f"{slug}: requires at least one app or dsaSourceId")
-
-        for dsa_id in dsa_source_ids:
-            if dsa_id not in dsa_ids:
-                errors.append(f"{slug}: unknown dsaSourceId {dsa_id!r}")
+        if not apps:
+            errors.append(f"{slug}: requires at least one app")
 
         for app in apps:
             if not isinstance(app, dict):
@@ -227,14 +195,12 @@ def run_audit() -> list[str]:
 
     catalog = _load_catalog()
     equipment_kinds = _load_equipment_slugs()
-    dsa_ids = _load_dsa_source_ids()
     corroboration = build_corroboration_index()
     errors.extend(
         audit_map(
             document,
             catalog=catalog,
             equipment_kinds=equipment_kinds,
-            dsa_ids=dsa_ids,
             corroboration=corroboration,
         )
     )
@@ -254,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         errors = run_audit()
-    except (OSError, json.JSONDecodeError, subprocess.CalledProcessError, ValueError) as exc:
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"[equipment-app-map] ERROR: {exc}", file=sys.stderr)
         return 2
 

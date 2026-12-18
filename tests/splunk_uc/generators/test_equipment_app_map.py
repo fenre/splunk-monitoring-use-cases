@@ -47,7 +47,6 @@ def test_generator_output_passes_audit() -> None:
             generated,
             catalog=audit._load_catalog(),
             equipment_kinds=audit._load_equipment_slugs(),
-            dsa_ids=audit._load_dsa_source_ids(),
             corroboration=audit.build_corroboration_index(),
         )
     )

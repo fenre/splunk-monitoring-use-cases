@@ -287,18 +287,6 @@ class TestRewriteRelativeRefsToRootAbs:
         assert 'href="/content/cat-01.md"' in out
         assert 'href="/schemas/uc.json"' in out
 
-    def test_rewrites_companion_tool_refs(self):
-        # The path regex requires at least one non-"/#/? char after the
-        # prefix so a bare ``tools/data-sizing/`` does NOT match — use
-        # a fully qualified subpath instead.
-        html = (
-            '<script src="tools/data-sizing/index.js"></script>'
-            '<a href="tools/data-sizing/index.html">Data Sizing</a>'
-        )
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="/x")
-        assert 'src="/x/tools/data-sizing/index.js"' in out
-        assert 'href="/x/tools/data-sizing/index.html"' in out
-
     def test_rewrites_top_level_files(self):
         html = (
             '<script src="non-technical-view.js"></script>'
@@ -674,37 +662,6 @@ class TestCopyProjectAssets:
         out = tmp_path / "dist"
         out.mkdir()
         build_mod._copy_project_assets(out)  # no exception = pass
-
-    def test_copies_companion_tools(self, tmp_path: Path, monkeypatch):
-        fake_root = tmp_path / "fake_project"
-        fake_root.mkdir()
-        (fake_root / "tools" / "data-sizing").mkdir(parents=True)
-        (fake_root / "tools" / "data-sizing" / "index.html").write_text(
-            "<html>data sizing</html>", encoding="utf-8"
-        )
-        # Subdirectory inside companion tool (exercises line 303 — the
-        # is_dir() continue in the COMPANION_TOOLS loop).
-        nested = fake_root / "tools" / "data-sizing" / "css"
-        nested.mkdir()
-        (nested / "style.css").write_text("/* css */", encoding="utf-8")
-        # Skipped directory inside companion tool (line 306).
-        skip = fake_root / "tools" / "data-sizing" / "__pycache__"
-        skip.mkdir()
-        (skip / "cache.pyc").write_text("byte code", encoding="utf-8")
-        # Skipped extension inside companion tool (line 308).
-        (fake_root / "tools" / "data-sizing" / "tmp.pyc").write_text(
-            "byte code", encoding="utf-8"
-        )
-        monkeypatch.setattr(build_mod, "PROJECT_ROOT", fake_root)
-        out = tmp_path / "dist"
-        out.mkdir()
-        build_mod._copy_project_assets(out)
-        assert (out / "tools" / "data-sizing" / "index.html").exists()
-        # Subdirectory copied normally.
-        assert (out / "tools" / "data-sizing" / "css" / "style.css").exists()
-        # Skip-list paths not copied.
-        assert not (out / "tools" / "data-sizing" / "__pycache__").exists()
-        assert not (out / "tools" / "data-sizing" / "tmp.pyc").exists()
 
 
 class TestStagePublicSkipsDirectories:

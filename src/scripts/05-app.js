@@ -341,7 +341,7 @@ function _invRenderAppsPanel() {
   var ingestOnly = [];
   selected.forEach(function(eqId) {
     var entry = _invAppEntry(eqId);
-    if (!entry) {
+    if (!entry || !Array.isArray(entry.apps) || !entry.apps.length) {
       ingestOnly.push(eqId);
       return;
     }
@@ -353,9 +353,6 @@ function _invRenderAppsPanel() {
         seen.add(key);
         apps.push(app);
       });
-    }
-    if ((!entry.apps || !entry.apps.length) && Array.isArray(entry.dsaSourceIds) && entry.dsaSourceIds.length) {
-      ingestOnly.push(eqId);
     }
   });
   apps.sort(function(a, b) {
@@ -388,8 +385,7 @@ function _invRenderAppsPanel() {
   if (ingestOnly.length) {
     html += '<div class="inv-ingest-guidance">'
       + '<div class="inv-ingest-title">Ingest guidance</div>'
-      + '<p>For equipment without a curated TA mapping, collect logs with a universal forwarder, HEC, or syslog and route through an index pipeline. Open the Data Sizing tool for source-level volume estimates.</p>'
-      + '<button type="button" class="inv-btn" onclick="launchDSAFromInventory()">Open Data Sizing</button>'
+      + '<p>For equipment without a curated TA mapping, collect logs with a universal forwarder, HEC, or syslog and route through an index pipeline.</p>'
       + '</div>';
   }
   panel.innerHTML = html;
@@ -426,10 +422,6 @@ function _invComputeUCCounts() {
     (e.uc.e || []).forEach(function(eid) { _invUCCounts[eid] = (_invUCCounts[eid] || 0) + 1; });
     (e.uc.em || []).forEach(function(mid) { _invUCCounts[mid] = (_invUCCounts[mid] || 0) + 1; });
   });
-}
-function _invDsaCount(id) {
-  var m = window.DSA_EQUIPMENT_MAP;
-  return (m && m[id]) ? m[id].filter(function(s) { return s; }).length : 0;
 }
 function _invBuildBody(filterText) {
   var ft = (filterText || '').toLowerCase().trim();
@@ -468,7 +460,6 @@ function _invBuildBody(filterText) {
       + '<div class="inv-items" data-grp-items="' + gi + '">';
     items.forEach(function(it) {
       var checked = _invTempSelections.has(it.eq.id);
-      var dsaCnt = _invDsaCount(it.eq.id);
       var ucCnt = _invUCCounts[it.eq.id] || 0;
       var modelCnt = it.eq.models ? it.eq.models.length : 0;
       var appCnt = _invAppCount(it.eq.id);
@@ -479,7 +470,6 @@ function _invBuildBody(filterText) {
         + '<div class="inv-card-meta">';
       if (ucCnt > 0) html += '<button type="button" class="inv-card-tag ucs inv-uc-link" onclick="event.stopPropagation();filterByEquipmentFromPicker(\'' + it.eq.id + '\', event)">' + ucCnt + ' use case' + (ucCnt !== 1 ? 's' : '') + '</button>';
       if (appCnt > 0) html += '<span class="inv-card-tag apps">' + appCnt + ' app' + (appCnt !== 1 ? 's' : '') + '</span>';
-      if (dsaCnt > 0) html += '<span class="inv-card-tag dsa">' + dsaCnt + ' data source' + (dsaCnt !== 1 ? 's' : '') + '</span>';
       if (modelCnt > 0) html += '<span class="inv-card-tag models">' + modelCnt + ' model' + (modelCnt !== 1 ? 's' : '') + '</span>';
       html += '</div></div></div>';
       if (it.eq.models && it.modelMatches && it.modelMatches.length) {
@@ -487,14 +477,12 @@ function _invBuildBody(filterText) {
         it.modelMatches.forEach(function(m) {
           var mid = it.eq.id + '_' + m.id;
           var mc = _invTempSelections.has(mid);
-          var mDsa = _invDsaCount(mid);
           var mUc = _invUCCounts[mid] || 0;
           html += '<div class="inv-model-row"><label>'
             + '<input type="checkbox" data-inv-id="' + mid + '"' + (mc ? ' checked' : '') + ' onchange="invItemChg(this)">'
             + esc(m.label)
             + '</label>';
           if (mUc > 0) html += '<button type="button" class="inv-card-tag ucs inv-uc-link" onclick="event.stopPropagation();filterByEquipmentFromPicker(\'' + mid + '\', event)">' + mUc + ' UCs</button>';
-          if (mDsa > 0) html += '<span class="inv-card-tag dsa">' + mDsa + ' src</span>';
           html += '</div>';
         });
         html += '</div>';
@@ -514,12 +502,6 @@ function _invBuildBody(filterText) {
 function _invUpdateFooter() {
   var n = _invTempSelections.size;
   document.getElementById('inv-footer-count').textContent = n + ' selected';
-  var dsaTotal = 0;
-  _invTempSelections.forEach(function(id) { dsaTotal += _invDsaCount(id); });
-  var dsaEl = document.getElementById('inv-footer-dsa');
-  if (dsaEl) dsaEl.textContent = dsaTotal > 0 ? '(' + dsaTotal + ' data source' + (dsaTotal !== 1 ? 's' : '') + ' for sizing)' : '';
-  var btn = document.getElementById('inv-estimate-btn');
-  if (btn) btn.disabled = dsaTotal === 0;
   _invRenderAppsPanel();
 }
 function openInventoryModal() {
@@ -583,7 +565,6 @@ function applyInventory() {
   _resetEquipmentModelSelect(ms);
   if (mw) mw.style.display = 'none';
   closeInventoryModal();
-  _updateSizingTray();
   if (inventorySelections.length) ovGroupFilter = 'alluc';
   reRender();
 }
@@ -654,26 +635,6 @@ function _downloadBlob(blob, name) {
   document.body.appendChild(a); a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-}
-
-function _dataSizingURL(query) {
-  var base = window.__SITE_BASE_PATH || '';
-  var path = base + '/tools/data-sizing/index.html';
-  return query ? path + '?' + query : path;
-}
-
-function launchDSAFromInventory() {
-  var dsaSet = new Set();
-  var eqMap = window.DSA_EQUIPMENT_MAP || {};
-  _invTempSelections.forEach(function(eqId) {
-    var sources = eqMap[eqId];
-    if (sources) sources.forEach(function(s) { if (s) dsaSet.add(s); });
-  });
-  if (dsaSet.size === 0) return;
-  var params = ['sources=' + Array.from(dsaSet).join(',')];
-  var eqIds = Array.from(_invTempSelections);
-  if (eqIds.length) params.push('equipment=' + eqIds.join(','));
-  window.open(_dataSizingURL(params.join('&')), '_blank');
 }
 
 function updateHash(replace) {
@@ -1164,171 +1125,9 @@ function isInputFocused() {
   return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
 }
 
-/* ─── UC Selection & DSA Integration ─── */
-function _saveUCSelections() {
-  try {
-    if (selectedUCIds.size > 0) {
-      localStorage.setItem(UC_SELECTION_STORAGE_KEY, JSON.stringify(Array.from(selectedUCIds)));
-    } else {
-      localStorage.removeItem(UC_SELECTION_STORAGE_KEY);
-    }
-  } catch (e) {}
-}
-
-function _restoreUCSelections() {
-  try {
-    var raw = localStorage.getItem(UC_SELECTION_STORAGE_KEY);
-    if (raw) {
-      var arr = JSON.parse(raw);
-      if (Array.isArray(arr)) selectedUCIds = new Set(arr);
-    }
-  } catch (e) {}
-}
-
-function toggleUCSelection(ucId) {
-  if (selectedUCIds.has(ucId)) {
-    selectedUCIds.delete(ucId);
-  } else {
-    selectedUCIds.add(ucId);
-  }
-  _saveUCSelections();
-  _updateSizingTray();
-  var ucSelEsc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(ucId)) : String(ucId).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  var lab = document.querySelector('label.uc-select-cb[data-uc-select="' + ucSelEsc + '"]');
-  if (lab) {
-    var cb = lab.querySelector('input[type="checkbox"]');
-    if (cb) cb.checked = selectedUCIds.has(ucId);
-  }
-}
-
-function clearUCSelections() {
-  selectedUCIds.clear();
-  _saveUCSelections();
-  inventorySelections = [];
-  _saveInventory();
-  _updateInventoryBadge();
-  selectedEquipmentId = '';
-  var es = document.getElementById('equipment-select');
-  var ms = document.getElementById('equipment-model-select');
-  var mw = document.getElementById('equipment-model-wrap');
-  if (es) es.value = '';
-  _resetEquipmentModelSelect(ms);
-  if (mw) mw.style.display = 'none';
-  _updateSizingTray();
-  document.querySelectorAll('.uc-select-cb input[type="checkbox"], .uc-tbl-cb input[type="checkbox"]').forEach(function(cb) { cb.checked = false; });
-  reRender();
-}
-
-function _updateSizingTray() {
-  var tray = document.getElementById('uc-sizing-tray');
-  if (!tray) return;
-  var count = selectedUCIds.size;
-  var invCount = inventorySelections.length;
-  var hasSelection = count > 0 || invCount > 0;
-  tray.classList.toggle('has-selection', hasSelection);
-  var countEl = tray.querySelector('.uc-sizing-tray-count');
-  var estimateBtn = tray.querySelector('.uc-sizing-tray-btn.primary');
-  var clearBtn = tray.querySelector('.uc-sizing-tray-btn.ghost');
-  if (countEl) {
-    if (hasSelection) {
-      var parts = [];
-      if (count > 0) parts.push(count + ' use case' + (count !== 1 ? 's' : ''));
-      if (invCount > 0) parts.push(invCount + ' equipment');
-      var dsaSources = buildDSASources();
-      var hasDsaSources = dsaSources.size > 0;
-      var ucsMapped = 0, ucsUnmapped = 0;
-      var ucMap = window.DSA_UC_MAP || {};
-      selectedUCIds.forEach(function(ucId) {
-        if (ucMap[ucId] && ucMap[ucId].length) ucsMapped++; else ucsUnmapped++;
-      });
-      var summary = parts.join(' + ') + ' selected';
-      if (hasDsaSources) {
-        summary += ' \u2014 ' + dsaSources.size + ' data source' + (dsaSources.size !== 1 ? 's' : '') + ' for sizing';
-      }
-      countEl.textContent = summary;
-      if (!hasDsaSources && count > 0 && invCount === 0) {
-        _appendSizingHintSpan(countEl, function(span) {
-          span.appendChild(document.createTextNode('These use cases don\u2019t have data sources mapped yet. Add equipment via '));
-          span.appendChild(_makeInventoryLink('My Equipment'));
-          span.appendChild(document.createTextNode(' to include data sources, or open the '));
-          var aDs = document.createElement('a');
-          aDs.href = _dataSizingURL('');
-          aDs.target = '_blank';
-          aDs.style.color = 'var(--brand-green)';
-          aDs.style.textDecoration = 'underline';
-          aDs.textContent = 'Data Sizing Tool';
-          span.appendChild(aDs);
-          span.appendChild(document.createTextNode(' to select industrial data sources directly.'));
-        });
-      } else if (ucsUnmapped > 0 && hasDsaSources) {
-        _appendSizingHintSpan(countEl, function(span) {
-          span.appendChild(document.createTextNode(
-            ucsUnmapped + ' of ' + count + ' selected use case' + (count !== 1 ? 's' : '') +
-            ' don\u2019t have data sources mapped. ' +
-            'Their data volume can be estimated by adding relevant equipment in '
-          ));
-          span.appendChild(_makeInventoryLink('My Equipment'));
-          span.appendChild(document.createTextNode('.'));
-        });
-      }
-    } else {
-      countEl.textContent = 'Select use cases or inventory to estimate data sizing';
-    }
-  }
-  if (estimateBtn) {
-    var dsaCheck = buildDSASources();
-    estimateBtn.disabled = dsaCheck.size === 0;
-    estimateBtn.title = dsaCheck.size === 0
-      ? 'No data sources mapped to your selections. Add equipment via My Equipment to enable sizing.'
-      : 'Open Data Sizing Assessment with ' + dsaCheck.size + ' data sources';
-  }
-  if (clearBtn) clearBtn.style.display = hasSelection ? '' : 'none';
-}
-
-function buildDSASources() {
-  var dsaSet = new Set();
-  var eqMap = window.DSA_EQUIPMENT_MAP || {};
-  var ucMap = window.DSA_UC_MAP || {};
-  inventorySelections.forEach(function(eqId) {
-    var sources = eqMap[eqId];
-    if (sources) sources.forEach(function(s) { dsaSet.add(s); });
-  });
-  selectedUCIds.forEach(function(ucId) {
-    var sources = ucMap[ucId];
-    if (sources) sources.forEach(function(s) { dsaSet.add(s); });
-  });
-  return dsaSet;
-}
-
-function launchDSAEstimate() {
-  var dsaSources = buildDSASources();
-  var params = [];
-  if (dsaSources.size > 0) {
-    params.push('sources=' + Array.from(dsaSources).join(','));
-  }
-  if (inventorySelections.length > 0) {
-    params.push('equipment=' + inventorySelections.join(','));
-  }
-  if (dsaSources.size === 0) {
-    var msg = 'No data sources could be mapped from your current selections.\n\n';
-    if (selectedUCIds.size > 0 && inventorySelections.length === 0) {
-      msg += 'The selected use cases don\u2019t have specific data sources linked. '
-        + 'To get a data volume estimate:\n\n'
-        + '1. Click "My Equipment" and select the equipment in your environment\n'
-        + '2. Or open the Data Sizing Tool directly to browse all ' + '206+ data sources';
-    } else {
-      msg += 'Add equipment via "My Equipment" or select use cases that have data sources mapped.';
-    }
-    alert(msg);
-    return;
-  }
-  window.open(_dataSizingURL(params.join('&')), '_blank');
-}
-
 function initApp() {
   _loadInventory();
   _updateInventoryBadge();
-  _restoreUCSelections();
   populateEquipmentSelect();
   if (document.documentElement.classList.contains('dark')) {
     document.getElementById('theme-label').textContent = 'Light';
@@ -1361,19 +1160,14 @@ function initApp() {
   if (fl && SITE.siteRepoUrl) fl.href = SITE.siteRepoUrl;
 
   document.getElementById('header-logo').addEventListener('click', goHome);
-  /* UC open / sizing selection: data-uc-id + data-uc-select (delegation; capture stops parent row/card handlers e.g. .sc-view-card). */
+  /* UC open: data-uc-id (delegation; capture stops parent row/card handlers e.g. .sc-view-card). */
   document.addEventListener('click', function(e) {
-    if (e.target.closest('[data-uc-select]')) return;
     var el = e.target.closest('[data-uc-id]');
     if (el) {
       openUCById(el.getAttribute('data-uc-id'));
       e.stopPropagation();
     }
   }, true);
-  document.addEventListener('change', function(e) {
-    var el = e.target.closest('[data-uc-select]');
-    if (el) toggleUCSelection(el.getAttribute('data-uc-select'));
-  });
   document.getElementById('theme-btn').addEventListener('click', toggleTheme);
   document.getElementById('hamburger').addEventListener('click', function() {
     document.getElementById('sidebar').classList.toggle('open');
@@ -1462,7 +1256,6 @@ function initApp() {
 
   window.addEventListener('popstate', function() { restoreFromHash(); });
 
-  _updateSizingTray();
   restoreFromHash();
 }
 

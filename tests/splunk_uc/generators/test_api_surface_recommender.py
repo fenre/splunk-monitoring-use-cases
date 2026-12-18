@@ -704,7 +704,6 @@ class TestEquipmentPayloads:
                             "premium": False,
                         }
                     ],
-                    "dsaSourceIds": ["sec_ngfw_paloalto"],
                 }
             },
         )
@@ -760,7 +759,7 @@ class TestEquipmentPayloads:
         detail = details["paloalto"]
         assert detail["regulationIds"] == ["pci-dss"]
         assert detail["apps"][0]["role"] == "primary"
-        assert detail["dsaSourceIds"] == ["sec_ngfw_paloalto"]
+        assert "dsaSourceIds" not in detail
         assert "paloalto" in app_index["equipment"]
         assert app_index["equipment"]["paloalto"]["appCount"] == 1
         # useCasesByCategory groups by leading category id.

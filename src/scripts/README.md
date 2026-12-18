@@ -16,7 +16,7 @@ order, computes a SHA-256 content hash, and emits
 | `02-filters.js`  |   ~575 | `getFilteredUCs`, `sortUCs`, every `setX` filter handler, advanced filter panel, MITRE dropdown, breadcrumb, filter strip, active-filter chips |
 | `03-render.js`   |   ~635 | UC card rendering, sidebar, overview, search results, subcategory view, category view, non-technical viz mockups |
 | `04-panel.js`    |   ~285 | Detail panel: `fillPanelBody`, `openPanel`, `closePanel`, `navPanel`, `copyCode`, MITRE map modal |
-| `05-app.js`     |  ~1040 | Source catalog, inventory modal, exports, hash routing, non-technical view, theme/a11y, UC selection + DSA, `initApp()` (bootstraps the whole app on load), mobile sidebar |
+| `05-app.js`     |  ~1040 | Source catalog, inventory modal, exports, hash routing, non-technical view, theme/a11y, `initApp()` (bootstraps the whole app on load), mobile sidebar |
 | `07-starter-plan.js` | ~260 | Pure starter-plan logic: paste parser, sourcetype alias map, `spPlanRollout` (mirrored by `mcp/src/splunk_uc_mcp/starter_plan.py`; parity fixture `tests/fixtures/starter-plan-parity.json`) |
 | `08-onboarding.js`   | ~520 | "Start here" wizard (`#start` hash), paste UI, plan rendering and exports |
 
@@ -50,7 +50,7 @@ listeners. **Do not reorder.**
    module bundler, every symbol is a top-level `var` or `function`.
 3. **No external runtime dependencies** — zero npm packages, zero
    CDN scripts. Supporting scripts (`provenance.js`,
-   `tools/data-sizing/mapping.js`) are loaded via separate
+   `non-technical-view.js`, `docs-uc-map.js`) are loaded via separate
    parser-blocking `<script src="…">` tags in the HTML.
 4. **Add new module sections via numeric prefix** — e.g.
    `06-search-shards.js` for the lazy MiniSearch loader landing in

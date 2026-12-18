@@ -1,7 +1,7 @@
 # Equipment App Map — Authoring Guide
 
 Curated mapping from **equipment registry slugs** (`kind=equipment`) to
-Splunkbase<sup class="ref">[<a href="#ref-1">1</a>]</sup> technical add-ons and optional DSA ingest source ids. The map
+Splunkbase<sup class="ref">[<a href="#ref-1">1</a>]</sup> technical add-ons. The map
 powers the equipment picker's **Required Splunkbase apps** panel and the
 `/api/v1/equipment/app-index.json` summary.
 
@@ -9,17 +9,16 @@ powers the equipment picker's **Required Splunkbase apps** panel and the
 
 | File | Role |
 | --- | --- |
-| `data/equipment-app-map.json` | Curated slug → `{apps[], dsaSourceIds[]}` entries |
+| `data/equipment-app-map.json` | Curated slug → `{apps[]}` entries |
 | `schemas/equipment-app-map.schema.json` | JSON Schema 2020-12 contract |
 | `src/splunk_uc/generators/equipment_app_map.py` | Deterministic generator (sole writer) |
 | `src/splunk_uc/audits/equipment_app_map.py` | CI audit (schema + referential integrity + corroboration) |
 | `data/splunkbase-catalog.json` | Splunkbase metadata cache (display names, URLs) |
 | `data/splunkbase-catalog-overrides.json` | Hand-curated vendor/category corrections |
-| `tools/data-sizing/mapping.js` | `DSA_EQUIPMENT_MAP` — equipment slug → DSA source ids |
 
 ## Generator contract
 
-Run the generator after changing the equipment registry, DSA mapping,
+Run the generator after changing the equipment registry, the
 Splunkbase catalog, or UC sidecars that cite Splunkbase app ids:
 
 ```bash
@@ -29,8 +28,9 @@ PYTHONPATH=src python3 -m splunk_uc audit-equipment-app-map --check
 
 CI runs both in `--check` mode (drift gate + audit gate).
 
-The generator covers **every** registry entry with `kind=equipment`
-(currently ~127 slugs). Do not hand-edit `data/equipment-app-map.json`.
+The generator looks at every registry entry with `kind=equipment` and
+writes an entry for each slug with at least one corroborated app. Do not
+hand-edit `data/equipment-app-map.json`.
 
 ### How each entry is built
 
@@ -43,14 +43,10 @@ For each equipment slug the generator:
    pair is kept only when at least one UC sidecar tags that equipment
    *and* references the Splunkbase id in `app`, `dataSources`,
    `implementation`, `detailedImplementation`, or `splunkbaseApps[]`.
-3. **Adds `dsaSourceIds`** from `DSA_EQUIPMENT_MAP` in
-   `tools/data-sizing/mapping.js` when present.
-4. **Falls back to ingest-only** when no app id passes corroboration:
-   the entry carries `dsaSourceIds` only (no `apps[]`). Two cloud slugs
-   (`alibaba`, `openshift`) use a small inline fallback when absent from
-   `DSA_EQUIPMENT_MAP`.
+3. **Skips the slug** when no app id passes corroboration. The picker
+   then shows ingest guidance for that equipment.
 
-Every entry must have at least one of `apps[]` or `dsaSourceIds[]`.
+Every entry has at least one app.
 
 ### App ref fields
 
@@ -72,9 +68,7 @@ To add a new app to a slug:
 2. Reference the Splunkbase id in narrative fields (or `splunkbaseApps[]`).
 3. Re-run `generate-equipment-tags` if needed, then regenerate the map.
 
-If no UC cites a Splunkbase app for a slug, use **ingest-only**
-(`dsaSourceIds` only). Extend `DSA_EQUIPMENT_MAP` in
-`tools/data-sizing/mapping.js` when a slug lacks DSA coverage.
+If no UC cites a Splunkbase app for a slug, the slug has no entry.
 
 ## Splunkbase catalog freshness
 
@@ -92,7 +86,7 @@ preserve vendor names the REST API omits.
 ## Related docs
 
 - [Equipment Table](equipment-table.md) — registry and UC tagging
-- [Inventory & Sizing](inventory-and-sizing.md) — My Inventory + DSA tool
+- [My Inventory](inventory-and-sizing.md) — the equipment picker and filter
 - [API Docs Guide](api-docs-guide.md) — `/api/v1/equipment/*` endpoints
 
 ---

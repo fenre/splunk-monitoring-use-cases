@@ -62,7 +62,6 @@ def test_audit_map_unknown_slug() -> None:
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=audit.build_corroboration_index(),
     )
     assert any("unknown equipment slug" in err for err in errors)
@@ -86,23 +85,21 @@ def test_audit_map_rejects_non_equipment_kind() -> None:
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=Counter({("splunk", "1621"): 1}),
     )
     assert any("kind=equipment" in err for err in errors)
 
 
-def test_audit_map_requires_apps_or_dsa() -> None:
+def test_audit_map_requires_an_app() -> None:
     document = _good_document()
     document["entries"]["linux"] = {}
     errors = audit.audit_map(
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=audit.build_corroboration_index(),
     )
-    assert any("requires at least one app or dsaSourceId" in err for err in errors)
+    assert any("requires at least one app" in err for err in errors)
 
 
 def test_audit_map_unknown_splunkbase_id() -> None:
@@ -119,7 +116,6 @@ def test_audit_map_unknown_splunkbase_id() -> None:
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=Counter({("linux", "999999"): 1}),
     )
     assert any("not in catalog" in err for err in errors)
@@ -132,26 +128,9 @@ def test_audit_map_display_name_mismatch() -> None:
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=audit.build_corroboration_index(),
     )
     assert any("displayName" in err and "!=" in err for err in errors)
-
-
-def test_audit_map_unknown_dsa_source_id() -> None:
-    document = {
-        "version": "1.0.0",
-        "generatedAt": "2026-09-08T00:00:00Z",
-        "entries": {"asterisk": {"dsaSourceIds": ["definitely_not_real"]}},
-    }
-    errors = audit.audit_map(
-        document,
-        catalog=audit._load_catalog(),
-        equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
-        corroboration=Counter(),
-    )
-    assert any("unknown dsaSourceId" in err for err in errors)
 
 
 def test_audit_map_zero_uc_corroboration_fails() -> None:
@@ -160,26 +139,9 @@ def test_audit_map_zero_uc_corroboration_fails() -> None:
         document,
         catalog=audit._load_catalog(),
         equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
         corroboration=Counter(),
     )
     assert any("zero UC support" in err for err in errors)
-
-
-def test_ingest_only_entry_skips_corroboration() -> None:
-    document = {
-        "version": "1.0.0",
-        "generatedAt": "2026-09-08T00:00:00Z",
-        "entries": {"github": {"dsaSourceIds": ["dsa_it_cicd"]}},
-    }
-    errors = audit.audit_map(
-        document,
-        catalog=audit._load_catalog(),
-        equipment_kinds=audit._load_equipment_slugs(),
-        dsa_ids=audit._load_dsa_source_ids(),
-        corroboration=Counter(),
-    )
-    assert errors == []
 
 
 def test_build_corroboration_index_finds_linux_ta() -> None:

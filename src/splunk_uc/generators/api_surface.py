@@ -1611,8 +1611,8 @@ def _recommender_splunkbase_index() -> dict[str, Any]:
 def _load_equipment_app_map() -> dict[str, dict[str, Any]]:
     """Return curated slug -> app-map entry from ``data/equipment-app-map.json``.
 
-    Only registry slugs with curated entries are returned. Each value may
-    carry ``apps`` (Splunkbase app refs) and/or ``dsaSourceIds``.
+    Only registry slugs with curated entries are returned. Each value
+    carries ``apps`` (Splunkbase app refs).
     """
     if not EQUIPMENT_APP_MAP_PATH.is_file():
         return {}
@@ -1631,11 +1631,6 @@ def _load_equipment_app_map() -> dict[str, dict[str, Any]]:
         apps = entry.get("apps")
         if isinstance(apps, list) and apps:
             curated["apps"] = [dict(a) for a in apps if isinstance(a, dict)]
-        dsa_ids = entry.get("dsaSourceIds")
-        if isinstance(dsa_ids, list) and dsa_ids:
-            curated["dsaSourceIds"] = sorted(
-                {str(i) for i in dsa_ids if isinstance(i, str) and i}
-            )
         if curated:
             out[slug] = curated
     return out
@@ -1892,8 +1887,6 @@ def _equipment_payloads(
         }
         if curated.get("apps"):
             detail["apps"] = curated["apps"]
-        if curated.get("dsaSourceIds"):
-            detail["dsaSourceIds"] = curated["dsaSourceIds"]
         details[eq_id] = detail
 
     index_entries.sort(key=lambda e: e["id"])
@@ -1929,8 +1922,6 @@ def _equipment_payloads(
         if entry.get("apps"):
             summary["apps"] = entry["apps"]
             summary["appCount"] = len(entry["apps"])
-        if entry.get("dsaSourceIds"):
-            summary["dsaSourceIds"] = entry["dsaSourceIds"]
         if summary:
             app_index_entries[slug] = summary
 
@@ -1939,8 +1930,8 @@ def _equipment_payloads(
         "catalogueVersion": version,
         "generatedAt": generated,
         "description": (
-            "Curated equipment slug → recommended Splunkbase technical add-ons "
-            "and optional DSA ingest source ids. Sourced from "
+            "Curated equipment slug → recommended Splunkbase technical add-ons. "
+            "Sourced from "
             "data/equipment-app-map.json; only registry slugs with curated "
             "entries appear here."
         ),

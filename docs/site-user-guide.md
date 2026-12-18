@@ -125,7 +125,6 @@ Each card carries a glanceable summary:
 - A short **value** statement.
 - **Tags** for difficulty, wave, depth tier, status, provenance,
   ESCU / RBA, archived app, regulation chips, telco use-case mark.
-- A **multi-select checkbox** for the [Data Sizing tray](inventory-and-sizing.md#sizing-tray).
 
 Click anywhere on the card to open the detail panel.
 
@@ -163,7 +162,7 @@ The URL gains `#uc-X.Y.Z` so you can share or bookmark.
 The catalogue uses overlays for a few features that benefit from a
 focused space:
 
-- **My Equipment / Inventory** — pick the hardware/vendor you have, search, import/export JSON, **Apply Filter** to filter the catalogue, **Estimate Sizing →** to push the selection into the [Data Sizing Assessment](inventory-and-sizing.md).
+- **My Equipment / Inventory** — pick the hardware/vendor you have, search, import/export JSON, **Apply Filter** to filter the catalogue. See [My Inventory](inventory-and-sizing.md).
 - **MITRE ATT&CK<sup class="ref">[<a href="#ref-1">1</a>]</sup> Coverage Map** — visual tactic × technique grid with click-to-filter.
 - **Sources** — the source catalogue of UC origins (vendor docs, security frameworks, community blogs).
 - **Release notes** — versioned changelog rendered with the same design tokens. See [`CHANGELOG.md`](../CHANGELOG.md) for the markdown.

@@ -17,7 +17,29 @@ var SITE = Object.assign({
   filterAll: "All Categories", siteAuthor: "", siteRepoUrl: "https://github.com/fenre/splunk-monitoring-use-cases"
 }, window.SITE_CUSTOM || {});
 
-var EQUIPMENT_GROUPS = window.EQUIPMENT_GROUPS || [];
+// Groups for the equipment picker's "By category" view. Every registry entry
+// with kind=equipment must appear in one group (audit-equipment-models).
+var EQUIPMENT_GROUPS = [
+  { name: 'Servers & OS', ids: ['linux','windows','macos'] },
+  { name: 'Virtualization', ids: ['vmware','hyperv','proxmox','ovirt','openstack','nutanix','vxrail'] },
+  { name: 'Cloud & Containers', ids: ['aws','azure','gcp','oci','alibaba','kubernetes','docker','argocd','openshift'] },
+  { name: 'Networking & Security Appliances', ids: ['cisco','juniper','arista','paloalto','fortinet','f5','citrix','checkpoint','nsx','infoblox','netflow','snmp','syslog','zscaler','netskope','cloudflare','guardicore','broadcom_symantec','forcepoint','sonicwall','zeek','aruba','campus'] },
+  { name: 'Cisco Security & Observability', ids: ['cisco_duo','cisco_umbrella','cisco_secure_endpoint','cisco_secure_access','cisco_email_security','cisco_web_security','cisco_secure_network_analytics','cisco_xdr','cisco_appdynamics','cisco_cyber_vision','cisco_edge_intelligence','cisco_ind'] },
+  { name: 'Web & Application Servers', ids: ['apache','nginx','iis','haproxy','traefik','tomcat','jboss','phpfpm','varnish','squid','memcached','envoy'] },
+  { name: 'Databases', ids: ['db_connect','mssql','oracle','postgresql','mysql','mongodb','redis','elasticsearch','clickhouse','cassandra','snowflake'] },
+  { name: 'Messaging & Middleware', ids: ['kafka','rabbitmq','activemq','zookeeper'] },
+  { name: 'Identity & Access', ids: ['okta','cyberark','beyondtrust','m365','microsoft','exchange','sharepoint','cert_pki'] },
+  { name: 'Security Tools', ids: ['security_essentials','crowdstrike','defender','tenable','qualys','proofpoint','suricata','claroty','dragos','nozomi'] },
+  { name: 'DevOps & CI/CD', ids: ['jenkins','github','gitlab','ansible','controlm'] },
+  { name: 'Splunk Products', ids: ['splunk','splunk_es','splunk_soar','itsi','stream','opentelemetry','prometheus','grafana','log_pipeline','edge_hub'] },
+  { name: 'ITSM & Collaboration', ids: ['servicenow','jira','pagerduty','salesforce','sap'] },
+  { name: 'OT Vendor Systems', ids: ['siemens','rockwell','schneider','abb','honeywell','emerson','ge_vernova','yokogawa','aveva','fanuc','kuka','beckhoff','phoenix_contact','wago','copa_data','ignition','vtscada','tridium','jci_metasys','ibm_maximo','sap_pm'] },
+  { name: 'OT Systems & Equipment', ids: ['scada_hmi','dcs','historian','mes','plc_rtu','safety_system','energy_meter','vibration_sensor','bacnet_devices'] },
+  { name: 'OT / IoT Protocols', ids: ['modbus','opcua','mqtt','dnp3','iec104','iec61850','profinet','ethernetip','ethercat','s7comm','mtconnect','profibus','hart','knx','lorawan','zigbee','coap','aranet','asterisk'] },
+  { name: 'Storage & Backup', ids: ['netapp','pure_storage','dell_emc','truenas','ceph','veeam','commvault'] },
+  { name: 'Industry & Vertical Systems', ids: ['pos','scada','fiveg','smartgrid','ehr','oilgas','pipeline','fleet','water','claims','contact_center','cx'] },
+  { name: 'Physical Infrastructure', ids: ['hardware_bmc','apc_dc','cctv','hashicorp'] }
+];
 
 var SI = {
   magnifier: '<path fill-rule="evenodd" clip-rule="evenodd" d="M15.05 16.46c-1.26.97-2.84 1.54-4.55 1.54C6.36 18 3 14.64 3 10.5S6.36 3 10.5 3 18 6.36 18 10.5c0 1.71-.57 3.29-1.54 4.55l4.24 4.24a1 1 0 0 1-1.41 1.41l-4.24-4.24ZM16 10.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Z"/>',
@@ -82,36 +104,6 @@ function _appendEquipmentModelOption(ms, model) {
   opt.value = String(model.id == null ? '' : model.id);
   opt.textContent = String(model.label == null ? '' : model.label);
   ms.appendChild(opt);
-}
-// Build a small "My Equipment" inline link with an addEventListener-based
-// click handler. Replaces inline `onclick="event.preventDefault();
-// openInventoryModal()"` HTML attributes that were previously built via
-// `innerHTML += '…<a onclick=…>…</a>…'` — see PR-B inventory entry.
-function _makeInventoryLink(label) {
-  var a = document.createElement('a');
-  a.href = '#';
-  a.style.color = 'var(--brand-green)';
-  a.style.textDecoration = 'underline';
-  a.textContent = String(label);
-  a.addEventListener('click', function(ev) {
-    ev.preventDefault();
-    openInventoryModal();
-  });
-  return a;
-}
-// Append a `<br><span class=hint>…</span>` block to `parent`, where the
-// span body is constructed by the `build(span)` callback via DOM
-// methods. Used by the two `countEl.innerHTML += '<br><span …>…</span>'`
-// sites in the data-sizing summary — see PR-B inventory entry.
-function _appendSizingHintSpan(parent, build) {
-  if (!parent) return;
-  parent.appendChild(document.createElement('br'));
-  var span = document.createElement('span');
-  span.style.fontSize = '11px';
-  span.style.color = 'var(--text-tertiary)';
-  span.style.fontWeight = '400';
-  build(span);
-  parent.appendChild(span);
 }
 function stripMd(s) {
   if (!s) return '';
@@ -298,8 +290,6 @@ var selectedEquipmentId = '';
 var inventorySelections = [];
 var _invTempSelections = new Set();
 var INVENTORY_STORAGE_KEY = 'uc-inventory';
-var selectedUCIds = new Set();
-var UC_SELECTION_STORAGE_KEY = 'uc-selected-ucs';
 var advFiltersOpen = false;
 var nonTechnicalView = false;
 var ovGroupFilter = 'all';

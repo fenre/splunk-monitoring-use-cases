@@ -57,7 +57,6 @@ We will:
 - Python scripts under `scripts/`, `tools/build/`, and `tools/audits/`
 - The static dashboard (`index.html`, shipped `dist/` pages, `custom-text.js`,
   `non-technical-view.js`, `regulatory-primer.html`, `scorecard.html`)
-- The Data Sizing Assessment tool (`tools/data-sizing/index.html` + JS)
 - Swagger UI assets in `vendor/swagger-ui/` (we pin checksums; tampered
   versions are an in-scope concern)
 - GitHub Actions workflows under `.github/workflows/` and the Dependabot

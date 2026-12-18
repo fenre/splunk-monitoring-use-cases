@@ -129,7 +129,6 @@ For embedding patterns, see [Embedding](embedding.md).
 
 | Path | Description |
 |---|---|
-| `dist/tools/data-sizing/` | Standalone [Data Sizing Assessment](inventory-and-sizing.md#data-sizing-assessment-dsa) web app. |
 | `dist/clause-navigator.html` | [Clause Navigator](clause-navigator-guide.md). |
 | `dist/compliance-story.html` | [Compliance Story](compliance-story-guide.md). |
 | `dist/regulatory-primer.html` | Plain-language regulatory primer reader. |
@@ -153,8 +152,7 @@ through to `dist/`:
 (second path), and a few others.
 
 The `_PROJECT_CONTENT_DIRS` setting copies whole subtrees: `api/`,
-`docs/`, `schemas/`, `samples/`, `splunk-apps/`, `reports/`. The
-`_COMPANION_TOOLS` setting copies `tools/data-sizing/`.
+`docs/`, `schemas/`, `samples/`, `splunk-apps/`, `reports/`.
 
 ## Exports
 
@@ -240,7 +238,6 @@ produced on every commit.
 - [`docs/compliance-story-guide.md`](compliance-story-guide.md)
 - [`docs/embedding.md`](embedding.md)
 - [`docs/equipment-table.md`](equipment-table.md)
-- [`docs/inventory-and-sizing.md`](inventory-and-sizing.md)
 - [`docs/license-inventory.md`](license-inventory.md)
 - [`docs/metrics-history.md`](metrics-history.md)
 - [`docs/mitre-attack-mapping.md`](mitre-attack-mapping.md)
