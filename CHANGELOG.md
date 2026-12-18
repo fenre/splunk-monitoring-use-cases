@@ -431,6 +431,15 @@ Everything removed in this release stays in the git history.
   approved by Secretary of State regulations (Art.45A); it previously
   credited the ICO. Clause numbers did not change, so no mapping moved.
   The regulatory change-watch finding is cleared (#114).
+- **Broken links in use cases are fixed (#107).** The weekly link check
+  reported 176 broken URLs and a fresh run found four more. 74 pointed at
+  moved or retired pages (Splunk help, ZooKeeper, Cluster API, Qlik,
+  Citrix, Apple open source and others); 201 use cases now link to the
+  current page, or to an archived copy where the site is gone, and each
+  changed reference has `retrieved: 2026-12-18`. 41 entries join `.link-check-ignore`: hosts
+  that answer scripts with 403 or 429 but load in a browser, and the UPS,
+  USPS and jolpi.ca API endpoints quoted in setup steps. `audit-links`
+  no longer reads SPL patterns such as `Web.url="http://*"` as links.
 
 ### Security
 
