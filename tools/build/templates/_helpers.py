@@ -324,7 +324,17 @@ def _render_inline(text: str) -> str:
         idx = int(match.group(1))
         return placeholders[idx]
 
-    return re.sub(r"\x00(\d+)\x00", _restore, text)
+    # A later token can wrap an earlier placeholder, for example bold
+    # around inline code: **Events but no `cpu_load_percent`:**.
+    # One substitution restores only the outer token, so repeat until
+    # the inner placeholders are restored too.
+    pattern = re.compile(r"\x00(\d+)\x00")
+    for _ in range(len(placeholders) + 1):
+        restored = pattern.sub(_restore, text)
+        if restored == text:
+            break
+        text = restored
+    return text
 
 
 # ---------------------------------------------------------------------------

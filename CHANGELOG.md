@@ -73,6 +73,9 @@ Everything removed in this release stays in the git history.
 
 ### Fixed
 
+- Static use-case pages keep field names that sit inside bold or italic
+  text. A bold label around an inline code field previously dropped the
+  field name and left a stray `0`.
 - The docs page's links to the changelog, roadmap, contributing guide,
   security policy, legal notice, code of conduct and codebase diagram now
   open; those files were never published.
