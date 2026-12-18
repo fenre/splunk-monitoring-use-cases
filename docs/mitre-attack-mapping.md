@@ -16,7 +16,7 @@ The catalogue tags use cases with **MITRE ATT&CK techniques** in the
 `mitreAttack` field. Tactics are derived through the
 technique-to-tactic mapping in [`mitre_techniques.json`](../mitre_techniques.json).
 
-| Metric | Value (representative; live numbers in `dist/metrics.json`) |
+| Metric | Value (representative snapshot) |
 |---|---|
 | Total UCs in catalogue | ~7,300 |
 | UCs with at least one MITRE technique | ~2,600 |

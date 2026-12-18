@@ -469,16 +469,6 @@ class TestStageWrappers:
         build_mod._stage_build_info(opts, empty_catalog)
         assert called["v"] is True
 
-    def test_metrics_stage_delegates(self, tmp_path: Path, monkeypatch, empty_catalog):
-        called = {"v": False}
-        monkeypatch.setattr(
-            build_mod.render_metrics, "render", lambda *a, **kw: called.update(v=True)
-        )
-        opts = _make_opts(tmp_path)
-        build_mod._stage_metrics(opts, empty_catalog)
-        assert called["v"] is True
-
-
 class TestStagePublic:
     def test_copies_public_directory_and_project_assets(
         self, tmp_path: Path, monkeypatch
@@ -856,17 +846,10 @@ class TestRunOnce:
             "_stage_assets", "_stage_pages", "_stage_api", "_stage_search",
             "_stage_exports", "_stage_meta", "_stage_public",
             "_stage_html_rewrite", "_stage_integrity", "_stage_build_info",
-            "_stage_metrics",
         ):
             monkeypatch.setattr(
                 build_mod, s, lambda *a, _name=s, **kw: stages_called.append(_name)
             )
-        # render_telemetry: skip writing.
-        monkeypatch.setattr(
-            build_mod.render_telemetry,
-            "render",
-            lambda *a, **kw: None,
-        )
         args = argparse.Namespace(
             out=str(tmp_path / "dist"),
             reproducible=False,
@@ -894,12 +877,8 @@ class TestRunOnce:
             "_stage_assets", "_stage_pages", "_stage_api", "_stage_search",
             "_stage_exports", "_stage_meta", "_stage_public",
             "_stage_html_rewrite", "_stage_integrity", "_stage_build_info",
-            "_stage_metrics",
         ):
             monkeypatch.setattr(build_mod, s, lambda *a, **kw: None)
-        monkeypatch.setattr(
-            build_mod.render_telemetry, "render", lambda *a, **kw: None
-        )
         args = argparse.Namespace(
             out=str(tmp_path / "dist"),
             reproducible=True,
@@ -928,12 +907,8 @@ class TestRunOnce:
             "_stage_assets", "_stage_pages", "_stage_api", "_stage_search",
             "_stage_exports", "_stage_meta", "_stage_public",
             "_stage_html_rewrite", "_stage_integrity", "_stage_build_info",
-            "_stage_metrics",
         ):
             monkeypatch.setattr(build_mod, s, lambda *a, **kw: None)
-        monkeypatch.setattr(
-            build_mod.render_telemetry, "render", lambda *a, **kw: None
-        )
         args = argparse.Namespace(
             out=str(tmp_path / "dist"),
             reproducible=False,
@@ -944,37 +919,6 @@ class TestRunOnce:
         rc = build_mod._run_once(args)
         assert rc == 0
         assert parse_called["v"] is False
-
-    def test_telemetry_writes_when_returned(self, tmp_path: Path, monkeypatch, capsys):
-        """When ``render_telemetry.render`` returns a Path, _run_once
-        logs the artifact name."""
-        empty_cat = parse_content.empty(tmp_path)
-        monkeypatch.setattr(build_mod, "_stage_parse", lambda opts: empty_cat)
-        for s in (
-            "_stage_assets", "_stage_pages", "_stage_api", "_stage_search",
-            "_stage_exports", "_stage_meta", "_stage_public",
-            "_stage_html_rewrite", "_stage_integrity", "_stage_build_info",
-            "_stage_metrics",
-        ):
-            monkeypatch.setattr(build_mod, s, lambda *a, **kw: None)
-        tele_path = tmp_path / "dist" / "build-telemetry.json"
-
-        def fake_telemetry(out, stages, *, reproducible, total_seconds):
-            return tele_path
-
-        monkeypatch.setattr(build_mod.render_telemetry, "render", fake_telemetry)
-        args = argparse.Namespace(
-            out=str(tmp_path / "dist"),
-            reproducible=False,
-            check=False,
-            only=list(build_mod.ALL_STAGES),
-            verbose=False,
-        )
-        rc = build_mod._run_once(args)
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert "build-telemetry.json written" in out
-
 
 class TestRunCheck:
     def test_two_identical_builds_pass(self, tmp_path: Path, monkeypatch):

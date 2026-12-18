@@ -255,7 +255,7 @@ def test_no_workflow_pins_setup_python_directly() -> None:
     -------
     Originally skipped pending the §P2-F19 migration of the remaining
     nine workflows (``build-reproducibility``, ``link-check``, ``pages``,
-    ``regulatory-watch``, ``release``, ``stewardship``, ``traffic``,
+    ``regulatory-watch``, ``release``, ``traffic``,
     ``uc-manifest``, ``uc-tests``) to ``./.github/actions/setup-python``.
     F19 (2026-05-12) completes that migration: every workflow now
     consumes the composite action, so the skip marker is removed and

@@ -18,8 +18,7 @@ contract, see [Use Case Field Reference](use-case-fields.md).
 The catalogue contains 7,300+ use cases across 39 distinct CIM model
 references. The numbers in the table below are a representative
 snapshot — the live, authoritative numbers are in
-[`api/v1/recommender/cim-index.json`](api-docs-guide.md#recommender)
-and `dist/metrics.json`.
+[`api/v1/recommender/cim-index.json`](api-docs-guide.md#recommender).
 
 | CIM model | UC count | Notes |
 |---|---:|---|

@@ -13,7 +13,7 @@
 | [`ci.yml`](#ciyml-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~5 min | PR + push to `main` |
 | [`release.yml`](#release-yml)          | Tag-driven release: GitHub Release from CHANGELOG.  | ~10 min    | tag `v*.*.*`           |
 | [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
-| [`weekly.yml`](#weeklyyml)            | Link check, change-watch, Lighthouse, evidence signing, Splunkbase sync. | ~15 min | weekly cron + manual |
+| [`weekly.yml`](#weeklyyml)            | Link check, change-watch, Lighthouse, Splunkbase sync. | ~15 min | weekly cron + manual |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
 
 **Composite actions** live under `.github/actions/`:
@@ -89,9 +89,9 @@ weekly workflow.
 | Workflow | Purpose | Trigger | Writes to repo? |
 | --- | --- | --- | --- |
 | [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `frontend` (the last two reuse its artifact); `deploy` on `main` | `pull_request` and `push` to `main` | No (Pages only) |
-| [`weekly.yml`](../.github/workflows/weekly.yml) | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase app status and catalog sync; a `report` job keeps one `weekly-maintenance` issue | Monday 06:00 UTC, `workflow_dispatch` | Commit (change-watch ledger), PR (Splunkbase catalog), issue |
+| [`weekly.yml`](../.github/workflows/weekly.yml) | Link check, regulatory change-watch, Lighthouse, Splunkbase app status and catalog sync; a `report` job keeps one `weekly-maintenance` issue | Monday 06:00 UTC, `workflow_dispatch` | Commit (change-watch ledger), PR (Splunkbase catalog), issue |
 | [`security.yml`](../.github/workflows/security.yml) | gitleaks, dependency review (PRs), CodeQL, SARIF upload | push and PR to `main`; weekly crons; `workflow_dispatch` | No |
-| [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Two `--reproducible` builds must give the same `dist/integrity.json`; coverage budget and content-quality reports | nightly 03:00 UTC, build-pipeline PRs, `workflow_dispatch` | No |
+| [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Two `--reproducible` builds must give the same `dist/integrity.json` | nightly 03:00 UTC, build-pipeline PRs, `workflow_dispatch` | No |
 | [`release.yml`](../.github/workflows/release.yml) | Publish a GitHub Release with the version's CHANGELOG section | `v*.*.*` tag, `workflow_dispatch` | No (Release) |
 
 ### Cadence
@@ -138,11 +138,7 @@ runs `lint` and `content`; `make ci` runs the drift mirror, the unit
 tests and all four groups.
 
 `unit-tests` runs `pytest tests/build/ tests/scripts/ tests/splunk_uc/
--n auto` on fixtures (also `make test`). Coverage and its per-file budget
-(`audit-coverage-budget` against
-[`data/baselines/coverage-v9.1.0.json`](../data/baselines/coverage-v9.1.0.json))
-run nightly in `build-reproducibility.yml`, with the content-quality
-counts that are reports rather than gates.
+-n auto` on fixtures (also `make test`).
 
 **When a gate fails:** read its group in the job log, then run the
 gate's command locally (`make audit` covers lint and content). For the
@@ -198,7 +194,7 @@ permissions. The weekly jobs match their own cron through
 
 ## Weekly.yml
 
-One weekly run, Monday 06:00 UTC, with six independent jobs and a
+One weekly run, Monday 06:00 UTC, with five independent jobs and a
 report:
 
 - `link-check`: `audit-links` over every external reference.
@@ -207,8 +203,6 @@ report:
   the hermetic `audit-regulatory-change-watch --check`. A pull request
   cannot change upstream publishers, so this is not a PR gate.
 - `lighthouse`: Lighthouse perf and a11y over a fresh build.
-- `sign-evidence`: regenerates and signs the evidence packs (Sigstore,
-  GPG fallback) and verifies the signatures.
 - `splunkbase-app-status` and `splunkbase-sync`: the full app-status
   sweep, and the catalog refresh that opens a pull request with the
   diff. These are the only jobs that talk to splunkbase.splunk.com; PR
@@ -217,21 +211,6 @@ report:
   updates one issue labelled `weekly-maintenance` with each job's
   result, the broken-link count and the change-watch findings, and
   closes it when a run is clean.
-
-## Stewardship digest (on-demand only)
-
-The scheduled `stewardship.yml` and `stewardship-rotation.yml`
-workflows were retired alongside the per-category CODEOWNERS routing
-that fed the rotation reminders. The digest *generator* is still
-wired and can be invoked on demand:
-
-```bash
-make stewardship-digest   # writes dist/stewardship-digest.{json,md}
-```
-
-Schema: `schemas/v2/stewardship-digest.schema.json`. Useful when you
-want a snapshot of staleness / coverage / leaderboards across the
-catalogue, but no longer noises a weekly GitHub issue.
 
 ## Build-reproducibility.yml
 
@@ -247,15 +226,6 @@ workflow file). Per-PR cost
 (~90s) is acceptable here because if we change build code we must
 know we didn't break reproducibility. On failure both build trees
 are uploaded as artefacts so the maintainer can diff them locally.
-The same workflow runs the unit suite under coverage plus
-`audit-coverage-budget`, and one build smoke
-(`audit-reproducibility --first-build-only`). Nightly and manual runs
-then build the full site and print content-quality reports to the job
-summary (Gold profile v2, text quality, template provenance, content
-quality, SPL anti-patterns, byte budgets, perf/a11y, vendor-changelog
-freshness); the reports never fail the run. With pytest-xdist, coverage
-added several minutes on the pull-request runner, so it is not a
-`ci.yml` gate.
 
 ## Generated artefacts & the drift gates
 

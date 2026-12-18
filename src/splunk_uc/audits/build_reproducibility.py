@@ -10,8 +10,6 @@ The build pipeline ships a ``--reproducible`` switch designed so that
 two runs against the same git HEAD produce byte-identical ``dist/``
 trees. That property is load-bearing for:
 
-* `data/metrics-history/<VERSION>.json` snapshots (verbatim copies of
-  ``dist/metrics.json`` per release).
 * ``dist/integrity.json`` (sha256 of every emitted file).
 * Downstream consumers that pin a release by content hash.
 

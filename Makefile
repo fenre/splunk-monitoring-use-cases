@@ -1,4 +1,4 @@
-.PHONY: _require-py311 bootstrap help build serve clean clean-tree audit audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate uc-review-status uc-review-calibrate-select uc-review-report audit-metrics-snapshot snapshot-metrics devcontainer-init stewardship-digest sync-generated sync-generated-check generate-published-rollups generate-api-v1 preflight preflight-fast preflight-check ci audit-reproducibility audit-reproducibility-fast splunk-uc-help test
+.PHONY: _require-py311 bootstrap help build serve clean clean-tree audit audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate uc-review-status uc-review-calibrate-select uc-review-report devcontainer-init sync-generated sync-generated-check generate-published-rollups generate-api-v1 preflight preflight-fast preflight-check ci audit-reproducibility audit-reproducibility-fast splunk-uc-help test
 
 PYTHON ?= python3
 BUILD  := $(PYTHON) tools/build/build.py --out dist
@@ -103,12 +103,6 @@ uc-review-calibrate-select: ## Write the stratified 150-UC calibration set
 uc-review-report: ## Roll the review ledger into summary.json, fix-queue.json, docs/uc-review-findings.md
 	$(SPLUNK_UC) generate-uc-review-report
 
-audit-metrics-snapshot: ## Ensure release-time metrics snapshot exists
-	$(PYTHON) scripts/snapshot_metrics.py --check
-
-snapshot-metrics: ## Write data/metrics-history/<VERSION>.json from dist/metrics.json
-	$(PYTHON) scripts/snapshot_metrics.py --write
-
 devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/devcontainer.json postCreateCommand)
 	# Repo-overhaul plan §P11 (2026-05-13): single source of truth for
 	# devcontainer bootstrap logic. .devcontainer/devcontainer.json hands
@@ -128,9 +122,6 @@ devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/de
 	@echo "  Try:  make serve   # then open http://localhost:8000"
 	@echo "  Or:   make audit   # core audits (~30s)"
 	@echo "  Or:   make help    # list every target"
-
-stewardship-digest: ## Generate dist/stewardship-digest.{json,md}
-	$(SPLUNK_UC) generate-stewardship-digest
 
 # --- Sync-generated umbrella (PR-2 lean-mode) ---
 #
@@ -249,7 +240,6 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) generate-non-technical-view"; \
 	wave \
 	  "$(SPLUNK_UC) generate-evidence-packs" \
-	  "$(SPLUNK_UC) audit-license-inventory --write && $(SPLUNK_UC) audit-license-inventory --check" \
 	  "$(SPLUNK_UC) generate-scorecard" \
 	  "$(SPLUNK_UC) generate-uc-review-report" \
 	  "$(SPLUNK_UC) audit-perf-a11y"; \
@@ -374,4 +364,4 @@ splunk-uc-help: ## Show the splunk_uc CLI help
 # --- Tests ---
 
 test: ## Run the unit tests CI runs
-	PYTHONPATH=src $(PYTHON) -m pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope -m "not nightly"
+	PYTHONPATH=src $(PYTHON) -m pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope

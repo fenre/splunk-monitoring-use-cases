@@ -70,7 +70,7 @@ the phase default; **never silently take a weaker profile**.
 | **P5** Frontend | `git revert <sha>` + clear Pages cache | 14 days | feature flag in `index.html` | The biggest user-facing surface; warrants the longest soak. |
 | **P6** Scripts taxonomy | `git revert <sha>` + rerun `make ci` | 7 days | redirect shims in `scripts/` | Renames preserve a one-release-cycle redirect shim. |
 | **P7** Search API | `git revert <sha>` + DNS rollback | 7 days | feature flag at edge | Optional Cloudflare/Deno layer; falls through to Pages if disabled. |
-| **P8** Observability | `git revert <sha>` | none | none | `dist/metrics.json` is informational; consumers don't pin to it. |
+| **P8** Observability | `git revert <sha>` | none | none | The build no longer writes `dist/metrics.json`; nothing to roll back. |
 | **P9** Monorepo | `git revert <sha>` | one minor version | none — this is a structural change | Restructuring is the highest-risk operation; gate behind explicit go/no-go. |
 | **P10** Perf budgets | relax the budget | 7 days | score floors in `.lighthouserc.json` | Budgets ride main before being enforced. |
 | **P11–P19** | per-PR | per-PR | per-PR | These phases are heterogeneous; declare explicitly. |

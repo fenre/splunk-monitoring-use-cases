@@ -127,22 +127,6 @@ register(
 )
 register(
     Verb(
-        name="audit-license-inventory",
-        module="audits.license_inventory",
-        help="Verify data/license-inventory.json matches live pyproject + vendored LICENSE files.",
-        category="audits",
-    )
-)
-register(
-    Verb(
-        name="audit-coverage-budget",
-        module="audits.coverage_budget",
-        help="Per-file pytest-cov ratchet for tier-1 + tier-2 paths.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-action-pins",
         module="audits.action_pins",
         help="Verify GitHub Actions SHA pins still match their claimed tag.",
@@ -408,14 +392,6 @@ register(
 )
 register(
     Verb(
-        name="audit-evidence-signatures",
-        module="audits.evidence_signatures",
-        help="Audit dist/evidence manifests and evidence-pack signatures (Phase C-2).",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-perf-a11y",
         module="audits.perf_a11y",
         help="Phase 4.5f performance budgets + accessibility (axe-core under jsdom) gate.",
@@ -575,14 +551,6 @@ register(
 )
 register(
     Verb(
-        name="generate-stewardship-digest",
-        module="generators.stewardship_digest",
-        help="P8 step 4 release-over-release stewardship digest (deltas + stale UCs).",
-        category="generators",
-    )
-)
-register(
-    Verb(
         name="generate-rag-chunks",
         module="generators.rag_chunks",
         help=(
@@ -633,14 +601,6 @@ register(
         name="generate-cisco-coverage",
         module="generators.cisco_coverage",
         help="Write reports/cisco-coverage/ (capability matrix + gap list) from data/cisco-portfolio.json.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-evidence-signatures",
-        module="generators.sign_evidence",
-        help="Generate dist/evidence manifests and optional GPG signatures (Phase C-2).",
         category="generators",
     )
 )
@@ -721,14 +681,6 @@ register(
         name="generate-sarif",
         module="generators.sarif_emit",
         help="Emit SARIF 2.1.0 logs from dist/audits/*.json for DevSecOps tooling.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-observability-metrics",
-        module="generators.observability_metrics",
-        help="Emit dist/observability freshness/quality/coverage JSON + catalogue.prom.",
         category="generators",
     )
 )

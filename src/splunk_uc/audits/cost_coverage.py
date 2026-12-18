@@ -16,8 +16,7 @@ Threshold ratchet (Lane N backfill)
 
 CI starts at ``--threshold 0`` (warn-only — any non-negative coverage passes).
 As Lane N hand-populates ``cost.tier`` on sidecars, maintainers ratchet the
-threshold upward in follow-up PRs (same pattern as
-``audit-coverage-budget`` baselines). At threshold *N*, ``--check`` exits 1
+threshold upward in follow-up PRs. At threshold *N*, ``--check`` exits 1
 when fewer than *N* percent of UCs carry ``cost.tier``.
 
 Usage::

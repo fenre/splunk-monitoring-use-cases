@@ -1,7 +1,7 @@
 name: Weekly maintenance
 
 # One weekly run of the maintenance jobs: link check, regulatory
-# change-watch, Lighthouse, evidence signing and the Splunkbase sync.
+# change-watch, Lighthouse and the Splunkbase sync.
 # The last job writes one tracking issue (label `weekly-maintenance`):
 # it is opened or updated when a job fails or finds something, and
 # closed when a run is clean.
@@ -18,10 +18,6 @@ on:
         default: ""
       strict:
         description: "Change-watch: fail if any probe returned an error."
-        type: boolean
-        default: false
-      gpg_fallback:
-        description: "Evidence: force GPG signing instead of Sigstore attestation."
         type: boolean
         default: false
 
@@ -199,84 +195,6 @@ jobs:
               )
           PY
 
-  sign-evidence:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: ./.github/actions/setup-python
-        with:
-          install-audits: "true"
-          install-extras: "test"
-
-      - name: Generate evidence packs
-        run: PYTHONPATH=src python3 -m splunk_uc generate-evidence-packs
-
-      - name: Generate evidence manifests
-        run: PYTHONPATH=src python3 -m splunk_uc generate-evidence-signatures --all
-
-      - name: Attest evidence-pack JSON (Sigstore)
-        if: ${{ inputs.gpg_fallback != true }}
-        id: pack-attest
-        continue-on-error: true
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/evidence-packs/gdpr.json
-
-      - name: Place Sigstore bundle at canonical path
-        if: steps.pack-attest.outcome == 'success'
-        run: |
-          BUNDLE_SRC="${{ steps.pack-attest.outputs.bundle-path }}"
-          if [ -n "${BUNDLE_SRC}" ] && [ -f "${BUNDLE_SRC}" ]; then
-            cp "${BUNDLE_SRC}" dist/evidence-packs/gdpr.sigstore.bundle.json
-          fi
-
-      - name: Stamp pack descriptor (Sigstore)
-        if: steps.pack-attest.outcome == 'success'
-        env:
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_SHA: ${{ github.sha }}
-        run: |
-          PYTHONPATH=src python3 - <<'PY'
-          import os
-          from splunk_uc.generators.sign_evidence import stamp_pack_sigstore
-          stamp_pack_sigstore(
-              "gdpr",
-              "gdpr.sigstore.bundle.json",
-              run_id=os.environ.get("GITHUB_RUN_ID", ""),
-              commit=os.environ.get("GITHUB_SHA", ""),
-          )
-          PY
-
-      - name: GPG fallback signing
-        if: steps.pack-attest.outcome != 'success' || inputs.gpg_fallback == true
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gnupg
-          gpg --batch --passphrase '' --quick-gen-key "Evidence Pack Bot <evidence-bot@local>" default default
-          FINGERPRINT="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
-          PYTHONPATH=src python3 -m splunk_uc generate-evidence-signatures --all --gpg --gpg-key "${FINGERPRINT}"
-          gpg --armor --export "${FINGERPRINT}" > dist/evidence-packs/gpg-public-key.asc
-
-      - name: Verify evidence signatures
-        run: PYTHONPATH=src python3 -m splunk_uc audit-evidence-signatures --check --verify-signature
-
-      - name: Upload evidence artefacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: evidence-signatures
-          path: |
-            dist/evidence/
-            dist/evidence-packs/
-          if-no-files-found: warn
-
   splunkbase-app-status:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -340,7 +258,7 @@ jobs:
           if-no-files-found: ignore
 
   report:
-    needs: [link-check, regulatory-watch, lighthouse, sign-evidence, splunkbase-app-status, splunkbase-sync]
+    needs: [link-check, regulatory-watch, lighthouse, splunkbase-app-status, splunkbase-sync]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -356,7 +274,6 @@ jobs:
             link-check=${{ needs.link-check.result }}
             regulatory-watch=${{ needs.regulatory-watch.result }}
             lighthouse=${{ needs.lighthouse.result }}
-            sign-evidence=${{ needs.sign-evidence.result }}
             splunkbase-app-status=${{ needs.splunkbase-app-status.result }}
             splunkbase-sync=${{ needs.splunkbase-sync.result }}
           BROKEN: ${{ needs.link-check.outputs.broken }}

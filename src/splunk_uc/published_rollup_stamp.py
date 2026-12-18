@@ -22,12 +22,10 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Keys are generator-local names, not paths. Used only when git cannot
-# name HEAD. license-inventory-git-head is a commit id, not a date.
+# name HEAD.
 _FROZEN: dict[str, str] = {
     "compliance-coverage": "2026-11-05T20:47:57Z",
     "equipment-app-map": "2026-11-05T21:59:04Z",
-    "license-inventory": "2026-11-06T12:06:27Z",
-    "license-inventory-git-head": "ecfc0a82088c1f0c83c6c71e6ec78d8deaeabff2",
     "provenance": "2026-11-06T12:04:34Z",
     "scorecard": "2026-11-06T12:04:37Z",
 }

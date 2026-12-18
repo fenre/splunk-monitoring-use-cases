@@ -184,10 +184,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             r"python3 -m splunk_uc audit-regulation-alignment",
         ),
         Gate("NO KBF coverage matrix drift gate", r"python3 -m splunk_uc audit-no-kbf-coverage"),
-        Gate(
-            "Phase C-2 evidence-signatures audit (hermetic)",
-            r"python3 -m splunk_uc audit-evidence-signatures --check",
-        ),
     ),
     "build": (
         Gate("Catalog schema validation", r"python3 -m splunk_uc audit-catalog-schema"),
@@ -214,7 +210,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "Audit — api/v1 recommender + equipment indexes are non-empty",
             r"python3 tools/audits/api_surface_nonempty.py dist",
         ),
-        Gate("Metrics history snapshot", r"python3 scripts/snapshot_metrics.py --check"),
         Gate(
             "Audit — URL freeze",
             r"""

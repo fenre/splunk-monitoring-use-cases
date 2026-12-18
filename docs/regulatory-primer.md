@@ -392,7 +392,7 @@ assessment); HIPAA Security §164.308(a)(1)(ii)(A) (risk analysis).
 
 **What the catalogue delivers:** CVSS + EPSS combined prioritisation
 dashboards, patch-latency percentile tracking per asset class, waiver-age
-reporting with compensating-control attestation, [SBOM](license-inventory.md)-driven dependency
+reporting with compensating-control attestation, SBOM-driven dependency
 scanning, zero-day emergency patching workflow attestation.
 
 **Where to look in the catalogue:**
@@ -421,7 +421,7 @@ HIPAA Security §164.308(b) (business associate contracts); SOC 2 CC9.2
 (vendor management); CMMC SA.L2-3.4.x (supply-chain protection).
 
 **What the catalogue delivers:** continuous vendor-risk-score ingestion,
-[SBOM](license-inventory.md)-to-vendor cross-reference, vendor-access expiry automation,
+SBOM-to-vendor cross-reference, vendor-access expiry automation,
 contract-renewal-triggered risk-review workflows, subprocessor discovery,
 external-attack-surface-management (EASM) correlation with owned third
 parties.

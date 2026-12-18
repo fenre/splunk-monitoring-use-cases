@@ -61,11 +61,9 @@ from build import (
     render_exports,
     render_legacy_artifacts,
     render_meta,
-    render_metrics,
     release_notes,
     render_pages,
     render_search,
-    render_telemetry,
 )
 
 DEFAULT_OUT = "dist"
@@ -81,7 +79,6 @@ ALL_STAGES = (
     "html_rewrite",
     "integrity",
     "build_info",
-    "metrics",
 )
 
 
@@ -654,12 +651,6 @@ def _stage_build_info(opts: BuildOptions, catalog: parse_content.Catalog) -> Non
     _log("BUILD-INFO.json written", t0)
 
 
-def _stage_metrics(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
-    t0 = time.monotonic()
-    render_metrics.render(catalog, opts.out_dir, reproducible=opts.reproducible)
-    _log("metrics.json written", t0)
-
-
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
@@ -816,19 +807,8 @@ def _run_once(args: argparse.Namespace) -> int:
     _ensure_clean_out(opts.out_dir)
     _log(f"output directory: {opts.out_dir}")
 
-    # Stage durations are accumulated here so the metrics stage can
-    # emit ``dist/build-telemetry.json`` for perf-regression dashboards.
-    # The artefact is only written in non-reproducible mode (see
-    # ``render_telemetry.render``); otherwise the wall-clock numbers
-    # would break the byte-equal contract enforced by ``--check``.
-    stage_telemetry: list[dict[str, Any]] = []
-
     if "parse" in opts.only:
-        _ts = time.monotonic()
         catalog = _stage_parse(opts)
-        stage_telemetry.append(
-            {"stage": "parse", "duration_ms": round((time.monotonic() - _ts) * 1000)}
-        )
     else:
         catalog = parse_content.empty()
 
@@ -843,40 +823,19 @@ def _run_once(args: argparse.Namespace) -> int:
         ("html_rewrite", lambda: _stage_html_rewrite(opts, catalog)),
         ("integrity", lambda: _stage_integrity(opts)),
         ("build_info", lambda: _stage_build_info(opts, catalog)),
-        ("metrics", lambda: _stage_metrics(opts, catalog)),
     ]
-    _fanned: dict[str, int] = {}
-    for _name, _fn in _post_parse_stages:
-        if _name != "assets" or "assets" not in opts.only:
-            continue
-        _ts = time.monotonic()
-        _fn()
-        _fanned[_name] = round((time.monotonic() - _ts) * 1000)
-    _fanned |= _fan_out_stages(
-        [(n, f) for n, f in _post_parse_stages if n in _INDEPENDENT_STAGES and n in opts.only]
-    )
-    for _name, _fn in _post_parse_stages:
-        if _name not in opts.only:
-            continue
-        if _name in _fanned:
-            stage_telemetry.append({"stage": _name, "duration_ms": _fanned[_name]})
-            continue
-        _ts = time.monotonic()
-        _fn()
-        stage_telemetry.append(
-            {"stage": _name, "duration_ms": round((time.monotonic() - _ts) * 1000)}
+    done: set[str] = set()
+    if "assets" in opts.only:
+        _stage_assets(opts, catalog)
+        done.add("assets")
+    done |= set(
+        _fan_out_stages(
+            [(n, f) for n, f in _post_parse_stages if n in _INDEPENDENT_STAGES and n in opts.only]
         )
-
-    total_seconds = time.monotonic() - t0
-    telemetry_t0 = time.monotonic()
-    telemetry_path = render_telemetry.render(
-        opts.out_dir,
-        stage_telemetry,
-        reproducible=opts.reproducible,
-        total_seconds=total_seconds,
     )
-    if telemetry_path is not None:
-        _log(f"{telemetry_path.name} written ({len(stage_telemetry)} stages)", telemetry_t0)
+    for _name, _fn in _post_parse_stages:
+        if _name in opts.only and _name not in done:
+            _fn()
 
     bytes_total, files_total = _measure(opts.out_dir)
     _log(

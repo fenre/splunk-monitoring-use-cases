@@ -27,13 +27,11 @@ make build
     ├── public       — copy static project files (HTML tools, AGENTS.md, etc.)
     ├── html_rewrite — apply integrity hashes and theme tokens to HTML
     ├── integrity    — emit SHA-256 manifest + Merkle root
-    ├── build_info   — write BUILD-INFO.json
-    └── metrics      — write metrics.json
+    └── build_info   — write BUILD-INFO.json
 ```
 
 A reproducible build (`--reproducible` / `make audit-reproducibility`)
-suppresses non-deterministic output (build telemetry, timestamps in
-HTML comments) and asserts byte-identical results across two runs.
+suppresses non-deterministic output (timestamps in HTML comments) and asserts byte-identical results across two runs.
 
 ## SPA shell and assets
 
@@ -173,26 +171,6 @@ comments — likely candidates: `parquet`, `xlsx`, OSCAL bundles.
 The `audit-reproducibility` workflow re-runs the build and asserts
 that `integrity.json` is byte-identical across runs.
 
-## Metrics and telemetry
-
-| Path | Description |
-|---|---|
-| `dist/metrics.json` | Top-line counts (UCs, categories, regulations, equipment), quality-tier rollups, depth percentiles, coverage, top-N leaderboards. Schema: [`schemas/v2/metrics.schema.json`](../schemas/v2/metrics.schema.json). See [Metrics History](metrics-history.md) for the trend-record runbook. |
-| `dist/build-telemetry.json` | Per-stage wall-clock duration. **Only emitted on non-reproducible builds.** Schema: [`schemas/v2/build-telemetry.schema.json`](../schemas/v2/build-telemetry.schema.json). |
-
-## Generated outside `make build`
-
-| Path | Description | How to generate |
-|---|---|---|
-| `dist/stewardship-digest.json` + `.md` | Release-over-release deltas, top movers, open audit warnings, stale-UC backlog. | `make stewardship-digest` (on-demand only). See [Stewardship Digest](stewardship-digest.md). |
-| `data/metrics-history/<VERSION>.json` | Snapshot of `dist/metrics.json` at release time. | `make snapshot-metrics`. See [Metrics History](metrics-history.md). |
-| `data/license-inventory.json` | Dependency-licence rollup baseline. | `python -m splunk_uc audit-license-inventory --write`. See [License Inventory](license-inventory.md). |
-
-These files live under `data/` (committed to the repo) rather than
-`dist/` (deployed to GitHub Pages) because they are point-in-time
-records reviewed and approved by maintainers, not automatically
-produced on every commit.
-
 ## Where to go next
 
 - [Architecture](architecture.md) — the build pipeline contract,
@@ -202,7 +180,3 @@ produced on every commit.
 - [URL Scheme](url-scheme.md) — frozen URL conventions for every
   artefact above.
 - [Catalog Schema](catalog-schema.md) — what's in `catalog.json`.
-- [Stewardship Digest](stewardship-digest.md) — the weekly digest of
-  catalogue health.
-- [Metrics History](metrics-history.md) — how metrics snapshots are
-  captured and tested.

@@ -1,7 +1,6 @@
 """Tests for ``tools/build/templates/uc.py`` — per-UC HTML / JSON / Markdown twins.
 
-The module was at **4.77% line coverage** in ``data/baselines/coverage-v9.1.0.json``
-as of v9.1.0.
+The module was at **4.77% line coverage** as of v9.1.0.
 
 Strategy
 --------

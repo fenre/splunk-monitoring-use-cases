@@ -171,33 +171,6 @@ def test_module_exports_run_build() -> None:
     assert callable(abr._run_build)
 
 
-# ---------------------------------------------------------------------------
-# Smoke: one real build (skipped under CI=fast / explicit slow opt-out)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.nightly
-@pytest.mark.skipif(
-    os.environ.get("SKIP_SLOW_TESTS") == "1",
-    reason="set SKIP_SLOW_TESTS=1 to skip the ~30s real-build smoke",
-)
-def test_first_build_only_smoke(tmp_path: Path) -> None:
-    """End-to-end smoke: one real ``--reproducible`` build succeeds.
-
-    Cost: ~30s. Skipped when ``SKIP_SLOW_TESTS=1`` is set so tight
-    inner-loop runs (`pytest -x -q`) stay fast. CI runs it because
-    the audit is what gates the entire reproducibility contract.
-    """
-    rc = subprocess.call(
-        [*DISPATCHER_CMD, "--first-build-only"],
-        cwd=str(PROJECT_ROOT),
-        env=_dispatcher_env(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    assert rc == 0
-
-
 def test_run_build_sets_serial_flag_only_when_requested(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

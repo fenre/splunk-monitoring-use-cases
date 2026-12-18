@@ -61,7 +61,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `augment_regulation_api.py` | Add story-layer fields to `api/v1/compliance/regulations/*.json` |
 | `run_uc_tests.py`, `samples_index.py` | Run UC SPL against sample events; validate and index `samples/` |
 | `simulate_controltest.py` | ATT&CK simulation gate (`reports/attack-simulation.json`) |
-| `snapshot_metrics.py` | Release-time metrics snapshots (`data/metrics-history/`) |
 | `sync_splunkbase_catalog.py` | Sync `data/splunkbase-catalog.json` from the Splunkbase API |
 | `uc_review_runner.py` | UC text-quality review runner (`make uc-review-*`) |
 

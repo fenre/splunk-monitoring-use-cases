@@ -426,9 +426,9 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase app status, Splunkbase sync; one tracking issue |
+| `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, Splunkbase app status, Splunkbase sync; one tracking issue |
 | `security.yml` | push, PR, weekly cron | Secret scanning (gitleaks), dependency review, CodeQL, SARIF upload |
-| `build-reproducibility.yml` | nightly cron, build-pipeline PRs | Two `--reproducible` builds must match; test-coverage ratchet; nightly content-quality and byte-budget reports (report-only) |
+| `build-reproducibility.yml` | nightly cron, build-pipeline PRs | Two `--reproducible` builds must match |
 | `release.yml` | tag push | Publish a GitHub Release with the version's CHANGELOG section |
 
 ---

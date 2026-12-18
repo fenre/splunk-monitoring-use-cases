@@ -27,8 +27,8 @@ The 2-D shape that the rollup builds is:
 
 Coverage is intentionally *not* required to be 100% at this stage.
 Most sidecars do not declare ``splunkVersions`` (\u224839% as of v9.1.0)
-and that's fine; the audit measures coverage so trends are visible in
-the stewardship digest, but it does not block CI on absent fields.
+and that's fine; the audit measures coverage but does not block CI on
+absent fields.
 
 Usage::
 

@@ -401,6 +401,3 @@ record, for every run:
 Dashboards tracking compliance health should expose the first two
 prominently; `baseline.unused` should be wired into the Phase 3.1
 cleanup scoreboard.
-
-For the operator-level "how do I capture / refresh / shrink the baseline"
-runbook, see [`docs/baselines-howto.md`](baselines-howto.md).
