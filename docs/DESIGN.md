@@ -240,7 +240,6 @@ If there is no sensible CIM data model, use `- **CIM Models:** N/A` and omit the
 - The SPL fenced block must immediately follow the `- **SPL:**` line. Intervening prose breaks the parser.
 - Multi-model CIM lists are comma-separated: `- **CIM Models:** Authentication, Change`.
 - MITRE IDs that do not match `T\d{4}(\.\d{3})?` are dropped silently. This is a deliberate defence against typos; fix the typo, don't work around the regex.
-- The [`non-technical-view.js`](../non-technical-view.js) file must have an entry for every category and every subcategory referenced in markdown. [`python3 -m splunk_uc audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) enforces this.
 
 ### 5.6 Implementation ordering
 
@@ -273,9 +272,8 @@ The full curator rubric, legal syntax, and downstream surfaces are documented in
 
 ### 6.1 Inputs
 
-- `content/cat-*/UC-*.json` and `content/cat-*/_category.json` (canonical UC + category metadata).
+- `content/cat-*/UC-*.json` and `content/cat-*/_category.json` (canonical UC + category metadata, including the plain-language category and subcategory text).
 - `content/INDEX.md` where present (supplementary metadata).
-- `non-technical-view.js` (plain-language outcomes per category; validated, not always emitted inline).
 - `data/` (regulations, crosswalks, inventory, provenance, etc.).
 - `schemas/` (JSON Schema for UCs and emitted artefacts).
 - `src/` (styles, scripts) and `public/` (static assets copied verbatim).
@@ -365,7 +363,6 @@ Renders also include:
 - A filter strip (pillar / criticality / difficulty / monitoring type / regulation / sort).
 - A virtualised list — required because the catalog has more than sixteen thousand use cases.
 - A deep-link router: `#uc-10.1.5`, `#c-10`, `#s-10.1`, `#q=ransomware`.
-- Release-notes and non-technical / executive views driven by the same static bundle + injected scripts (`non-technical-view.js` where applicable).
 
 ### 7.3 Customisation points without forking
 
@@ -396,7 +393,6 @@ Audits are Python modules under [`src/splunk_uc/audits/`](../src/splunk_uc/audit
 | [`audit-uc-structure`](../src/splunk_uc/audits/uc_structure.py) | Required fields present; enum values valid; SPL fenced block present |
 | [`audit-catalog-schema`](../src/splunk_uc/audits/catalog_schema.py) | `catalog.json` shape: categories, subcategories, required keys, enum values (including per-UC `wv` / `pre` shape and the top-level `implementationRoadmap` object) |
 | `python -m splunk_uc audit-prerequisites` ([`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py), v6.1+) | UC implementation-ordering graph: rejects unknown prereq ids, self-references, duplicates, and cycles (iterative DFS); warns on wave monotonicity; emits a deterministic graph audit report at `reports/prerequisites-audit.json` that CI diffs under `--check`. See [implementation-ordering.md](implementation-ordering.md). |
-| [`audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) | Every category+subcategory in markdown has a `non-technical-view.js` entry with exactly 3 UC refs; referenced UC IDs exist |
 | [`audit-spl-hallucinations`](../src/splunk_uc/audits/spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
 | [`audit-links`](../src/splunk_uc/audits/links.py) | HTTP HEAD every external URL; report broken |
 | [`audit-quality-metadata`](../src/splunk_uc/audits/quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
@@ -409,14 +405,13 @@ The PR workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs o
 Representative gates (read `gates.py` for the full list):
 
 1. UC ID audit (`audit-uc-ids` + `data/id-ledger.json`)
-2. UC structure audit (`audit-uc-structure --full`)
-3. Non-technical view sync (`audit-non-technical-sync`)
-4. Version consistency (`prepare-release --check`)
-5. Catalog schema audit (`audit-catalog-schema`)
-6. Prerequisite graph audit (`audit-prerequisites`, during `make build`)
-7. Quality metadata coverage (`audit-quality-metadata`)
-8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml`; Lighthouse runs in `weekly.yml`.
-9. Generated sidecar fields — the content gate fails when equipment tags or plain-language explanations in `content/` are out of date.
+2. UC structure audit (`audit-uc-structure --full`), including no query syntax in the plain-language sentence
+3. Version consistency (`prepare-release --check`)
+4. Catalog schema audit (`audit-catalog-schema`)
+5. Prerequisite graph audit (`audit-prerequisites`, during `make build`)
+6. Quality metadata coverage (`audit-quality-metadata`)
+7. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml`; Lighthouse runs in `weekly.yml`.
+8. Equipment tags — the content gate fails when the equipment tags in `content/` are out of date.
 
 On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
 

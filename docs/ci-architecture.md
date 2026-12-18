@@ -119,8 +119,8 @@ Each job runs its group in one step:
 |---|---|---|
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
 | `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, generated sidecar fields, starter packs, MITRE, CIM, compliance mappings |
-| `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, story-layer smoke tests, Splunk Cloud compatibility, version matrix |
-| `frontend` | Frontend gates | `frontend`: non-technical view syntax, scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
+| `audits-build` | Build gates | `build`: catalog schema, tests over the built catalog, story-layer smoke tests, Splunk Cloud compatibility, version matrix |
+| `frontend` | Frontend gates | `frontend`: scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
 
 `python -m splunk_uc run-gates --list` prints every gate.
 `run-gates <group>` runs a group's gates in parallel, one per CPU. Every
@@ -222,13 +222,13 @@ are uploaded as artefacts so the maintainer can diff them locally.
 
 Generated reports are not committed. `reports/*.json`,
 `docs/compliance-coverage.md`, `docs/scorecard.md`, `scorecard.json`,
-`provenance.json`, `non-technical-view.js`, `api/v1/` and the rest of the
+`provenance.json`, `api/v1/` and the rest of the
 list in `.gitignore` are written by `make build` (in CI, the `build` job),
 and `tools/build/build.py` copies them into `dist/`.
 
-The only generated values in git are fields that generators write into
-`content/` sidecars: equipment tags and `grandmaExplanation`. The content
-gate "Generated sidecar fields are current" fails when they are stale;
+The only generated values in git are the equipment tags that
+`generate-equipment-tags` writes into `content/` sidecars. The content
+gate "Equipment tags are current" fails when they are stale;
 `make sync-generated` rewrites them, and the pre-push hook installed by
 `make bootstrap` runs `make sync-generated-check`.
 

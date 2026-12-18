@@ -135,13 +135,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             python3 -m splunk_uc audit-equipment-app-map --check
             """,
         ),
-        Gate(
-            "Generated sidecar fields are current",
-            r"""
-            python3 -m splunk_uc generate-equipment-tags --check
-            python3 -m splunk_uc generate-grandma-explanations --check
-            """,
-        ),
+        Gate("Equipment tags are current", r"python3 -m splunk_uc generate-equipment-tags --check"),
         Gate("Equipment model tags", r"python3 -m splunk_uc audit-equipment-models --check"),
         Gate("Cisco tag evidence", r"python3 -m splunk_uc audit-cisco-tag-evidence --check"),
         Gate("Cisco sourcetype list", r"python3 -m splunk_uc audit-cisco-sourcetypes --check"),
@@ -190,7 +184,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
     ),
     "build": (
         Gate("Catalog schema validation", r"python3 -m splunk_uc audit-catalog-schema"),
-        Gate("Non-technical view sync", r"python3 -m splunk_uc audit-non-technical-sync"),
         Gate(
             "Tests that read the built catalogue",
             r"""
@@ -222,22 +215,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
     ),
     "frontend": (
-        Gate(
-            "Non-technical view JS syntax",
-            r"""
-            node -e "
-              const vm = require('vm');
-              const fs = require('fs');
-              const code = fs.readFileSync('non-technical-view.js', 'utf8');
-              const script = new vm.Script(code, { filename: 'non-technical-view.js' });
-              const ctx = vm.createContext({ window: {} });
-              script.runInContext(ctx);
-              const n = Object.keys(ctx.window.NON_TECHNICAL || {}).length;
-              if (n < 1) { console.error('No categories found'); process.exit(1); }
-              console.log(n + ' categories OK');
-            "
-            """,
-        ),
         Gate(
             "Phase 4.4 scorecard.html render test", r"node --test tests/scorecard/render.test.mjs"
         ),

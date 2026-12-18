@@ -223,14 +223,6 @@ register(
 )
 register(
     Verb(
-        name="audit-non-technical-sync",
-        module="audits.non_technical_sync",
-        help="Cross-check non-technical-view.js against content/cat-*/UC-*.json category coverage.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-monitoring-type",
         module="audits.monitoring_type",
         help="Validate `monitoringType` tokens and Security label coverage for ATT&CK-mapped UCs.",
@@ -492,22 +484,6 @@ register(
 # ----------------------------------------------------------------------
 # Generators (Tier 2)
 # ----------------------------------------------------------------------
-register(
-    Verb(
-        name="generate-grandma-explanations",
-        module="generators.grandma_explanations",
-        help="Phase 7 plain-language `grandmaExplanation` writer for UC sidecars.",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-non-technical-view",
-        module="generators.non_technical_view",
-        help="Write non-technical-view.js from data/non-technical-view.json.",
-        category="generators",
-    )
-)
 register(
     Verb(
         name="generate-id-ledger",

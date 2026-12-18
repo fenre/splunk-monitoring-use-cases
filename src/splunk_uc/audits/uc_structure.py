@@ -16,6 +16,7 @@ import glob
 import json as jsonlib
 import os
 import random
+import re
 import sys
 from collections.abc import Iterable
 from typing import Any
@@ -75,6 +76,12 @@ REQUIRED_JSON_FIELDS = [
 # be present, and ``null`` is still rejected, but ``[]`` is allowed.
 JSON_FIELDS_ALLOW_EMPTY_LIST = frozenset({"cimModels"})
 
+# Query syntax that has no place in the plain-language sentence.
+_PLAIN_LANGUAGE_JARGON = re.compile(
+    r"`|\bSPL\b|\btstats\b|\bsourcetypes?\b|\bCIM\b|\bindex\s*=|\bHEC\b"
+    r"|\bT\d{4}(?:\.\d{3})?\b|\bTA[-_][A-Za-z]"
+)
+
 _PRODUCT_GATED_FIELDS = frozenset(
     field for row in products.all_products() for field in row["requires"]
 )
@@ -101,6 +108,7 @@ def audit_uc_json(uc_path: str, payload: dict[str, Any]) -> list[str]:
       strings; the markdown emoji forms are explicitly rejected as a
       regression hint).
     * ``spl`` must be a non-empty string.
+    * ``grandmaExplanation`` must not contain query syntax.
     * ``id`` must match the filename stem (UC-X.Y.Z.json).
     """
     issues: list[str] = []
@@ -170,6 +178,13 @@ def audit_uc_json(uc_path: str, payload: dict[str, Any]) -> list[str]:
             issues.append(f"{label}: spl must be a string (got {type(spl).__name__})")
         elif not spl.strip():
             issues.append(f"{label}: spl is empty")
+
+    plain = payload.get("grandmaExplanation")
+    if isinstance(plain, str) and (match := _PLAIN_LANGUAGE_JARGON.search(plain)):
+        issues.append(
+            f"{label}: grandmaExplanation contains query syntax {match.group(0)!r}; "
+            "write it in plain words"
+        )
 
     for problem in products.validate(payload):
         issues.append(f"{label}: {problem}")

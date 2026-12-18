@@ -42,7 +42,7 @@ make test
 | Equipment / Cisco tags | `audit-equipment-app-map --check`, `audit-cisco-tag-evidence --check` |
 | Compliance mappings | `audit-compliance-mappings`, `audit-regulation-alignment` |
 | ID add/remove | `generate-id-ledger --check`, `audit-uc-ids` |
-| Non-technical copy | `audit-non-technical-sync` |
+| Category / subcategory text | `audit-catalog-schema` after `make build` |
 
 ## Full suite
 
@@ -52,8 +52,7 @@ make ci   # long: build, unit tests and every CI gate
 
 ## Never hand-edit
 
-`dist/**`, `catalog.json`, `api/`, `non-technical-view.js`,
-`data/spl-reference.local.json`.
+`dist/**`, `catalog.json`, `api/`, `data/spl-reference.local.json`.
 
 Change the **generator** or source; let CI / `sync-generated` emit artefacts.
 

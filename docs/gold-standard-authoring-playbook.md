@@ -101,7 +101,7 @@ For NIS2 specifically:
 
 ### 2.10 `grandmaExplanation` is jargon-free, ≤400 chars, "we" voice
 
-No `index=`, no SPL, no MITRE T-codes, no clause numbers, no `Splunkbase`, no acronyms. One to three sentences. Owned by `python -m splunk_uc generate-grandma-explanations` (impl. `src/splunk_uc/generators/grandma_explanations.py`); hand-edited only to polish.
+No `index=`, no SPL, no MITRE T-codes, no clause numbers, no `Splunkbase`, no acronyms. One to three sentences, written by the author. `audit-uc-structure` rejects query syntax; see [Use case fields](use-case-fields.md#plain-language-sentence).
 
 ---
 
@@ -165,7 +165,6 @@ Each pack record is the source of truth for facts in that family. When authoring
    - `python3 -m splunk_uc audit-uc-structure --full`
 9. **Regenerate** dependent artifacts:
    - `python3 -m splunk_uc generate-equipment-tags` (writes `equipment[]` / `equipmentModels[]` from your prose)
-   - `PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations` if the field is empty
    - *Removed 2026-05-18:* the `generate-md-from-json` step is no longer required. Per-UC `.md` companions were deleted in F21 close; the LLM markdown twin is rendered at `make build` time by `tools/build/templates/uc.py::render_markdown_twin` into `dist/uc/UC-X.Y.Z/uc.md`.
 10. **Run the no-gap audit** to confirm the matrix is still complete:
     - `python3 -m splunk_uc audit-nis2-no-gap`
@@ -303,7 +302,6 @@ python3 -m splunk_uc audit-compliance-mappings
 python3 -m splunk_uc audit-compliance-gaps
 python3 -m splunk_uc audit-uc-structure
 python3 -m splunk_uc audit-catalog-schema
-python3 -m splunk_uc audit-non-technical-sync
 python3 -m splunk_uc audit-placeholders
 ```
 
@@ -318,7 +316,6 @@ python3 -m splunk_uc audit-placeholders
 | UC Structure | 0 issues |
 | Catalog Schema | OK |
 | Repo Consistency | 0 issues |
-| Non-Technical Sync | 0 issues |
 | Placeholders | 0 findings |
 
 ### 8.5 Lessons learned

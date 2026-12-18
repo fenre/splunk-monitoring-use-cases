@@ -140,7 +140,7 @@ through to `dist/`:
 
 `index.html`, `scorecard.html`, `scorecard.json`, `graph.html` (redirect), `docs.html`, `clause-navigator.html`,
 `compliance-story.html`, `regulatory-primer.html`, `api-docs.html`,
-`non-technical-view.js`, `docs-uc-map.js`, `provenance.js`, `mitre_techniques.json`, `recently-added.json`,
+`docs-uc-map.js`, `provenance.js`, `mitre_techniques.json`, `recently-added.json`,
 `AGENTS.md`, `AGENTS-EXAMPLES.md`, `ai.txt`, icons, `catalog.json`
 (second path), and a few others.
 

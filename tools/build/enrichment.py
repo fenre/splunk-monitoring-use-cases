@@ -4791,8 +4791,7 @@ def _load_sidecar_grandma_cache():
     Returns a dict keyed by UC id ("22.1.1") mapping to the
     ``grandmaExplanation`` value when set. UCs without the field (or with
     an empty string) do not appear in the cache, which signals the
-    caller to fall back to the curated ``non-technical-view.js`` ``why``
-    lines (or simply hide the explanation paragraph).
+    caller to fall back to the per-category sentence.
 
     Walks ``content/cat-*/UC-*.json`` exactly once via
     ``_populate_content_sidecar_caches`` and shares the file-IO with
@@ -4809,7 +4808,7 @@ def _load_sidecar_grandma_cache():
 def _sidecar_grandma_for(uc_full_id):
     """Return the canonical sidecar's ``grandmaExplanation`` string or ``""``.
 
-    Used by the legacy markdown loader to merge the non-technical summary
+    Used by the legacy markdown loader to merge the plain-language summary
     into the built UC dict even when the build is running in the v6
     ``SPLUNK_UC_LOADER=legacy`` mode. The v7 content loader handles its
     own mapping via ``_canonical_uc_to_legacy`` in
@@ -4904,16 +4903,8 @@ def _sidecar_quality_for(uc_full_id):
     return _load_sidecar_quality_cache().get(uc_full_id, {})
 
 
-# Minimal per-category fallback sentences — must stay in sync with
-# ``_CATEGORY_FALLBACK`` in src/splunk_uc/generators/grandma_explanations.py
-# (verb: ``python -m splunk_uc generate-grandma-explanations``).  This copy
-# is the runtime safety net for UCs that exist only in the markdown (no
-# ``content/cat-*/UC-*.json`` sidecar yet): it guarantees that
-# ``uc["ge"]`` is always non-empty in ``catalog.json`` / ``data.js``, so
-# every non-technical-view renderer can show *something* even for
-# pre-migration UCs.  The richer, full-vocabulary rewriter lives in the
-# generator module — when a curator runs it, the sidecar wins and this
-# fallback is never consulted.
+# Per-category fallback sentences for UCs that exist only in the markdown
+# (no ``content/cat-*/UC-*.json`` sidecar), so ``uc["ge"]`` is never empty.
 _GE_RUNTIME_FALLBACK = {
     1: "We keep an eye on your servers — so you find out before users do when something is slowing down or breaking.",
     2: "We watch your virtual machines and hosts — so you catch performance or capacity problems before they hurt real work.",
@@ -5681,7 +5672,7 @@ def parse_category_file(filepath):
                 "reviewed": "",  # last reviewed date, YYYY-MM-DD (v5.1+)
                 "sver": "",  # Splunk versions, e.g. "9.2+" or "Cloud" (v5.1+)
                 "rby": "",  # Reviewer handle or "N/A" (v5.1+)
-                "ge": "",  # grandmaExplanation — plain-language non-technical summary (v7.x+)
+                "ge": "",  # grandmaExplanation — plain-language summary
             }
             if current_sub is not None:
                 current_sub["u"].append(current_uc)
@@ -5890,7 +5881,7 @@ def parse_category_file(filepath):
             # yet (a handful of network-infra UCs are still in the pure
             # markdown corpus pending migration), fall back to the
             # per-category safety-net sentence so every UC the SPA sees
-            # has a non-empty non-technical summary.
+            # has a non-empty plain-language summary.
             if not (uc.get("ge") or "").strip():  # pragma: no branch -
                 # False arm unreachable. ``parse_category_file`` is the
                 # only caller of this loop and it initialises every UC
@@ -6665,64 +6656,6 @@ def write_llms_full_txt(data, cat_meta, files, total_uc):
 
     size_kb = os.path.getsize(OUTPUT_LLMS_FULL_TXT) / 1024
     return size_kb
-
-
-def validate_non_technical(data):
-    """Cross-check non-technical-view.js UC IDs against parsed use cases."""
-    nt_path = os.path.join(PROJECT_ROOT, "non-technical-view.js")
-    if not os.path.isfile(nt_path):
-        print("  SKIP non-technical-view.js not found")
-        return
-
-    with open(nt_path, encoding="utf-8") as f:
-        content = f.read()
-
-    valid_ids = set()
-    cat_ids = set()
-    sub_ids = set()
-    for cat in data:
-        cat_ids.add(str(cat["i"]))
-        for sub in cat.get("s", []):
-            sub_ids.add(sub["i"])
-            for uc in sub.get("u", []):
-                valid_ids.add(uc["i"])
-
-    ref_pattern = re.compile(r'id:\s*"(\d+\.\d+\.\d+)"')
-    cat_key_pattern = re.compile(r'"(\d+)":\s*\{')
-
-    nt_cat_keys = set(cat_key_pattern.findall(content))
-    nt_uc_refs = ref_pattern.findall(content)
-
-    errors = 0
-    warnings = 0
-
-    missing_cats = cat_ids - nt_cat_keys
-    if missing_cats:
-        for mc in sorted(missing_cats, key=lambda x: int(x)):
-            print(f"  WARN  non-technical-view.js missing category {mc}")
-            warnings += 1
-
-    extra_cats = nt_cat_keys - cat_ids
-    if extra_cats:
-        for ec in sorted(extra_cats, key=lambda x: int(x)):
-            print(f"  ERROR non-technical-view.js references unknown category {ec}")
-            errors += 1
-
-    bad_refs = []
-    for ref in nt_uc_refs:
-        if ref not in valid_ids:
-            bad_refs.append(ref)
-            errors += 1
-    if bad_refs:
-        for br in sorted(bad_refs):
-            print(f"  ERROR non-technical-view.js references unknown UC {br}")
-
-    print(
-        f"  Non-technical view: {len(nt_cat_keys)} categories, "
-        f"{len(nt_uc_refs)} UC refs, {errors} errors, {warnings} warnings"
-    )
-
-    return errors
 
 
 def validate_docs_uc_map(data):

@@ -14,9 +14,9 @@ order, computes a SHA-256 content hash, and emits
 | ---------------- | -----: | ------------------------------------------------------------------------ |
 | `01-state.js`    |   ~165 | SVG icon dictionary, `esc`/`stripMd`/`linkify` helpers, `allUCs`/`ucIndex` build, all top-level state vars |
 | `02-filters.js`  |   ~575 | `getFilteredUCs`, `sortUCs`, every `setX` filter handler, advanced filter panel, MITRE dropdown, breadcrumb, filter strip, active-filter chips |
-| `03-render.js`   |   ~635 | UC card rendering, sidebar, overview, search results, subcategory view, category view, non-technical viz mockups |
+| `03-render.js`   |   ~635 | UC card rendering, sidebar, overview, search results, subcategory view, category view |
 | `04-panel.js`    |   ~285 | Detail panel: `fillPanelBody`, `openPanel`, `closePanel`, `navPanel`, `copyCode`, MITRE map modal |
-| `05-app.js`     |  ~1040 | Source catalog, inventory modal, exports, hash routing, non-technical view, theme/a11y, `initApp()` (bootstraps the whole app on load), mobile sidebar |
+| `05-app.js`     |  ~1040 | Source catalog, inventory modal, exports, hash routing, theme/a11y, `initApp()` (bootstraps the whole app on load), mobile sidebar |
 | `07-starter-plan.js` | ~260 | Pure starter-plan logic: paste parser, sourcetype alias map, `spPlanRollout` (parity fixture `tests/fixtures/starter-plan-parity.json`) |
 | `08-onboarding.js`   | ~520 | "Start here" wizard (`#start` hash), paste UI, plan rendering and exports |
 
@@ -33,7 +33,7 @@ listeners. **Do not reorder.**
   — every top-level `function` and `var` is a global.
 * Loaded via `<script defer src="…">`: the bundle downloads in
   parallel with HTML parsing but executes after the DOM is parsed
-  and after the data-layer scripts (`non-technical-view.js`, …) have
+  and after the data-layer scripts (`docs-uc-map.js`, …) have
   finished. Order with respect to
   those legacy scripts is preserved by source position in
   `dist/index.html`.
@@ -49,7 +49,7 @@ listeners. **Do not reorder.**
    module bundler, every symbol is a top-level `var` or `function`.
 3. **No external runtime dependencies** — zero npm packages, zero
    CDN scripts. Supporting scripts (`provenance.js`,
-   `non-technical-view.js`, `docs-uc-map.js`) are loaded via separate
+   `docs-uc-map.js`) are loaded via separate
    parser-blocking `<script src="…">` tags in the HTML.
 4. **Add new module sections via numeric prefix** — e.g.
    `06-search-shards.js` for the lazy MiniSearch loader landing in

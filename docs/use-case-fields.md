@@ -11,7 +11,7 @@ Use cases in this repo support the following optional fields. All are optional u
 | Criticality | **Criticality:** | 🔴 Critical, 🟠 High, 🟡 Medium, 🟢 Low |
 | Difficulty | **Difficulty:** | 🟢 Beginner, 🔵 Intermediate, 🟠 Advanced, 🔴 Expert |
 | Value | **Value:** | Why the use case matters. Optional: a use case with no authored value omits the key rather than carrying generated filler. The value must be at least 20 characters when present. |
-| Grandma explanation | **Grandma explanation:** | Optional, v7.1+. Per-UC plain-language "explain it to my grandma" summary in `we` voice: 20–400 chars, no Splunk / SPL / CIM / MITRE / TA / add-on acronyms, no index / sourcetype / tstats, no regulation clause numbers. Authored in the JSON sidecar as `grandmaExplanation` (the markdown-line form is optional). Rendered as the primary UC text across the non-technical view (UC cards, search results, subcategory lists, recently-added, and the top of the UC detail panel). Populated by `python -m splunk_uc generate-grandma-explanations` (legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works during soak) from the existing title/description/value copy; CI enforces that every UC has it via `python -m splunk_uc generate-grandma-explanations --check`. See [docs/grandma-explanations.md](grandma-explanations.md) for authoring and tone rules. |
+| Plain-language sentence | **Grandma explanation:** | Required. Stored as `grandmaExplanation` (key `ge` in `catalog.json`). Shown on every use-case card and at the top of the detail panel, and searchable. See [Plain-language sentence](#plain-language-sentence). |
 | App/TA | **App/TA:** | Splunk Add-ons or apps. |
 | Data Sources | **Data Sources:** | Log/metric sources. |
 | SPL | **SPL:** | Splunk search (in a ```spl block). |
@@ -26,6 +26,15 @@ Use cases in this repo support the following optional fields. All are optional u
 | Schema | **Schema:** or **OCSF:** | Optional. Schema context: `CIM`, `OCSF`, or e.g. `OCSF: authentication` when the use case aligns with [OCSF](https://schema.ocsf.io/). |
 | CIM SPL | **CIM SPL:** | tstats/accelerated query (optional). Requires the listed CIM models to be populated and accelerated. |
 | Monitoring type | **Monitoring type:** | Availability, Performance, Security, etc. (comma-separated). |
+
+## Plain-language sentence
+
+The author writes `grandmaExplanation` for a reader who does not know Splunk:
+
+- **Voice:** "we" ("We watch…", "We tell you when…"), never "this use case".
+- **Length:** one to three sentences, 20–400 characters. The build rejects anything outside that range.
+- **Plain words:** no query syntax. `audit-uc-structure` rejects backticked field names, SPL, tstats, sourcetype, CIM, `index=`, HEC, ATT&CK technique IDs and add-on package names. Leave out regulation clause numbers and acronyms a non-specialist would not know.
+- **Concrete:** "We watch your Linux servers and tell you when one is running out of disk." says more than "We watch systems and detect problems."
 
 ## Splunk product (optional, uc.schema 1.9.0+)
 

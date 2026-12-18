@@ -915,109 +915,17 @@ function selectCat(id, skipHash) {
   closeMobileSidebar();
 }
 
-function setNonTechnicalView(on) {
-  nonTechnicalView = on;
-  try { localStorage.setItem('smuc-nontech', on ? '1' : '0'); } catch (e) {}
-  document.body.classList.toggle('non-technical-view', on);
-  var bT = document.getElementById('view-tech');
-  var bN = document.getElementById('view-nontech');
-  if (bT) { bT.classList.toggle('active', !on); bT.setAttribute('aria-pressed', String(!on)); }
-  if (bN) { bN.classList.toggle('active', on); bN.setAttribute('aria-pressed', String(on)); }
-  document.querySelectorAll('.technical-only').forEach(function(el) { el.style.display = on ? 'none' : ''; });
-  reRender();
-}
-
-function renderNonTechnicalOverview() {
-  window.scrollTo(0, 0);
-  var nt = window.NON_TECHNICAL || {};
-  var main = document.getElementById('main');
-  var visible = getFilteredUCs();
-  var totalUCs = visible.length;
-  var cats = visibleCategories();
-  var totalSubs = visibleSubcatCount();
-  var html = renderFunStuffHiddenNotice();
-  html += '<div class="nt-hero"><h2>Monitoring outcomes</h2><p>Plain-language view of what we watch across your environment.</p>';
-  html += '<div class="nt-stats"><div><strong>' + cats.length + '</strong><span>Areas</span></div><div><strong>' + totalSubs + '</strong><span>Focus topics</span></div><div><strong>' + totalUCs.toLocaleString() + '</strong><span>Checks</span></div></div>';
-  html += '<div style="margin-top:12px"><input type="text" id="nt-search" placeholder="Search outcomes\u2026" aria-label="Search outcomes" oninput="filterNTCards(this.value)" style="width:100%;max-width:400px;padding:8px 12px;border-radius:8px;border:1px solid var(--border-subtle);font-size:14px;background:var(--bg-card);color:var(--text-primary)"></div>';
-  html += '</div>';
-  html += '<div class="c-cat-grid" id="nt-grid">';
-  cats.forEach(function(cat) {
-    var block = nt[String(cat.i)];
-    if (!block) return;
-    var text = (block.outcomes || []).join(' ') + ' ' + (block.areas || []).map(function(a) {
-      return a.name + ' ' + (a.description || '') + ' ' + (a.whatItIs || '') + ' ' + (a.whoItAffects || '') + ' ' + (a.splunkValue || '') + ' ' + (a.ucs || []).map(function(u) { return u.why; }).join(' ');
-    }).join(' ');
-    html += '<div class="c-cat-card nt-card" data-nt-text="' + esc(text.toLowerCase()) + '" onclick="selectCat(' + cat.i + ')"><h3>' + esc(cat.n) + '</h3>';
-    (block.outcomes || []).forEach(function(o) { html += '<p class="nt-out">' + esc(o) + '</p>'; });
-    html += '</div>';
-  });
-  html += '</div>';
-  main.innerHTML = html;
-  document.getElementById('back-btn').style.display = 'none';
-}
-
-function filterNTCards(q) {
-  q = q.toLowerCase().trim();
-  var cards = document.querySelectorAll('#nt-grid .nt-card');
-  cards.forEach(function(c) { c.style.display = (!q || (c.getAttribute('data-nt-text') || '').indexOf(q) !== -1) ? '' : 'none'; });
-}
-var NTV_REPO_BASE = 'https://github.com/fenre/splunk-monitoring-use-cases/blob/main/';
-function ntResolveLink(relativePath) {
+// _category.json links: repo-relative docs/ paths open in the primer, guide
+// reader or docs hub; anything else is already a site-relative page.
+function docLinkHref(relativePath) {
   if (!relativePath) return '';
-  var s = String(relativePath);
-  if (/^https?:\/\//i.test(s)) return s;
-  s = s.replace(/^\/+/, '');
-  // Route regulatory primer paths to the dashboard-styled reader so the
-  // plain-language content renders in a design-system-matching view with
-  // navigation, search, dark mode, and print support instead of GitHub's
-  // raw markdown view. Anchors are preserved so per-section links still work.
+  var s = String(relativePath).replace(/^\/+/, '');
+  if (!/^docs\//.test(s)) return s;
   var primerMatch = s.match(/^docs\/regulatory-primer\.md(#.*)?$/);
-  if (primerMatch) {
-    return 'regulatory-primer.html' + (primerMatch[1] || '');
-  }
+  if (primerMatch) return 'regulatory-primer.html' + (primerMatch[1] || '');
   var guideMatch = s.match(/^docs\/guides\/([\w-]+\.md)(#.*)?$/);
-  if (guideMatch) {
-    return 'guide-reader.html?src=' + encodeURIComponent(s) + (guideMatch[2] || '');
-  }
-  return NTV_REPO_BASE + s;
-}
-function renderNonTechnicalCategory(catId) {
-  window.scrollTo(0, 0);
-  if (isPersonalCat(catId) && !showFunStuff) {
-    blockFunStuffNavigation(catId);
-    return;
-  }
-  var cat = getCatById(catId);
-  var block = (window.NON_TECHNICAL || {})[String(catId)];
-  var main = document.getElementById('main');
-  if (!cat || !block) { renderNonTechnicalOverview(); return; }
-  var html = '<div class="c-section-header"><div class="c-section-title">' + esc(cat.n) + '</div></div><div class="nt-areas">';
-  (block.areas || []).forEach(function(ar) {
-    html += '<div class="nt-area"><h4>' + esc(ar.name) + '</h4><p>' + esc(ar.description || '') + '</p>';
-    var hasMeta = ar.whatItIs || ar.whoItAffects || ar.splunkValue;
-    if (hasMeta) {
-      html += '<dl class="nt-area-meta">';
-      if (ar.whatItIs)      html += '<div><dt>What it is</dt><dd>' + esc(ar.whatItIs) + '</dd></div>';
-      if (ar.whoItAffects)  html += '<div><dt>Who it affects</dt><dd>' + esc(ar.whoItAffects) + '</dd></div>';
-      if (ar.splunkValue)   html += '<div><dt>How Splunk helps</dt><dd>' + esc(ar.splunkValue) + '</dd></div>';
-      html += '</dl>';
-    }
-    var hasLinks = ar.primer || ar.evidencePack;
-    if (hasLinks) {
-      html += '<div class="nt-area-links">';
-      if (ar.primer)        html += '<a href="' + esc(ntResolveLink(ar.primer)) + '" title="Open this section of the regulatory primer">Regulatory primer &rarr;</a>';
-      if (ar.evidencePack)  html += '<a href="' + esc(ntResolveLink(ar.evidencePack)) + '" target="_blank" rel="noopener noreferrer" title="Open the auditor evidence pack in a new tab">Evidence pack &rarr;</a>';
-      html += '</div>';
-    }
-    html += '<ul>';
-    (ar.ucs || []).forEach(function(u) {
-      html += '<li><strong>' + esc(u.id) + '</strong> — ' + esc(u.why || '') + '</li>';
-    });
-    html += '</ul></div>';
-  });
-  html += '</div>';
-  main.innerHTML = html;
-  document.getElementById('back-btn').style.display = 'flex';
+  if (guideMatch) return 'guide-reader.html?src=' + encodeURIComponent(s) + (guideMatch[2] || '');
+  return 'docs.html#doc=' + s;
 }
 
 function reRender() {
@@ -1031,11 +939,6 @@ function reRender() {
   if ((currentCat != null || currentSearch) && !detailOpen) packsView = false;
   if (packsView) {
     if (!detailOpen) renderPacksBrowse();
-    return;
-  }
-  if (nonTechnicalView) {
-    if (currentCat == null) renderNonTechnicalOverview();
-    else renderNonTechnicalCategory(currentCat);
     return;
   }
   if (currentSearch) renderSearchResults();
@@ -1144,9 +1047,6 @@ function initApp() {
       document.documentElement.classList.add('cb-friendly');
     }
   } catch (e3) {}
-  try {
-    if ((localStorage.getItem('smuc-nontech')||localStorage.getItem('cisco-ui-nontech')) === '1') setNonTechnicalView(true);
-  } catch (e4) {}
   document.body.classList.toggle('fun-stuff-hidden', !showFunStuff);
   try {
     var fsToggle = document.getElementById('fun-stuff-toggle');
@@ -1234,8 +1134,8 @@ function initApp() {
   });
 
   document.addEventListener('keydown', function(e) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); if (!nonTechnicalView) siEl.focus(); return; }
-    if (e.key === '/' && !isInputFocused() && !nonTechnicalView) { e.preventDefault(); siEl.focus(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); siEl.focus(); return; }
+    if (e.key === '/' && !isInputFocused()) { e.preventDefault(); siEl.focus(); return; }
     if (e.key === 'Escape') {
       if (document.getElementById('help-overlay').classList.contains('open')) { closeHelpGuide(); return; }
       if (isStartWizardOpen()) { closeStartWizard(); return; }

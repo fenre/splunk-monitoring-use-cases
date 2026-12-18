@@ -326,7 +326,6 @@ _PROJECT_STATIC_FILES = (
     "graph.html",
     "docs.html",
     "guide-reader.js",
-    "non-technical-view.js",
     "docs-uc-map.js",
     "provenance.js",
     "mitre_techniques.json",

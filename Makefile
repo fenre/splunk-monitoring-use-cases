@@ -100,15 +100,13 @@ devcontainer-init: ## Bootstrap a fresh devcontainer (called by .devcontainer/de
 
 # --- Generators that rewrite use-case sidecars ---
 #
-# These two write into content/, so their output is committed. The content
-# gates run them with --check.
-sync-generated: _require-py311 ## Rewrite the generated sidecar fields (equipment tags, plain-language explanations)
+# Equipment tags are written into content/, so their output is committed. The
+# content gates run the generator with --check.
+sync-generated: _require-py311 ## Rewrite the generated equipment tags in the sidecars
 	@$(SPLUNK_UC) generate-equipment-tags
-	@$(SPLUNK_UC) generate-grandma-explanations
 
-sync-generated-check: _require-py311 ## Fail if a generated sidecar field is out of date
+sync-generated-check: _require-py311 ## Fail if the generated equipment tags are out of date
 	@$(SPLUNK_UC) generate-equipment-tags --check
-	@$(SPLUNK_UC) generate-grandma-explanations --check
 
 # Rollups that are generated in the CI build job and copied into dist/.
 # They are gitignored. CI sets SOURCE_DATE_EPOCH to the HEAD commit time.
@@ -148,8 +146,7 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) audit-compliance-mappings" \
 	  "$(SPLUNK_UC) audit-splunk-cloud-compat" \
 	  "$(PYTHON) scripts/build_provenance.py" \
-	  "$(PYTHON) scripts/samples_index.py" \
-	  "$(SPLUNK_UC) generate-non-technical-view"; \
+	  "$(PYTHON) scripts/samples_index.py"; \
 	wave \
 	  "$(SPLUNK_UC) generate-evidence-packs" \
 	  "$(SPLUNK_UC) generate-scorecard"; \

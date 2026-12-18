@@ -51,9 +51,6 @@ var DOC_UC_MAP = {
   "docs/category-files-and-names.md": {
     title: "Category Files & Names"
   },
-  "docs/grandma-explanations.md": {
-    title: "Plain-Language Explanations"
-  },
   "docs/implementation-ordering.md": {
     title: "Implementation Ordering (Crawl/Walk/Run)",
     ucs: ["1.1.1", "1.1.2", "5.1.1", "13.1.1"]
@@ -1554,9 +1551,6 @@ var DOC_UC_MAP = {
   /* ── Catalog User Guides (v8.2+) ─────────────────────────────────────── */
   "docs/site-user-guide.md": {
     title: "Site User Guide"
-  },
-  "docs/non-technical-view.md": {
-    title: "Non-technical View"
   },
   "docs/inventory-and-sizing.md": {
     title: "Inventory & Sizing",

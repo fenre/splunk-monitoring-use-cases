@@ -23,7 +23,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `audit-uc-structure` | `content/**/*.json` | Audit per-UC sidecar shape (required fields, enums, SPL presence). Canonical JSON validation also runs in the build pipeline via [`tools/build/parse_content.py`](../tools/build/parse_content.py). |
 | `audit-cim-spl-alignment` | `content/**/*.json` | CIM Models vs CIM SPL datamodel alignment |
 | `audit-links` | `content/**/*.json` | HTTP check all URLs in `references` arrays (network; runs weekly in `weekly.yml`) |
-| `audit-non-technical-sync` | `content/**/*.json` | non-technical-view.js vs UC/category coverage |
 | `audit-perf-a11y` | committed assets | Performance budgets + axe-core accessibility |
 | `audit-catalog-schema` | `catalog.json` | Validate catalog JSON shape |
 | `audit-prerequisites` | `catalog.json` | Prerequisite graph integrity |

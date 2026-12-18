@@ -1,18 +1,9 @@
 """Canonical UC sidecar field order and serialisation helpers.
 
 A single source of truth for the order in which keys appear on disk in
-a ``content/cat-NN-<slug>/UC-X.Y.Z.json`` sidecar. Every generator that
-rewrites a sidecar (``equipment_tags``, ``grandma_explanations``,
-``phase3_1_backfill``, ``phase3_2_cross_cutting``,
-``phase3_3_derivatives``) must converge on the same order so the
-cascade-regen ``--check`` gate is byte-identical across the chain.
-
-The constant mirrors the order used by the four generators that share
-the longest published version of the tuple (``equipment_tags``,
-``phase3_2_cross_cutting``, ``phase3_3_derivatives``,
-``grandma_explanations``). The historical outlier in
-``phase3_1_backfill`` (no ``industry`` field) is a latent bug tracked
-separately; this module deliberately follows the majority position.
+a ``content/cat-NN-<slug>/UC-X.Y.Z.json`` sidecar. Every tool that
+rewrites a sidecar (``generate-equipment-tags`` among them) uses this
+order so its ``--check`` mode is byte-identical with the committed file.
 
 The module is intentionally tiny and stdlib-only so any importer can
 depend on it without risking a circular import.

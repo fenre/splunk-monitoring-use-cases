@@ -100,6 +100,7 @@ DF=4000 ≈ 62% of corpus."""
 SEARCHABLE_FIELDS: tuple[str, ...] = (
     "n",      # name
     "v",      # value/why-it-matters
+    "ge",     # plain-language explanation
     "d",      # data sources
     "t",      # apps/TAs
     "q",      # full SPL search

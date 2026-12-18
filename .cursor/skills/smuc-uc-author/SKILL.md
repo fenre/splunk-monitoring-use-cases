@@ -57,7 +57,7 @@ from `data/splunk-products.json` (ADR-0017).
 | `references` | ≥4 primary sources with `retrieved` dates |
 | `controlTest` | Concrete positive + negative scenarios |
 | `evidence` / `exclusions` | Specific; honest scope |
-| `grandmaExplanation` | 20–400 chars, "we" voice, no Splunk/SPL/CIM/MITRE/clause jargon |
+| `grandmaExplanation` | Write it yourself: 20–400 chars, "we" voice, no query syntax, clause numbers or acronyms |
 
 **5-step `detailedImplementation`:** Prerequisites → Configure data collection →
 Create the search and alert → Validate → Operationalize & Troubleshoot.
@@ -75,9 +75,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-gold-profile-v2 --files <path>
 ```
 
 Corpus checks after a batch: `audit-spl-hallucinations`, `audit-spl-references --check`.
-
-Missing grandma → `PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations`
-(polish by hand; never invent jargon).
 
 ### Step 4 — Status honesty
 
@@ -101,4 +98,3 @@ If the task is a depth lift (not a new UC / SPL rewrite), do **not** change `spl
 - `docs/gold-standard-authoring-playbook.md` (esp. compliance)
 - `docs/use-case-fields.md`
 - `docs/content-editorial-review-standard.md`
-- `docs/grandma-explanations.md`

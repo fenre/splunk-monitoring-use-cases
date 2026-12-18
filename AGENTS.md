@@ -82,7 +82,7 @@ for the build stages.
 1. **Schema:** Every UC JSON sidecar must validate against `schemas/uc.schema.json`.
 2. **Quality tiers:** Gold / Silver / Bronze — see `.cursor/rules/gold-standard-authoring.mdc` and `docs/gold-standard-template.md`.
 3. **Required fields (JSON):** `id`, `title`, `criticality`, `difficulty`, `monitoringType`, `app`, `dataSources`, `spl`, `implementation`, `visualization`, `cimModels`, `grandmaExplanation`. `spl` and `cimModels` are required by the default product (Splunk platform); a UC implemented in another Splunk product sets `products` and `productArtifacts`, and its required fields come from that product's `requires` in [`data/splunk-products.json`](data/splunk-products.json) ([ADR-0017](docs/adr/0017-splunk-product-per-use-case.md)).
-4. **grandmaExplanation:** Every UC carries a plain-language `ge` field; generate with `python -m splunk_uc generate-grandma-explanations` (legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works during soak).
+4. **grandmaExplanation:** Every UC carries a plain-language sentence (`ge`) written by its author; rules in [`docs/use-case-fields.md`](docs/use-case-fields.md#plain-language-sentence). `audit-uc-structure` rejects query syntax in it.
 5. **Validation:** Run `make audit` (or `python3 -m splunk_uc audit-uc-structure --full`) and `make build` before committing.
 6. **One-off scripts:** One-off scripts live in a branch or outside the repo, never in main.
 
@@ -108,7 +108,6 @@ share the same identity, last-modified stamp, and catalogue version.
 |-----------|-------|
 | `gold-standard-authoring.mdc` | Quality contract for `content/**/*.json` |
 | `versioning.mdc` | `VERSION` ↔ `CHANGELOG.md` sync |
-| `non-technical-sync.mdc` | Keep non-technical copy / `grandmaExplanation` in sync |
 | `docs-uc-map-sync.mdc` | Keep `docs-uc-map.js` synchronized with docs and UC content |
 | `deploy-check.mdc` | Verify GitHub Pages deployment after HTML changes |
 
@@ -132,8 +131,7 @@ Every gate is listed once, in `GATES` in [`src/splunk_uc/gates.py`](src/splunk_u
 
 - UC ID uniqueness and permanent-identity ledger (`audit-uc-ids`, `data/id-ledger.json`; id, status, firstSeenVersion, and recorded history — the live content fingerprint is computed at build time and appended in `release.yml`)
 - UC identifier blast-radius guard (`audit-uc-id-migration-blast` — bulk remaps require a manifest)
-- UC structure and required fields
-- Non-technical view sync
+- UC structure, required fields, and no query syntax in the plain-language sentence
 - Catalog schema shape
 - Prerequisite graph (cycles, unknown IDs, wave monotonicity)
 - SPL hallucination audit (unknown commands, invalid eval functions)
@@ -166,7 +164,6 @@ PYTHONPATH=src python3 -m splunk_uc run-gates --list # every CI gate, by group (
 make splunk-uc-help                                 # show the python -m splunk_uc CLI help
 PYTHONPATH=src python3 -m splunk_uc honesty-report  # template text, reviewers, verified, samples, ESCU use, true UC count
 PYTHONPATH=src python3 -m splunk_uc --help          # canonical splunk_uc dispatcher entry point (P6)
-PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations  # fill missing plain-language fields
 PYTHONPATH=src python3 -m splunk_uc audit-prerequisites --check  # validate implementation ordering
 PYTHONPATH=src python3 -m splunk_uc generate-equipment-app-map       # regenerate equipment slug → Splunkbase map
 PYTHONPATH=src python3 -m splunk_uc audit-equipment-app-map --check  # validate data/equipment-app-map.json

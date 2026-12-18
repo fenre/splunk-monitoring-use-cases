@@ -32,7 +32,7 @@ production catalogue content under `content/cat-*/`.
   carries anti-patterns (`makeresults`, `join`, `random()`, one-liner pipes,
   `search` after `stats`) for negative testing.
 
-Every fixture includes `grandmaExplanation` (required for non-technical UI parity).
+Every fixture includes `grandmaExplanation`, a required field.
 
 ## Consumers
 

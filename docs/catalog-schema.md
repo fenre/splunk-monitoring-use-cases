@@ -55,6 +55,9 @@ Each element of `s` is a **subcategory**:
 |-------|------|-------------|
 | `i` | string | Subcategory ID (e.g. `"1.1"`). |
 | `n` | string | Subcategory name (e.g. `"Linux Servers"`). |
+| `g` | string | Integration guide path (optional). |
+| `desc` | string | Plain-language description (optional). Authored as `description` in the category's `_category.json`. |
+| `links` | array | Related pages, `[{ "label", "href" }, …]` (optional). `href` is a repo-relative `docs/` path or a site page such as `compliance-story.html?reg=gdpr`. |
 | `u` | array | Use cases (see below). |
 
 Each element of `u` is a **use case**. The **UC-ID** is the use case’s `i` and matches the pattern `category.subcategory.index` (e.g. `1.1.1` = first use case under “1.1 Linux Servers”). Optional fields may be omitted or empty strings/arrays.
@@ -69,7 +72,7 @@ Each element of `u` is a **use case**. The **UC-ID** is the use case’s `i` and
 | `f` | string | **Difficulty:** `beginner` \| `intermediate` \| `advanced` \| `expert`. |
 | `v` | string | **Value:** why the use case matters. Empty when the text was machine-templated and has been removed. |
 | `gf` | array | **Generated fields** (optional). Narrative fields whose text is machine-templated: any of `description`, `ge`, `v`. Computed at build time from [`_template_fingerprints.py`](../src/splunk_uc/audits/_template_fingerprints.py), never stored in a sidecar, and emitted only when non-empty. A field listed here does not count towards the quality tier. `description` has no catalogue key of its own, so the full sidecar name is used. `uc-thin.json` carries the same list under the same key `gf`. |
-| `ge` | string | **Grandma explanation** (optional, v7.1+). Plain-language, jargon-free 1–3 sentence summary (20–400 chars, `we` voice) used as the primary UC text throughout the non-technical view. Authored as `grandmaExplanation` in `content/cat-*/UC-*.json` and emitted under the short key `ge` in `catalog.json`. Populated by `python -m splunk_uc generate-grandma-explanations` (legacy [`python3 -m splunk_uc generate-grandma-explanations`](../scripts/generate_grandma_explanations.py) shim still works during soak); CI enforces coverage via `--check`. Markdown-only UCs receive a runtime fallback composed by the build from `title`/`value`/`description`. |
+| `ge` | string | **Plain-language sentence:** one to three sentences in `we` voice (20–400 characters) that tell a non-specialist what the use case watches and why. Shown on the use-case card and at the top of the detail panel. Authored as `grandmaExplanation`; see [Use case fields](use-case-fields.md#plain-language-sentence). |
 | `t` | string | **App/TA:** Splunk add-on(s) or app(s). |
 | `d` | string | **Data sources:** log/metric sources. |
 | `q` | string | **SPL:** main search query. |
@@ -128,13 +131,14 @@ For the developer-facing context behind these enrichment passes, see [Architectu
 
 ## CAT_META
 
-Maps category ID (as string) to metadata from `content/INDEX.md`:
+Maps category ID (as string) to metadata from each category's `content/cat-NN-<slug>/_category.json`:
 
 ```json
 {
   "1": {
     "icon": "monitor",
     "desc": "Linux, Windows, macOS endpoint and server monitoring...",
+    "plain": "See when computers or servers are overloaded, running out of space...",
     "quick": "Deploy Splunk_TA_nix or Splunk_TA_windows..."
   },
   "2": { ... }
@@ -145,6 +149,7 @@ Maps category ID (as string) to metadata from `content/INDEX.md`:
 |-------|-------------|
 | `icon` | Icon identifier (e.g. for UI). |
 | `desc` | Category description. |
+| `plain` | Plain-language summary of what the category helps with (optional). Authored as `plainLanguage`. |
 | `quick` | Quick tip (optional). |
 
 ---
