@@ -3385,6 +3385,7 @@ See also:
 - [`docs/evidence-packs/README.md`](evidence-packs/README.md)
 - [`docs/guides/cisco-ise.md`](guides/cisco-ise.md)
 - [`docs/guides/vulnerability-management.md`](guides/vulnerability-management.md)
+- [`docs/license-inventory.md`](license-inventory.md)
 - [`docs/signed-provenance.md`](signed-provenance.md)
 
 ### Cited by
