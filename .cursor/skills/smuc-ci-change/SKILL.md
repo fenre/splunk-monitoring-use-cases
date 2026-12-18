@@ -46,8 +46,9 @@ silently drops a check or breaks the deploy is not caught by anyone else.
 
 1. Watch the run (subscribe instead of polling) and compare real timings with
    the estimate.
-2. If the run is red because of the change, or the saving is under half the
-   estimate, `git revert` it. Do not stack a second change on a red `main`.
+2. If the change turns the run red, changes the built output, or breaks the
+   site, `git revert` it. Keep any saving that causes no problem, however
+   small. Do not stack a second change on a red `main`.
 3. If the change touches the Pages deploy, confirm the site loads and a UC page
    returns the expected content.
 
