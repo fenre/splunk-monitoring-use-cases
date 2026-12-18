@@ -46,9 +46,7 @@ if str(REPO_ROOT / "src") not in sys.path:
 
 from splunk_uc.published_rollup_stamp import resolve_published_stamp
 
-# Per ADR-0009 + P1 step 5c, dist/catalog.json is the SSOT-authoritative
-# copy. Prefer dist/, fall back to project root for the one-release
-# transition window.
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 _CATALOG_DIST = REPO_ROOT / "dist" / "catalog.json"
 _CATALOG_LEGACY = REPO_ROOT / "catalog.json"
 CATALOG_PATH = _CATALOG_DIST if _CATALOG_DIST.exists() else _CATALOG_LEGACY

@@ -2,8 +2,7 @@
 
 All ``src/splunk_uc/audits/*.py`` modules that pre-v8.2.0 walked the legacy
 markdown corpus (``use-cases/cat-*.md``) now share these primitives instead.
-The legacy markdown corpus was deleted in v8.2.0 — see
-``docs/migration-status.md`` for the burndown record.
+The legacy markdown corpus was deleted in v8.2.0.
 """
 
 from __future__ import annotations

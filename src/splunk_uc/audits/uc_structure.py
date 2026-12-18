@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Audit use-case structure across the SSOT JSON sidecars.
 
-Walks ``content/cat-*/UC-*.json`` (the canonical SSOT per ADR-0007) and
+Walks ``content/cat-*/UC-*.json`` (the source of truth) and
 validates the 12 required fields documented in ``AGENTS.md`` and the
 ``uc.schema.json`` v1.6.x contract.
 
 Pre-v8.2.0 this audit also walked the legacy markdown corpus
-(``use-cases/cat-*.md``). That corpus was deleted in v8.2.0 (see
-``docs/migration-status.md``) — the JSON SSOT is now the only backend.
+(``use-cases/cat-*.md``). That corpus was deleted in v8.2.0.
 """
 
 from __future__ import annotations

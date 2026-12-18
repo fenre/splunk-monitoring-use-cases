@@ -75,7 +75,7 @@ Runs unauthenticated by default — sufficient for ~17 calls under the
 secrets are required. When unauthenticated *and* rate-limited, the
 script degrades to a warn-and-skip rather than failing the build.
 
-Stdlib-only per ADR-0004; depends only on ``urllib.request`` + ``re``.
+Stdlib-only; depends only on ``urllib.request`` + ``re``.
 """
 
 from __future__ import annotations

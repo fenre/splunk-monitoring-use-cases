@@ -92,9 +92,7 @@ The canonical authoring surface for every use case is the JSON sidecar at
 `schemas/uc.schema.json`). Per-UC `.md` companions under `content/` were
 deleted in 2026-05-18 (F21 close); the LLM-friendly markdown twin is now
 emitted at build time only by `tools/build/templates/uc.py::render_markdown_twin`
-into `dist/uc/UC-X.Y.Z/uc.md`. See
-[`docs/adr/0007-json-as-source-of-truth.md`](docs/adr/0007-json-as-source-of-truth.md)
-for the contract.
+into `dist/uc/UC-X.Y.Z/uc.md`.
 
 ## Version bumps
 

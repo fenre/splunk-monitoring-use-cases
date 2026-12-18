@@ -10,9 +10,8 @@ History
 Pre-P1-step-5c (before 2026-05-09) this module surgically parsed the
 ``EQUIPMENT = [...]`` literal out of the legacy repo-root ``build.py`` so
 generators and audits didn't have to import the monolithic build script
-(which ran 20+ markdown parses on import). After ADR-0008 codified the
-"every constant in exactly one place" rule and ``tools/build/enrichment.py``
-became the SSOT for ``EQUIPMENT``, this module became a thin shim: it
+(which ran 20+ markdown parses on import). Once ``tools/build/enrichment.py``
+became the single home of ``EQUIPMENT``, this module became a thin shim: it
 imports the live registry directly so any future schema change in
 ``enrichment.py`` propagates without re-parsing source.
 

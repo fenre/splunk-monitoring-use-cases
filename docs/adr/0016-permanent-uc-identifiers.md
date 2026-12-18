@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-09-01
 - **Deciders:** Repository maintainers
-- **Supersedes:** [ADR-0005](0005-uc-id-x-y-z-scheme.md) (gap-free ordering and renumber-on-delete)
+- **Supersedes:** ADR-0005 (gap-free ordering and renumber-on-delete; removed)
 
 ## Context
 
@@ -88,7 +88,7 @@ The positional `UC-X.Y.Z` string remains the public identifier for now. Opaque
 
 ## Links
 
-- Supersedes: [ADR-0005](0005-uc-id-x-y-z-scheme.md)
+- Supersedes: ADR-0005 (removed)
 - Ledger generator: `src/splunk_uc/generators/id_ledger.py`
 - Ledger audit: `src/splunk_uc/audits/uc_ids.py`
 - Blast-radius guard: `src/splunk_uc/audits/uc_id_migration_blast.py`

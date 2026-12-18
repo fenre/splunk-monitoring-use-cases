@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-28
 - **Deciders:** Repository maintainers
-- **Builds on:** [ADR-0016](0016-permanent-uc-identifiers.md) (identity fingerprint), [ADR-0015](0015-cost-field-group.md) (optional field-group checklist)
+- **Builds on:** [ADR-0016](0016-permanent-uc-identifiers.md) (identity fingerprint)
 
 ## Context
 
@@ -92,7 +92,7 @@ searches or dashboards.
 product means a registry row plus a schema enum entry; a test keeps the two in
 lockstep.
 
-## Checklist (following ADR-0015)
+## Checklist
 
 - Schema: [`schemas/uc.schema.json`](../../schemas/uc.schema.json)
 - Types: [`tools/build/models.py`](../../tools/build/models.py), [`src/splunk_uc/models/use_case.py`](../../src/splunk_uc/models/use_case.py)

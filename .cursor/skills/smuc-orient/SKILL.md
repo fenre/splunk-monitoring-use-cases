@@ -51,7 +51,7 @@ JSON sidecars are authoritative. Do not invent companion `.md` under `content/`
 
 1. **UC content** — exemplar `content/cat-01-server-compute/UC-1.1.1.json`, then
    `docs/gold-standard-template.md`, `docs/use-case-fields.md`
-2. **Tooling / CLI** — `docs/scripts-taxonomy.md`, `python -m splunk_uc --help`
+2. **Tooling / CLI** — `python -m splunk_uc --help`
 3. **Architecture** — `docs/DESIGN.md` §6 (build), `docs/architecture.md`
 
 ## Cursor rules (always-on companions)

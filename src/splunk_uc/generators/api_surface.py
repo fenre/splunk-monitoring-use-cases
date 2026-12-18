@@ -11,9 +11,7 @@ Inputs (all in-repo, no network):
 * ``schemas/uc.schema.json``            - authoring schema (copied verbatim).
 * ``data/regulations.json``             - multi-version regulation catalogue.
 * ``content/cat-*/UC-*.json``           - UC sidecars with compliance[]
-                                          (canonical source of truth per
-                                          ADR-0007; the JSON SSOT is the
-                                          single corpus, no markdown twin).
+                                          (the source of truth).
 * ``data/crosswalks/olir/*.normalised.json``
 * ``data/crosswalks/oscal/*.normalised.json``
   ``data/crosswalks/oscal/component-definition-*.json``
@@ -121,8 +119,7 @@ from splunk_uc.id_ledger import identity_guarantee_metadata
 # Repo root = this file's fourth-level ancestor.
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 
-# ``equipment_lib`` still lives under ``scripts/`` until P6 Tier 2 of the
-# scripts-taxonomy migration ports it into the package as well.  Insert
+# ``equipment_lib`` lives under ``scripts/``.  Insert
 # ``scripts/`` on ``sys.path`` so the sibling import keeps working from
 # inside the package.  The insertion is idempotent.  We use it only to
 # look up display labels for the equipment/index.json facade — the
@@ -157,10 +154,7 @@ SPLUNKBASE_OVERRIDES_PATH = REPO_ROOT / "data" / "splunkbase-catalog-overrides.j
 EQUIPMENT_APP_MAP_PATH = REPO_ROOT / "data" / "equipment-app-map.json"
 COVERAGE_REPORT = REPO_ROOT / "reports" / "compliance-coverage.json"
 UC_GLOB = "content/cat-*/UC-*.json"
-# Per ADR-0009, dist/catalog.json is the SSOT-authoritative copy. The
-# legacy project-root catalog.json is being retired in P1 step 5c.
-# Prefer dist/, fall back to project root for the one-release transition
-# window.
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 CATALOG_PATH_PRIMARY = REPO_ROOT / "dist" / "catalog.json"
 CATALOG_PATH_LEGACY = REPO_ROOT / "catalog.json"
 

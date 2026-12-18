@@ -8,7 +8,7 @@ field accesses without a runtime cost.
 Design constraints
 ------------------
 
-ADR-0004 mandates stdlib-only for the build pipeline and audits. This
+The build pipeline and audits are stdlib-only. This
 module therefore uses ``typing.TypedDict`` and ``typing.Literal`` rather
 than pydantic / attrs / dataclasses-json. ``TypedDict`` is purely a
 static-typing construct: at runtime, instances are plain ``dict`` values

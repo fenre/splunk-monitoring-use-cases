@@ -37,10 +37,7 @@ EXPECTED_COMPOSITES = ("setup-python", "setup-node")
 
 # Cross-references the doc must keep, so the operational pair stays
 # discoverable from any of its members.
-EXPECTED_REFS = (
-    "rollback-playbook.md",
-    "SECURITY.md",
-)
+EXPECTED_REFS = ("SECURITY.md",)
 
 
 @pytest.fixture(scope="module")

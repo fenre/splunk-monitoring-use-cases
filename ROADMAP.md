@@ -887,7 +887,7 @@ package is the single Python surface.
 - **76 deliberate Python files** remain in `scripts/` — underscore-
   prefixed one-shots, content-burndown helpers, gitignored Splunk-
   deployment generators, doc generators. All catalogued in
-  [`docs/scripts-taxonomy.md`](docs/scripts-taxonomy.md).
+  `docs/scripts-taxonomy.md` (since removed).
 - **F1 / F2 / F3 / F4 / F6 / F7 / F9 / F11 / F15** from the
   `Repo Health Check plan` all
   resolved at v8.2.0 (with F7 closed 2026-05-12).

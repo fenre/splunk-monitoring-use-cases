@@ -3,14 +3,10 @@
 JSON fixtures used as **compliance-control evidence** for compliance-oriented
 use cases, especially in category 22. They are distinct from the
 [`samples/`](../samples/README.md) tree (per-UC Splunk log fixtures +
-manifests). The split — and the contract that this tree owns
-compliance-evidence fixtures while `samples/` owns raw-event SPL
-fixtures — is ratified in
-[ADR-0010](../docs/adr/0010-sample-and-sample-data-co-exist.md), and
-the canonical JSON shape used in this tree is ratified in
-[ADR-0012](../docs/adr/0012-sample-data-canonical-shape.md).
+manifests): this tree owns compliance-evidence fixtures, `samples/` owns
+raw-event SPL fixtures.
 
-## Canonical shape (ADR-0012)
+## Canonical shape
 
 Every new fixture in this directory uses the **phase3** shape: a
 top-level object with `positive` and `negative` arrays of
@@ -59,10 +55,10 @@ migration window but **must not be used in new fixtures**:
 | **phase2**  | `events_positive` / `events_negative` arrays  | `uc-22.35.*` – `uc-22.49.*` (all 39 are empty placeholders) |
 | **legacy**  | `positiveCase` / `negativeCase` objects with `events[]`, `expectedFire`, `sourcetype` | `uc-22.35.1-fixture.json` only (misclassified `samples/` artefact; will move) |
 
-ADR-0012's follow-on PR mechanically renames the 39 phase2 files
+A follow-on change renames the 39 phase2 files
 (`events_positive` → `positive`, `events_negative` → `negative`)
 and relocates the single legacy file's SPL content to
-`samples/UC-22.35.1/` per ADR-0010, replacing it with an
+`samples/UC-22.35.1/`, replacing it with an
 initially-empty phase3 evidence fixture.
 
 ## References vs files on disk
@@ -77,7 +73,7 @@ Replacing placeholder fixtures with real evidence records and
 aligning `fixtureRef` values is content-authoring work, not a
 structural problem with this directory.
 
-## Cross-tree reference rule (ADR-0010)
+## Cross-tree reference rule
 
 A UC sidecar that needs both kinds of fixture carries two pointers:
 `controlTest.fixtureRef` pointing into this directory, plus an

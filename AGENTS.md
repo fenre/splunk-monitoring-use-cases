@@ -179,5 +179,4 @@ PYTHONPATH=src python3 -m splunk_uc audit-uc-id-migration-blast --check # bulk i
 - [`CODEBASE-DIAGRAM.md`](CODEBASE-DIAGRAM.md) — Mermaid diagrams
 - [`docs/replication-guide.md`](docs/replication-guide.md) — port to another platform
 - [`templates/replication-starter/`](templates/replication-starter/) — minimal fork template
-- [`docs/scripts-taxonomy.md`](docs/scripts-taxonomy.md) — `splunk_uc` package + dispatcher runbook (P6)
 - [`docs/spl-reference-validation.md`](docs/spl-reference-validation.md) — three-layer SPL identifier validation (commands, macros, sourcetypes, datamodels) and how to grow the curated vocabulary

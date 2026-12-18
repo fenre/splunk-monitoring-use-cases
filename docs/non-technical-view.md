@@ -135,7 +135,7 @@ make build
 
 The `--check` mode for the generator blocks PRs where any
 `grandmaExplanation` field has drifted from the rule (length, tone, or
-banned acronym) — see the [P6 dispatcher reference](scripts-taxonomy.md).
+banned acronym).
 
 ## Where to go next
 

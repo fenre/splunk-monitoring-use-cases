@@ -634,21 +634,20 @@ When you fork this project:
 
 ## 15. Decision log
 
-Architecture Decision Records live under [`docs/adr/`](adr/). Each ADR follows the [MADR 3.0](https://adr.github.io/madr/) template.
+Standing decisions:
+
+- The site is static: a single-page app on GitHub Pages with no back end.
+- The build pipeline and audits use the Python standard library only.
+- The JSON sidecars under `content/` are the source of truth for use cases.
+- Each constant has one home (Python or JSON); JavaScript copies are generated.
+- `samples/` holds raw-event SPL fixtures and `sample-data/` holds compliance-evidence fixtures in the `positive` / `negative` shape.
+
+Decisions with their own record under [`docs/adr/`](adr/):
 
 | ID | Title | Status |
 |---|---|---|
-| [ADR-0001](adr/0001-markdown-as-source-of-truth.md) | Markdown as source of truth for UC content | Superseded by ADR-0007 |
-| [ADR-0002](adr/0002-static-single-page-app.md) | Static single-page app with no back-end | Accepted |
-| [ADR-0003](adr/0003-single-catalog-json-plus-per-category-api.md) | Emit both a single `catalog.json` and per-category `api/cat-N.json` | Accepted |
-| [ADR-0004](adr/0004-python-stdlib-only.md) | Python stdlib only for build and audits | Accepted |
 | [ADR-0016](adr/0016-permanent-uc-identifiers.md) | Permanent UC identifiers with append-only ledger | Accepted |
-| [ADR-0006](adr/0006-single-file-design-doc.md) | Single-file DESIGN.md, split by section only if any section exceeds ~1,500 words | Accepted |
-| [ADR-0007](adr/0007-json-as-source-of-truth.md) | JSON sidecars as source of truth for UC content | Accepted (supersedes ADR-0001) |
-| [ADR-0008](adr/0008-canonical-constants.md) | Every constant has exactly one home (Python or JSON), JS twins are generated | Accepted |
-| [ADR-0009](adr/0009-generated-artefact-policy.md) | Generated artefacts are uncommitted by default; published via Pages or Releases with provenance | Accepted |
-| [ADR-0010](adr/0010-sample-and-sample-data-co-exist.md) | `samples/` and `sample-data/` are separate, complementary regimes (closes F22) | Accepted |
-| [ADR-0012](adr/0012-sample-data-canonical-shape.md) | `sample-data/` canonical shape is the top-level `positive` / `negative` array (closes F22 follow-on) | Accepted |
+| [ADR-0017](adr/0017-splunk-product-per-use-case.md) | Record the Splunk product each use case is implemented in, through a product registry | Accepted |
 
 ---
 

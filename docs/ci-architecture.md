@@ -3,8 +3,7 @@
 > Maintainer reference for the GitHub Actions workflow tree. The
 > [Workflow inventory](#workflow-inventory) section below is the
 > single-page list of every workflow and its trigger; the rest of the
-> document is per-workflow detail. Pairs with
-> [rollback-playbook.md](rollback-playbook.md).
+> document is per-workflow detail.
 
 ## TL;DR
 
@@ -331,6 +330,5 @@ hard — the tests are the contract.
 
 ## See also
 
-- [docs/rollback-playbook.md](rollback-playbook.md) — how to revert when CI lies.
 - [SECURITY.md](../SECURITY.md) — supply-chain risk classes the audit catches.
 - [docs/architecture.md](architecture.md) — repo-wide architecture context.

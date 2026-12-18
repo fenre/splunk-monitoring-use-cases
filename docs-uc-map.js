@@ -35,24 +35,6 @@ var DOC_UC_MAP = {
   "docs/architecture.md": {
     title: "Architecture"
   },
-  "docs/adr/0001-markdown-as-source-of-truth.md": {
-    title: "ADR-0001: Markdown as Source of Truth"
-  },
-  "docs/adr/0002-static-single-page-app.md": {
-    title: "ADR-0002: Static Single-Page App"
-  },
-  "docs/adr/0003-single-catalog-json-plus-per-category-api.md": {
-    title: "ADR-0003: Single catalog.json + Per-Category API"
-  },
-  "docs/adr/0004-python-stdlib-only.md": {
-    title: "ADR-0004: Python stdlib Only"
-  },
-  "docs/adr/0005-uc-id-x-y-z-scheme.md": {
-    title: "ADR-0005: UC-ID X.Y.Z Scheme"
-  },
-  "docs/adr/0006-single-file-design-doc.md": {
-    title: "ADR-0006: Single-File Design Doc"
-  },
   "docs/adr/README.md": {
     title: "ADR Index"
   },
@@ -1574,11 +1556,6 @@ var DOC_UC_MAP = {
   /* ── Auditor Research ────────────────────────────────────────────────── */
 
   /* ── Product Overview ───────────────────────────────────────────────── */
-
-  /* ── Migration & Release Reports ─────────────────────────────────────── */
-  "docs/uc-migration-report.md": {
-    title: "UC Migration Report"
-  },
 
   /* ── Catalog User Guides (v8.2+) ─────────────────────────────────────── */
   "docs/site-user-guide.md": {
