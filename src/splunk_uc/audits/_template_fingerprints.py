@@ -265,6 +265,96 @@ VALUE_FLAGGED_TEMPLATES: dict[str, re.Pattern[str]] = {
     "V9": re.compile(rf"^Alerting on .* through {_UC_ID_RE}"),
 }
 
+#: Template families per narrative field. Every pattern matches wording that
+#: only the retired generators produced; hand-written text does not use it.
+#: A sidecar citing its own UC ID in ``description``, ``value`` or
+#: ``controlTest`` is a further family (``self_ref``), checked in code.
+FIELD_TEMPLATE_PATTERNS: dict[str, dict[str, re.Pattern[str]]] = {
+    "description": {
+        "scheduled_window": re.compile(r"`the scheduled window`"),
+        "configured_threshold": re.compile(r"\bconfigured threshold\b"),
+        "configured_sourcetype": re.compile(r"`configured sourcetype`"),
+        "target_index": re.compile(r"\bindex=target_index\b"),
+        "watch_terms": re.compile(r"\bWatch terms:"),
+        "threshold_bundle": re.compile(r"\bThreshold bundle:"),
+        "keyword_routing": re.compile(r"Mapped to keywords .* for dashboard routing"),
+        "purpose_built": re.compile(re.escape(V2_PURPOSE_BUILT_PHRASE)),
+        "title_salad": V2_TITLE_TOKEN_SALAD_RE,
+        "ops_risk_sentence": re.compile(
+            r"telemetry in `index=[^`]+` to surface operational risk before it impacts"
+        ),
+        "continuous_validation": re.compile(
+            r"Splunk continuously validates .* using the saved search in this UC"
+        ),
+    },
+    "value": {
+        **{f"value_{k.lower()}": p for k, p in VALUE_REMOVABLE_TEMPLATES.items()},
+        **{f"value_{k.lower()}": p for k, p in VALUE_FLAGGED_TEMPLATES.items()},
+    },
+    "evidence": {
+        "saved_search_skeleton": V2_EVIDENCE_SKELETON_RE,
+        "audit_evidence_export": re.compile(r"weekly export to `index=audit_evidence`"),
+        "audit_evidence_archive": re.compile(
+            r"^Saved search results archived to the `audit_evidence` index with .* control tagging"
+        ),
+        "restricted_audit_index": re.compile(
+            r"^Saved search `\d+_\d+_\d+_evidence` archived to restricted audit index\.$"
+        ),
+        "evidence_v1": GENERIC_EVIDENCE_RE,
+    },
+    "exclusions": {
+        "covers_detection_logic": V2_EXCLUSIONS_SKELETON_RE,
+        "out_of_scope_boilerplate": re.compile(
+            r"^Excludes test/sandbox environments, pre-production systems, "
+            r"development instances without regulated data"
+        ),
+        "maintenance_boilerplate": re.compile(
+            r"^Exclude planned maintenance windows, DR exercises, vendor pack updates, "
+            r"and seasonal demand patterns"
+        ),
+        "exclusions_v1": re.compile(re.escape(GENERIC_EXCLUSIONS_PHRASE)),
+    },
+    "controlTest": {
+        "uc_skeleton": V2_CONTROLTEST_SKELETON_RE,
+        "variant_n": V2_CONTROLTEST_VARIANT_RE,
+        "lab_host_v1": re.compile(re.escape(GENERIC_CONTROLTEST_PHRASE)),
+    },
+}
+SELF_REF_FIELDS = ("description", "value", "controlTest")
+
+
+def _field_texts(uc: dict[str, Any], field: str) -> list[str]:
+    if field == "controlTest":
+        ct = uc.get("controlTest")
+        if not isinstance(ct, dict):
+            return []
+        return [_as_str(ct.get(k)) for k in ("positiveScenario", "negativeScenario")]
+    return [_as_str(uc.get(field))]
+
+
+def field_template_families(uc: dict[str, Any]) -> dict[str, list[str]]:
+    """Map each narrative field to the template families its text matches.
+
+    Fields with no match are left out, so an empty dict means no template text.
+    """
+    uc_id = _uc_id(uc)
+    out: dict[str, list[str]] = {}
+    for field, patterns in FIELD_TEMPLATE_PATTERNS.items():
+        texts = [t for t in _field_texts(uc, field) if t.strip()]
+        if not texts:
+            continue
+        hits = {name for name, pat in patterns.items() if any(pat.search(t) for t in texts)}
+        if (
+            field in SELF_REF_FIELDS
+            and uc_id
+            and any(re.search(rf"{re.escape(uc_id)}(?![\d.]*\d)", t) for t in texts)
+        ):
+            hits.add("self_ref")
+        if hits:
+            out[field] = sorted(hits)
+    return out
+
+
 GE_BROKEN_SENTENCE_PREFIX = "It turns "
 
 #: ``generated_fields`` result entries are catalogue keys where one exists

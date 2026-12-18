@@ -12,6 +12,19 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Tooling
+
+- **`python -m splunk_uc honesty-report`** prints how much of what the use
+  cases claim has actually been checked: how many `description`, `value`,
+  `evidence`, `exclusions` and `controlTest` fields are generated template
+  text (by pattern), how many `grandmaExplanation` fields are stock
+  sentences, the `status` and `reviewer` mix, how many `verified` use cases
+  name a real person and a date (none today), how many use cases have
+  sample data, how many use ESCU macros, and whether the use-case counts
+  stated in the README and docs match the real count. It is read-only and
+  runs weekly as a report; category 25 is shown on its own line. This is the
+  baseline for the clean-up that follows.
+
 ## [9.1.0] - 2026-12-18
 
 ### Breaking changes

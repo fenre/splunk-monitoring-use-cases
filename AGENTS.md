@@ -160,6 +160,7 @@ make audit-reproducibility                          # two --reproducible builds 
 make audit-reproducibility-fast                     # single --reproducible build smoke (~30s)
 PYTHONPATH=src python3 -m splunk_uc run-gates --list # every CI gate, by group (src/splunk_uc/gates.py)
 make splunk-uc-help                                 # show the python -m splunk_uc CLI help
+PYTHONPATH=src python3 -m splunk_uc honesty-report  # template text, reviewers, verified, samples, ESCU use, true UC count
 PYTHONPATH=src python3 -m splunk_uc --help          # canonical splunk_uc dispatcher entry point (P6)
 PYTHONPATH=src python3 -m splunk_uc generate-grandma-explanations  # fill missing plain-language fields
 PYTHONPATH=src python3 -m splunk_uc audit-prerequisites --check  # validate implementation ordering

@@ -335,6 +335,14 @@ register(
 )
 register(
     Verb(
+        name="honesty-report",
+        module="audits.honesty_report",
+        help="Read-only counts of template text, reviewers, verified status, samples and ESCU use.",
+        category="audits",
+    )
+)
+register(
+    Verb(
         name="audit-text-quality",
         module="audits.text_quality",
         help="Deterministic UC text-quality pre-pass: template families, skeleton clusters, CIM/Splunkbase/premium-app mismatches, spelling.",
