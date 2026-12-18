@@ -47,6 +47,43 @@ the release notes block in `index.html` by hand.
   runs weekly as a report; category 25 is shown on its own line. This is the
   baseline for the clean-up that follows.
 
+### Breaking changes
+
+- **The Non-technical / Technical toggle is gone.** The site has one view,
+  with the plain language next to the technical detail:
+  - use-case cards show the plain-language sentence (`ge`) instead of the
+    value line; the value stays in the detail panel;
+  - home cards show each category's plain-language summary, and category
+    pages show it under the heading;
+  - subcategories carry a plain-language description, and regulation
+    subcategories link to their compliance story;
+  - search matches the plain-language sentence.
+- **Removed:** `non-technical-view.js`, `data/non-technical-view.json`,
+  `generate-non-technical-view`, `audit-non-technical-sync`, the
+  "Non-technical view sync" and "Non-technical view JS syntax" gates,
+  `docs/non-technical-view.md` and the `non-technical-sync` rule.
+- **`generate-grandma-explanations` is removed.** Authors write
+  `grandmaExplanation`. `audit-uc-structure` now rejects query syntax in it:
+  backticked field names, SPL, tstats, sourcetype, CIM, `index=`, HEC,
+  ATT&CK technique IDs and add-on package names. `make sync-generated` only
+  rewrites equipment tags, and its content gate is renamed "Equipment tags
+  are current". `docs/grandma-explanations.md` is folded into
+  `docs/use-case-fields.md`.
+- **Compliance story payloads** drop `narrativeRef` and the narrative's
+  `name` and `matchedBy` fields.
+
+### Changed
+
+- The plain-language text moved into the source files. `_category.json`
+  gains `plainLanguage` and, on subcategories, `description` and `links`;
+  regulation narratives moved to `data/regulations.json` under `narrative`.
+  `catalog-index.json` carries them as `plain`, `desc` and `links`.
+- Nine more regulations have a compliance-story narrative: API RP 1164,
+  CCPA/CPRA, DO-326A, EU AML, EU CRA, France LPM, IEC 61511, and the TSA
+  pipeline and surface directives.
+- Eleven plain-language sentences in category 22 that contained field names
+  or "HEC" are rewritten in plain words.
+
 ## [9.1.0] - 2026-12-18
 
 ### Breaking changes
