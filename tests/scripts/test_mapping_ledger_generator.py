@@ -1034,7 +1034,7 @@ def test_main_probes_git_history_only_when_writing(monkeypatch, tmp_path: Path):
 
 def test_build_ledger_skips_git_probe_when_asked(monkeypatch):
     probed: list[object] = []
-    monkeypatch.setattr(ml, "load_regulation_index", lambda: {})
+    monkeypatch.setattr(ml, "load_regulation_index", dict)
     monkeypatch.setattr(ml, "build_ledger_inputs", lambda _idx: [])
     monkeypatch.setattr(ml, "_populate_git_caches_bulk", probed.append)
     ml.build_ledger(probe_git=False)
