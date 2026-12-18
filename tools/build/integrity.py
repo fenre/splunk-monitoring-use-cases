@@ -22,22 +22,26 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing
+import os
 from pathlib import Path
 from typing import Any
 
 
+_HASH_WORKERS = 4
+_PARALLEL_MIN_FILES = 512
+
+
 def write(out_dir: Path, *, reproducible: bool = False) -> Path:
     """Walk ``out_dir`` and emit ``out_dir/integrity.json``."""
-    files: list[tuple[str, str, int]] = []
-    for path in sorted(out_dir.rglob("*")):
-        if not path.is_file():
-            continue
-        if path.name == "integrity.json":
-            continue
-        rel = path.relative_to(out_dir).as_posix()
-        digest = _sha256_file(path)
-        size = path.stat().st_size
-        files.append((rel, digest, size))
+    paths = sorted(
+        p for p in out_dir.rglob("*") if p.is_file() and p.name != "integrity.json"
+    )
+    hashed = _hash_all(paths)
+    files = [
+        (path.relative_to(out_dir).as_posix(), digest, size)
+        for path, (digest, size) in zip(paths, hashed)
+    ]
 
     tree_root = _merkle_root(digest for _, digest, _ in files)
 
@@ -68,6 +72,28 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(64 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _hash_one(path: Path) -> tuple[str, int]:
+    return _sha256_file(path), path.stat().st_size
+
+
+def _hash_all(paths: list[Path]) -> list[tuple[str, int]]:
+    """Digest and size of each path, in input order.
+
+    Hashing dominates the stage on a ~50k-file site and is I/O-bound per
+    file, so large trees fan out over forked workers. Order and results
+    match the sequential path exactly; the manifest bytes do not change.
+    """
+    workers = min(_HASH_WORKERS, os.cpu_count() or 1)
+    if (
+        len(paths) < _PARALLEL_MIN_FILES
+        or workers < 2
+        or "fork" not in multiprocessing.get_all_start_methods()
+    ):
+        return [_hash_one(p) for p in paths]
+    with multiprocessing.get_context("fork").Pool(workers) as pool:
+        return pool.map(_hash_one, paths, chunksize=256)
 
 
 def _merkle_root(digests):
