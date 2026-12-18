@@ -6,6 +6,24 @@
 
 ## Current release
 
+**v9.1.0 — Less machinery (16,726 use cases)** *(shipped 2026-12-18)*
+
+Theme: **keep what builds, checks and publishes the catalog; remove what
+nothing ran or read.**
+
+### Shipped outcomes
+
+- **Removed:** review sign-offs and the signed mapping ledger, doc citation footers, the doc sweeps, telemetry (metrics snapshots, stewardship digest, baselines, coverage ratchet, licence inventory, evidence signing), schema governance, the LLM review pipeline, 13 unused commands, and process docs with 15 ADRs.
+- **One build, faster CI:** `make build` is the build CI runs, gates run in parallel, and a CI run takes about 3 minutes.
+- **Smaller site:** each use case's full sidecar is published once, in its page twin; `/browse/` forwards to `/`; `provenance.json` and the per-UC compliance copies are gone.
+- **Docs match the build:** `architecture.md`, `url-scheme.md` and `api-versioning.md` describe what the site serves and how the API changes.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.1.0 release entry.
+
+---
+
+## Previous releases
+
 **v9.0.0 — A smaller catalog repository (16,726 use cases)** *(shipped 2026-12-18)*
 
 Theme: **the repository holds the catalog and the tools that build and
@@ -18,10 +36,6 @@ check it; everything else moved out.**
 - **Release notes come from `CHANGELOG.md`** at build time, and `prepare-release` keeps `VERSION`, `CITATION.cff`, `openapi.yaml` and `regulations.html` in step.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.0.0 release entry.
-
----
-
-## Previous releases
 
 **v8.28.0 — Cisco portfolio, review corrections, and guided onboarding (16,731 use cases)** *(shipped 2026-11-04)*
 

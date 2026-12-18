@@ -12,10 +12,18 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-18
+
 ### Breaking changes
 
 Everything removed in this release stays in the git history.
 
+- **Each use case's full sidecar is published once.**
+  `/uc/UC-X.Y.Z/index.json` carries it under `useCase`, in place of the
+  abbreviated `fields` (twin version 3.0.0); build-derived values stay in
+  `/catalog.json` and `/api/cat-N.json`. `/api/v1/compliance/ucs/<id>.json`
+  (16,700 files) is gone; `/api/v1/compliance/ucs/index.json` stays and
+  links each entry to its twin.
 - **Fewer files on the site.** `/provenance.json` (the catalog page keeps
   using `/provenance.js`), `/api/shortlinks.json` (it was empty),
   `/reports/perf-a11y.json` and `/metrics.json` are no longer published, nor
@@ -58,6 +66,11 @@ Everything removed in this release stays in the git history.
 - **Process docs are gone:** the rollback playbook, migration logs, scripts
   taxonomy, schema-versioning guide and every ADR except 0016 and 0017. The
   standing decisions are listed in `docs/DESIGN.md` §15.
+- **The LLM review pipeline is gone:** the runner, prompts, routing and
+  calibration code, the 1,190-file ledger under `reports/uc-review/`, the
+  rubric, the findings page, the `uc-review-*` make targets and the
+  `review-prompt` and `generate-uc-review-report` commands.
+  `audit-text-quality` stays as a gate and no longer writes a ledger.
 
 ### Changed
 
@@ -79,6 +92,9 @@ Everything removed in this release stays in the git history.
 - The docs page's links to the changelog, roadmap, contributing guide,
   security policy, legal notice, code of conduct and codebase diagram now
   open; those files were never published.
+- The NIS2 no-gap matrix gains a row for Art.29(4), which UC-22.2.44 cites,
+  and NIS2-MX-004 gets a valid plan value. `audit-nis2-no-gap` now runs in the
+  content gates.
 
 ## [9.0.0] - 2026-12-18
 
