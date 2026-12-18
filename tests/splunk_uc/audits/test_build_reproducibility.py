@@ -233,23 +233,69 @@ def test_main_pass_two_identical_builds(
     tmp_path: pathlib.Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The happy path: two builds, identical integrity, exit 0."""
+    """The happy path: parallel builds and the serial build match, exit 0."""
     _patch_git_helpers(monkeypatch)
     root = _patch_tempfile_mkdtemp(monkeypatch, tmp_path)
+    monkeypatch.setattr(br, "_tracked_status", lambda: "")
+    serial_flags: list[bool] = []
 
-    def fake_run_build(out_dir: pathlib.Path, *, epoch: str) -> int:
+    def fake_run_build(out_dir: pathlib.Path, *, epoch: str, serial: bool = False) -> int:
+        serial_flags.append(serial)
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "integrity.json").write_bytes(b'{"v": "1.0"}')
         return 0
 
     monkeypatch.setattr(br, "_run_build", fake_run_build)
     assert br.main([]) == 0
+    assert serial_flags == [False, False, True]
     out = capsys.readouterr().out
     assert "audit_build_reproducibility: HEAD=" in out
     assert "first build OK" in out
-    assert "PASS - two builds byte-identical" in out
+    assert "PASS - parallel builds byte-identical, serial build matches" in out
     assert "12 bytes integrity each" in out
     assert not root.exists()  # cleanup deleted the temp dir
+
+
+def test_main_fails_when_serial_build_differs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _patch_git_helpers(monkeypatch)
+    root = _patch_tempfile_mkdtemp(monkeypatch, tmp_path)
+    monkeypatch.setattr(br, "_tracked_status", lambda: "")
+
+    def fake_run_build(out_dir: pathlib.Path, *, epoch: str, serial: bool = False) -> int:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "integrity.json").write_bytes(b"serial" if serial else b"parallel")
+        return 0
+
+    monkeypatch.setattr(br, "_run_build", fake_run_build)
+    assert br.main([]) == 1
+    assert "serial build differs from the parallel build" in capsys.readouterr().err
+    assert root.exists()  # kept for diffing
+
+
+def test_main_fails_when_a_build_changes_tracked_files(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _patch_git_helpers(monkeypatch)
+    _patch_tempfile_mkdtemp(monkeypatch, tmp_path)
+    statuses = iter(["", " M data/id-ledger.json\n", " M data/id-ledger.json\n"])
+    monkeypatch.setattr(br, "_tracked_status", lambda: next(statuses))
+
+    def fake_run_build(out_dir: pathlib.Path, *, epoch: str, serial: bool = False) -> int:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "integrity.json").write_bytes(b"same")
+        return 0
+
+    monkeypatch.setattr(br, "_run_build", fake_run_build)
+    assert br.main([]) == 1
+    err = capsys.readouterr().err
+    assert "a build changed tracked files" in err
+    assert "data/id-ledger.json" in err
 
 
 def test_main_pass_renders_head_short_and_full_epoch(
