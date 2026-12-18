@@ -46,6 +46,13 @@ the release notes block in `index.html` by hand.
   stated in the README and docs match the real count. It is read-only and
   runs weekly as a report; category 25 is shown on its own line. This is the
   baseline for the clean-up that follows.
+- **Add-on field vocabulary.** `data/evidence/splunk-app-vocabulary.json`
+  lists the sourcetypes, sources and field names that 26 Splunkbase
+  add-ons define, read from their packages with
+  `tools/research/extract_app_vocabulary.py`. It holds names only.
+- **`audit-spl-field-evidence`** checks that every `splStatus: verified`
+  search reads only fields its add-on defines. It runs in CI with
+  `--check`.
 
 ### Breaking changes
 
@@ -83,6 +90,18 @@ the release notes block in `index.html` by hand.
   pipeline and surface directives.
 - Eleven plain-language sentences in category 22 that contained field names
   or "HEC" are rewritten in plain words.
+- **58 searches are now `splStatus: verified`.** Each one names only
+  sourcetypes or sources that an add-on in the vocabulary defines, and
+  every field it reads appears in that add-on's package. The
+  `splStatus` description in `uc.schema.json` now says so: a field can be
+  defined by a sample event, an extraction, an alias, a calculated field
+  or an automatic lookup.
+- **471 use cases list the add-on that defines their data** in
+  `splunkbaseApps`, with `requiresSmeReview: true`. The add-on is a
+  `data-source` when it owns every sourcetype the default search names
+  (347 use cases), and `optional` when it is one vendor among several
+  or appears only in a variant (130 entries). Arrays with a
+  human-signed entry were not touched.
 
 ## [9.1.0] - 2026-12-18
 

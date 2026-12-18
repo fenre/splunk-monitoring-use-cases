@@ -56,5 +56,14 @@
   "detailedImplementation": "Prerequisites\n• Cisco Security Cloud (`CiscoSecurityCloud`, Splunkbase 7404) on the search heads and on the heavy forwarder or Splunk Cloud Inputs Data Manager that runs its modular inputs.\n• Splunk Enterprise Security on the search head if promoted alarms should become findings.\n• An index for this data (this page uses `cisco_sna`) and a role with `srchIndexesAllowed` on it for the SOC.\n\nStep 1 — Configure data collection\n• In Cisco Security Cloud open Application Setup, choose the Secure Network Analytics card, and create an input. Set the index to `cisco_sna`.\n• The input writes `cisco:sna` for alarms and `cisco:sna:notable` when promotion is enabled.\n• Confirm events arrive: `index=cisco_sna sourcetype=\"cisco:sna\" or sourcetype=\"cisco:sna:notable\" | stats count`.\n\nStep 2 — Create the search\n```spl\nindex=cisco_sna (sourcetype=\"cisco:sna\" OR sourcetype=\"cisco:sna:notable\") earliest=-7d@d latest=@h\n| bin _time span=1d\n| stats count(eval(sourcetype=\"cisco:sna\")) as alarms count(eval(sourcetype=\"cisco:sna:notable\")) as promoted by _time\n| eval promoted_pct=if(alarms > 0, round(100 * promoted / alarms, 1), null())\n| eval status=case(alarms > 0 AND promoted = 0, \"not promoting\", true(), \"ok\")\n| sort - _time\n```\n\nUnderstanding this SPL\n• `promoted` counts the notable sourcetype. A day with alarms and zero of those is not promoting.\n• The ratio is informational. A severity filter makes it small without meaning promotion is broken.\n\nStep 3 — Validate\n• On the SNA input, confirm Promote SNA Alarms to ES Notables is enabled and note which severities are selected. Compare a day of Critical alarms in the console with cisco:sna:notable events.\n\n• Confirm in the vendor console that the same hour shows the same kind of event before trusting a zero or a spike.\n\nStep 4 — Operationalize\n• Put the panel on the SOC dashboard for Secure Network Analytics and refresh it hourly.\n• Alert when the count drops to zero during a staffed period, which means the input stopped, and throttle for 4 hours.\n\nStep 5 — Troubleshooting\n• status=not promoting and the checkbox is on: Enterprise Security is not on this search head, which the user guide says keeps events out of the notable macros. Install it or accept that findings will not appear.\n• Both counts are zero: the input itself is down. See the alarm volume search.\n• No data for this sourcetype, with an input error in the Cisco Security Cloud log, means the credential or token is incorrect.\n",
   "grandmaExplanation": "We check that the network alarms Cisco raises are still being copied into the security queue, and we flag days when that copy stopped.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 7404,
+      "name": "Cisco Security Cloud",
+      "url": "https://splunkbase.splunk.com/app/7404",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }
