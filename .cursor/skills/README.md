@@ -9,7 +9,7 @@ Claude-compatible skill (`SKILL.md` + optional references).
 | [smuc-uc-author](smuc-uc-author/SKILL.md) | Gold-standard UC sidecar authoring |
 | [smuc-build-audit](smuc-build-audit/SKILL.md) | Build / audit / sync-generated gates |
 | [smuc-ci-change](smuc-ci-change/SKILL.md) | Changing CI, the build, caching, or the Pages deploy |
-| [smuc-release](smuc-release/SKILL.md) | VERSION triple + release cut |
+| [smuc-release](smuc-release/SKILL.md) | VERSION + CHANGELOG release cut |
 | [smuc-compliance-uc](smuc-compliance-uc/SKILL.md) | Regulatory / compliance overlay |
 
 Companion always-on rules (glob-scoped) live in [`../rules/`](../rules/).

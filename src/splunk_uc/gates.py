@@ -75,10 +75,8 @@ GATES: dict[str, tuple[Gate, ...]] = {
             r"""
             VER=$(cat VERSION | tr -d '[:space:]')
             CL_VER=$(grep -m1 -E '^## \[[0-9]' CHANGELOG.md | sed 's/## \[\(.*\)\].*/\1/')
-            RN_VER=$(python3 -c "import re; m=re.search(r'<span class=\"rn-version-tag[^\"]*\">([^<]+)</span>', open('index.html').read()); print(m.group(1).strip() if m else '')")
             echo "VERSION file: $VER"
             echo "CHANGELOG top (released): $CL_VER"
-            echo "Release notes top: $RN_VER"
             FAIL=0
             if [ -z "$CL_VER" ]; then
               echo "::error::CHANGELOG.md has no numbered release heading (e.g. '## [6.0]')."
@@ -86,10 +84,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             fi
             if [ "$VER" != "$CL_VER" ]; then
               echo "::error::VERSION ($VER) does not match CHANGELOG top entry ($CL_VER)"
-              FAIL=1
-            fi
-            if [ "$VER" != "$RN_VER" ]; then
-              echo "::error::VERSION ($VER) does not match release notes top entry ($RN_VER)"
               FAIL=1
             fi
             exit $FAIL

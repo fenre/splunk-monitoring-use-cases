@@ -62,6 +62,7 @@ from build import (
     render_legacy_artifacts,
     render_meta,
     render_metrics,
+    release_notes,
     render_pages,
     render_search,
     render_telemetry,
@@ -440,6 +441,7 @@ def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> N
         return
 
     base_path = _site_base_path()
+    changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 
     # Process every SPA copy: the root and the /browse/ alias.
     candidates = [
@@ -465,6 +467,7 @@ def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> N
         if js_name:
             html = _swap_inline_script(html, js_name, root_abs=use_root_abs, base_path=base_path)
         html = _drop_legacy_data_script(html)
+        html = release_notes.inject(html, changelog)
         if base_path:
             html = _inject_base_path_config(html, base_path)
         if use_root_abs:
