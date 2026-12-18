@@ -29,11 +29,10 @@ flowchart LR
     rapi["render_api.py — api/v1, catalog-index, cat-N, manifest"]
     rx["render_exports.py — OSCAL, STIX, CSV, MD, ZIP"]
     rm["render_meta.py — sitemap-index, llms.txt, feed.xml"]
-    integrity["integrity.json + BUILD-INFO.json (Sigstore-signed)"]
+    integrity["integrity.json + BUILD-INFO.json"]
   end
   subgraph dist["dist/ (gitignored, deployed)"]
-    home["/index.html landing"]
-    browse["/browse/ interactive SPA over catalog-index"]
+    home["/index.html interactive SPA over catalog-index"]
     uc_pages["/uc/UC-X.Y.Z/ {index.html, index.json, jsonld.json,<br/>oscal.json, stix.json, csv-row.json, uc.md, og.png}"]
     cat_pages["/category/<slug>/ {index.html, index.json, export.{csv,json,oscal.json}}"]
     reg_pages["/regulation/<slug>/ {index.html, index.json}"]
@@ -42,7 +41,7 @@ flowchart LR
     exports["/exports/catalog.{csv,json,oscal,stix,zip}"]
     seo["/sitemap-*.xml  /llms.txt  /llms-full.txt  /feed.xml  /openapi.yaml"]
     fingerprinted["/assets/styles.<hash>.css  app.<hash>.js  search-shard-<n>.json"]
-    proof["/integrity.json  /BUILD-INFO.json (Sigstore-signed)"]
+    proof["/integrity.json  /BUILD-INFO.json"]
   end
   subgraph distribution["Distribution channels"]
     ghp["GitHub Pages (primary)"]
@@ -96,7 +95,7 @@ flowchart LR
 `dist/` is the deployment artefact. Every public URL is permanent (see
 [`url-scheme.md`](url-scheme.md)) and every byte is reproducible. The build emits:
 
-* Static HTML for landing, `/browse/`, every UC, every category, every regulation,
+* The catalog page at `/`, and static HTML for every UC, every category, every regulation,
   every equipment with matches, plus all supporting human pages.
 * Paired machine-readable JSON next to every HTML page (`index.json`, `jsonld.json`,
   `oscal.json`, `stix.json`, `csv-row.json`, `uc.md`).
@@ -107,8 +106,7 @@ flowchart LR
 * Embeddable widgets at `/embed/uc/`, `/embed/category/`, `/embed/scorecard/`.
 * Discovery: sitemap-index, `llms.txt`, `llms-full.txt`, `feed.xml`, `openapi.yaml`.
 * Integrity: `integrity.json` (SHA-256 of every artefact), `BUILD-INFO.json`
-  (git SHA, schema versions, UC count, asset hashes), both Sigstore-signed by the
-  GitHub OIDC identity of the `build` job on every Pages deploy.
+  (git SHA, schema versions, UC count, asset hashes).
 
 ### Channels
 
@@ -129,22 +127,19 @@ flowchart LR
 
 | Page | Target gz first paint | Lighthouse perf |
 |---|---|---|
-| `/` | ≤100 KB | ≥0.95 |
+| `/` | ≤1 MB | ≥0.90 |
 | `/uc/UC-X.Y.Z/` | ≤80 KB | ≥0.95 |
 | `/category/<slug>/` | ≤120 KB | ≥0.95 |
 | `/regulation/<slug>/` | ≤120 KB | ≥0.95 |
-| `/browse/` | ≤1 MB | ≥0.90 |
 
-`tools/audits/budgets.py` checks byte budgets from `tools/build/budgets.json` in the
-nightly `build-reproducibility.yml` run and reports the result in the job summary; it
-does not block merges. Lighthouse runs weekly in `weekly.yml`.
+Lighthouse runs weekly in `weekly.yml`.
 
 ## Loading model
 
 * **Static-first.** Every primary content page (`/`, `/uc/`, `/category/`,
   `/regulation/`) renders fully without JavaScript. JS is layered on top for
   ergonomic features (copy-SPL buttons, dark-mode toggle, search-on-this-page).
-* **Catalog index for `/browse/`.** The interactive browser bootstraps from
+* **Catalog index for `/`.** The interactive browser bootstraps from
   `/api/catalog-index.json` (UC stub: `{i, n, c, d, cat, sub, mtype, regs,
   search_blob}`), on the order of **~1.6 MB gzipped** at the current **16,644** UC scale and ~4 MB at 60 K UCs.
 * **Per-category lazy load.** Opening a category fetches `/api/cat-N.json` (cached in
@@ -173,9 +168,6 @@ public/  ──►  dist/  (verbatim copy)
         │
         ▼
 integrity.py + build_info.py  ──►  dist/{integrity.json, BUILD-INFO.json}
-        │
-        ▼
-Sigstore attest (in CI only)
 ```
 
 Stages are independent and can run in parallel CI jobs (each writes a disjoint
@@ -188,7 +180,7 @@ CI wall-clock target: ≤4 min for a full release build.
 |---|---|
 | `/api/v{N}/` | semver per [`api-versioning.md`](api-versioning.md). 12-month parallel-release window for breaking changes. |
 | Build output | `--reproducible` produces byte-identical artefacts from the same SHA. CI re-builds and diffs. |
-| Provenance | `dist/integrity.json` + `dist/BUILD-INFO.json` Sigstore-signed via `actions/attest-build-provenance@v4`. |
+| Integrity | `dist/integrity.json` lists the SHA-256 of every published file. |
 
 ## Scalability (current + headroom)
 

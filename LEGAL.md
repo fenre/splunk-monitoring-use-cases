@@ -99,8 +99,7 @@ findings in the weekly tracking issue labelled `weekly-maintenance`. See
 ## 6. Generated artefacts
 
 Generated artefacts under `api/v1/`, `data/crosswalks/` and `dist/` are
-SHA-256-hashed at build time (`dist/integrity.json`). `provenance.json`
-records the source origin of each UC's references.
+SHA-256-hashed at build time (`dist/integrity.json`).
 
 ## 7. Contact
 

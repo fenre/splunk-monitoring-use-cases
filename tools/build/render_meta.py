@@ -3,7 +3,7 @@
 Owns the discovery surface:
 
 * ``/sitemap.xml``                    — sitemap-index (top-level)
-* ``/sitemap-pages.xml``              — landing + browse + api
+* ``/sitemap-pages.xml``              — site root + api
 * ``/sitemap-categories.xml``         — every category landing
 * ``/sitemap-regulations.xml``        — every regulation rollup + index
 * ``/sitemap-ucs-NN.xml``             — UCs sharded at 25 000/file
@@ -229,7 +229,6 @@ def _write_sitemap(catalog: Catalog, out_dir: Path, *, reproducible: bool) -> No
 
     pages_locs: list[str] = [
         f"{SITE_URL}/",
-        f"{SITE_URL}/browse/",
         f"{SITE_URL}/regulation/",
         f"{SITE_URL}/api/",
     ]
@@ -361,7 +360,7 @@ def _write_machine_manifest(catalog: Catalog, out_dir: Path, *, reproducible: bo
         "site": SITE_URL,
         "endpoints": {
             "landing":           f"{SITE_URL}/",
-            "browse":            f"{SITE_URL}/browse/",
+            "browse":            f"{SITE_URL}/",
             "regulationsIndex":  f"{SITE_URL}/regulation/",
             "regulationsJson":   f"{SITE_URL}/regulation/index.json",
             "catalogIndex":      f"{SITE_URL}/api/catalog-index.json",
@@ -487,7 +486,7 @@ paths:
   /api/catalog-index.json:
     get:
       tags: [catalog]
-      summary: Compact catalogue index — bootstraps /browse/.
+      summary: Compact catalogue index — bootstraps the catalog page.
       responses:
         "200":
           description: JSON array of slim UC records (i, n, c, d, cat, sub, mtype, regs, search_blob).

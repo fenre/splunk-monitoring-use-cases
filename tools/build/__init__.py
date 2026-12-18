@@ -11,7 +11,7 @@ build           — CLI entrypoint. Orchestrates the pipeline.
 parse_content   — Reads the source-of-truth (content/, data/, src/) into
                   an in-memory Catalog object that every renderer consumes.
 render_assets   — Bundles, fingerprints, and inlines CSS/JS/images.
-render_pages    — Static-site generator for /, /browse/, /uc/, /category/,
+render_pages    — Static-site generator for /uc/, /category/,
                   /regulation/, /equipment/, /embed/.
 render_api      — Emits /api/v1/, /api/catalog-index.json, /api/cat-N.json.
 render_exports  — Bulk multi-format exports (CSV, OSCAL, STIX, ZIP).

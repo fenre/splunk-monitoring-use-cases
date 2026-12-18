@@ -287,10 +287,10 @@ All generated site files are written under `dist/` (see [docs/architecture.md](a
 
 | Path | Consumer | Content |
 |---|---|---|
-| `dist/api/catalog-index.json` | `/browse/` SPA | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for 16,644+ UCs) |
+| `dist/api/catalog-index.json` | Catalog page (SPA at `/`) | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for 16,644+ UCs) |
 | `dist/api/cat-N.json` | SPA + integrations | Full category slice (lazy-loaded) |
 | `dist/api/v1/*.json` | HTTP clients | Versioned catalog, compliance, manifest, recommender, JSON-LD |
-| `dist/browse/`, `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
+| `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
 | `dist/catalog.json` | Bulk consumers | Full catalog tree (when enabled for release) |
 | `dist/llms.txt`, `dist/llms-full.txt` | AI agents | llms.txt convention exports |
 | `dist/sitemap*.xml` | Crawlers | Canonical URLs |
@@ -349,7 +349,7 @@ flowchart LR
     integrator["Integrator<br/>script"]
 
     repo -- "on push (ci.yml)" --> pages
-    pages -- "/browse/ + /api/catalog-index.json" --> browser
+    pages -- "/ + /api/catalog-index.json" --> browser
     pages -- "llms.txt / llms-full.txt" --> bot
     pages -- "catalog.json / api/v1/*.json" --> integrator
 ```
@@ -358,7 +358,7 @@ The production site is **GitHub Pages** serving the contents of `dist/` from `ma
 
 ### 7.2 Dashboard architecture
 
-The interactive catalog browser (`dist/browse/`) ships as static HTML plus fingerprinted JavaScript. At runtime the bundled loader (`src/scripts/00-loader.js`) fetches `/api/catalog-index.json`, reconstructs the in-memory catalog graph (`DATA`, `CAT_META`, `CAT_GROUPS`, `EQUIPMENT`, …), and lazy-loads `/api/cat-N.json` (and richer `/api/v1/*` surfaces) when a user opens a category or UC. **There is no monolithic `data.js` in the v7 deployment.**
+The interactive catalog browser (`dist/index.html`) ships as static HTML plus fingerprinted JavaScript. At runtime the bundled loader (`src/scripts/00-loader.js`) fetches `/api/catalog-index.json`, reconstructs the in-memory catalog graph (`DATA`, `CAT_META`, `CAT_GROUPS`, `EQUIPMENT`, …), and lazy-loads `/api/cat-N.json` (and richer `/api/v1/*` surfaces) when a user opens a category or UC. **There is no monolithic `data.js` in the v7 deployment.**
 
 Renders also include:
 

@@ -44,7 +44,7 @@
 (function() {
   if (typeof window === 'undefined') return;
 
-  // Root-absolute paths so the SPA works from any depth (e.g. /browse/).
+  // Root-absolute paths so the SPA works from any depth.
   // Override via window.__CATALOG_ASSETS_BASE if hosting under a non-root prefix.
   var ASSETS_BASE = (typeof window.__CATALOG_ASSETS_BASE === 'string' && window.__CATALOG_ASSETS_BASE)
     ? window.__CATALOG_ASSETS_BASE.replace(/\/+$/, '') + '/'

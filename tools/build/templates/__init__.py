@@ -6,7 +6,6 @@ Each public page family has its own module:
 * ``_css``       — shared inline stylesheet for SSG pages
 * ``uc``         — per-use-case detail pages
 * ``category``   — per-category landing pages
-* ``landing``    — site root landing page
 * ``regulation`` — per-regulation rollup pages (added by ssg-regulation-equipment todo)
 
 Templates take a ``RenderContext`` (immutable per-build constants) plus

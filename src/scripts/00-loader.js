@@ -23,7 +23,7 @@
 (function() {
   if (typeof window === "undefined") return;
 
-  // Root-absolute so the SPA works from any depth (e.g. /browse/, /embed/...).
+  // Root-absolute so the SPA works from any depth (e.g. /embed/...).
   // Override via window.__CATALOG_API_BASE if hosting under a non-root prefix.
   var API_BASE = (typeof window.__CATALOG_API_BASE === "string" && window.__CATALOG_API_BASE)
     ? window.__CATALOG_API_BASE.replace(/\/+$/, "")

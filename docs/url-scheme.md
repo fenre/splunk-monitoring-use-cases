@@ -21,7 +21,7 @@
    emits `index.html` and (where defined) `index.json` inside each directory so the
    server doesn't have to care.
 7. **One canonical URL per resource.** No `?` query strings change the canonical
-   resource. Filter/search state in `/browse/` lives in the URL hash (`#`) so it
+   resource. Filter/search state on the catalog page lives in the URL hash (`#`) so it
    doesn't fragment caches.
 
 ## Path namespace
@@ -35,7 +35,7 @@ URL). All paths below are relative to that origin.
 |---|---|---|
 | `/api/` | Versioned & unversioned machine endpoints | Active |
 | `/{lang}/` | Future i18n (e.g. `/de/`, `/ja/`). Two-letter ISO 639-1 only. | Reserved |
-| `/v/{shortid}/` | Permashort UC links (Sigstore-signed mapping in `dist/api/shortlinks.json`) | Reserved |
+| `/v/{shortid}/` | Permashort UC links | Reserved |
 | `/embed/` | iframeable widgets | Active |
 | `/exports/` | Bulk exports (CSV/JSON/OSCAL/STIX/ZIP) | Active |
 | `/assets/` | Fingerprinted CSS/JS/images | Active |
@@ -44,8 +44,8 @@ URL). All paths below are relative to that origin.
 
 | URL | Type | Description |
 |---|---|---|
-| `/` | HTML | Landing page. Links to `/browse/`, top categories, latest UCs. ≤100 KB gz. |
-| `/browse/` | HTML+JS | Interactive SPA. Bootstraps from `/api/catalog-index.json`. URL hash carries filter state, e.g. `/browse/#cat=10&pillar=security&q=okta`. |
+| `/` | HTML+JS | Catalog page (SPA). Bootstraps from `/api/catalog-index.json`. The URL hash carries the view, e.g. `/#search=okta`. |
+| `/browse/` | HTML | Redirect to `/`, keeping the hash. |
 | `/about/` | HTML | Project mission, governance link. |
 | `/changelog/` | HTML | Mirror of `CHANGELOG.md`. |
 
@@ -136,8 +136,8 @@ planned; today, use the per-UC HTML / JSON / markdown twins under
 See [`api-versioning.md`](api-versioning.md) for the full contract.
 
 ```
-/api/catalog-index.json          UC stubs for /browse/ bootstrap (gzip-targeted ≤1 MB)
-/api/cat-N.json                  Per-category full UC payload (lazy-loaded by /browse/)
+/api/catalog-index.json          UC stubs that bootstrap the catalog page
+/api/cat-N.json                  Per-category full UC payload (lazy-loaded by the catalog page)
 /api/manifest.json               Global path index for machine consumers
 /api/shortlinks.json             /v/{shortid}/ → /uc/UC-X.Y.Z/ map
 
@@ -163,31 +163,23 @@ See [`api-versioning.md`](api-versioning.md) for the full contract.
 /.well-known/security.txt        coordinated disclosure contact
 ```
 
-`integrity.json` is Sigstore-signed in CI via `actions/attest-build-provenance@v1`.
-The signature is published as a GitHub release attestation; verify with:
+`integrity.json` lists the SHA-256 of every published file; compare a fetched
+body against it.
 
-```bash
-gh attestation verify dist/integrity.json --owner <owner>
-```
+## URL hash conventions (`/`)
 
-## URL hash conventions (`/browse/`)
+The catalog page reads its view from the URL hash:
 
-`/browse/` accepts a tilde-style hash that is stable across releases. Order of keys
-does not matter; unknown keys are ignored.
-
-| Key | Example | Meaning |
+| Hash | Example | Opens |
 |---|---|---|
-| `cat` | `cat=10` | Category numeric ID |
-| `sub` | `sub=10.1` | Subcategory numeric ID |
-| `pillar` | `pillar=security` | Splunk pillar (security/observability/itops/platform) |
-| `mtype` | `mtype=detection` | monitoringType (detection/health/inventory/compliance) |
-| `crit` | `crit=critical` | criticality |
-| `reg` | `reg=nis2,pci-dss` | Comma-list of regulation slugs |
-| `mitre` | `mitre=T1078` | ATT&CK technique ID |
-| `q` | `q=okta+mfa` | Free-text search |
-
-Example: `/browse/#cat=10&pillar=security&reg=nis2,pci-dss&q=okta`. The hash format
-is locked; new keys may be added but existing keys are forever.
+| (empty) or `#overview` | `/#overview` | The overview |
+| `#search=<text>` | `/#search=okta` | Search results |
+| `#cat-<n>[/<sub>]` | `/#cat-10/10.1` | A category, or one of its subcategories |
+| `#uc-<id>` | `/#uc-22.35.1` | One use case |
+| `#reg=<name>[&clause=<clause>]` | `/#reg=GDPR` | The catalog filtered to a regulation, or one of its clauses |
+| `#start` | `/#start` | The "Start here" wizard |
+| `#packs[/<goal>]` | `/#packs/security` | The starter packs |
+| `#help[=<tab>]` | `/#help=api` | The help dialog |
 
 ## Redirects from v6.x
 

@@ -331,25 +331,6 @@ class TestEmitUc:
         assert (uc_dir / "uc.md").exists()
 
 
-class TestEmitLanding:
-    def test_emit_landing_writes_html(
-        self, tmp_path: Path, synthetic_catalog: Catalog
-    ):
-        ctx = rp._build_context(synthetic_catalog, reproducible=True)
-        out = tmp_path / "dist"
-        out.mkdir()
-        rp._emit_landing(
-            synthetic_catalog,
-            cat_slug_for={1: "identity-access", 2: "network-monitoring"},
-            regulation_summaries=None,
-            out_dir=out,
-            ctx=ctx,
-        )
-        assert (out / "index.html").exists()
-        content = (out / "index.html").read_text(encoding="utf-8")
-        assert "<!DOCTYPE" in content or "<!doctype" in content
-
-
 class TestEmitRegulations:
     def test_emit_regulations_returns_empty_when_no_regulations(self, tmp_path: Path):
         cat = _make_catalog(tmp_path, categories=[], regulations={})

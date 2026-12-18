@@ -120,31 +120,6 @@ class TestSiteBasePath:
         assert build_mod._site_base_path() == ""
 
 
-class TestLooksLikeSsgLanding:
-    def test_detects_landing_via_marker(self, tmp_path: Path):
-        page = tmp_path / "index.html"
-        page.write_text(
-            '<html><body><a class="cta primary" href="/browse/">x</a></body></html>',
-            encoding="utf-8",
-        )
-        assert build_mod._looks_like_ssg_landing(page) is True
-
-    def test_returns_false_when_marker_missing(self, tmp_path: Path):
-        page = tmp_path / "index.html"
-        page.write_text('<html><body>SPA shell, no marker</body></html>', encoding="utf-8")
-        assert build_mod._looks_like_ssg_landing(page) is False
-
-    def test_returns_false_when_browse_anchor_missing(self, tmp_path: Path):
-        page = tmp_path / "index.html"
-        # Has the cta marker but no /browse/ link.
-        page.write_text('<a class="cta primary" href="/x/">x</a>', encoding="utf-8")
-        assert build_mod._looks_like_ssg_landing(page) is False
-
-    def test_returns_false_on_oserror(self, tmp_path: Path):
-        missing = tmp_path / "absent.html"
-        assert build_mod._looks_like_ssg_landing(missing) is False
-
-
 # ---------------------------------------------------------------------------
 # HTML rewrite helpers
 # ---------------------------------------------------------------------------
@@ -159,13 +134,6 @@ class TestSwapInlineStyle:
         assert 'href="assets/styles.abc.css"' in out
         assert 'rel="preload"' in out
         assert '<noscript>' in out
-
-    def test_uses_root_abs_prefix_when_requested(self):
-        html = "<head><style>X</style></head>"
-        out = build_mod._swap_inline_style(
-            html, "s.css", "/*c*/", root_abs=True, base_path="/repo"
-        )
-        assert 'href="/repo/assets/s.css"' in out
 
     def test_no_op_when_style_block_missing(self):
         html = "<head><meta charset='utf-8'></head>"
@@ -182,13 +150,6 @@ class TestSwapInlineScript:
         out = build_mod._swap_inline_script(html, "app.abc.js")
         assert '<script defer src="assets/app.abc.js"></script>' in out
         assert "var x = 1" not in out
-
-    def test_uses_root_abs_prefix(self):
-        html = "<script>\ncode\n</script>"
-        out = build_mod._swap_inline_script(
-            html, "a.js", root_abs=True, base_path="/repo"
-        )
-        assert 'src="/repo/assets/a.js"' in out
 
     def test_no_op_when_bare_script_missing(self):
         # No \n after <script>, so the needle "<script>\n" won't match.
@@ -214,38 +175,6 @@ class TestSwapInlineScript:
         assert "application/ld+json" in out
 
 
-class TestDropLegacyDataScript:
-    def test_strips_canonical_tag_with_newline(self):
-        html = '<head><script src="data.js"></script>\n<body>x</body>'
-        out = build_mod._drop_legacy_data_script(html)
-        assert "data.js" not in out
-        assert "<body>x</body>" in out
-
-    def test_strips_no_newline_variant(self):
-        html = '<head><script src="data.js"></script><body>x</body>'
-        out = build_mod._drop_legacy_data_script(html)
-        assert "data.js" not in out
-
-    def test_noop_when_absent(self):
-        html = "<head><meta/></head>"
-        assert build_mod._drop_legacy_data_script(html) == html
-
-    def test_strips_only_first_occurrence(self):
-        """``replace(..., 1)`` — defensive in case two copies sneak in."""
-        html = (
-            '<script src="data.js"></script>\n'
-            'middle '
-            '<script src="data.js"></script>\n'
-        )
-        out = build_mod._drop_legacy_data_script(html)
-        # One canonical tag stripped; the second is then stripped by the
-        # no-newline replace path because the trailing \n is still there
-        # — actually the second one DOES have a trailing \n so it gets
-        # matched by the canonical replace too. The behaviour we care
-        # about: at least one removed, no crash.
-        assert out.count("data.js") <= 1
-
-
 class TestInjectBasePathConfig:
     def test_injects_before_head_close(self):
         html = "<head><meta/></head><body></body>"
@@ -263,59 +192,6 @@ class TestInjectBasePathConfig:
     def test_noop_when_head_close_missing(self):
         html = "<body>orphan body</body>"
         assert build_mod._inject_base_path_config(html, "/repo") == html
-
-
-class TestRewriteRelativeRefsToRootAbs:
-    def test_rewrites_assets_and_api_refs(self):
-        html = (
-            '<link href="assets/styles.css">'
-            '<script src="api/v1/uc.json"></script>'
-        )
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="/repo")
-        assert 'href="/repo/assets/styles.css"' in out
-        assert 'src="/repo/api/v1/uc.json"' in out
-
-    def test_rewrites_content_directories(self):
-        html = (
-            '<a href="docs/x.md">x</a>'
-            '<a href="content/cat-01.md">y</a>'
-            '<a href="schemas/uc.json">z</a>'
-        )
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="")
-        # Empty base_path -> "/" prefix.
-        assert 'href="/docs/x.md"' in out
-        assert 'href="/content/cat-01.md"' in out
-        assert 'href="/schemas/uc.json"' in out
-
-    def test_rewrites_top_level_files(self):
-        html = (
-            '<script src="non-technical-view.js"></script>'
-            '<link href="provenance.json">'
-            '<link href="favicon.ico">'
-            '<link href="sitemap.xml">'
-            '<link href="docs.html">'
-        )
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="/r")
-        for needle in (
-            'src="/r/non-technical-view.js"',
-            'href="/r/provenance.json"',
-            'href="/r/favicon.ico"',
-            'href="/r/sitemap.xml"',
-            'href="/r/docs.html"',
-        ):
-            assert needle in out
-
-    def test_does_not_rewrite_absolute_urls(self):
-        html = '<a href="https://splunk.com/foo">link</a>'
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="/r")
-        assert out == html
-
-    def test_does_not_rewrite_anchor_or_query_refs(self):
-        """The regex requires no ``#`` or ``?`` in the matched path."""
-        html = '<a href="assets/foo#frag">x</a><a href="api/x?bar=1">y</a>'
-        out = build_mod._rewrite_relative_refs_to_root_abs(html, base_path="/r")
-        # Neither ref matched.
-        assert out == html
 
 
 # ---------------------------------------------------------------------------
@@ -522,44 +398,22 @@ class TestStageHtmlRewrite:
         build_mod._stage_html_rewrite(opts, empty_catalog)
         assert "html_rewrite skipped" in capsys.readouterr().out
 
-    def test_skips_index_when_ssg_landing(self, tmp_path: Path, monkeypatch, empty_catalog):
+    def test_rewrites_the_root_index(self, tmp_path: Path, monkeypatch, empty_catalog):
         empty_catalog.asset_hashes = {"styles_css": "s.css", "app_js": "a.js"}
         opts = _make_opts(tmp_path)
         opts.out_dir.mkdir(parents=True)
-        # Index is an SSG landing — should be skipped.
         index = opts.out_dir / "index.html"
         index.write_text(
-            '<a class="cta primary" href="/browse/">x</a><style>X</style><script>\ncode\n</script>',
+            "<head><style>X</style></head><body><script>\nx\n</script></body>",
             encoding="utf-8",
         )
-        # Browse copy is the legacy SPA — should be rewritten.
-        (opts.out_dir / "browse").mkdir()
-        browse = opts.out_dir / "browse" / "index.html"
-        browse.write_text(
-            "<head><style>BIG</style></head><body><script>\nx\n</script></body>",
-            encoding="utf-8",
-        )
-        monkeypatch.delenv("SITE_URL", raising=False)
+        monkeypatch.setenv("SITE_URL", "https://example.com/repo/")
         build_mod._stage_html_rewrite(opts, empty_catalog)
-        # Index untouched (still contains the original "BIG" sequence? Actually
-        # the index doesn't have "BIG"; the test is: it still contains
-        # the original style block content X).
-        assert "<style>X</style>" in index.read_text(encoding="utf-8")
-        # Browse copy was rewritten (no more "BIG").
-        assert "BIG" not in browse.read_text(encoding="utf-8")
-
-    def test_drops_legacy_data_js_file(
-        self, tmp_path: Path, monkeypatch, empty_catalog
-    ):
-        empty_catalog.asset_hashes = {"styles_css": "s.css", "app_js": "a.js"}
-        opts = _make_opts(tmp_path)
-        opts.out_dir.mkdir(parents=True)
-        # No SPA shells present; just the legacy data.js sitting in dist/.
-        (opts.out_dir / "data.js").write_text("var X = []", encoding="utf-8")
-        monkeypatch.delenv("SITE_URL", raising=False)
-        build_mod._stage_html_rewrite(opts, empty_catalog)
-        assert not (opts.out_dir / "data.js").exists()
-
+        text = index.read_text(encoding="utf-8")
+        assert "<style>X</style>" not in text
+        assert 'href="assets/s.css"' in text
+        assert '<script defer src="assets/a.js"></script>' in text
+        assert 'window.__SITE_BASE_PATH="/repo"' in text
 
 class TestCopyProjectAssets:
     def test_copies_static_files_and_content_dirs(self, tmp_path: Path, monkeypatch):
@@ -610,7 +464,7 @@ class TestCopyProjectAssets:
         assert not (out / "reports" / "uc-review").exists()
         assert (out / "reports" / "perf-a11y.json").read_text(encoding="utf-8") == "{}"
 
-    def test_mirrors_index_html_to_browse(self, tmp_path: Path, monkeypatch):
+    def test_browse_redirects_to_the_root(self, tmp_path: Path, monkeypatch):
         fake_root = tmp_path / "fake_project"
         fake_root.mkdir()
         (fake_root / "index.html").write_text("<html>SPA</html>", encoding="utf-8")
@@ -619,8 +473,9 @@ class TestCopyProjectAssets:
         out.mkdir()
         build_mod._copy_project_assets(out)
         assert (out / "index.html").read_text(encoding="utf-8") == "<html>SPA</html>"
-        # Mirrored to /browse/index.html.
-        assert (out / "browse" / "index.html").read_text(encoding="utf-8") == "<html>SPA</html>"
+        browse = (out / "browse" / "index.html").read_text(encoding="utf-8")
+        assert 'location.replace("../" + location.search + location.hash)' in browse
+        assert "SPA" not in browse
 
     def test_skips_v7_owned_api_files(self, tmp_path: Path, monkeypatch):
         """The v7 render stages own api/cat-N.json, api/catalog-index.json,
@@ -678,124 +533,6 @@ class TestStagePublicSkipsDirectories:
         # Both files copied; subdir auto-created.
         assert (opts.out_dir / "favicon.ico").exists()
         assert (opts.out_dir / "icons" / "favicon-192.png").exists()
-
-
-class TestStageHtmlRewriteBranchCoverage:
-    """Cover the conditional skips in ``_stage_html_rewrite``.
-
-    Branches under test (line 460..471):
-    * ``if css_name`` False — no inline-style swap.
-    * ``if js_name`` False — no inline-script swap.
-    * ``if base_path`` False — no base-path config injection.
-    * ``if use_root_abs`` False — no relative-ref rewrite.
-    """
-
-    def _setup(self, tmp_path: Path, monkeypatch, *, css="s.css", js="a.js"):
-        """Returns (opts, catalog, browse_path) — root index is an SSG
-        landing so the SPA copy lives at /browse/index.html."""
-        cat = parse_content.empty(tmp_path)
-        hashes = {}
-        if css:
-            hashes["styles_css"] = css
-        if js:
-            hashes["app_js"] = js
-        cat.asset_hashes = hashes
-        opts = _make_opts(tmp_path)
-        opts.out_dir.mkdir(parents=True)
-        # Root index is the SSG landing — gets skipped.
-        (opts.out_dir / "index.html").write_text(
-            '<a class="cta primary" href="/browse/">x</a>', encoding="utf-8"
-        )
-        # Browse copy is the SPA — gets rewritten.
-        (opts.out_dir / "browse").mkdir()
-        spa = opts.out_dir / "browse" / "index.html"
-        spa.write_text(
-            "<head><style>X</style></head><body><script>\nx\n</script></body>",
-            encoding="utf-8",
-        )
-        return opts, cat, spa
-
-    def test_no_css_skips_style_swap(self, tmp_path: Path, monkeypatch):
-        opts, cat, spa = self._setup(tmp_path, monkeypatch, css="", js="a.js")
-        monkeypatch.delenv("SITE_URL", raising=False)
-        build_mod._stage_html_rewrite(opts, cat)
-        # Style block untouched.
-        assert "<style>X</style>" in spa.read_text(encoding="utf-8")
-
-    def test_no_js_skips_script_swap(self, tmp_path: Path, monkeypatch):
-        opts, cat, spa = self._setup(tmp_path, monkeypatch, css="s.css", js="")
-        monkeypatch.delenv("SITE_URL", raising=False)
-        build_mod._stage_html_rewrite(opts, cat)
-        # Bare script block untouched.
-        text = spa.read_text(encoding="utf-8")
-        assert "<script>\nx\n</script>" in text
-
-    def test_no_base_path_skips_inject_and_rewrite(self, tmp_path: Path, monkeypatch):
-        """SITE_URL='https://example.com/' → empty base_path → both
-        _inject_base_path_config and _rewrite_relative_refs_to_root_abs
-        become no-ops, but the index page is still rewritten."""
-        opts, cat, spa = self._setup(tmp_path, monkeypatch)
-        # Add a relative asset ref that would normally be rewritten.
-        spa.write_text(
-            '<head><style>X</style></head>'
-            '<body><link href="assets/foo.css">'
-            '<script>\nx\n</script></body>',
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("SITE_URL", "https://example.com/")
-        build_mod._stage_html_rewrite(opts, cat)
-        text = spa.read_text(encoding="utf-8")
-        # base_path is empty → no config script injection.
-        assert "__SITE_BASE_PATH" not in text
-        # But style and script were still swapped (root_abs=True still
-        # applies because the file is in /browse/, even though prefix is "").
-        assert "<style>X</style>" not in text  # swapped out
-
-    def test_root_spa_use_root_abs_false_skips_relative_rewrite(
-        self, tmp_path: Path, monkeypatch
-    ):
-        """Pin branch [469, 471]: the false arm of ``if use_root_abs``.
-
-        ``use_root_abs = index_path.parent != opts.out_dir`` — when the
-        SPA lives at ``dist/index.html`` (parent IS out_dir), the rewrite
-        is skipped but the file is still written. Build a setup where:
-
-        * Only ``out_dir/index.html`` exists (no /browse/).
-        * It does NOT carry the ``class="cta primary"`` SSG marker, so
-          ``_looks_like_ssg_landing`` returns False and the loop
-          processes it as a SPA copy.
-        * The relative ``href`` would be rewritten if use_root_abs were
-          True; we assert it survived intact.
-        """
-        cat = parse_content.empty(tmp_path)
-        cat.asset_hashes = {"styles_css": "s.css", "app_js": "a.js"}
-        opts = _make_opts(tmp_path)
-        opts.out_dir.mkdir(parents=True)
-        # SPA at root (no SSG marker) — gets rewritten with
-        # use_root_abs=False.
-        spa = opts.out_dir / "index.html"
-        spa.write_text(
-            '<head><style>X</style></head>'
-            '<body><link href="assets/foo.css">'
-            '<script>\nx\n</script></body>',
-            encoding="utf-8",
-        )
-        # No browse/ subdir — only the root copy is processed.
-        monkeypatch.setenv("SITE_URL", "https://example.com/x/")
-        build_mod._stage_html_rewrite(opts, cat)
-        text = spa.read_text(encoding="utf-8")
-        # File was written (rewrote >= 1).
-        assert text != ""
-        # Style block was swapped (use_root_abs=False applies to swap
-        # too, but it still happens).
-        assert "<style>X</style>" not in text
-        # The original relative href survived because the
-        # _rewrite_relative_refs_to_root_abs call was SKIPPED (line 470
-        # short-circuited on the false arm). When use_root_abs is True
-        # this href would have been rewritten to ``/x/assets/foo.css``;
-        # here it stays bare ``assets/foo.css``.
-        assert 'href="assets/foo.css"' in text
-        assert 'href="/x/assets/foo.css"' not in text
 
 
 # ---------------------------------------------------------------------------

@@ -43,7 +43,7 @@ suppresses non-deterministic output (timestamps in HTML comments) and asserts by
 | `dist/assets/<image|font>` | Fingerprinted media. |
 | `dist/assets/search-vocab.json` | Search index vocabulary (MiniSearch tokens). |
 | `dist/assets/search-shard-NN.json` | Sharded inverted index. |
-| `dist/browse/index.html` | Mirror of the SPA at `/browse/`. |
+| `dist/browse/index.html` | Redirect to the site root, the old address of the catalog page. |
 
 ## Per-UC twins
 
@@ -143,8 +143,7 @@ through to `dist/`:
 
 `index.html`, `scorecard.html`, `scorecard.json`, `graph.html` (redirect), `docs.html`, `clause-navigator.html`,
 `compliance-story.html`, `regulatory-primer.html`, `api-docs.html`,
-`non-technical-view.js`, `docs-uc-map.js`, `provenance.json`,
-`provenance.js`, `mitre_techniques.json`, `recently-added.json`,
+`non-technical-view.js`, `docs-uc-map.js`, `provenance.js`, `mitre_techniques.json`, `recently-added.json`,
 `AGENTS.md`, `AGENTS-EXAMPLES.md`, `ai.txt`, icons, `catalog.json`
 (second path), and a few others.
 

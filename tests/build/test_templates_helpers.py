@@ -295,14 +295,6 @@ class TestJsonldBuilders:
             "/a/", "/b/"
         ]
 
-    def test_website_payload(self):
-        out = h.jsonld_website(
-            name="X", description="Y", url="https://example.com",
-        )
-        assert out["@type"] == "WebSite"
-        assert out["alternateName"] == "Splunk UCs"
-        assert "potentialAction" in out
-
     def test_script_emits_one_script_per_payload(self):
         payloads = [
             {"@context": "x", "@type": "T1"},

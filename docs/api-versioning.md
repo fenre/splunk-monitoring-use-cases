@@ -10,7 +10,7 @@
 ## Mission
 
 Let every downstream tool — dashboards, Splunk apps, MCP servers, audit pipelines,
-SIEM vendors, AI agents, the project's own `/browse/` SPA — depend on the API for
+SIEM vendors, AI agents, the project's own catalog page — depend on the API for
 years without their builds breaking when we improve the catalogue.
 
 ## Guiding principles
@@ -25,9 +25,8 @@ years without their builds breaking when we improve the catalogue.
 4. **No surprises.** Breaking changes ship at a new major version with a 12-month
    parallel-support window. The next major (`/api/v2/`) is announced via an RFC at
    least 90 days before its first ship.
-5. **Authenticated provenance.** Every GitHub Pages deploy publishes `dist/integrity.json`
-   with a Sigstore attestation so consumers can verify the bytes they fetched match the
-   bytes the maintainers produced.
+5. **Checkable bytes.** Every GitHub Pages deploy publishes `dist/integrity.json`
+   with the SHA-256 of every file, so consumers can check the bytes they fetched.
 
 ## Surface
 
@@ -80,8 +79,8 @@ as `/api/v1/` (additive-only within a major) but are **not** intended for downst
 products. Build products on top of `/api/v1/`.
 
 ```
-/api/catalog-index.json               UC stubs for /browse/ bootstrap (≤1 MB gzip target)
-/api/cat-N.json                       Per-category full UC payload, lazy-loaded by /browse/
+/api/catalog-index.json               UC stubs that bootstrap the catalog page
+/api/cat-N.json                       Per-category full UC payload, lazy-loaded by the catalog page
 /api/manifest.json                    Global path index for machine consumers (sitemap-like)
 /api/shortlinks.json                  /v/{shortid}/ → /uc/UC-X.Y.Z/ map
 ```
@@ -294,11 +293,7 @@ make build
 This repo publishes no client package. Generate one from
 `/api/v1/openapi.yaml` with any OpenAPI 3.1 code generator.
 
-### Verifying provenance
-
-```bash
-gh attestation verify dist/integrity.json --owner <owner>
-```
+### Verifying downloads
 
 `integrity.json` lists the SHA-256 of every artefact in `dist/`, including every
 `/api/v1/` endpoint. If a CDN returns a body whose SHA-256 doesn't match, treat the
@@ -310,7 +305,7 @@ result as untrusted.
 |---|---|
 | Public content URLs (`/uc/`, `/category/`, `/regulation/`) | [`url-scheme.md`](url-scheme.md) — locked, never break |
 | HTML page structure | Lighthouse + axe in CI; no formal version |
-| Search-index shard format | Internal to `/browse/`; not a public API |
+| Search-index shard format | Internal to the catalog page; not a public API |
 | Embeddable widgets (`/embed/`) | *Embedding policy (planned); future `docs/embedding.md`.* Semver via the embed bundle when documented. |
 | Distribution channels (GitHub Pages, jsDelivr) | *Distribution guide (planned); future `docs/distribution.md`.* |
 

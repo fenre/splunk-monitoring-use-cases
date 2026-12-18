@@ -465,31 +465,6 @@ def jsonld_collection_page(
     return payload
 
 
-def jsonld_website(
-    *,
-    name: str,
-    description: str,
-    url: str,
-) -> dict[str, Any]:
-    """Build a schema.org WebSite payload (used by the landing page)."""
-    return {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": name,
-        "alternateName": "Splunk UCs",
-        "description": description,
-        "url": url,
-        "potentialAction": {
-            "@type": "SearchAction",
-            "target": {
-                "@type": "EntryPoint",
-                "urlTemplate": f"{url}/browse/?q={{search_term_string}}",
-            },
-            "query-input": "required name=search_term_string",
-        },
-    }
-
-
 def jsonld_script(*payloads: dict[str, Any]) -> str:
     """Serialise one or more JSON-LD payloads inside <script> tags.
 

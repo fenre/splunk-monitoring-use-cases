@@ -3,14 +3,14 @@
 Written once per build as ``/assets/page.<hash>.css`` and linked from
 every static page; inlining it repeated ~11 KB across 16k+ pages. The
 richer SPA bundle at ``/assets/styles.<hash>.css`` is loaded only by
-``/browse/``.
+the catalog page at the site root.
 
 Tokens use ``light-dark()`` so we don't need a JS theme switcher on
 static pages. The used scheme defaults to dark (``color-scheme: dark``)
 to match the interactive surfaces; ``prefers-reduced-motion`` is
 honoured for scroll behaviour and hover transitions.
 
-The class names mirror what ``templates/{uc,category,landing,regulation}.py``
+The class names mirror what ``templates/{uc,category,regulation}.py``
 emit; keep the two in sync when adding sections.
 """
 

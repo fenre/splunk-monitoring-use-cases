@@ -7,10 +7,6 @@ Per docs/architecture.md, every release publishes:
 * ``dist/BUILD-INFO.json`` — build metadata (git SHA, schema versions,
                               UC count, asset hashes, build timestamp)
 
-In CI, the GitHub OIDC identity attests both files via
-``actions/attest-build-provenance@v1`` (Sigstore keyless). Consumers
-verify with ``gh attestation verify dist/integrity.json --owner <owner>``.
-
 Determinism
 -----------
 The manifest is sorted by path, uses sort_keys=True, and a fixed JSON

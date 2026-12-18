@@ -12,8 +12,7 @@ name: CI
 # checks (lint, audits-content, audits-build, frontend).
 #
 # CodeQL, SARIF and Lighthouse run weekly. The reproducibility double
-# build stays in build-reproducibility.yml. On every Pages deploy,
-# Sigstore signs dist/integrity.json and dist/BUILD-INFO.json.
+# build stays in build-reproducibility.yml.
 
 on:
   pull_request:
@@ -43,9 +42,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pages: write
-      id-token: write
-      attestations: write
     outputs:
       uc-count: ${{ steps.summary.outputs.uc_count }}
       build-sha: ${{ steps.summary.outputs.sha }}
@@ -124,7 +120,6 @@ jobs:
             reports/oscal-roundtrip.json \
             reports/prerequisites-audit.json \
             reports/sandbox-validation.json \
-            provenance.json \
             provenance.js \
             docs/provenance-coverage.md \
             scorecard.json \
@@ -143,27 +138,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           path: catalog-dist.tar.gz
-
-      - name: Upload integrity manifest as workflow artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integrity-manifest
-          path: |
-            dist/integrity.json
-            dist/BUILD-INFO.json
-          retention-days: 90
-
-      # One attestation covers both files. Verifiable with
-      #   gh attestation verify dist/integrity.json --owner <owner>
-      #   gh attestation verify dist/BUILD-INFO.json --owner <owner>
-      - name: Sign integrity manifest and BUILD-INFO (Sigstore via OIDC)
-        if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            dist/integrity.json
-            dist/BUILD-INFO.json
 
       # Same archive as actions/upload-pages-artifact, minus the per-file
       # -v log, uploaded with zip level 1. The action cannot set the
