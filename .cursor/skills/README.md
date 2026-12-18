@@ -10,7 +10,6 @@ Claude-compatible skill (`SKILL.md` + optional references).
 | [smuc-build-audit](smuc-build-audit/SKILL.md) | Build / audit / sync-generated gates |
 | [smuc-ci-change](smuc-ci-change/SKILL.md) | Changing CI, the build, caching, or the Pages deploy |
 | [smuc-release](smuc-release/SKILL.md) | VERSION triple + release cut |
-| [smuc-parallel](smuc-parallel/SKILL.md) | Worktrees, lanes, UC firewall |
 | [smuc-compliance-uc](smuc-compliance-uc/SKILL.md) | Regulatory / compliance overlay |
 
 Companion always-on rules (glob-scoped) live in [`../rules/`](../rules/).

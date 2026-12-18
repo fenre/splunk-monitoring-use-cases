@@ -80,10 +80,9 @@ the capacity document for scope-down rules.
 
 ## What contributors cannot do
 
-**Contributors and automation subagents must not commit UC JSON sidecar changes
-directly** (`content/cat-*/UC-*.json`). That surface is guarded by the subagent
-UC-firewall audit — sidecar edits flow through maintainer review and the
-gold-profile gates.
+**Contributors and automation must not commit UC JSON sidecar changes
+directly** (`content/cat-*/UC-*.json`). Sidecar edits flow through maintainer
+review and the gold-profile gates.
 
 You *may*:
 
@@ -93,12 +92,10 @@ You *may*:
 
 You *may not* (without maintainer delegation):
 
-- Push direct edits to UC sidecars from a subagent or bulk automation job.
+- Push direct edits to UC sidecars from a bulk automation job.
 - Expect an immediate SPL rewrite in the canonical sidecar from a first report
   without maintainer triage.
 
-See also the subagent UC-firewall audit documentation when it lands on `main`
-(`docs/subagent-firewall.md` — parallel track B-7).
 
 ---
 

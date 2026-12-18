@@ -14,6 +14,13 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **The machinery for parallel agent lanes and code owners.** Work lands
+  directly on `main`, so the subagent UC-firewall audit (it keyed off
+  pull-request labels and never ran on a push), the parallel-execution
+  substrate and subagent-firewall docs, the `smuc-parallel` skill, the
+  `docs-uc-map` proposal queue, `make worktree-new`,
+  `.github/CODEOWNERS` and `audit-codeowners-coverage` are gone. The
+  scorecard drops its "CODEOWNERS row" line per category.
 - **Team-process documents and tooling for a team the project does not
   have.** `GOVERNANCE.md`, the capacity-and-staffing playbook, the
   north-star scorecard, the pitch deck, the v7.1 implementation brief,

@@ -472,14 +472,6 @@ register(
 )
 register(
     Verb(
-        name="audit-subagent-uc-firewall",
-        module="audits.subagent_uc_firewall",
-        help="Fail closed when subagent-authored PRs touch content/cat-*/UC-*.json sidecars.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-splunk-cloud-compat",
         module="audits.splunk_cloud_compat",
         help="Audit SPL + content packs for Splunk Cloud (Victoria/Classic) compatibility.",
@@ -502,14 +494,6 @@ register(
         name="audit-spl-anti-patterns",
         module="audits.spl_anti_patterns",
         help="Flag SPL style/risk anti-patterns (join, makeresults, random) for maintainer queue.",
-        category="audits",
-    )
-)
-register(
-    Verb(
-        name="audit-codeowners-coverage",
-        module="audits.codeowners_coverage",
-        help="Cross-check .github/CODEOWNERS against git ls-files; surface uncovered paths.",
         category="audits",
     )
 )

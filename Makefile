@@ -4,7 +4,6 @@
        audit-spl-hallucinations audit-spl-references audit-spl-references-build \
 	audit-spl-anti-patterns audit-splunk-cloud-compat audit-splunk-version-matrix audit-cost-coverage \
        audit-monitoring-type audit-license-inventory \
-       audit-codeowners-coverage \
        write-license-inventory audit-metrics-snapshot snapshot-metrics \
        audit-regulation-alignment audit-nis2-no-gap audit-no-kbf-coverage audit-oscal \
        audit-regulatory-change-watch \
@@ -34,7 +33,7 @@
        preflight preflight-check preflight-fast ci \
        bootstrap _require-py311 \
        splunk-uc splunk-uc-help \
-       inventory manifest test test-unit help worktree-new
+       inventory manifest test test-unit help
 
 PYTHON ?= python3
 BUILD  := $(PYTHON) tools/build/build.py --out dist
@@ -106,7 +105,7 @@ audit: audit-structure audit-cim ## Run core audit checks
 
 # --- Audits (comprehensive) ---
 
-audit-full: audit audit-placeholders audit-mitre audit-spl-duplicates audit-spl-grammar audit-spl-anti-patterns-check audit-ids audit-monitoring-type audit-codeowners-coverage audit-exclusions-coverage audit-sarif audit-cost-coverage audit-vendor-changelog audit-cisco-tag-evidence audit-escu-drilldown-spl audit-splunkbase-app-status audit-cisco-coverage ## Run ALL audit checks
+audit-full: audit audit-placeholders audit-mitre audit-spl-duplicates audit-spl-grammar audit-spl-anti-patterns-check audit-ids audit-monitoring-type audit-exclusions-coverage audit-sarif audit-cost-coverage audit-vendor-changelog audit-cisco-tag-evidence audit-escu-drilldown-spl audit-splunkbase-app-status audit-cisco-coverage ## Run ALL audit checks
 
 audit-structure: ## Audit UC JSON structure (content/cat-*/UC-*.json)
 	$(SPLUNK_UC) audit-uc-structure --full
@@ -274,9 +273,6 @@ audit-evidence-signatures: ## Audit dist/evidence manifests and evidence-pack si
 
 audit-license-inventory: ## Validate dependency licenses against allowlist
 	$(SPLUNK_UC) audit-license-inventory --check
-
-audit-codeowners-coverage: ## Cross-check CODEOWNERS against tracked files (threshold 0)
-	$(SPLUNK_UC) audit-codeowners-coverage --check --threshold 0
 
 write-license-inventory: ## Regenerate data/license-inventory.json baseline
 	$(SPLUNK_UC) audit-license-inventory --write
@@ -658,23 +654,3 @@ test: test-unit build ## Run unit tests + build validation
 
 test-unit: ## Run pytest unit tests for tools/build
 	$(PYTHON) -m pytest tests/build/ -v
-
-# --- Parallel execution (Lane O substrate) ---
-
-worktree-new: ## Create isolated worktree .worktrees/$(TASK) on branch worktree/$(TASK)
-ifndef TASK
-	$(error TASK is required — e.g. make worktree-new TASK=A-mcp-http-transport)
-endif
-	@mkdir -p .worktrees
-	@if [ -d ".worktrees/$(TASK)" ]; then \
-		echo "Worktree .worktrees/$(TASK) already exists"; exit 1; \
-	fi
-	@if git show-ref --verify --quiet "refs/heads/worktree/$(TASK)"; then \
-		echo "Branch worktree/$(TASK) already exists — pick a different TASK slug"; exit 1; \
-	fi
-	git worktree add -b "worktree/$(TASK)" ".worktrees/$(TASK)"
-	@echo "→ Bootstrapping .worktrees/$(TASK)…"
-	@$(MAKE) -C ".worktrees/$(TASK)" help >/dev/null
-	@echo "✓ Worktree ready at .worktrees/$(TASK) (branch worktree/$(TASK))"
-	@echo "  Catalogue parallel tasks use branch <lane>/<slug> — see docs/parallel-execution-substrate.md"
-	@echo "  Full dev setup: cd .worktrees/$(TASK) && make devcontainer-init"

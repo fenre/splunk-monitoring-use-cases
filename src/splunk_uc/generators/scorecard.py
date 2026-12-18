@@ -164,11 +164,10 @@ def _load_samples_coverage() -> set[str]:
 def _load_category_slugs(repo_root: Path = REPO_ROOT) -> dict[str, str]:
     """Map category id (string) → canonical slug like ``cat-01-server-compute``.
 
-    The slug is the source of truth for both ``.github/CODEOWNERS`` rows
-    and the per-category drill-down anchors emitted by
-    :func:`render_markdown`. We read it from each directory's
-    ``_category.json`` rather than re-deriving it from the human name so
-    that a category rename never silently breaks CODEOWNERS routing.
+    The slug is the source of truth for the per-category drill-down
+    anchors emitted by :func:`render_markdown`. We read it from each
+    directory's ``_category.json`` rather than re-deriving it from the
+    human name so that a category rename never silently breaks them.
 
     Falls back to an empty mapping when ``content/`` is missing (tests
     that pass a synthetic catalog) — callers should treat a missing
@@ -329,7 +328,7 @@ def render_markdown(
     """Render the per-category scorecard as markdown.
 
     The optional ``slugs`` mapping (``{"1": "cat-01-server-compute", ...}``)
-    threads the canonical CODEOWNERS slugs through to the drill-down
+    threads the canonical category slugs through to the drill-down
     section anchors. Pass an empty / ``None`` mapping when invoking the
     generator against a synthetic catalog without a ``content/`` tree —
     drill-down headings still render, but their anchors fall back to a
@@ -438,7 +437,6 @@ def render_markdown(
                 "",
                 f"- **Volume:** {sec_blurb}",
                 f"- **Content:** [`content/{slug}/`](../content/{slug}/)",
-                f"- **CODEOWNERS row:** `/content/{slug}/`",
                 "",
                 "| Dimension | Score | Weight | Contribution |",
                 "| --------- | ----- | ------ | ------------ |",
