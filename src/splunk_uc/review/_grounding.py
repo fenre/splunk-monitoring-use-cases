@@ -17,7 +17,7 @@ from typing import Any
 
 from splunk_uc.audits._template_fingerprints import SPLUNKBASE_TOKEN_RE, extract_domain_tokens
 from splunk_uc.review._ledger import CONTENT_DIR, REPO_ROOT
-from splunk_uc.tools.lift._domain_packs import format_pack_excerpt, infer_pack_id, load_domain_pack
+from splunk_uc.review._domain_packs import format_pack_excerpt, infer_pack_id, load_domain_pack
 
 SPLUNKBASE_CATALOG = REPO_ROOT / "data" / "splunkbase-catalog.json"
 HEADING_RE = re.compile(r"^(#{2,4})\s+(.*)$", re.MULTILINE)

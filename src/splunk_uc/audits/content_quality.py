@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--files",
         nargs="+",
-        help="Limit scan to specific UC sidecar path(s) (lift-loop per-UC gate)",
+        help="Limit scan to specific UC sidecar path(s) (per-UC gate)",
     )
     parser.add_argument(
         "--include-description",

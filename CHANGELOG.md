@@ -14,6 +14,12 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **The content-quality lift loop.** The `lift-score`, `lift-prompt`,
+  `lift-validate` and `lift-batch` commands, their tests, the
+  `smuc-lift` skill and the loop's design and plan docs are parked on
+  the `incoming/catalog-extras` branch of Project FOCUS. The domain-pack
+  loader the UC text review uses moved to `splunk_uc.review`, and the
+  helpers only `lift-validate` called are gone.
 - **The TA, ITSI and ES content packs (`ta/`).** Releases no longer
   build or attach `TA-splunk-use-cases`, `DA-ITSI-monitoring-use-cases`
   or `DA-ESS-monitoring-use-cases`; the site no longer publishes

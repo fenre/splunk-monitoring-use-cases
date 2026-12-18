@@ -44,7 +44,7 @@ class Verb:
     category
         Subpackage label used to group verbs in ``--help`` output.
         Currently one of ``audits``, ``generators``, ``ingest``,
-        ``review``, ``tools``, ``lift``.
+        ``review``, ``tools``.
     """
 
     name: str
@@ -912,46 +912,6 @@ register(
         module="tools.inventory_ucs",
         help="Emit data/inventory/ucs.{json,csv} from content/cat-*/UC-*.json sidecars.",
         category="tools",
-    )
-)
-
-# ----------------------------------------------------------------------
-# Lift loop (Tier 2 batch 12) -- AI-assisted content-quality lift loop.
-# Four deterministic CLI primitives that, together with an
-# orchestration agent using the `dispatching-parallel-agents` skill,
-# lift UC sidecar depth without touching SPL, compliance, or identity
-# fields. See docs/superpowers/specs/2026-05-17-content-quality-lift-loop-design.md.
-# ----------------------------------------------------------------------
-register(
-    Verb(
-        name="lift-score",
-        module="tools.lift.score",
-        help="Print depth score + gap report for one UC.",
-        category="lift",
-    )
-)
-register(
-    Verb(
-        name="lift-prompt",
-        module="tools.lift.prompt",
-        help="Emit the AI prompt for one UC (consumed by an orchestration agent).",
-        category="lift",
-    )
-)
-register(
-    Verb(
-        name="lift-validate",
-        module="tools.lift.validate",
-        help="Apply an AI-authored diff for one UC and run the §5 validation chain.",
-        category="lift",
-    )
-)
-register(
-    Verb(
-        name="lift-batch",
-        module="tools.lift.batch",
-        help="Pick N UCs from a category sorted by depth for the lift loop.",
-        category="lift",
     )
 )
 

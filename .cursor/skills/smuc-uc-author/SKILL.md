@@ -31,7 +31,6 @@ Task progress:
 # Structure + gold depth for one file
 PYTHONPATH=src python3 -m splunk_uc audit-uc-structure --full --files content/cat-NN-…/UC-X.Y.Z.json
 PYTHONPATH=src python3 -m splunk_uc audit-gold-profile-v2 --files content/cat-NN-…/UC-X.Y.Z.json
-PYTHONPATH=src python3 -m splunk_uc lift-score UC-X.Y.Z
 ```
 
 Read siblings for uniqueness (grandma openers, KFP tokens, SPL surface).
@@ -88,8 +87,7 @@ Missing grandma → `PYTHONPATH=src python3 -m splunk_uc generate-grandma-explan
 
 ## Firewall (when lifting existing UCs)
 
-If the task is a depth lift (not a new UC / SPL rewrite), prefer `smuc-lift`:
-do **not** change `spl`, `cimSpl`, `id`, `title`, classification, or `compliance[]`.
+If the task is a depth lift (not a new UC / SPL rewrite), do **not** change `spl`, `cimSpl`, `id`, `title`, classification, or `compliance[]`.
 
 ## New UC IDs
 

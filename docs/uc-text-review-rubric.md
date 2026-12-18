@@ -156,11 +156,10 @@ Findings drive the fix phase (plan Phase 6):
   `premium-app-mismatch` (drop an unexplained security-only premium app
   from a non-security UC). Self-referential UC IDs, skeleton prose, bare
   Lantern references and CIM mismatches need researched replacements, so
-  they go through the lift loop.
-- **Prose findings** are fixed through the lift loop:
-  `lift-prompt UC-X.Y.Z --findings <ledger record>` feeds the findings to
-  the author, and `lift-validate --require-handcraft` refuses any diff that
-  leaves v2 template residue in a field it rewrites.
+  they are rewritten by hand.
+- **Prose findings** are rewritten by hand, or by an AI-authored diff the
+  maintainer reviews. `audit-template-provenance --files <path>` must show
+  no v2 template residue in a rewritten field.
 - **Firewalled-field flags** become issues for human-reviewed PRs.
 
 After a UC's fixes pass, set `lastReviewed` and `reviewer` per the editorial

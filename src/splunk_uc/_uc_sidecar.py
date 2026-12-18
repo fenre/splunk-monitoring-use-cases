@@ -5,10 +5,7 @@ a ``content/cat-NN-<slug>/UC-X.Y.Z.json`` sidecar. Every generator that
 rewrites a sidecar (``equipment_tags``, ``grandma_explanations``,
 ``phase3_1_backfill``, ``phase3_2_cross_cutting``,
 ``phase3_3_derivatives``) must converge on the same order so the
-cascade-regen ``--check`` gate is byte-identical across the chain. The
-``lift-validate`` verb consumes this module too so a freshly-lifted
-sidecar is already in canonical form and does not provoke a follow-up
-reorder commit from the generator chain.
+cascade-regen ``--check`` gate is byte-identical across the chain.
 
 The constant mirrors the order used by the four generators that share
 the longest published version of the tuple (``equipment_tags``,
@@ -17,9 +14,8 @@ the longest published version of the tuple (``equipment_tags``,
 ``phase3_1_backfill`` (no ``industry`` field) is a latent bug tracked
 separately; this module deliberately follows the majority position.
 
-The module is intentionally tiny and stdlib-only so importers from
-both the generator chain and the lift loop can depend on it without
-risking a circular import.
+The module is intentionally tiny and stdlib-only so any importer can
+depend on it without risking a circular import.
 """
 
 from __future__ import annotations
@@ -30,7 +26,7 @@ from typing import Any
 #: used by every generator that rewrites sidecars in v8+. When a new
 #: property is added to ``schemas/uc.schema.json``, append it here at
 #: the same position so byte-level diffs stay legible across the
-#: generator chain and the lift loop.
+#: generator chain.
 SIDECAR_FIELD_ORDER: tuple[str, ...] = (
     "$schema",
     "id",

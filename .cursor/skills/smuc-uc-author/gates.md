@@ -8,7 +8,6 @@ PYTHONPATH=src python3 -m splunk_uc audit-uc-structure --full --files <path>
 PYTHONPATH=src python3 -m splunk_uc audit-content-quality --files <path> --severity fail
 PYTHONPATH=src python3 -m splunk_uc audit-template-provenance --files <path> --check --max-any 0
 PYTHONPATH=src python3 -m splunk_uc audit-gold-profile-v2 --files <path>
-PYTHONPATH=src python3 -m splunk_uc lift-score UC-X.Y.Z
 ```
 
 After a multi-UC batch:

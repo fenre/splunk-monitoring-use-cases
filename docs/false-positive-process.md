@@ -48,10 +48,10 @@ Maintainers work through this list before changing catalogue content:
 
 Every triaged issue ends in one of these paths:
 
-### (a) Update `knownFalsePositives` via a maintainer lift PR
+### (a) Update `knownFalsePositives` via a maintainer change
 
 When the scenario is general enough to help other operators, a **human maintainer**
-(or the content-quality lift loop) adds a named entry to the UC sidecar's
+adds a named entry to the UC sidecar's
 `knownFalsePositives[]` field. This is the preferred outcome when the SPL is
 correct but the benign scenario was undocumented.
 
@@ -85,7 +85,7 @@ the capacity document for scope-down rules.
 **Contributors and automation subagents must not commit UC JSON sidecar changes
 directly** (`content/cat-*/UC-*.json`). That surface is guarded by the subagent
 UC-firewall audit — sidecar edits flow through maintainer review and the
-content-quality lift loop (`lift-validate`, gold-profile gates).
+gold-profile gates.
 
 You *may*:
 

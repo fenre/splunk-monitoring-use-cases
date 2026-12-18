@@ -1,4 +1,4 @@
-"""Load domain-pack reference material for hand-craft lift prompts."""
+"""Load domain-pack reference material for review grounding."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_PACKS_DIR = REPO_ROOT / "data" / "domain-packs"
 
 # Sidecar path substring -> default pack id
@@ -45,7 +45,7 @@ def load_domain_pack(pack_id: str, *, packs_dir: Path | None = None) -> dict[str
 
 
 def format_pack_excerpt(pack: dict[str, Any], *, max_chars: int = 6000) -> str:
-    """Render a compact excerpt for injection into lift-prompt."""
+    """Render a compact excerpt for injection into a review prompt."""
     chunks: list[str] = []
     if pack.get("purpose"):
         chunks.append(f"Purpose: {pack['purpose']}")

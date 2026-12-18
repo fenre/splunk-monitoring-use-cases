@@ -236,7 +236,7 @@ def build(
         "weights": {"severity": SEVERITY_WEIGHT, "criticality": CRITICALITY_WEIGHT},
         "lanes": {
             "scripted": "families fixed mechanically, one PR per family (plan Phase 6a)",
-            "lift": "prose fixed through lift-prompt --findings + lift-validate --require-handcraft (6b)",
+            "lift": "prose rewritten by hand or by an AI-authored diff the maintainer reviews",
             "human": "firewalled fields (spl, cimSpl, compliance, classification, title) for human PRs (6c)",
         },
         "queue": queue,

@@ -2,7 +2,7 @@
 
 One fixture UC per registered product runs through every consumer that reads
 the registry: structure audit, gold tiers, build loader and quality score,
-UC templates, identity fingerprint, exports, and the lift prompt.
+UC templates, identity fingerprint, and exports.
 """
 
 from __future__ import annotations
@@ -352,21 +352,3 @@ def test_uc_thin_carries_products_only_when_non_default(pid: str) -> None:
         assert "products" not in record and "productArtifacts" not in record
     else:
         assert record["products"] == [pid]
-
-
-@pytest.mark.parametrize("pid", PRODUCT_IDS)
-def test_lift_prompt_rubric_follows_product(pid: str) -> None:
-    from splunk_uc.tools.lift import prompt
-
-    datasources_rule, detailed_rule = prompt._rubric_rules(FIXTURES[pid])
-    if products.applies(FIXTURES[pid], "splReferences"):
-        assert "sourcetype" in datasources_rule
-    else:
-        assert "Splunkbase ID" not in datasources_rule
-        assert products.implement_section(FIXTURES[pid]) in detailed_rule
-
-
-def test_lift_firewall_covers_product_fields() -> None:
-    from splunk_uc.tools.lift import validate
-
-    assert {"products", "productArtifacts"} <= validate.FIREWALLED_FIELDS

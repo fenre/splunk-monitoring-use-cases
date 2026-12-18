@@ -36,7 +36,6 @@ JSON sidecars are authoritative. Do not invent companion `.md` under `content/`
 | Intent | Skill |
 |---|---|
 | Create / deepen / rewrite a UC | `smuc-uc-author` |
-| Batch depth lift via lift-* verbs | `smuc-lift` |
 | Pre-PR build / audit / sync-generated | `smuc-build-audit` |
 | VERSION / CHANGELOG / release notes | `smuc-release` |
 | Worktrees / parallel lanes | `smuc-parallel` |

@@ -7,7 +7,6 @@ Claude-compatible skill (`SKILL.md` + optional references).
 |---|---|
 | [smuc-orient](smuc-orient/SKILL.md) | Repo orientation + router |
 | [smuc-uc-author](smuc-uc-author/SKILL.md) | Gold-standard UC sidecar authoring |
-| [smuc-lift](smuc-lift/SKILL.md) | Content-quality lift loop |
 | [smuc-build-audit](smuc-build-audit/SKILL.md) | Build / audit / sync-generated gates |
 | [smuc-ci-change](smuc-ci-change/SKILL.md) | Changing CI, the build, caching, or the Pages deploy |
 | [smuc-release](smuc-release/SKILL.md) | VERSION triple + release cut |

@@ -44,8 +44,8 @@ the pack — do not invent parallel strings per UC.
 
 ## Lift firewall note
 
-The lift loop **firewalls `compliance[]`**. Regulatory mapping changes are
-maintainer-authored, never lift-batch side effects.
+Regulatory mapping changes (`compliance[]`) are maintainer-authored, never
+side effects of a depth or prose rewrite.
 
 ## Gates
 

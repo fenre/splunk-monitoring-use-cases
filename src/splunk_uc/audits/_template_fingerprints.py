@@ -1,7 +1,7 @@
 """Detect bulk-enricher template fingerprints in UC sidecars.
 
-Shared by ``audit-template-provenance``, ``audit-text-quality`` and
-``lift-validate --require-handcraft``. Fingerprints mirror strings emitted by:
+Shared by ``audit-template-provenance`` and ``audit-text-quality``.
+Fingerprints mirror strings emitted by:
 
 * ``scripts/enrich_gold_v2_bulk.py`` (GENERIC_KFP, controlTest, exclusions, evidence)
 * ``scripts/enrich_gold_v1_backfill.py`` (visualization stub, DEFAULT_REFS)
@@ -18,7 +18,6 @@ meaning.
 from __future__ import annotations
 
 import re
-from difflib import SequenceMatcher
 from typing import Any, Literal
 
 Priority = Literal["P0", "P1", "P2", "P3", "P4"]
@@ -350,125 +349,6 @@ def extract_domain_tokens(uc: dict[str, Any]) -> set[str]:
         if lowered not in {"monitoring", "detection", "alert", "use", "case"}:
             tokens.add(lowered)
     return tokens
-
-
-def count_domain_token_hits(text: str, tokens: set[str]) -> int:
-    """How many domain tokens appear in ``text`` (case-insensitive)."""
-    if not text or not tokens:
-        return 0
-    lowered = text.lower()
-    return sum(1 for token in tokens if token in lowered)
-
-
-def check_domain_token_binding(
-    uc: dict[str, Any],
-    *,
-    kfp_min: int = 2,
-    control_test_min: int = 2,
-    di_min: int = 4,
-) -> list[str]:
-    """Return human-readable refusal reasons when narrative fields lack domain tokens."""
-    tokens = extract_domain_tokens(uc)
-    if len(tokens) < 2:
-        return [
-            "domain-token binding: insufficient tokens in spl/dataSources/app/title to verify hand-craft"
-        ]
-
-    reasons: list[str] = []
-    kfp = _as_str(uc.get("knownFalsePositives"))
-    if count_domain_token_hits(kfp, tokens) < kfp_min:
-        reasons.append(
-            f"domain-token binding: knownFalsePositives mentions fewer than {kfp_min} "
-            f"tokens from this UC's SPL/dataSources ({sorted(tokens)[:8]}…)"
-        )
-
-    ct = uc.get("controlTest")
-    if isinstance(ct, dict):
-        combined = _as_str(ct.get("positiveScenario")) + " " + _as_str(ct.get("negativeScenario"))
-        if count_domain_token_hits(combined, tokens) < control_test_min:
-            reasons.append(
-                f"domain-token binding: controlTest mentions fewer than {control_test_min} "
-                "domain tokens from this UC's SPL/dataSources"
-            )
-
-    di = _as_str(uc.get("detailedImplementation"))
-    if count_domain_token_hits(di, tokens) < di_min:
-        reasons.append(
-            f"domain-token binding: detailedImplementation mentions fewer than {di_min} "
-            "domain tokens from this UC's SPL/dataSources"
-        )
-
-    combined_narrative = " ".join(
-        [
-            kfp,
-            _as_str(uc.get("exclusions")),
-            _as_str(uc.get("evidence")),
-            di,
-        ]
-    )
-    for banned in BANNED_LOOKUP_NAMES:
-        if banned in combined_narrative:
-            reasons.append(f"domain-token binding: banned template lookup {banned!r} still present")
-    if GENERIC_EXCLUSIONS_PHRASE in _as_str(uc.get("exclusions")):
-        reasons.append("domain-token binding: generic exclusions boilerplate still present")
-
-    return reasons
-
-
-def normalized_narrative_blob(uc: dict[str, Any]) -> str:
-    """Concatenate lift-surface narrative fields for similarity checks."""
-    parts = [
-        _as_str(uc.get("knownFalsePositives")),
-        _as_str(uc.get("detailedImplementation")),
-        _as_str(uc.get("description")),
-        _as_str(uc.get("value")),
-    ]
-    ct = uc.get("controlTest")
-    if isinstance(ct, dict):
-        parts.append(_as_str(ct.get("positiveScenario")))
-        parts.append(_as_str(ct.get("negativeScenario")))
-    blob = " ".join(parts).lower()
-    blob = re.sub(r"\s+", " ", blob).strip()
-    return blob
-
-
-def narrative_similarity(a: dict[str, Any], b: dict[str, Any]) -> float:
-    """SequenceMatcher ratio between two UCs' narrative blobs (0..1)."""
-    left = normalized_narrative_blob(a)
-    right = normalized_narrative_blob(b)
-    if not left or not right:
-        return 0.0
-    return SequenceMatcher(None, left, right).ratio()
-
-
-def check_minimum_substantive_delta(
-    original: dict[str, Any],
-    lifted: dict[str, Any],
-    lifted_field_names: set[str],
-) -> list[str]:
-    """Ensure templated UCs change materially, not cosmetically."""
-    reasons: list[str] = []
-    orig_flags = set(detect_template_flags(original))
-    if not orig_flags:
-        return reasons
-
-    if len(lifted_field_names) < 3:
-        reasons.append(
-            "minimum delta: templated UC requires at least 3 lifted_fields "
-            f"(got {len(lifted_field_names)})"
-        )
-
-    if "knownFalsePositives" in lifted_field_names:
-        before = _as_str(original.get("knownFalsePositives"))
-        after = _as_str(lifted.get("knownFalsePositives"))
-        if before and after:
-            ratio = SequenceMatcher(None, before, after).ratio()
-            if ratio >= 0.45:
-                reasons.append(
-                    f"minimum delta: knownFalsePositives too similar to pre-lift template "
-                    f"(similarity {ratio:.2f} >= 0.45)"
-                )
-    return reasons
 
 
 def infer_priority(uc: dict[str, Any], *, rel_path: str = "") -> Priority:

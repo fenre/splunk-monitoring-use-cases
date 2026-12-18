@@ -2,8 +2,7 @@
 """Template provenance audit — detect bulk-enricher fingerprints in UC sidecars.
 
 Surfaces which use cases still carry script-made prose from the v8.22 gold
-uplift enrichers. Consumed by hand-craft burndown planning and
-``lift-validate --require-handcraft``.
+uplift enrichers. Consumed by hand-craft burndown planning.
 
 Outputs ``reports/template-provenance.json`` when ``--check`` or ``--report``.
 

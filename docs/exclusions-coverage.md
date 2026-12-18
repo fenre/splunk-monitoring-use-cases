@@ -14,16 +14,14 @@ controls to detections.
 - **Audit evidence** — assessors can read the exclusion alongside the SPL and
   control test without inferring limits from the title alone.
 
-The content-quality lift loop treats `exclusions` as a curated string surface
-(alongside description, value, knownFalsePositives, and references). See
-[`docs/superpowers/specs/2026-05-17-content-quality-lift-loop-design.md`](superpowers/specs/2026-05-17-content-quality-lift-loop-design.md).
+`exclusions` is a curated string surface, alongside description, value,
+knownFalsePositives, and references.
 
 ## String field, not an array (K-5 re-scope)
 
 `schemas/uc.schema.json` defines `exclusions` as a **string** with
 `minLength: 10`. Roughly 230 sidecars already carry handwritten exclusion
-text; the gold-profile v2 rubric and `lift-validate` firewall both expect a
-string.
+text; the gold-profile v2 rubric expects a string.
 
 Lane K ships an **audit-only** gate that surfaces UCs missing useful
 exclusions content. Lane N backfills strings from the prioritized queue. If a
