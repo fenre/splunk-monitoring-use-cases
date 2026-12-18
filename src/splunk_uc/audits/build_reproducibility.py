@@ -31,6 +31,9 @@ Modes
 
 * default / ``--check`` - Run two ``--reproducible`` builds in
   isolated temp directories, compare ``integrity.json`` byte-for-byte.
+  Then run a third build with ``SPLUNK_UC_BUILD_SERIAL=1`` (stages in
+  order, no fork fan-out) and require it to match the parallel build.
+  Finally require that the builds left tracked files unchanged.
   Exit 0 on match, 1 on mismatch, 2 on infrastructure failure
   (build crash, missing git, etc.).
 * ``--keep`` - Don't delete the two temp build directories on exit;
@@ -43,8 +46,9 @@ Cost
 ----
 
 A full build is ~43s on commodity hardware (M-series Mac, MacBook Pro
-2024). Two builds + integrity comparison ~ 90-100s. Too slow for
-per-PR CI; appropriate for a nightly job and a manual ``make`` target.
+2024). The default mode runs three builds (two parallel, one serial)
+plus integrity comparison, ~110s. Too slow for per-PR CI outside
+build-pipeline PRs; appropriate for a nightly job and a manual ``make`` target.
 """
 
 from __future__ import annotations
@@ -94,14 +98,28 @@ def _git_head_sha() -> str:
         raise RuntimeError(f"unable to read git HEAD sha: {exc}") from exc
 
 
-def _run_build(out_dir: Path, *, epoch: str) -> int:
+def _tracked_status() -> str:
+    out = subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=str(PROJECT_ROOT),
+        text=True,
+    )
+    return out
+
+
+def _run_build(out_dir: Path, *, epoch: str, serial: bool = False) -> int:
     """Invoke ``tools/build/build.py --out <out_dir> --reproducible``.
 
-    Returns the build's exit code. Stdout/stderr are forwarded so
-    failures stay visible in CI logs.
+    ``serial`` sets ``SPLUNK_UC_BUILD_SERIAL=1`` so independent stages run
+    in order instead of in forked processes. Returns the build's exit code.
+    Stdout/stderr are forwarded so failures stay visible in CI logs.
     """
     env = dict(os.environ)
     env["SOURCE_DATE_EPOCH"] = epoch
+    if serial:
+        env["SPLUNK_UC_BUILD_SERIAL"] = "1"
+    else:
+        env.pop("SPLUNK_UC_BUILD_SERIAL", None)
     return subprocess.call(
         [
             sys.executable,
@@ -153,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     out_b = tmp_root / "build-b"
     cleanup_paths: list[Path] = [tmp_root]
 
+    tracked_before = _tracked_status()
     try:
         rc_a = _run_build(out_a, epoch=epoch)
         if rc_a != 0:
@@ -199,8 +218,39 @@ def main(argv: list[str] | None = None) -> int:
             cleanup_paths = []
             return 1
 
+        out_c = tmp_root / "build-serial"
+        rc_c = _run_build(out_c, epoch=epoch, serial=True)
+        if rc_c != 0:
+            print(f"FAIL: serial build exited {rc_c}", file=sys.stderr)
+            return 2
+        try:
+            integrity_c = _read_integrity(out_c)
+        except FileNotFoundError as exc:
+            print(f"FAIL: serial build did not emit integrity.json: {exc}", file=sys.stderr)
+            return 2
+        if integrity_c != integrity_a:
+            print(
+                "FAIL: serial build differs from the parallel build; stage fan-out "
+                "changes the output",
+                file=sys.stderr,
+            )
+            print(f"  build-a (parallel): {out_a}/integrity.json", file=sys.stderr)
+            print(f"  build-serial: {out_c}/integrity.json", file=sys.stderr)
+            cleanup_paths = []
+            return 1
+
+        if _tracked_status() != tracked_before:
+            print(
+                "FAIL: a build changed tracked files in the working tree:",
+                file=sys.stderr,
+            )
+            print(_tracked_status(), file=sys.stderr)
+            cleanup_paths = []
+            return 1
+
         print(
-            f"audit_build_reproducibility: PASS - two builds byte-identical "
+            f"audit_build_reproducibility: PASS - parallel builds byte-identical, "
+            f"serial build matches, tracked tree unchanged "
             f"({len(integrity_a):,} bytes integrity each)"
         )
         return 0

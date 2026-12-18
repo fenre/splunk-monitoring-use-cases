@@ -196,3 +196,20 @@ def test_first_build_only_smoke(tmp_path: Path) -> None:
         stderr=subprocess.DEVNULL,
     )
     assert rc == 0
+
+
+def test_run_build_sets_serial_flag_only_when_requested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dict[str, str]] = []
+
+    def fake_call(cmd, cwd=None, env=None):
+        seen.append(dict(env))
+        return 0
+
+    monkeypatch.setattr(impl.subprocess, "call", fake_call)
+    monkeypatch.setenv("SPLUNK_UC_BUILD_SERIAL", "1")
+    abr._run_build(tmp_path / "p", epoch="1")
+    abr._run_build(tmp_path / "s", epoch="1", serial=True)
+    assert "SPLUNK_UC_BUILD_SERIAL" not in seen[0]
+    assert seen[1]["SPLUNK_UC_BUILD_SERIAL"] == "1"
