@@ -110,8 +110,15 @@
     cats.forEach(function(c) { catById[c.i] = c; });
 
     var subIndex = {};
+    // A duplicated sub id keeps its last entry, so carry the first
+    // entry's text and links over to it.
     cats.forEach(function(c) {
       c.s.forEach(function(s) {
+        var prev = subIndex[subKey(c.i, s.i)];
+        if (prev) {
+          if (!s.desc && prev.desc) s.desc = prev.desc;
+          if (!s.links && prev.links) s.links = prev.links;
+        }
         subIndex[subKey(c.i, s.i)] = s;
       });
     });
