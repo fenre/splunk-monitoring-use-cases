@@ -1,247 +1,108 @@
 # Architecture
 
-> **Status:** Locked at v7.0.0. This document is the permanent contract for the
-> repository's build, hosting, and distribution architecture. A change to it is
-> recorded in an ADR and in `CHANGELOG.md`.
+How the catalog is built, what the site serves, and what CI checks. For the
+build stages in more detail see [`DESIGN.md`](DESIGN.md) §6; for the URL list see
+[`url-scheme.md`](url-scheme.md).
 
-## Mission
-
-Be the gold-standard, vendor-curated reference for Splunk monitoring use cases — fast
-enough to use as a daily tool, stable enough to build products on top of, flexible
-enough to embed and extend, and scalable enough to absorb 10× growth in content and
-contributors without re-architecting again.
-
-## Architecture in one diagram
+## Overview
 
 ```mermaid
 flowchart LR
-  subgraph src["Source of truth (tracked in git)"]
-    content["content/cat-NN-slug/UC-X.Y.Z.json"]
-    metadata["content/INDEX.md, _category.json"]
-    data["data/ (regulations, crosswalks, inventory)"]
+  subgraph src["Source (tracked in git)"]
+    content["content/cat-NN-slug/UC-X.Y.Z.json<br/>+ _category.json"]
+    data["data/ (regulations, crosswalks, registries)"]
     assets["src/styles, src/scripts"]
-    schemas["schemas/ (versioned, stable | preview | deprecated)"]
+    schemas["schemas/"]
   end
-  subgraph build["tools/build/ (Python stdlib, reproducible)"]
-    parse["parse_content.py"]
-    rp["render_pages.py — SSG"]
-    ra["render_assets.py — CSS/JS fingerprint, search shards, OG"]
-    rapi["render_api.py — api/v1, catalog-index, cat-N, manifest"]
-    rx["render_exports.py — OSCAL, STIX, CSV, MD, ZIP"]
-    rm["render_meta.py — sitemap-index, llms.txt, feed.xml"]
-    integrity["integrity.json + BUILD-INFO.json"]
+  subgraph make["make build"]
+    meta["build.py --only parse meta → catalog.json"]
+    rollups["published rollups (reports, scorecard, evidence packs, …)"]
+    apiv1["api/v1 (surface, starter packs, OSCAL round trip)"]
+    full["build.py → dist/"]
   end
   subgraph dist["dist/ (gitignored, deployed)"]
-    home["/index.html interactive SPA over catalog-index"]
-    uc_pages["/uc/UC-X.Y.Z/ {index.html, index.json, jsonld.json,<br/>oscal.json, stix.json, csv-row.json, uc.md, og.png}"]
-    cat_pages["/category/<slug>/ {index.html, index.json, export.{csv,json,oscal.json}}"]
-    reg_pages["/regulation/<slug>/ {index.html, index.json}"]
-    embed_pages["/embed/uc/, /embed/category/, /embed/scorecard/"]
-    api["/api/v1/  /api/catalog-index.json  /api/cat-N.json  /api/manifest.json"]
-    exports["/exports/catalog.{csv,json,oscal,stix,zip}"]
-    seo["/sitemap-*.xml  /llms.txt  /llms-full.txt  /feed.xml  /openapi.yaml"]
-    fingerprinted["/assets/styles.<hash>.css  app.<hash>.js  search-shard-<n>.json"]
-    proof["/integrity.json  /BUILD-INFO.json"]
+    spa["/ catalog page (SPA)"]
+    pages["/uc/, /category/, /regulation/ static pages + JSON twins"]
+    api["/api/ and /api/v1/"]
+    disc["catalog.json, llms*.txt, sitemaps, feed.xml, openapi.yaml"]
+    proof["integrity.json, BUILD-INFO.json"]
   end
-  subgraph distribution["Distribution channels"]
-    ghp["GitHub Pages (primary)"]
-    jsd["jsDelivr CDN (tracked repo files only)"]
-    cf["Cloudflare/Fastly front (optional)"]
-  end
-  src --> build --> dist
-  dist --> ghp
-  src --> jsd
-  dist --> cf
+  src --> meta --> rollups --> apiv1 --> full --> dist
+  dist --> ghp["GitHub Pages"]
 ```
 
-## Layered model
+## Source
 
-| Layer | Owns | Tracked in git? |
-|---|---|---|
-| **Source** (`content/`, `data/`, `schemas/`, `src/`, `public/`) | Authored truth | Yes |
-| **Build** (`tools/build/`, `tools/audits/`, `tools/validate/`) | Pure-Python pipeline | Yes |
-| **Distribution** (`dist/`) | Generated artefacts deployed to GitHub Pages | No (`.gitignore`) |
-| **Channels** (Pages, jsDelivr, Cloudflare) | Read-only consumers of `dist/` (jsDelivr: tracked repo files) | n/a |
+* `content/cat-NN-slug/UC-X.Y.Z.json` is the source of truth: one file per use
+  case, validated against `schemas/uc.schema.json`. Each category directory has a
+  `_category.json`.
+* `data/` holds cross-cutting data: regulations, crosswalks (ATT&CK, D3FEND, OSCAL,
+  OLIR), the Splunk product and Splunkbase registries, the identifier ledger.
+* `src/styles/` and `src/scripts/` are the catalog page's CSS and JavaScript; the
+  build bundles and fingerprints them.
+* `samples/` holds raw-event SPL fixtures; `sample-data/` holds
+  compliance-evidence fixtures.
 
-### Source
+## Build
 
-* `content/cat-NN-slug/` is the unit of authoring. One UC = one `.json` file
-  (`UC-X.Y.Z.json`). Subcategory metadata lives in the directory's
-  `_category.json`. Sample fixtures live in `samples/UC-X.Y.Z/`.
-* `data/` holds cross-UC data: regulations, crosswalks (ATT&CK, D3FEND, OSCAL, OLIR),
-  per-regulation rollups, inventory, provenance ledger, regulatory watch.
-* `schemas/` holds JSON Schemas; each carries a `version`.
-* `src/styles/` and `src/scripts/` are hand-authored web assets the build pipeline
-  bundles, fingerprints, and inlines.
-* `public/` is copied verbatim to `dist/` (favicons, robots.txt, OG previews,
-  `.nojekyll`).
+`make build` runs the same four steps locally and in CI:
 
-### Build
+1. `tools/build/build.py --out dist --only parse meta` writes `dist/catalog.json`.
+2. `make generate-published-rollups` writes the reports, scorecard, provenance,
+   evidence packs and the other gitignored files the site serves.
+3. `make generate-api-v1` writes `api/v1/`.
+4. `tools/build/build.py --out dist` builds the whole site.
 
-* Single entrypoint: `python3 tools/build/build.py --out dist`. No Node, no npm, no
-  external services in the page/content pipeline. `python3` 3.12 stdlib only.
-* Build is **reproducible**: `--reproducible` sorts iteration, freezes timestamps to
-  `git log -1 --format=%cI HEAD`, sorts JSON keys, sets `LC_ALL=C`. CI builds twice
-  and asserts byte-identical output.
-* Build is **modular**: `parse_content` produces a `Catalog` in memory; the five
-  `render_*` modules consume the same `Catalog` and write disjoint subtrees. New
-  output formats slot in as new `render_*` modules without touching siblings.
-* Build is **fast**: target wall-clock ≤90 s on a default `ubuntu-latest` runner for
-  60 K UCs (10× current). Per-page render is O(1); only catalog-index + sitemap +
-  search shards walk every UC.
+`build.py` uses the Python standard library only. Its stages are parse, assets,
+pages, api, search, exports, meta, public, html_rewrite, integrity and build_info;
+pages, api, search, exports and meta run in parallel processes. `--reproducible`
+(always on in `make build`) pins timestamps to the HEAD commit, sorts keys and
+iteration, and sets `LC_ALL=C`, so the same commit gives the same bytes.
 
-### Distribution
+## What the site serves
 
-`dist/` is the deployment artefact. Every public URL is permanent (see
-[`url-scheme.md`](url-scheme.md)) and every byte is reproducible. The build emits:
+* `/` — the catalog page, a single-page app. `/browse/` forwards to it.
+* `/uc/UC-X.Y.Z/` — `index.html`, `index.json` (JSON twin) and `uc.md` (markdown
+  twin) for every use case.
+* `/category/<slug>/` and `/regulation/<slug>/` — static HTML and a JSON twin.
+* `/api/catalog-index.json`, `/api/cat-N.json`, `/api/manifest.json` and the
+  versioned `/api/v1/` tree (compliance, OSCAL, ATT&CK, equipment, recommender
+  indexes, starter packs, evidence packs).
+* `/catalog.json`, `/exports/catalog.csv`, `/llms.txt`, `/llms-full.txt`,
+  sitemaps, `/feed.xml`, `/openapi.yaml`, `/.well-known/ai.txt`.
+* HTML tools: scorecard, clause navigator, compliance story, regulatory primer,
+  regulations hub, docs and guide reader.
+* `/integrity.json` (SHA-256 of every published file) and `/BUILD-INFO.json`.
 
-* The catalog page at `/`, and static HTML for every UC, every category, every regulation,
-  every equipment with matches, plus all supporting human pages.
-* Paired machine-readable JSON next to every HTML page (`index.json`, `jsonld.json`,
-  `oscal.json`, `stix.json`, `csv-row.json`, `uc.md`).
-* Lazy-loaded API endpoints (`/api/catalog-index.json`, `/api/cat-N.json`) and
-  versioned API surface (`/api/v1/`). The next major lives at `/api/v2/` when it
-  ships.
-* Bulk exports (`/exports/`) in CSV, JSON, OSCAL, STIX, and ZIP formats.
-* Embeddable widgets at `/embed/uc/`, `/embed/category/`, `/embed/scorecard/`.
-* Discovery: sitemap-index, `llms.txt`, `llms-full.txt`, `feed.xml`, `openapi.yaml`.
-* Integrity: `integrity.json` (SHA-256 of every artefact), `BUILD-INFO.json`
-  (git SHA, schema versions, UC count, asset hashes).
-
-### Channels
-
-* **GitHub Pages** is the primary host. On every push to `main`, the `build` job in
-  `ci.yml` uploads `dist/` as the Pages artifact and the `deploy` job publishes it
-  with `actions/deploy-pages`.
-* **jsDelivr** automatically mirrors tracked repository files at
-  `https://cdn.jsdelivr.net/gh/<owner>/<repo>@v<version>/...`. No setup required.
-  `dist/` and `api/v1/` are not tracked in git, so jsDelivr does not serve them.
-* **Cloudflare/Fastly** can front Pages without changes — fingerprinted assets carry
-  `<meta http-equiv="Cache-Control" content="public, max-age=31536000, immutable">`,
-  no cookies, no auth, no `Vary` beyond `Accept-Encoding`.
-* **npm / PyPI**: none. This repo publishes no packages.
-* **Splunk apps**: none. Since catalogue 9.0.0 this repo releases no
-  Splunk app; the `/api/v1/recommender/*.json` indexes stay in the API.
-
-## Performance budgets
-
-| Page | Target gz first paint | Lighthouse perf |
-|---|---|---|
-| `/` | ≤1 MB | ≥0.90 |
-| `/uc/UC-X.Y.Z/` | ≤80 KB | ≥0.95 |
-| `/category/<slug>/` | ≤120 KB | ≥0.95 |
-| `/regulation/<slug>/` | ≤120 KB | ≥0.95 |
-
-Lighthouse runs weekly in `weekly.yml`.
+GitHub Pages is the only host: on every push to `main`, the `build` job uploads
+`dist/` and the `deploy` job publishes it. jsDelivr mirrors tracked repository
+files automatically; `dist/` and `api/v1/` are not tracked, so it does not serve
+them. The repository publishes no packages and no Splunk app.
 
 ## Loading model
 
-* **Static-first.** Every primary content page (`/`, `/uc/`, `/category/`,
-  `/regulation/`) renders fully without JavaScript. JS is layered on top for
-  ergonomic features (copy-SPL buttons, dark-mode toggle, search-on-this-page).
-* **Catalog index for `/`.** The interactive browser bootstraps from
-  `/api/catalog-index.json` (UC stub: `{i, n, c, d, cat, sub, mtype, regs,
-  search_blob}`), on the order of **~1.6 MB gzipped** at the current **16,644** UC scale and ~4 MB at 60 K UCs.
-* **Per-category lazy load.** Opening a category fetches `/api/cat-N.json` (cached in
-  memory).
-* **Sharded search.** Full-text search uses MiniSearch shards
-  (`/assets/search-shard-<n>.json`, ~100 KB each, 16–32 shards). Loaded on first
-  keystroke; merged client-side.
-* **Fingerprinted assets.** Every file in `/assets/` is content-hashed and served
-  with `Cache-Control: public, max-age=31536000, immutable`.
+* UC, category and regulation pages render fully without JavaScript.
+* The catalog page loads `/api/catalog-index.json` (category metadata, filter
+  facets and one stub per use case), then `/api/cat-N.json` when a category opens.
+* Full-text search loads `/assets/search-shard-<n>.json` (32 shards) on the first
+  keystroke.
+* Files in `/assets/` are content-hashed, so they can be cached indefinitely.
 
-## Build pipeline
+## Checks
 
-```
-content/ + data/ + src/ + schemas/
-        │
-        ▼
-parse_content.py  ──►  Catalog (in-memory)
-        │
-        ├──► render_assets.py   ──►  dist/assets/
-        ├──► render_pages.py    ──►  dist/{index.html, browse/, uc/, category/, regulation/, equipment/, embed/}
-        ├──► render_api.py      ──►  dist/api/
-        ├──► render_exports.py  ──►  dist/exports/
-        ├──► render_meta.py     ──►  dist/{sitemap-*.xml, llms*.txt, feed.xml, openapi.yaml, manifest.json}
-        ▼
-public/  ──►  dist/  (verbatim copy)
-        │
-        ▼
-integrity.py + build_info.py  ──►  dist/{integrity.json, BUILD-INFO.json}
-```
+`.github/workflows/ci.yml` runs on every push and pull request: one `build` job,
+then `lint`, `unit-tests`, `audits-content`, `audits-build` and `frontend`. The gate
+jobs run the gates listed in `src/splunk_uc/gates.py`; see
+[`ci-architecture.md`](ci-architecture.md). Other workflows:
 
-Stages are independent and can run in parallel CI jobs (each writes a disjoint
-subtree of `dist/`); `actions/upload-artifact` + `download-artifact` merge them. Total
-CI wall-clock target: ≤4 min for a full release build.
-
-## Stability commitments
-
-| Surface | Stability mechanism |
-|---|---|
-| `/api/v{N}/` | semver per [`api-versioning.md`](api-versioning.md). 12-month parallel-release window for breaking changes. |
-| Build output | `--reproducible` produces byte-identical artefacts from the same SHA. CI re-builds and diffs. |
-| Integrity | `dist/integrity.json` lists the SHA-256 of every published file. |
-
-## Scalability (current + headroom)
-
-| Dimension | Current (v7) | Target (10× growth) |
-|---|---|---|
-| UC count | 16,644 | 60,000 |
-| Build wall-clock | ≤90 s in CI (budget) | ≤90 s at 60 K UCs |
-| `catalog-index.json` gzipped | ~750 KB – ~1 MB | ≤4 MB at 60 K UCs |
-| Search | 16–32 MiniSearch shards (~100 KB each) | same pattern, larger shard count if needed |
-| Sitemap | sharded as URL count grows | auto-shards once URLs > 50 K |
-| PR diff size | ≤200 lines typical (per-UC JSON) | same |
-
-## Quality gates (CI-enforced, blocking)
-
-`.github/workflows/ci.yml` runs the gates defined in `src/splunk_uc/gates.py` in four
-**parallel** jobs (`lint`, `audits-content`, `audits-build`, `frontend`), next to the
-`build` and `unit-tests` jobs (see [`docs/ci-architecture.md`](ci-architecture.md) for
-the full job-by-job playbook); the merge gate to `main` is the union of every job's
-success.
-
-The major gate categories:
-
-1. **Schema validation** — every UC validates against `schemas/uc.schema.json`; every
-   emitted JSON validates against its declared schema.
-2. **axe-core a11y** — zero violations of `wcag2a wcag2aa wcag22aa`.
-3. **SPL syntax + CIM alignment** — `python -m splunk_uc audit-spl-grammar`,
-   `audit-spl-hallucinations`, `audit-spl-references`, and `audit-cim-spl-alignment`.
-
-Checks in other workflows:
-
-* **Build & reproducibility** — two builds → byte diff (`build-reproducibility.yml`,
-  nightly and on PRs that touch the build pipeline).
-* **Bundle-size budgets** — see table above (nightly report).
-* **Lighthouse CI** — warn-only perf/a11y/best-practices/SEO floors on the landing
-  page, scorecard, clause navigator, and one UC page (`weekly.yml`).
-* **Link checker** — internal + external (`weekly.yml`).
-
-A breaking change to these gates is recorded in an ADR and in
-`CHANGELOG.md`.
+* `build-reproducibility.yml` — two builds must produce the same
+  `integrity.json` (nightly, and on pull requests that touch the build).
+* `weekly.yml` — link check, regulatory change-watch, Lighthouse (warn-only) and
+  the Splunkbase sync.
+* `security.yml` — secret scanning, dependency review, CodeQL and SARIF.
 
 ## Non-goals
 
-* No SPA framework (React/Vue/Svelte) and no Node build step in the **content/page**
-  pipeline. (npm is used only for CI tooling: ajv, axe-core, and jsdom.)
-* No paid hosting required — the entire stack must remain runnable on free GitHub
-  Pages. CDN front, custom domain, and analytics are opt-in.
-* No login/auth/server-side state. Read-only static site.
-
-## Forward-looking work
-
-This document is the **locked v7.0.0 contract** for the catalogue's
-current architecture. Forward-looking architectural work lives in
-two places, not in a separate `architecture-2027.md` placeholder:
-
-* **[`ROADMAP.md`](../ROADMAP.md)** — release-aligned forward plan
-  (current target, in-progress, backlog).
-* **[`docs/adr/`](adr/)** — Architecture Decision Records numbered
-  by acceptance. New ADR numbers are assigned at authorship time —
-  never reserved in advance.
-
-A finished piece of work lands as an ADR (one decision per doc), a
-section update inside this document (a locked-contract revision), or a
-`[Unreleased]` `CHANGELOG.md` entry that becomes part of the next
-release.
+* No front-end framework and no Node step in the page pipeline. npm is used only
+  for CI tooling (ajv, axe-core, jsdom).
+* No paid hosting, no login, no server-side state: a read-only static site.

@@ -59,8 +59,8 @@ Cons:
 - Content-Security-Policy on the host page must permit the catalogue
   origin.
 
-For the full per-UC URL family (HTML, JSON, markdown, JSON-LD, OSCAL,
-STIX), see [URL Scheme — `/uc/`](url-scheme.md#uc).
+For the per-UC URLs (HTML, JSON and markdown twins), see
+[URL Scheme](url-scheme.md#pages).
 
 ## Approach 2 — Fetch JSON and render in your own UI
 
@@ -128,7 +128,7 @@ it's already prose-shaped.
 ## Approach 4 — Catalogue deep-link "view in catalogue" buttons
 
 If you want to keep your page lightweight but provide a path into the
-full catalogue, use the [URL hash grammar](url-scheme.md#browse) for
+full catalogue, use the [URL hash grammar](url-scheme.md#catalog-page-hash) for
 deep-links:
 
 ```html
@@ -140,7 +140,7 @@ deep-links:
   Browse subcategory 9.6 →
 </a>
 
-<a href="https://fenre.function.io/splunk-monitoring-use-cases/index.html#reg=NIS2">
+<a href="https://fenre.github.io/splunk-monitoring-use-cases/index.html#reg=NIS2">
   Filter by NIS2 →
 </a>
 ```
@@ -199,26 +199,6 @@ img-src     https://fenre.github.io;
 Per-UC fetches are tiny and CDN-cached — fine to do directly from a
 browser.
 
-## Planned (not yet shipped)
-
-The repo's [URL scheme](url-scheme.md#embeddable-widgets) reserves a
-namespace for **purpose-built embed widgets**:
-
-- `/embed/uc/UC-X.Y.Z/` — small iframeable card (~5 KB) with an
-  `auto-resize` `postMessage` helper.
-- `/embed/category/<slug>/` — paginated list of UCs in a category.
-- `/embed/scorecard/` — site-wide scorecard widget.
-- `/embed/embed.js` — auto-resize + theming helper (≤3 KB).
-
-These are **planned, not shipped**. Today, use approaches 1–4.
-
-When the embed widgets ship, they will:
-
-- Render in a much smaller box than the full UC page.
-- Auto-resize their iframe height via `postMessage`.
-- Inherit (or contrast with) the parent page's theme.
-- Be permanently URL-stable per [URL Scheme](url-scheme.md).
-
 ## Compliance with `ai.txt` / attribution
 
 When you embed catalogue content in a customer-facing page, please
@@ -228,11 +208,9 @@ catalogue" is appreciated and helps users find the canonical version.
 
 ## Where to go next
 
-- [URL Scheme](url-scheme.md) — the full URL grammar, including the
-  per-UC `/uc/UC-X.Y.Z/` family of artefacts.
+- [URL Scheme](url-scheme.md) — every URL the site serves.
 - [API Docs Page](api-docs-guide.md) — interactive API explorer.
 - [Catalog Schema](catalog-schema.md) — what's in the JSON twin.
-- [API Versioning](api-versioning.md) — stability and deprecation
-  policy.
+- [API Versioning](api-versioning.md) — the API and how it changes.
 - [`AGENTS-EXAMPLES.md`](../AGENTS-EXAMPLES.md) — recipes for AI
   agents (RAG, prompt-engineering) consuming the same JSON.

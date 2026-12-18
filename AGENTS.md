@@ -25,7 +25,7 @@ against a live Splunk instance.
 | What you need | Where to look |
 |---|---|
 | **Full product design** | [`docs/DESIGN.md`](docs/DESIGN.md) — architecture, build pipeline, field taxonomy, replication guide |
-| **v7 architecture** | [`docs/architecture.md`](docs/architecture.md) — modular build, distribution channels, stability commitments |
+| **Architecture** | [`docs/architecture.md`](docs/architecture.md) — the build, what the site serves, and what CI checks |
 | **Use case schema** | [`schemas/uc.schema.json`](schemas/uc.schema.json) — JSON Schema 2020-12, `additionalProperties: false` |
 | **Catalog field reference** | [`docs/catalog-schema.md`](docs/catalog-schema.md) — abbreviated keys → full field names and types |
 | **Use case field reference** | [`docs/use-case-fields.md`](docs/use-case-fields.md) — authoring contract for markdown fields |
@@ -88,8 +88,8 @@ Pick the access pattern that matches your tooling, then read
 [`AGENTS-EXAMPLES.md`](AGENTS-EXAMPLES.md) for copy-paste recipes:
 
 1. **JSON-API consumer** (RAG pipelines, automation scripts) — fetch
-   `catalog.json` once, then `/uc/UC-X.Y.Z/index.json` per UC. Stable
-   URLs are frozen at v7.0.0.
+   `catalog.json` once, then `/uc/UC-X.Y.Z/index.json` per UC. UC IDs and
+   their URLs are permanent (ADR-0016).
 2. **Bare LLM with browse / fetch** (ChatGPT, Perplexity, Gemini) — start
    at `/llms.txt`, then fetch `/uc/UC-X.Y.Z/uc.md` for pure-markdown UC
    detail. No JSON parsing required.
