@@ -343,6 +343,14 @@ register(
 )
 register(
     Verb(
+        name="audit-trust-markers",
+        module="audits.trust_markers",
+        help="Fail on hard-coded use-case counts and unchecked quality wording in public text.",
+        category="audits",
+    )
+)
+register(
+    Verb(
         name="audit-text-quality",
         module="audits.text_quality",
         help="Deterministic UC text-quality pre-pass: template families, skeleton clusters, CIM/Splunkbase/premium-app mismatches, spelling.",

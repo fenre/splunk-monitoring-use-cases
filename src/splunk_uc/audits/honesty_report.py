@@ -32,6 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from splunk_uc.audits import trust_markers
 from splunk_uc.audits._template_fingerprints import (
     FIELD_TEMPLATE_PATTERNS,
     field_template_families,
@@ -74,14 +75,6 @@ ESCU_MACROS = {
     "*_filter": re.compile(r"`[A-Za-z0-9_]+_filter`"),
 }
 ESCU_RESEARCH_URL = "research.splunk.com"
-
-COUNT_CLAIM_FILES = ("README.md", "AGENTS.md", "ai.txt", "index.html", "docs/DESIGN.md")
-COUNT_CLAIM_RE = re.compile(
-    r"(\d{1,3}(?:,\d{3})+)(\+?)(?:\s|\*|<[^>]*>)*"
-    r"(?:(?:IT|infrastructure|monitoring|Splunk)\s+)*(?:use[- ]cases|UCs)\b",
-    re.IGNORECASE,
-)
-CURATED_RE = re.compile(r"\bcurated\b", re.IGNORECASE)
 
 
 def classify_reviewer(value: Any) -> str:
@@ -215,38 +208,6 @@ def sampled_uc_ids() -> set[str]:
     return {p.parent.name for p in SAMPLES.glob("UC-*/positive.log")}
 
 
-def count_claims(true_count: int) -> list[dict[str, Any]]:
-    claims: list[dict[str, Any]] = []
-    for rel in COUNT_CLAIM_FILES:
-        path = REPO / rel
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
-        for m in COUNT_CLAIM_RE.finditer(text):
-            number = int(m.group(1).replace(",", ""))
-            rounded_floor = m.group(2) == "+" and true_count * 0.99 <= number <= true_count
-            claims.append(
-                {
-                    "file": rel,
-                    "line": text.count("\n", 0, m.start()) + 1,
-                    "claim": f"{m.group(1)}{m.group(2)}",
-                    "stale": not (number == true_count or rounded_floor),
-                }
-            )
-    return claims
-
-
-def curated_mentions() -> dict[str, int]:
-    out: dict[str, int] = {}
-    for rel in COUNT_CLAIM_FILES:
-        path = REPO / rel
-        if path.is_file():
-            n = len(CURATED_RE.findall(path.read_text(encoding="utf-8")))
-            if n:
-                out[rel] = n
-    return out
-
-
 def build_report() -> dict[str, Any]:
     records = list(iter_uc_sidecars())
     sampled = sampled_uc_ids()
@@ -265,8 +226,7 @@ def build_report() -> dict[str, Any]:
             "with_positive_log": len(sampled),
             "without_matching_uc": sorted(sampled - known),
         },
-        "count_claims": count_claims(total),
-        "curated_mentions": curated_mentions(),
+        "trust_marker_findings": trust_markers.find_findings(),
     }
 
 
@@ -341,16 +301,13 @@ def render(report: dict[str, Any]) -> str:
         "    " + ", ".join(f"{k} {v:,}" for k, v in sorted(escu["macros"].items())),
         f"  UCs with a research.splunk.com reference: {escu['research_reference']:,}",
         "",
-        f"Stated UC counts (true count {report['ucs']['total']:,})",
+        "Public text (hard-coded use-case counts, 'curated' / 'production-ready' wording)",
     ]
-    for claim in report["count_claims"]:
-        mark = "STALE" if claim["stale"] else "ok"
-        lines.append(f"  {mark:<5} {claim['file']}:{claim['line']}  {claim['claim']}")
-    curated = report["curated_mentions"]
-    lines.append(
-        "  'curated' mentions: "
-        + (", ".join(f"{k} {v}" for k, v in curated.items()) if curated else "none")
-    )
+    findings = report["trust_marker_findings"]
+    for f in findings:
+        lines.append(f"  {f['file']}:{f['line']}  {f['kind']}: {f['text']!r}")
+    if not findings:
+        lines.append("  none")
 
     c_any = c["any_template_field"]
     lines += [

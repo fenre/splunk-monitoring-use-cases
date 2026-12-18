@@ -186,6 +186,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
         Gate("NO KBF coverage matrix drift gate", r"python3 -m splunk_uc audit-no-kbf-coverage"),
         Gate("NIS2 no-gap matrix", r"python3 -m splunk_uc audit-nis2-no-gap"),
+        Gate("Trust markers in public text", r"python3 -m splunk_uc audit-trust-markers --check"),
     ),
     "build": (
         Gate("Catalog schema validation", r"python3 -m splunk_uc audit-catalog-schema"),
