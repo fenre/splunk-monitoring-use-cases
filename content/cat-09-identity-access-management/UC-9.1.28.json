@@ -48,5 +48,14 @@
   "detailedImplementation": "Prerequisites\n• Ensure the following data sources are available: `sourcetype=WinEventLog:Security` (EventCode 4886, 4887, 4888).\n\nStep 1 — Configure data collection\nEnable Certificate Services auditing on CA servers. EventCode 4887=certificate issued — track who requested which template. Alert on certificates with Subject Alternative Names (SANs) containing admin usernames (ESC1 attack). Monitor for certificate requests from non-standard templates. Track enrollment agent certificates (ESC3). Audit CA configuration for overly permissive templates with `certutil -v -template`.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=wineventlog sourcetype=\"WinEventLog:Security\" EventCode IN (4886, 4887, 4888)\n| eval action=case(EventCode=4886,\"Request received\",EventCode=4887,\"Certificate issued\",EventCode=4888,\"Certificate denied\")\n| stats count by Requester, CertificateTemplate, SubjectName, action\n| where CertificateTemplate IN (\"User\",\"SmartcardLogon\",\"Machine\") AND NOT match(Requester, \"(?i)(SYSTEM|machine\\\\$)\")\n| sort -count\n```\n\nUnderstanding this SPL\n\n**AD Certificate Services (ADCS) Anomalies** — ADCS misconfigurations enable privilege escalation (ESC1-ESC8 attacks). Monitoring certificate requests catches unauthorized certificate enrollment for domain admin impersonation.\n\nDocumented **Data sources**: `sourcetype=WinEventLog:Security` (EventCode 4886, 4887, 4888).\n\nThe first pipeline stage scopes events using **index**: wineventlog; **sourcetype**: WinEventLog:Security.\n\nStep 3 — Validate\nCompare with Event Viewer on domain controllers (or exported Security logs) and with Active Directory Users and Computers for the same objects and time window.\n\nStep 4 — Operationalize\nConsider visualizations: Table (certificate issuances), Bar chart (requests by template), Timeline, Alert on SAN mismatches.\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (`Splunk_TA_windows` — Splunk Add-on for Microsoft Windows (Splunkbase 742)). Enable the modular input or HEC token that writes sourcetype=WinEventLog:Security into wineventlog.",
   "grandmaExplanation": "We use identity and sign-in data in Splunk so we can notice unusual logins, access changes, and privileged use while it still matters — AD Certificate Services (ADCS) Anomalies",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

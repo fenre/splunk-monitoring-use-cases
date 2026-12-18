@@ -67,5 +67,14 @@
   "detailedImplementation": "## Prerequisites\n\n• **Technology Add-on**: Splunk Add-on for Microsoft Windows (Splunkbase app ID 742) must be installed on search heads and indexers.\n\n## Step 1 — Configure data collection\n\nData collection is performed by the Splunk Add-on for Microsoft Windows (Splunkbase app ID 742), landing events in `wineventlog` under `WinEventLog:Security`. Security channel alone produces 2000-8000 events per domain-joined host per day depending on audit policy (~2-8 GB/host/month). Domain controllers generate 10x more.\n\nConfigure the input through Splunk_TA_windows/local/inputs.conf on each Universal Forwarder.\n\n```ini\n[WinEventLog://Security]\ndisabled = 0\nindex = windows\nrenderXml = true\ncurrent_only = 0\nevt_resolve_ad_obj = 1\ncheckpointInterval = 5\n```\n\n## Step 2 — Implement the search\n\nThis search enriches raw events with context from the lookup `field_tech_accounts.csv` — the identity register that maps accounts to real users and roles.\n\n## Step 3 — Validate deployment\n\n```spl\nindex=wineventlog sourcetype=WinEventLog:Security earliest=-1h\n| head 100\n| table Account_Name, ComputerName, uc_tag, vendor_site\n```\n\n```spl\n| inputlookup field_tech_accounts.csv\n| eval _lookup_row=1\n| stats count as rows\n```\n\n**API RP 1164-specific failure modes:**\n\n• Physical vs cyber correlation: API 1164 specifically addresses Pipeline SCADA. Detections must correlate physical (pressure, flow, valve) telemetry with cyber events — treating them separately misses the purpose of 1164.\n\n• PSIR (Pipeline SCADA Integrity & Reliability) zone model: similar to IEC 62443 zones but pipeline-specific. Detections must use the PSIR zone register, not generic IT segmentation.\n\n• Control room operator workflow: detections interfering with operator's control room workflow are safety risks. Coordinate all automated responses with the control room shift supervisor — observe-only is the default for SCADA telemetry detections.\n\n• TSA Security Directives overlap: TSA SDs for pipelines overlap with API 1164 but are more prescriptive. Reconcile the UC against both; TSA takes regulatory precedence where they conflict.",
   "grandmaExplanation": "Counts sign-ins by field technician and vendor accounts to workstations over a week, grouped by account, machine and vendor site.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

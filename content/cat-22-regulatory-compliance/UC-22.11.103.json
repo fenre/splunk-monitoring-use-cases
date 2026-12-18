@@ -125,5 +125,14 @@
   "detailedImplementation": "## Step 1 — Configure data collection\n\nRoute data into `vm` under the relevant sourcetypes, and document the ingestion path in the UC runbook so future engineers know where each field originates.\n\n• **Hint 1:** Normalise scanner feeds.\n\n• **Hint 2:** maintain pci_scan_scope.csv (quarterly external, per-change internal).\n\n• **Hint 3:** schedule UC daily.\n\n• **Hint 4:** sla_met=0 opens a P2.\n\n• **Hint 5:** quarterly QSA report.\n\n## Step 2 — Implement the search\n\nFor \"PCI-DSS 11.3 — Vulnerability programme: overdue scan cadence and unremediated high-severity,\" the aggregation exposes temporal structure that a single point-in-time reading cannot — the compliance question is about behaviour over a period, not at an instant.\n\nThis search enriches raw events with context from the lookup `pci_scan_scope.csv` — the authoritative Cardholder Data Environment (CDE) scope register.\n\n```spl\n| tstats summariesonly=t dc(Vulnerabilities.dest) as agg_value from datamodel=Vulnerabilities.Vulnerabilities by Vulnerabilities.severity, Vulnerabilities.signature, Vulnerabilities.dest | sort - agg_value\n```\n\n```ini\n[UC-22.11.103: PCI-DSS 11.3 — Vulnerability programme: overdue scan cadence]\ncron_schedule = 0 */6 * * *\ndispatch.earliest_time = -120d\ndispatch.latest_time = now\nactions = summary_index\naction.summary_index._name = summary_compliance\naction.summary_index.marker = uc=22.11.103,reg=PCI-DSS\n```\n\n## Step 3 — Validate deployment\n\n```spl\nindex=vm sourcetype=the_sourcetype earliest=-1h\n| head 100\n| table scan_scope, severity, state, first_seen, _time\n```\n\n```spl\n| inputlookup pci_scan_scope.csv\n| eval _lookup_row=1\n| stats count as rows\n```",
   "grandmaExplanation": "For each scan scope over the past 120 days, it shows the latest scan time, the count of open high and critical findings, and their average age.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 4060,
+      "name": "Tenable Add-On for Splunk",
+      "url": "https://splunkbase.splunk.com/app/4060",
+      "role": "optional",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

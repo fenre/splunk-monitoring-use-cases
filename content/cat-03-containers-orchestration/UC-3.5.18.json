@@ -59,5 +59,14 @@
   "detailedImplementation": "Prerequisites\n• Cisco Security Cloud (`CiscoSecurityCloud`, Splunkbase 7404) on the search heads and on the heavy forwarder that exposes the HEC token.\n• Isovalent Runtime Security (Tetragon) sending process events to the Splunk integration, and a HEC token scoped to index=containers.\n• A role with srchIndexesAllowed on index=containers.\n\nStep 1 — Configure data collection\n• In Cisco Security Cloud open the Isovalent card and create the HEC input. The add-on writes `cisco:isovalent:processExec`.\n• Confirm fields: `index=containers sourcetype=\"cisco:isovalent:processExec\" | fieldsummary process_exec.process.binary`.\n\nStep 2 — Create the search\n```spl\nindex=containers sourcetype=\"cisco:isovalent:processExec\" earliest=-24h\n| where match('process_exec.process.binary', \"(?i)/(sh|bash|dash|zsh|curl|wget|nc|ncat|python|python3|perl|apk|apt|apt-get|yum|dnf)$\")\n| stats count as execs by cluster_name, pod_namespace, pod_name, process_exec.process.binary\n| sort - execs\n```\n\nUnderstanding this SPL\n• The where clause keeps binaries whose path ends in a shell, a downloader, or a package manager. Those names are the process_exec.process.binary values Tetragon records.\n• Arguments are available as process_exec.process.arguments and can be added to the table when an investigation needs the command line.\n\nStep 3 — Validate\n• In a non-production namespace, run the action this search looks for and confirm the pod name appears.\n• Compare the pod name with `kubectl get pods -A` so a deleted pod is not investigated as live.\n\n• Confirm in the vendor console that the same hour shows the same kind of event before trusting a zero or a spike.\n\nStep 4 — Operationalize\n• Hourly search, table on the container-security dashboard.\n• Alert on counts above an agreed baseline per namespace, throttled on pod_namespace for 1 hour.\n\nStep 5 — Troubleshooting\n• No events: the HEC token or the Isovalent export URL is wrong. The user guide also notes an Edge Processor variant that is alpha; this page uses the HEC input.\n• Events exist but the fields are empty: the sourcetype is not `cisco:isovalent:processExec`. Splunk Security Content documents this casing, not an all-lowercase name.\n• No data for this sourcetype, with an input error in the Cisco Security Cloud log, means the credential or token is incorrect.\n",
   "grandmaExplanation": "We list containers that started a shell or a package tool, so unexpected activity inside a running application is visible.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 7404,
+      "name": "Cisco Security Cloud",
+      "url": "https://splunkbase.splunk.com/app/7404",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

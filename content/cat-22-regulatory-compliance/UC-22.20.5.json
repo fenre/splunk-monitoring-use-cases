@@ -64,5 +64,14 @@
   "detailedImplementation": "## Prerequisites\n\n• **Technology Add-on**: Splunk Add-on for Microsoft Windows (Splunkbase app ID 742) must be installed on search heads and indexers.\n\n## Step 1 — Configure data collection\n\nData collection is performed by the Splunk Add-on for Microsoft Windows (Splunkbase app ID 742), landing events in `wineventlog` under `WinEventLog:Security`. Security channel alone produces 2000-8000 events per domain-joined host per day depending on audit policy (~2-8 GB/host/month). Domain controllers generate 10x more.\n\nConfigure the input through Splunk_TA_windows/local/inputs.conf on each Universal Forwarder.\n\n```ini\n[WinEventLog://Security]\ndisabled = 0\nindex = windows\nrenderXml = true\ncurrent_only = 0\nevt_resolve_ad_obj = 1\ncheckpointInterval = 5\n```\n\n## Step 2 — Implement the search\n\nFor \"CMMC Level 2 practice evidence — CUI control area 5,\" the aggregation is the evidence artifact itself — auditors will read these rows as the official record of CMMC control activity.\n\n## Step 3 — Validate deployment\n\n```spl\nindex=wineventlog sourcetype=WinEventLog:Security earliest=-1h\n| head 100\n| table Account_Name, ObjectName, uc_tag\n```\n\n```spl\n| inputlookup cui_hosts.csv\n| eval _lookup_row=1\n| stats count as rows\n```\n\n**CMMC-specific failure modes:**\n\n• Level 1/2/3 distinction: CMMC 2.0 has three levels (Foundational/Advanced/Expert). Detections must specify level — Level 1 is self-assessed against basic cyber hygiene; Level 3 requires NIST SP 800-172 enhanced controls plus triennial assessment.\n\n• FCI vs CUI boundary: CMMC applies only to systems handling Federal Contract Information (FCI) or Controlled Unclassified Information (CUI). Detections scoped to 'entire organisation' fire on out-of-boundary systems, wasting audit effort.\n\n• POA&M acceptance limitation: unlike FISMA, CMMC limits POA&M use — certain controls cannot have open POA&M items at assessment. Detections must know which controls can have open POA&M and which cannot.\n\n• C3PAO assessment cadence: Level 2+ requires third-party assessment every 3 years. Detections measuring control stability must span the full triennial cycle; short-window detections miss drift between assessments.",
   "grandmaExplanation": "We keep evidence for CUI control area 5. Counts file and share access on controlled-data hosts over the last day, by object and account.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }
