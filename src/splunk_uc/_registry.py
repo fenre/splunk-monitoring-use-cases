@@ -166,6 +166,14 @@ register(
 )
 register(
     Verb(
+        name="audit-spl-field-evidence",
+        module="audits.spl_field_evidence",
+        help="splStatus=verified searches read only fields their add-on defines (--check / --write).",
+        category="audits",
+    )
+)
+register(
+    Verb(
         name="audit-mitre-taxonomy",
         module="audits.mitre_taxonomy",
         help="Validate MITRE ATT&CK technique/tactic IDs in UC sidecars.",
