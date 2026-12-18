@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,13 +54,18 @@ def load_portfolio(path: Path = PORTFOLIO) -> dict[str, Any]:
     return data
 
 
-def collect_ucs() -> list[dict[str, Any]]:
-    """Return the sidecar fields the matrix needs, one dict per UC."""
+def collect_ucs(resolved: Iterable[Mapping[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Return the sidecar fields the matrix needs, one dict per UC.
+
+    ``resolved`` takes sidecars whose equipment tags the caller has already
+    resolved, which saves a second tag pass over the whole corpus.
+    """
     from splunk_uc.generators.equipment_tags import with_resolved_tags
 
+    if resolved is None:
+        resolved = (with_resolved_tags(sc) for _path, sc in iter_uc_sidecars())
     out: list[dict[str, Any]] = []
-    for _path, sc in iter_uc_sidecars():
-        sc = with_resolved_tags(sc)
+    for sc in resolved:
         out.append(
             {
                 "id": f"UC-{sc.get('id', '')}",

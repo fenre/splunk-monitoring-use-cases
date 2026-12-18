@@ -264,13 +264,18 @@ def _load_ucs() -> list[dict[str, Any]]:
 _ID_RX = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 
 
-def _vendor_capability_coverage() -> dict[str, dict[str, Any]]:
-    """Map equipment model id -> capability coverage from data/cisco-portfolio.json."""
+def _vendor_capability_coverage(ucs: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Map equipment model id -> capability coverage from data/cisco-portfolio.json.
+
+    ``ucs`` are the sidecars from ``_load_ucs``, tags already resolved.
+    """
     from splunk_uc.generators import cisco_coverage
 
     if not cisco_coverage.PORTFOLIO.exists():
         return {}
-    matrix = cisco_coverage.build_matrix(cisco_coverage.load_portfolio(), cisco_coverage.collect_ucs())
+    matrix = cisco_coverage.build_matrix(
+        cisco_coverage.load_portfolio(), cisco_coverage.collect_ucs(ucs)
+    )
     out: dict[str, dict[str, Any]] = {}
     for prod in matrix["products"]:
         out[prod["equipmentModel"]] = {
@@ -1768,7 +1773,7 @@ def _equipment_payloads(
     generated = _deterministic_timestamp()
     version = _read_version()
 
-    capability_coverage = _vendor_capability_coverage()
+    capability_coverage = _vendor_capability_coverage(compliance_ucs)
 
     index_entries: list[dict[str, Any]] = []
     details: dict[str, dict[str, Any]] = {}
