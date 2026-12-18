@@ -223,11 +223,15 @@ def compile_patterns(equipment: Optional[List[Dict[str, Any]]] = None) -> List[P
 
 _TOKEN_RUN = re.compile(r"[a-z0-9]+")
 
-# Per patterns-list index: first alphanumeric run -> patterns that start with it.
-# Every pattern that matches as a whole token contains its first alphanumeric
-# run as a complete token of the haystack, so a haystack that lacks that token
-# cannot match the pattern. That makes the index a necessary condition and the
-# exact token_contains check below keeps the result identical to a full scan.
+# Per patterns-list index: one alphanumeric run of each pattern -> patterns.
+# When a pattern matches as a whole token, every alphanumeric run in it is a
+# complete token of the haystack (the pattern's own separators or the edge
+# checks bound it), so a haystack that lacks the key token cannot match the
+# pattern. That makes the index a necessary condition and the exact
+# token_contains check below keeps the result identical to a full scan. The
+# key is the run the fewest patterns share (then the longest): shared runs
+# such as "splunk" or "ta" would put dozens of add-on names in one bucket
+# that almost every text hits.
 _INDEX_CACHE: Dict[int, Tuple[List[Pattern], int, Dict[str, List[Pattern]], List[Pattern]]] = {}
 
 
@@ -239,12 +243,17 @@ def _pattern_index(
         return hit[2], hit[3]
     by_token: Dict[str, List[Pattern]] = {}
     keyless: List[Pattern] = []
-    for item in patterns:
-        run = _TOKEN_RUN.search(item[0])
-        if run is None:
+    runs_of = [_TOKEN_RUN.findall(item[0]) for item in patterns]
+    shared: Dict[str, int] = {}
+    for runs in runs_of:
+        for run in set(runs):
+            shared[run] = shared.get(run, 0) + 1
+    for item, runs in zip(patterns, runs_of, strict=True):
+        if not runs:
             keyless.append(item)
         else:
-            by_token.setdefault(run.group(0), []).append(item)
+            key = min(runs, key=lambda r: (shared[r], -len(r)))
+            by_token.setdefault(key, []).append(item)
     _INDEX_CACHE[id(patterns)] = (patterns, len(patterns), by_token, keyless)
     return by_token, keyless
 
@@ -287,10 +296,8 @@ def match_equipment(
     if whole_token:
         by_token, keyless = _pattern_index(patterns)
         candidates: List[Pattern] = list(keyless)
-        for token in set(_TOKEN_RUN.findall(haystack)):
-            bucket = by_token.get(token)
-            if bucket:
-                candidates.extend(bucket)
+        for token in by_token.keys() & set(_TOKEN_RUN.findall(haystack)):
+            candidates.extend(by_token[token])
     else:
         candidates = patterns
     for pattern, eq_id, model_id in candidates:

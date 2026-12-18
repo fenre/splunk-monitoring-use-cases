@@ -156,6 +156,7 @@ def _compute_tags(
     patterns_all: list[Any],
     *,
     whole_token: bool = True,
+    app_memo: dict[tuple[str, bool], tuple[frozenset[str], frozenset[str]]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Compute (equipment, equipmentModels) for a single sidecar.
 
@@ -173,9 +174,15 @@ def _compute_tags(
         for f in ("spl", "dataSources", "implementation", "description")
     )
 
-    eq_app, models_app = match_equipment(
-        app_text, patterns_all, min_pattern_len=_MIN_LEN_APP, whole_token=whole_token
-    )
+    hit = app_memo.get((app_text, whole_token)) if app_memo is not None else None
+    if hit is None:
+        found = match_equipment(
+            app_text, patterns_all, min_pattern_len=_MIN_LEN_APP, whole_token=whole_token
+        )
+        hit = (frozenset(found[0]), frozenset(found[1]))
+        if app_memo is not None:
+            app_memo[(app_text, whole_token)] = hit
+    eq_app, models_app = hit
     eq_narr, models_narr = match_equipment(
         narrative_text, patterns_all, min_pattern_len=_MIN_LEN_NARRATIVE, whole_token=whole_token
     )
@@ -199,20 +206,34 @@ def variant_models(sidecar: dict[str, Any]) -> list[str]:
 def _compute_gated_tags(
     sidecar: dict[str, Any],
     gated: list[dict[str, Any]],
-) -> tuple[set[str], set[str]]:
+    memo: dict[Any, tuple[frozenset[str], frozenset[str]]] | None = None,
+    screen: Any = None,
+) -> tuple[set[str] | frozenset[str], set[str] | frozenset[str]]:
     """Evidence-gated (equipment, equipmentModels) for vendors with ``evidence``.
 
-    See :mod:`splunk_uc.equipment_evidence` for the rule.
+    See :mod:`splunk_uc.equipment_evidence` for the rule. The result depends
+    only on ``app``, the search evidence and the variant models, so ``memo``
+    shares it between sidecars that agree on all three. ``screen`` is
+    ``equipment_evidence.gated_screen(gated)``; when it says no entry can
+    tag the search, the per-entry loop is skipped.
     """
     ev = _ev.extract_spl_evidence(sidecar.get("spl"), sidecar.get("cimSpl"))
     variants = variant_models(sidecar)
+    app = sidecar.get("app") or ""
+    if screen is not None and not screen(app, ev, variants):
+        return set(), set()
+    key = (app, ev, tuple(variants))
+    if memo is not None and key in memo:
+        return memo[key]
     eq_ids: set[str] = set()
     models: set[str] = set()
     for entry in gated:
-        vendor, entry_models = _ev.compute_gated_tags(entry, sidecar.get("app") or "", ev, variants)
+        vendor, entry_models = _ev.compute_gated_tags(entry, app, ev, variants)
         if vendor:
             eq_ids.add(entry["id"])
         models |= entry_models
+    if memo is not None:
+        memo[key] = (frozenset(eq_ids), frozenset(models))
     return eq_ids, models
 
 
@@ -263,6 +284,7 @@ def _engine() -> tuple[
     frozenset[str],
     dict[str, dict[str, list[str]]],
     dict[str, tuple[list[str], list[str]]],
+    dict[str, Any],
 ]:
     global _ENGINE
     if _ENGINE is None:
@@ -273,7 +295,11 @@ def _engine() -> tuple[
             gated_ids | {f"{e['id']}_{m['id']}" for e in gated for m in e.get("models") or []}
         )
         patterns = [p for p in compile_patterns(equipment_registry) if p[1] not in gated_ids]
-        _ENGINE = (patterns, gated, gated_owned, _load_overrides(), _load_retained())
+        # The engine is a snapshot of the registry, like the compiled
+        # patterns; the memos and the screen live and die with it, so a
+        # registry reload (clear_tag_cache) never serves stale results.
+        memos: dict[str, Any] = {"app": {}, "gated": {}, "screen": _ev.gated_screen(gated)}
+        _ENGINE = (patterns, gated, gated_owned, _load_overrides(), _load_retained(), memos)
     return _ENGINE
 
 
@@ -290,12 +316,14 @@ def tags_for_sidecar(
     ``include_retained`` is false) the retained residue. ``whole_token=False``
     is the pre-2026-12 raw substring matcher, kept for ``--report-removed``.
     """
-    patterns, gated, gated_owned, overrides, retained = _engine()
+    patterns, gated, gated_owned, overrides, retained, memos = _engine()
     bare = dict(sidecar)
     bare.pop("equipment", None)
     bare.pop("equipmentModels", None)
-    equipment, equipment_models = _compute_tags(bare, patterns, whole_token=whole_token)
-    gated_eq, gated_models = _compute_gated_tags(bare, gated)
+    equipment, equipment_models = _compute_tags(
+        bare, patterns, whole_token=whole_token, app_memo=memos["app"]
+    )
+    gated_eq, gated_models = _compute_gated_tags(bare, gated, memos["gated"], memos["screen"])
     equipment = sorted(set(equipment) | gated_eq)
     equipment_models = sorted(set(equipment_models) | gated_models)
     applied = _apply_tags(

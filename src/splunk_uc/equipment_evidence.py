@@ -31,7 +31,7 @@ import functools
 import re
 import string
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 # Sourcetypes that any vendor can emit; they neither prove nor disprove a
 # vendor. Kept deliberately short.
@@ -201,27 +201,37 @@ def extract_spl_evidence(*spl_texts: str | None) -> SplEvidence:
     for text in spl_texts:
         if not text:
             continue
-        for m in _SOURCETYPE_EQ.finditer(text):
-            sourcetypes.add(next(g for g in m.groups() if g).strip().lower())
-        for m in _SOURCETYPE_IN.finditer(text):
-            sourcetypes.update(v.lower() for v in _list_values(m.group(1)))
-        aliases = {"sourcetype"} | {a.lower() for a in _SOURCETYPE_ALIAS.findall(text)}
-        for m in _MATCH_CALL.finditer(text):
-            if m.group(1).lower() in aliases:
-                sourcetypes.update(
-                    alt
-                    for alt in (p.strip("^$()?: ").lower() for p in m.group(2).split("|"))
-                    if _REGEX_SOURCETYPE.match(alt)
-                )
-        for m in _INDEX_EQ.finditer(text):
-            indexes.add(next(g for g in m.groups() if g).strip().lower())
-        for m in _INDEX_IN.finditer(text):
-            indexes.update(v.lower() for v in _list_values(m.group(1)))
-        for m in _MACRO.finditer(text):
-            macros.add(m.group(1).lower())
-        for m in _DATAMODEL_NAME.finditer(text):
-            datamodels.add(next(g for g in m.groups() if g))
-        if _DATAMODEL.search(text):
+        # Each regex below needs a literal keyword, so skip the ones whose
+        # keyword is absent. Only for ASCII text: IGNORECASE also folds a few
+        # non-ASCII letters (the long s, the Kelvin sign) onto ASCII ones.
+        low = text.lower() if text.isascii() else None
+        if low is None or "sourcetype" in low:
+            for m in _SOURCETYPE_EQ.finditer(text):
+                sourcetypes.add(next(g for g in m.groups() if g).strip().lower())
+            for m in _SOURCETYPE_IN.finditer(text):
+                sourcetypes.update(v.lower() for v in _list_values(m.group(1)))
+            aliases = {"sourcetype"} | {a.lower() for a in _SOURCETYPE_ALIAS.findall(text)}
+            for m in _MATCH_CALL.finditer(text):
+                if m.group(1).lower() in aliases:
+                    sourcetypes.update(
+                        alt
+                        for alt in (p.strip("^$()?: ").lower() for p in m.group(2).split("|"))
+                        if _REGEX_SOURCETYPE.match(alt)
+                    )
+        if low is None or "index" in low:
+            for m in _INDEX_EQ.finditer(text):
+                indexes.add(next(g for g in m.groups() if g).strip().lower())
+            for m in _INDEX_IN.finditer(text):
+                indexes.update(v.lower() for v in _list_values(m.group(1)))
+        if "`" in text:
+            for m in _MACRO.finditer(text):
+                macros.add(m.group(1).lower())
+        if low is None or "datamodel" in low:
+            for m in _DATAMODEL_NAME.finditer(text):
+                datamodels.add(next(g for g in m.groups() if g))
+        if (low is None or "datamodel" in low or ("tstats" in low and "nodename" in low)) and (
+            _DATAMODEL.search(text)
+        ):
             uses_dm = True
     if any(_glob_any(mac, _CIM_MACROS) for mac in macros):
         uses_dm = True
@@ -274,6 +284,7 @@ _BLOCK_MEMO: dict[int, tuple[Any, Any, dict[str, list[str]]]] = {}
 
 def clear_evidence_cache() -> None:
     _BLOCK_MEMO.clear()
+    _PATTERNS_BY_BLOCK.clear()
 
 
 def evidence_block(entry: dict[str, Any]) -> dict[str, list[str]]:
@@ -302,15 +313,45 @@ def _evidence_block(block: dict[str, Any]) -> dict[str, list[str]]:
     }
 
 
+_PATTERNS_BY_BLOCK: dict[int, tuple[Any, tuple[Any, ...], tuple[int, ...], tuple[Any, ...]]] = {}
+
+
+def _block_patterns(block: dict[str, list[str]]) -> tuple[re.Pattern[str] | None, ...]:
+    """The block's sourcetype, index and macro globs as three compiled regexes.
+
+    Memoised per block object; a different list object or length recompiles.
+    """
+    lists = (block["sourcetypes"], block["indexes"], block["macros"])
+    lens = (len(lists[0]), len(lists[1]), len(lists[2]))
+    hit = _PATTERNS_BY_BLOCK.get(id(block))
+    if (
+        hit is not None
+        and hit[0] is block
+        and hit[2] == lens
+        and hit[1][0] is lists[0]
+        and hit[1][1] is lists[1]
+        and hit[1][2] is lists[2]
+    ):
+        return hit[3]
+    pats = tuple(_glob_regex(tuple(globs)) for globs in lists)
+    if len(_PATTERNS_BY_BLOCK) > 20000:
+        _PATTERNS_BY_BLOCK.clear()
+    _PATTERNS_BY_BLOCK[id(block)] = (block, lists, lens, pats)
+    return pats
+
+
 def matches_evidence(ev: SplEvidence, block: dict[str, list[str]]) -> bool:
     """True when the search names a sourcetype, index or macro from ``block``."""
     if not (ev.sourcetypes or ev.indexes or ev.macros):
         return False
-    return (
-        any(_glob_any(s, block["sourcetypes"]) for s in ev.sourcetypes)
-        or any(_glob_any(i, block["indexes"]) for i in ev.indexes)
-        or any(_glob_any(m, block["macros"]) for m in ev.macros)
-    )
+    for regex, values in zip(
+        _block_patterns(block), (ev.sourcetypes, ev.indexes, ev.macros), strict=True
+    ):
+        if regex is not None:
+            for value in values:
+                if regex.match(value) is not None:
+                    return True
+    return False
 
 
 def matches_cim_model(ev: SplEvidence, block: dict[str, list[str]]) -> bool:
@@ -357,7 +398,11 @@ def gated_entries(equipment: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _app_mentions(app_lower: str, tas: Iterable[str]) -> bool:
-    return any(token_contains(app_lower, str(p).lower()) for p in tas)
+    for p in tas:
+        p_lower = str(p).lower()
+        if p_lower in app_lower and token_contains(app_lower, p_lower):
+            return True
+    return False
 
 
 def search_allows_app_evidence(ev: SplEvidence, vendor_block: dict[str, list[str]]) -> bool:
@@ -374,6 +419,45 @@ def search_allows_app_evidence(ev: SplEvidence, vendor_block: dict[str, list[str
     ):
         return False
     return True
+
+
+def gated_screen(gated: list[dict[str, Any]]) -> Callable[[str, SplEvidence, Iterable[str]], bool]:
+    """Return a cheap test that is False only when no entry in ``gated`` can tag.
+
+    ``compute_gated_tags`` tags only through a variant model, a sourcetype /
+    index / macro glob, or a TA named in ``app``. The screen checks the union
+    of those over every entry and model at once, so a search that fails it
+    gets no gated tags and the per-entry loop can be skipped.
+    """
+    blocks = []
+    tas: list[str] = []
+    compounds: set[str] = set()
+    for entry in gated:
+        blocks.append(evidence_block(entry))
+        tas.extend(str(p).lower() for p in entry.get("tas") or [])
+        for model in entry.get("models") or []:
+            blocks.append(evidence_block(model))
+            tas.extend(str(p).lower() for p in model.get("tas") or [])
+            compounds.add(f"{entry['id']}_{model['id']}")
+    union = tuple(
+        _glob_regex(tuple(g for b in blocks for g in b[kind]))
+        for kind in ("sourcetypes", "indexes", "macros")
+    )
+    app_mentions: dict[str, bool] = {}
+
+    def could_tag(app_text: str, ev: SplEvidence, variant_models: Iterable[str] = ()) -> bool:
+        if any(v in compounds for v in variant_models):
+            return True
+        for regex, values in zip(union, (ev.sourcetypes, ev.indexes, ev.macros), strict=True):
+            if regex is not None and any(regex.match(v) is not None for v in values):
+                return True
+        app_lower = (app_text or "").replace("`", "").lower()
+        hit = app_mentions.get(app_lower)
+        if hit is None:
+            hit = app_mentions[app_lower] = _app_mentions(app_lower, tas)
+        return hit
+
+    return could_tag
 
 
 def compute_gated_tags(
