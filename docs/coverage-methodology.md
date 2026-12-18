@@ -406,10 +406,7 @@ prominently; `baseline.unused` should be wired into the Phase 3.1
 cleanup scoreboard.
 
 For the operator-level "how do I capture / refresh / shrink the baseline"
-runbook, see [`docs/baselines-howto.md`](baselines-howto.md). For the
-catalogue-level inventory of clauses we *don't* yet cover (and how that
-inventory is regenerated), see
-[`docs/content-gap-analysis.md`](content-gap-analysis.md).
+runbook, see [`docs/baselines-howto.md`](baselines-howto.md).
 
 ---
 

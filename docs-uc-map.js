@@ -76,10 +76,6 @@ var DOC_UC_MAP = {
     title: "Implementation Ordering (Crawl/Walk/Run)",
     ucs: ["1.1.1", "1.1.2", "5.1.1", "13.1.1"]
   },
-  "docs/content-gap-analysis.md": {
-    title: "Content Gap Analysis",
-    ucs: ["22.9.1", "22.9.2", "22.9.3", "22.9.4", "22.9.5"]
-  },
 
   /* ── Catalog & API ───────────────────────────────────────────────────── */
   "docs/catalog-schema.md": {
@@ -1596,43 +1592,12 @@ var DOC_UC_MAP = {
   },
 
   /* ── Auditor Research ────────────────────────────────────────────────── */
-  "docs/auditor-research/survey.md": {
-    title: "Auditor Survey"
-  },
-  "docs/auditor-research/interview-guide.md": {
-    title: "Auditor Interview Guide",
-    ucs: ["22.35.1"]
-  },
-  "docs/auditor-research/recruitment.md": {
-    title: "Auditor Recruitment"
-  },
-  "docs/auditor-research/findings-template.md": {
-    title: "Auditor Findings Template",
-    ucs: ["22.35.1"]
-  },
 
   /* ── Product Overview ───────────────────────────────────────────────── */
 
   /* ── Migration & Release Reports ─────────────────────────────────────── */
-  "docs/migration-build-parity.md": {
-    title: "Migration Build Parity"
-  },
   "docs/uc-migration-report.md": {
     title: "UC Migration Report"
-  },
-  "docs/v6.0-release-report.md": {
-    title: "v6.0 Release Report"
-  },
-  "docs/v7.1-release-report.md": {
-    title: "v7.1 Release Report"
-  },
-  "docs/checkpoint-phase0.md": {
-    title: "Phase 0 Checkpoint",
-    ucs: ["22.9.1", "22.9.5"]
-  },
-  "docs/feasibility-spike-results.md": {
-    title: "Feasibility Spike Results",
-    ucs: ["22.35.1"]
   },
 
   /* ── Catalog User Guides (v8.2+) ─────────────────────────────────────── */

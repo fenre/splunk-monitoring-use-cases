@@ -905,7 +905,7 @@ behind a single disclosure.
   field
 - Authoring and maintenance guide at
   [`docs/grandma-explanations.md`](docs/grandma-explanations.md); full
-  narrative in [`docs/v7.1-release-report.md`](docs/v7.1-release-report.md)
+  narrative in `docs/v7.1-release-report.md`
 
 **v7.0 — Per-UC Content Architecture** *(shipped 2026-04-19)*
 

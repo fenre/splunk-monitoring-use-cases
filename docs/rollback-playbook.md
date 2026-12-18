@@ -182,8 +182,8 @@ unverifiable. To roll back a release:
   `security.md`
 - Release pipeline: [`release.yml`](../.github/workflows/release.yml)
 - Pages pipeline: the `build` and `deploy` jobs in [`ci.yml`](../.github/workflows/ci.yml)
-- External-consumer surfaces that any rollback must preserve:
-  [`docs/external-consumer-matrix.md`](external-consumer-matrix.md)
+- Public URLs that any rollback must preserve:
+  [`docs/url-scheme.md`](url-scheme.md)
 - ADRs that constrain rollback shape: [ADR-0007](adr/0007-json-as-source-of-truth.md)
   (UC content), [ADR-0008](adr/0008-canonical-constants.md) (constants),
   [ADR-0009](adr/0009-generated-artefact-policy.md) (artefacts)

@@ -198,7 +198,6 @@ schema bump note.
 
 - [`docs/use-case-fields.md`](use-case-fields.md) — full UC field reference (markdown keys)
 - [`docs/catalog-schema.md`](catalog-schema.md) — `catalog.json` short keys
-- [`docs/v7.1-release-report.md`](v7.1-release-report.md) — full narrative release report
 - [`.cursor/rules/non-technical-sync.mdc`](../.cursor/rules/non-technical-sync.mdc) — content synchronization contract for the non-technical view
 
 ---

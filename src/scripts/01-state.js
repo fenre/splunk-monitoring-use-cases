@@ -85,7 +85,7 @@ function esc(s) {
 }
 // Reset the equipment-model <select> to a single "All models" placeholder.
 // Replaces seven identical innerHTML='<option ...>...</option>' writes
-// across the file — see docs/f8-frontend-hardening-inventory.md §PR-A.
+// across the file.
 // Built via createElement so the option text is not parsed as HTML.
 function _resetEquipmentModelSelect(ms) {
   if (!ms) return;
@@ -97,7 +97,7 @@ function _resetEquipmentModelSelect(ms) {
 // Append one <option value="m.id">m.label</option> to the equipment-model
 // <select> by building the node via createElement (label set via
 // textContent, never parsed as HTML). Replaces the only `+= '<option …>'`
-// loop in the file — see docs/f8-frontend-hardening-inventory.md §PR-B.
+// loop in the file.
 function _appendEquipmentModelOption(ms, model) {
   if (!ms || !model) return;
   var opt = document.createElement('option');

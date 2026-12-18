@@ -39,7 +39,6 @@ EXPECTED_COMPOSITES = ("setup-python", "setup-node")
 # discoverable from any of its members.
 EXPECTED_REFS = (
     "rollback-playbook.md",
-    "external-consumer-matrix.md",
     "SECURITY.md",
 )
 
@@ -95,7 +94,7 @@ def test_doc_cross_links_operational_pair(doc_text: str, ref: str) -> None:
     """
     assert ref in doc_text, (
         f"docs/ci-architecture.md no longer references {ref!r}. The "
-        f"operational docs (rollback-playbook, external-consumer-matrix, "
+        f"operational docs (rollback-playbook, "
         f"SECURITY) are designed as a discoverable "
         f"pair from any of their members."
     )

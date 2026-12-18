@@ -4,11 +4,8 @@
 > read-only HTTP/JSON API exposed under `/api/v{N}/` and the unversioned helper
 > endpoints under `/api/`. Schema and content URL stability are governed separately
 > by [`schema-versioning.md`](schema-versioning.md) and [`url-scheme.md`](url-scheme.md).
-> External consumers (MCP clients, dashboards, CI pipelines, Splunk apps)
-> should also read the
-> [`external-consumer-matrix.md`](external-consumer-matrix.md), which maps
-> every public surface to the repo-overhaul plan phases that could put it at
-> risk and names the migration path for each.
+> External consumers (dashboards, CI pipelines, Splunk apps) should also
+> read `CHANGELOG.md` for every change to a public surface.
 
 ## Mission
 

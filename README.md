@@ -242,9 +242,9 @@ Every release ships one Splunk app built from `catalog.json`:
 
 | Pack | File | Contents | Cloud-safe? |
 |------|------|----------|-------------|
-| UC Recommender | `splunk-uc-recommender-<ver>.spl` | Scans local sourcetypes / indexes / CIM acceleration / apps and recommends matching UCs. **Bundles every tier-1 compliance UC** (GDPR, HIPAA<sup class="ref">[<a href="#ref-13">13</a>]</sup>, PCI-DSS, NIS2, ISO 27001, NIST CSF, NIST 800-53, DORA, CMMC, SOC 2, SOX<sup class="ref">[<a href="#ref-11">11</a>]</sup> ITGC, UK GDPR<sup class="ref">[<a href="#ref-14">14</a>]</sup>) as **disabled** saved searches with a filterable Compliance view, plus **hybrid implementation tracking** (saved-search fingerprinting + inventory signals + manual override) and **Splunkbase install guidance** as of v9.0. The 12 per-regulation companion packs and the helper TA were folded into this single app — see [docs/migration-v9.md](docs/migration-v9.md) for the upgrade path. | Yes |
+| UC Recommender | `splunk-uc-recommender-<ver>.spl` | Scans local sourcetypes / indexes / CIM acceleration / apps and recommends matching UCs. **Bundles every tier-1 compliance UC** (GDPR, HIPAA<sup class="ref">[<a href="#ref-13">13</a>]</sup>, PCI-DSS, NIS2, ISO 27001, NIST CSF, NIST 800-53, DORA, CMMC, SOC 2, SOX<sup class="ref">[<a href="#ref-11">11</a>]</sup> ITGC, UK GDPR<sup class="ref">[<a href="#ref-14">14</a>]</sup>) as **disabled** saved searches with a filterable Compliance view, plus **hybrid implementation tracking** (saved-search fingerprinting + inventory signals + manual override) and **Splunkbase install guidance** as of v9.0. The 12 per-regulation companion packs and the helper TA were folded into this single app. | Yes |
 
-Its saved searches are **disabled by default** and it passes AppInspect cloud vetting. Operator + developer docs for the recommender live at [docs/recommender-app.md](docs/recommender-app.md). Customers upgrading from a v7.x install with any of the now-retired per-regulation apps or the helper TA: see [docs/migration-v9.md](docs/migration-v9.md).
+Its saved searches are **disabled by default** and it passes AppInspect cloud vetting. Operator + developer docs for the recommender live at [docs/recommender-app.md](docs/recommender-app.md).
 
 Build the app locally:
 
@@ -305,7 +305,6 @@ If you use this catalog in research or production, please cite it — metadata i
 |----------|-------------|
 | [Use Case Fields](docs/use-case-fields.md) | Complete field reference for use case markdown |
 | [Plain-language explanations (`grandmaExplanation`)](docs/grandma-explanations.md) | How the non-technical view's per-UC plain-language field is generated, where it renders, and how to hand-polish it |
-| [v7.1 release report](docs/v7.1-release-report.md) | Narrative summary of the v7.1 "Non-Technical Everywhere" release |
 | [Implementation Guide](docs/implementation-guide.md) | Splunk directory layout, app installation, inputs, scripted inputs |
 | [CIM and Data Models](docs/cim-and-data-models.md) | CIM, Data Model Acceleration, and OCSF reference |
 | [Equipment Table](docs/equipment-table.md) | How the equipment filter works and how to add entries |
@@ -381,7 +380,6 @@ This project is licensed under the MIT License. See [LICENSE](LICENSE) for detai
 - [`docs/replication-guide.md`](docs/replication-guide.md)
 - [`docs/splunk-apps-use-cases-comparison.md`](docs/splunk-apps-use-cases-comparison.md)
 - [`docs/use-case-fields.md`](docs/use-case-fields.md)
-- [`docs/v7.1-release-report.md`](docs/v7.1-release-report.md)
 
 ### Cited by
 

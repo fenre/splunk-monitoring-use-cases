@@ -2,8 +2,7 @@
 
 The validator is the pre-build hard gate for the JSON SSOT under
 ``content/cat-NN-<slug>/UC-X.Y.Z.json`` (it replaces the v6 markdown
-walker — see the module docstring and ``docs/migration-build-parity.md``
-§ "Pre-build validation"). It is wired in via the
+walker — see the module docstring). It is wired in via the
 ``no_use_cases_dir`` audit allowlist as the canonical active-code
 successor to the legacy root-level ``validate_md.py``.
 
@@ -1118,8 +1117,7 @@ class TestModuleEntryPoint:
         This serves two purposes:
 
         1. It pins the CLI entry-point contract advertised in the
-           module docstring and in ``docs/migration-build-parity.md``
-           — the same command that ships in the pre-build pipeline.
+           module docstring — the same command that ships in the pre-build pipeline.
 
         2. It cross-validates that the JSON SSOT under
            ``content/cat-NN-<slug>/`` is in a state where the

@@ -30,8 +30,7 @@ Last reviewed: 2026-05-01 (catalogue v7.3)
 > 78 Cisco Catalyst Center UCs (5.13.1–5.13.78) fully handwritten to
 > gold standard; 57 NIS2 UCs deeply uplifted; 14 OpenShift UCs added.
 >
-> See `CHANGELOG.md` v3.21 &rarr; v7.3 and
-> `docs/v6.0-release-report.md` for the detailed timeline.
+> See `CHANGELOG.md` v3.21 &rarr; v7.3 for the detailed timeline.
 
 ---
 

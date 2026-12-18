@@ -14,6 +14,15 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **Historical working documents.** The v6.0 and v7.1 release reports,
+  the phase-0 checkpoint, the feasibility-spike results, the build-parity
+  migration report, the phase-6 hand-off, the F8 frontend-hardening
+  inventory, the use-case burndown, the content-gap analysis, the
+  auditor-research kit, the cat-25 expansion plan, the NO KBF
+  expansion spec, the external-consumer matrix and the standards
+  submission draft described moments that have passed. They leave
+  `main`, the docs reader and the docs map; links to them are dropped,
+  and the README no longer links the missing `docs/migration-v9.md`.
 - **One-off scripts, unused data and stale reports.** The July cloud and
   industry use-case generators (`tools/research/generate_*_ucs.py`,
   `enhance_*_uc_quality.py`) with their inputs in `data/cloud_expansion/`

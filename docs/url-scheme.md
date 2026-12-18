@@ -5,11 +5,8 @@
 > exposed by the latest release's `dist/manifest.json`. New URLs may be added at any
 > time; existing ones are retired only via the deprecation process in
 > [`api-versioning.md`](api-versioning.md).
-> External consumers should also read the
-> [`external-consumer-matrix.md`](external-consumer-matrix.md), which catalogues
-> every public surface (URLs, schemas, MCP tools, `.spl` packages,
-> `catalog.json` shape) and labels which repo-overhaul plan phases could put
-> each one at risk.
+> External consumers should also read `CHANGELOG.md` for every change to
+> a public surface.
 
 ## Design rules
 
@@ -249,6 +246,7 @@ support window matching the API deprecation policy.
 ### Cited by
 
 - [`docs/build-artefacts-reference.md`](build-artefacts-reference.md)
+- [`docs/ci-architecture.md`](ci-architecture.md)
 - [`docs/embedding.md`](embedding.md)
 - [`docs/site-user-guide.md`](site-user-guide.md)
 
