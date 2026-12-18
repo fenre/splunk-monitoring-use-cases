@@ -38,6 +38,7 @@ import importlib
 import json
 import re
 import sys
+import subprocess
 import types
 from pathlib import Path
 from typing import Any
@@ -2232,6 +2233,54 @@ class TestMainWriteMode:
         assert gdr.BEGIN_MARKER in keep
         # Summary reports a non-zero "skipped" count.
         assert "skipped" in out
+
+
+class TestTrackedFooterLinks:
+    def test_tracked_md_paths_is_none_outside_git(
+        self,
+        gdr: types.ModuleType,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        monkeypatch.setattr(gdr, "REPO", tmp_path)
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+        assert gdr.tracked_md_paths() is None
+
+    def test_tracked_md_paths_lists_only_tracked_markdown(
+        self,
+        gdr: types.ModuleType,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "kept.md").write_text("# Kept", encoding="utf-8")
+        (tmp_path / "docs" / "generated.md").write_text("# Gen", encoding="utf-8")
+        subprocess.run(["git", "-C", str(tmp_path), "add", "docs/kept.md"], check=True)
+        monkeypatch.setattr(gdr, "REPO", tmp_path)
+        assert gdr.tracked_md_paths() == {"docs/kept.md"}
+
+    def test_tracked_footer_ignores_links_from_untracked_docs(
+        self,
+        gdr: types.ModuleType,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        wired = _wire_full_repo(
+            gdr,
+            monkeypatch,
+            tmp_path,
+            extra_docs={
+                "docs/kept.md": "# Kept",
+                "docs/generated.md": "# Gen\nSee [kept](kept.md).",
+            },
+        )
+        monkeypatch.setattr(gdr, "tracked_md_paths", lambda: {"docs/kept.md"})
+        assert gdr.main([]) == 0
+        kept = wired["docs"]["docs/kept.md"].read_text(encoding="utf-8")
+        generated = wired["docs"]["docs/generated.md"].read_text(encoding="utf-8")
+        assert "generated.md" not in kept
+        assert "kept.md" in generated
 
 
 class TestMainCheckMode:

@@ -38,6 +38,7 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import OrderedDict, defaultdict
 from pathlib import Path
@@ -211,6 +212,19 @@ def collect_md_nodes() -> list[Path]:
         if p.is_file():
             nodes.append(p)
     return sorted({p.resolve() for p in nodes})
+
+
+def tracked_md_paths() -> set[str] | None:
+    """Repo-relative paths of tracked markdown files; ``None`` outside a git checkout."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(REPO), "ls-files", "-z", "--", "*.md"],
+            capture_output=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {p.decode("utf-8") for p in out.split(b"\0") if p}
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -1069,6 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
 
     nodes = collect_md_nodes()
     out_links_map, in_links_map = build_repo_graph(nodes)
+    tracked = tracked_md_paths()
 
     def rel_of(p: Path) -> str:
         return str(p.relative_to(REPO)).replace(os.sep, "/")
@@ -1088,6 +1103,11 @@ def main(argv: list[str] | None = None) -> int:
         if src_rel.startswith(FOOTER_SCOPE):
             outs = out_links_map.get(src_rel, set())
             ins = in_links_map.get(src_rel, set())
+            if tracked is not None and src_rel in tracked:
+                # A committed footer must not depend on which gitignored
+                # generated docs happen to exist where it was regenerated.
+                outs = {p for p in outs if p in tracked}
+                ins = {p for p in ins if p in tracked}
             original, new = apply_to_file(src, src_rel, library, mappings,
                                           keywords, inline_phrases, outs, ins)
         else:
