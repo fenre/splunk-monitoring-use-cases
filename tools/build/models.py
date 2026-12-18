@@ -497,6 +497,9 @@ class CatalogSubcategory(TypedDict, total=False):
     ``qa`` = number of UCs at gold/silver tier in the subcategory,
     ``qd`` = total UC count in the subcategory.
 
+    ``desc`` and ``links`` are the subcategory's plain-language description
+    and reading links from ``_category.json``.
+
     ``g`` is the optional repo-relative path to the integration guide
     (``docs/guides/<slug>.md``) curated for this subcategory. Surfaced
     in the SSOT-derived ``dist/catalog.json`` from the per-subcategory
@@ -510,6 +513,8 @@ class CatalogSubcategory(TypedDict, total=False):
     qa: int
     qd: int
     g: str
+    desc: str
+    links: list[dict[str, str]]
 
 
 class CatalogCategory(TypedDict, total=False):
@@ -534,6 +539,7 @@ class CategoryMeta(TypedDict, total=False):
 
     icon: str
     desc: str
+    plain: str
     quick: str
 
 
@@ -665,6 +671,16 @@ class RegulationVersionEntry(TypedDict, total=False):
     obligationModel: dict[str, Any]
 
 
+class RegulationNarrative(TypedDict, total=False):
+    """Plain-language story of a regulation, shown on ``compliance-story.html``."""
+
+    whatItIs: str
+    whoItAffects: str
+    splunkValue: str
+    primer: str
+    evidencePack: str
+
+
 class RegulationFramework(TypedDict, total=False):
     """One entry in ``data/regulations.json#frameworks``.
 
@@ -682,6 +698,7 @@ class RegulationFramework(TypedDict, total=False):
     tags: list[str]
     aliases: list[str]
     versions: list[RegulationVersionEntry]
+    narrative: RegulationNarrative
 
 
 # ---------------------------------------------------------------------------

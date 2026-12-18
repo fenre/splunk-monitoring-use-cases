@@ -107,6 +107,11 @@ def render_html(
         cat_uc_count=str(sum(len(s.get("u", [])) for s in subs)),
         cat_sub_count=str(len([s for s in subs if s.get("u")])),
         description_html=_helpers.escape(description),
+        plain_html=(
+            f'<p class="plain"><strong>In plain language:</strong> {_helpers.escape(str(cat_meta.get("plain")))}</p>'
+            if cat_meta.get("plain")
+            else ""
+        ),
         quick_facts=quick_facts,
         sub_html=sub_html,
         jsonld=jsonld,
@@ -165,6 +170,10 @@ def render_index_json(
                 "name": sub.get("n", ""),
                 "useCases": uc_list,
             }
+            if sub.get("desc"):
+                entry["description"] = sub["desc"]
+            if sub.get("links"):
+                entry["links"] = sub["links"]
             # Surface the integration-guide pointer when the catalogue
             # carries one (parse_content stores it under the abbreviated
             # ``g`` key so the in-memory model stays compact). Tolerant
@@ -183,6 +192,7 @@ def render_index_json(
         "html": page_url,
         "json": f"{page_url}index.json",
         "description": cat_meta.get("desc") or "",
+        "plainLanguage": cat_meta.get("plain") or "",
         "quickFacts": cat_meta.get("quick") or {},
         "icon": cat_meta.get("icon") or "",
         "subcategories": subs_payload,
@@ -248,7 +258,7 @@ def _render_subcategory(
         if not uc_id:
             continue
         title = str(uc.get("n", uc_id))
-        value = _helpers.truncate(uc.get("v", ""), 140)
+        value = _helpers.truncate(uc.get("ge") or uc.get("v", ""), 140)
         crit_label, crit_mod = _helpers.criticality_label(uc.get("c"))
         rows.append(
             f'<li class="uc-row">'
@@ -260,13 +270,38 @@ def _render_subcategory(
             f'<span class="badge badge-{_helpers.escape(crit_mod)}">{_helpers.escape(crit_label)}</span>'
             f'</li>'
         )
+    desc = str(sub.get("desc") or "")
+    desc_html = f'<p class="plain">{_helpers.escape(desc)}</p>' if desc else ""
+    links = sub.get("links") or []
+    links_html = (
+        '<p class="plain">'
+        + " · ".join(
+            f'<a href="{_helpers.attr(_doc_href(ctx.site_url, str(link["href"])))}">'
+            f'{_helpers.escape(str(link["label"]))}</a>'
+            for link in links
+        )
+        + "</p>"
+        if links
+        else ""
+    )
     return (
         f'<section id="{_helpers.attr(anchor)}">'
         f'<h2>{_helpers.escape(sub_name)} '
         f'<span class="muted">({len(ucs)})</span></h2>'
+        f"{desc_html}{links_html}"
         f'<ul class="uc-list">{"".join(rows)}</ul>'
         f'</section>'
     )
+
+
+def _doc_href(site_url: str, path: str) -> str:
+    """Site URL for a ``_category.json`` link (a ``docs/`` path or a site page)."""
+    path = path.lstrip("/")
+    if not path.startswith("docs/"):
+        return f"{site_url}/{path}"
+    if path.startswith("docs/regulatory-primer.md"):
+        return f"{site_url}/regulatory-primer.html{path[len('docs/regulatory-primer.md'):]}"
+    return f"{site_url}/docs.html#doc={path}"
 
 
 def _render_breadcrumb(items: list[tuple[str, str]]) -> str:
@@ -341,6 +376,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <div class="uc-id">Category {cat_id}</div>
 <h1>{cat_name}</h1>
 <p class="lede">{description_html}</p>
+{plain_html}
 <p class="muted">{cat_uc_count} use cases · {cat_sub_count} subcategories ·
 <a href="{json_url}" rel="alternate">JSON twin →</a></p>
 {quick_facts}

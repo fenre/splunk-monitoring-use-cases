@@ -58,6 +58,7 @@ a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .prov { color: var(--fg-muted); font-size: 0.85rem; font-style: italic; }
 .lede { font-size: 1.125rem; color: var(--fg-soft); max-width: 42rem;
   margin: 0.75rem 0 1rem; }
+.plain { color: var(--fg-soft); max-width: 42rem; margin: 0 0 0.75rem; }
 header.site {
   background: var(--bg-header); border-bottom: 3px solid #65A637;
   padding: 0 1rem; min-height: 56px;

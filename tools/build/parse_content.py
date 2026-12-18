@@ -368,6 +368,10 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
             }
             if sub.get("guide"):
                 sub_record["g"] = sub["guide"]
+            if sub.get("description"):
+                sub_record["desc"] = sub["description"]
+            if sub.get("links"):
+                sub_record["links"] = sub["links"]
             sub_buckets[bucket_key] = sub_record
             record["s"].append(sub_record)
 
@@ -472,7 +476,7 @@ _LEGACY_STRING_DEFAULTS = (
     "reviewed",
     "sver",
     "rby",
-    "ge",  # grandmaExplanation — plain-language summary for non-technical view
+    "ge",  # grandmaExplanation — plain-language summary
 )
 _LEGACY_LIST_DEFAULTS = ("mitre",)
 
@@ -1339,6 +1343,8 @@ def _load_cat_meta_from_content(cat: Catalog, project_root: Path) -> None:
             entry["icon"] = meta["icon"]
         if meta.get("description"):
             entry["desc"] = meta["description"]
+        if meta.get("plainLanguage"):
+            entry["plain"] = meta["plainLanguage"]
         if meta.get("quickTip"):
             entry["quick"] = meta["quickTip"]
         out[str(cid)] = entry

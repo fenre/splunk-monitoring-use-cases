@@ -238,11 +238,12 @@ def _write_catalog_index(catalog: Catalog, api_dir: Path, *, reproducible: bool)
                 sub_uc_count += 1
             cat_uc_count += sub_uc_count
             sub_count += 1
-            sub_summaries.append({
-                "i": sub_id,
-                "n": sub.get("n", ""),
-                "ucs": sub_uc_count,
-            })
+            summary: dict[str, Any] = {"i": sub_id, "n": sub.get("n", ""), "ucs": sub_uc_count}
+            if sub.get("desc"):
+                summary["desc"] = sub["desc"]
+            if sub.get("links"):
+                summary["links"] = sub["links"]
+            sub_summaries.append(summary)
 
         cat_entry: dict[str, Any] = {
             "i": cat_id,
@@ -255,6 +256,8 @@ def _write_catalog_index(catalog: Catalog, api_dir: Path, *, reproducible: bool)
             cat_entry["icon"] = meta["icon"]
         if meta.get("desc"):
             cat_entry["desc"] = meta["desc"]
+        if meta.get("plain"):
+            cat_entry["plain"] = meta["plain"]
         if meta.get("quick"):
             cat_entry["quick"] = meta["quick"]
         categories_index.append(cat_entry)

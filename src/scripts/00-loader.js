@@ -99,7 +99,10 @@
 
     var cats = (idx.categories || []).map(function(c) {
       return { i: c.i, n: c.n, s: (c.subs || []).map(function(s) {
-        return { i: s.i, n: s.n, u: [] };
+        var sub = { i: s.i, n: s.n, u: [] };
+        if (s.desc) sub.desc = s.desc;
+        if (s.links) sub.links = s.links;
+        return sub;
       }) };
     });
     var catById = {};
