@@ -34,6 +34,11 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Regulation rollup pages link each use case.** `/regulation/<id>/`
+  shows every mapped use case as a link to `uc/UC-…/`, and the page
+  header and breadcrumb open the Regulations catalogue. Each rollup
+  also links the compliance story, clause navigator, and evidence pack
+  when one is published.
 - **Readable muted text, and Regulations hub links into the catalogue.**
   `--text-tertiary` is now `#55606B` in light mode and `#949E95` in dark
   mode on Catalog, Documentation, the Regulations hub, and the secondary

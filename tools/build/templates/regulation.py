@@ -35,11 +35,15 @@ No inline ``<script>`` other than JSON-LD; no cross-origin asset loads.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import quote
 
 from build.models import RegulationFramework
 
 from . import _css, _helpers
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def render_html(
@@ -66,7 +70,7 @@ def render_html(
 
     breadcrumbs = [
         ("Home", f"{ctx.site_url}/"),
-        ("Regulations", f"{ctx.site_url}/regulation/"),
+        ("Regulations", f"{ctx.site_url}/regulations.html"),
         (short, page_url),
     ]
 
@@ -120,6 +124,7 @@ def render_html(
         category_count=str(len({uc.get("cat") for uc in ucs if uc.get("cat") is not None})),
         description_html=_helpers.escape(description),
         facts=facts_html,
+        related_html=_render_related_links(framework, slug=slug, ctx=ctx),
         grouped_html=grouped_html,
         jsonld=jsonld,
         json_url=_helpers.attr(json_url),
@@ -222,7 +227,8 @@ def render_index_html(
 
     breadcrumbs = [
         ("Home", f"{ctx.site_url}/"),
-        ("Regulations", page_url),
+        ("Regulations", f"{ctx.site_url}/regulations.html"),
+        ("Framework list", page_url),
     ]
 
     rows: list[str] = []
@@ -446,6 +452,38 @@ def _render_grouped_ucs(
     return "\n".join(sections)
 
 
+def _render_related_links(
+    framework: RegulationFramework,
+    *,
+    slug: str,
+    ctx: _helpers.RenderContext,
+) -> str:
+    """Links from a rollup page back to the hub and the related tools."""
+    fw_id = str(framework.get("id") or slug)
+    root = ctx.site_url.rstrip("/")
+    bits = [
+        f'<a href="{_helpers.attr(root)}/regulations.html">Regulations catalogue</a>',
+        (
+            f'<a href="{_helpers.attr(root)}/compliance-story.html?reg='
+            f'{_helpers.attr(quote(fw_id, safe=""))}">Compliance story</a>'
+        ),
+        (
+            f'<a href="{_helpers.attr(root)}/clause-navigator.html#reg='
+            f'{_helpers.attr(quote(fw_id, safe=""))}">Clause navigator</a>'
+        ),
+    ]
+    pack = _REPO_ROOT / "docs" / "evidence-packs" / f"{fw_id}.md"
+    if fw_id and pack.is_file():
+        bits.append(
+            f'<a href="{_helpers.attr(root)}/docs/evidence-packs/'
+            f'{_helpers.attr(fw_id)}.md">Evidence pack</a>'
+        )
+    bits.append(
+        f'<a href="{_helpers.attr(root)}/regulation/">All frameworks</a>'
+    )
+    return '<p class="reg-links">' + " ".join(bits) + "</p>"
+
+
 def _render_breadcrumb(items: list[tuple[str, str]]) -> str:
     parts: list[str] = ['<nav aria-label="Breadcrumb" class="breadcrumb"><ol>']
     last = len(items) - 1
@@ -505,7 +543,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <nav>
 <a class="brand" href="{site_root}/">Use Case Catalog</a><span class="brand-sub">Community Reference</span>
 <a href="{site_root}/browse/">Browse</a>
-<a href="{site_root}/regulation/">Regulations</a>
+<a href="{site_root}/regulations.html">Regulations</a>
 <a href="{site_root}/api/">API</a>
 <a href="{repo_url}" rel="noopener noreferrer">GitHub</a>
 </nav>
@@ -519,6 +557,7 @@ _PAGE_TEMPLATE = """<!DOCTYPE html>
 <p class="lede">{description_html}</p>
 <p class="muted">{uc_count} use cases · {category_count} categories ·
 <a href="{json_url}" rel="alternate">JSON twin →</a></p>
+{related_html}
 {facts}
 </header>
 {grouped_html}
@@ -568,7 +607,7 @@ _INDEX_TEMPLATE = """<!DOCTYPE html>
 <nav>
 <a class="brand" href="{site_root}/">Use Case Catalog</a><span class="brand-sub">Community Reference</span>
 <a href="{site_root}/browse/">Browse</a>
-<a href="{site_root}/regulation/">Regulations</a>
+<a href="{site_root}/regulations.html">Regulations</a>
 <a href="{site_root}/api/">API</a>
 <a href="{repo_url}" rel="noopener noreferrer">GitHub</a>
 </nav>

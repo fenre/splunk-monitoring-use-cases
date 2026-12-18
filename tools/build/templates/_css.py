@@ -150,8 +150,10 @@ ul.uc-list .uc-row { display: grid;
   border-bottom: 1px solid var(--border); align-items: baseline; }
 ul.uc-list .uc-row:hover { background: var(--bg-soft); }
 ul.uc-list .uc-link { display: inline-flex; gap: 0.5rem; align-items: baseline;
-  text-decoration: none; color: var(--fg); }
+  text-decoration: underline; text-underline-offset: 2px; color: var(--accent); }
+ul.uc-list .uc-link .uc-id, ul.uc-list .uc-link .uc-title { color: inherit; }
 ul.uc-list .uc-link:hover .uc-title { color: var(--accent); text-decoration: underline; }
+p.reg-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.25rem 0 1rem; }
 ul.uc-list .uc-id { font-size: 0.8rem; min-width: 6rem; }
 ul.uc-list .uc-title { font-weight: 600; }
 ul.uc-list .uc-value { color: var(--fg-soft); font-size: 0.875rem; }

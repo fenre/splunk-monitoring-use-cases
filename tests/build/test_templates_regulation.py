@@ -462,6 +462,11 @@ class TestRenderHtml:
         # UC count and category count in muted lede.
         assert "2 use cases" in html
         assert "2 categories" in html
+        assert 'href="https://example.com/uc/UC-1.1.1/"' in html
+        assert 'href="https://example.com/regulations.html"' in html
+        assert "compliance-story.html?reg=gdpr" in html
+        assert "clause-navigator.html#reg=gdpr" in html
+        assert "docs/evidence-packs/gdpr.md" in html
         # JSON-LD.
         assert "CollectionPage" in html
         assert "BreadcrumbList" in html
