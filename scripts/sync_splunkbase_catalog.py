@@ -629,6 +629,19 @@ def cmd_sync(*, dry_run: bool = False) -> int:
             changed += 1
         else:
             new_apps[key] = prior
+    # The listing leaves out archived apps. A use case that still cites one
+    # keeps its last known entry, so the overrides and the app-status audit
+    # still have a full record to work on.
+    kept = 0
+    for key, prior in prior_apps.items():
+        if key not in new_apps and key.isdigit() and int(key) in cited:
+            new_apps[key] = prior
+            kept += 1
+    if kept:
+        print(
+            f"[sync_splunkbase_catalog] kept {kept} cited apps the listing no longer returns",
+            flush=True,
+        )
 
     body: Dict[str, Any] = json.loads(json.dumps(existing))
     body.setdefault(

@@ -1040,6 +1040,27 @@ class TestCmdSync:
         # One per-page sleep before the second fetch, plus release enrichment sleep
         assert slept == [M.SLEEP_BETWEEN_REQUESTS, M.SLEEP_BETWEEN_REQUESTS]
 
+    def test_full_sync_keeps_cited_apps_the_listing_dropped(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _, catalog, _ = _patch_paths(monkeypatch, tmp_path)
+        _seed_catalog(catalog, apps={"300": _make_app(300), "400": _make_app(400)})
+        pages = iter([
+            ({"results": [{"uid": 100, "title": "App", "path": "/app/100/"}]}, None),
+            ({"results": []}, None),
+        ])
+        monkeypatch.setattr(M, "_cited_app_ids", lambda: {100, 300})
+        monkeypatch.setattr(M.time, "sleep", lambda s: None)
+        monkeypatch.setattr(M, "_fetch_release_metadata", lambda app_id: ("1.0", ["9.x"]))
+        with mock.patch.object(M, "_fetch_page", side_effect=lambda *a, **kw: next(pages)):
+            assert M.cmd_sync() == 0
+        apps = json.loads(catalog.read_text(encoding="utf-8"))["apps"]
+        assert apps["300"] == _make_app(300)
+        assert "400" not in apps
+        assert "100" in apps
+
     def _sync_two_apps(
         self,
         tmp_path: Path,
