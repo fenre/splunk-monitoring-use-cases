@@ -12,6 +12,16 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Documentation diagrams render in the docs reader.** Mermaid
+  blocks in guides and reference docs are drawn on the page. The
+  reader previously replaced every diagram with a note pointing at
+  GitHub. The renderer is the vendored Mermaid 11.12.2 build
+  (`assets/mermaid/mermaid.min.js`), loaded only when a document
+  contains a diagram. The infrastructure monitoring architecture
+  diagram quotes the PowerScale (Isilon) label so Mermaid can parse it.
+
 ### Security
 
 - **Dependency upgrades that clear the open advisories.** undici 7.30.1

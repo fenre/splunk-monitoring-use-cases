@@ -604,6 +604,10 @@ def _vendored_subject(rel_path: str) -> str:
     inventory always has a non-empty ``subject``.
     """
     curated = {
+        "assets/mermaid/LICENSE": (
+            "Mermaid 11.12.2 diagram renderer vendored for the "
+            "documentation reader (assets/mermaid/mermaid.min.js)."
+        ),
         "splunk-apps/splunk-uc-recommender/LICENSE": (
             "splunk-uc-recommender Splunk app vendored verbatim under "
             "splunk-apps/. Built and packaged separately from the catalogue."

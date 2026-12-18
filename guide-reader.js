@@ -6,6 +6,7 @@
  *    slugify(s)            → kebab-case anchor id
  *    render(markdown, ctx) → rendered HTML string
  *    decorateAnchors(root) → adds clickable ¶ anchors to h2/h3
+ *    renderMermaid(root)   → draws Mermaid figures under root
  *    buildTOC(root, list)  → fills <ul> with TOC items, returns items[]
  *    wireTOCSearch(input, list)
  *    wireTOCHighlight(items, opts)
@@ -20,10 +21,12 @@
  *
  *  Notes
  *  -----
- *  • Pure browser JS, no dependencies. Stays in sync with the original
- *    renderer that previously lived inside guide-reader.html.
- *  • `render()` accepts an optional `ctx` argument: { srcPath } — used so
- *    Mermaid diagram fallbacks can still link to the GitHub source view.
+ *  • Pure browser JS. The only optional load is the vendored Mermaid
+ *    build at assets/mermaid/mermaid.min.js, fetched when a doc actually
+ *    contains a diagram. Same-origin, so it fits the site CSP.
+ *  • `render()` accepts an optional `ctx` argument (kept for callers).
+ *  • `renderMermaid(root)` draws every `figure.gr-mermaid` under root.
+ *    Call it again after a light/dark theme change.
  *  • `autoLinkUCs()` rewrites `UC-X.Y.Z` mentions inside text to anchor
  *    tags pointing at index.html#uc-X.Y.Z so the catalogue picks them up.
  * ──────────────────────────────────────────────────────────────────────── */
@@ -146,8 +149,7 @@
   }
 
   function render(md, ctx) {
-    ctx = ctx || {};
-    var srcPath = ctx.srcPath || '';
+    void ctx;
 
     md = String(md).replace(/^---\n[\s\S]*?\n---\n/, '');
 
@@ -186,10 +188,7 @@
         }
         var codeContent = escapeHtml(codeLines.join('\n'));
         if (lang === 'mermaid') {
-          var ghLink = srcPath
-            ? '<a href="' + escapeHtml(GITHUB_BASE + srcPath) + '" target="_blank" rel="noopener">GitHub</a>'
-            : 'the source repository';
-          out.push('<div class="gr-mermaid">[Mermaid diagram &mdash; view on ' + ghLink + ' for the rendered version]</div>');
+          out.push('<figure class="gr-mermaid" aria-label="Diagram" aria-busy="true"><pre class="mermaid" aria-hidden="true">' + codeContent + '</pre></figure>');
         } else {
           var langLabel = lang ? '<span class="gr-lang-label">' + escapeHtml(lang) + '</span>' : '';
           out.push('<pre>' + langLabel + '<code>' + codeContent + '</code></pre>');
@@ -320,9 +319,156 @@
   }
 
   function autoLinkUCs(html) {
-    return html.replace(/(>)([^<]*?)\bUC-(\d+\.\d+\.\d+)\b/g, function (m, gt, pre, id) {
-      return gt + pre + '<a href="index.html#uc-' + id + '" title="View UC-' + id + ' in the catalogue">UC-' + id + '</a>';
+    return String(html).split(/(<pre\b[^>]*class="mermaid"[\s\S]*?<\/pre>)/g).map(function (part) {
+      if (part.indexOf('<pre') === 0 && part.indexOf('class="mermaid"') !== -1) return part;
+      return part.replace(/(>)([^<]*?)\bUC-(\d+\.\d+\.\d+)\b/g, function (m, gt, pre, id) {
+        return gt + pre + '<a href="index.html#uc-' + id + '" title="View UC-' + id + ' in the catalogue">UC-' + id + '</a>';
+      });
+    }).join('');
+  }
+
+  var mermaidLoad = null;
+  var mermaidChain = Promise.resolve();
+  var mermaidGeneration = 0;
+  var mermaidSeq = 0;
+
+  function mermaidScriptUrl() {
+    var scripts = document.getElementsByTagName('script');
+    for (var i = 0; i < scripts.length; i++) {
+      var src = scripts[i].getAttribute('src') || '';
+      if (/guide-reader\.js(?:\?|#|$)/.test(src)) {
+        return src.replace(/guide-reader\.js(?:[?#].*)?$/, 'assets/mermaid/mermaid.min.js');
+      }
+    }
+    return 'assets/mermaid/mermaid.min.js';
+  }
+
+  function loadMermaid() {
+    if (typeof mermaid !== 'undefined' && mermaid && typeof mermaid.render === 'function') {
+      return Promise.resolve(mermaid);
+    }
+    if (mermaidLoad) return mermaidLoad;
+    mermaidLoad = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = mermaidScriptUrl();
+      script.async = true;
+      script.onload = function () {
+        if (typeof mermaid === 'undefined' || typeof mermaid.render !== 'function') {
+          mermaidLoad = null;
+          reject(new Error('Mermaid did not load'));
+          return;
+        }
+        resolve(mermaid);
+      };
+      script.onerror = function () {
+        mermaidLoad = null;
+        reject(new Error('Mermaid failed to load'));
+      };
+      document.head.appendChild(script);
     });
+    return mermaidLoad;
+  }
+
+  function diagramSource(figure) {
+    var stored = figure.getAttribute('data-source');
+    if (stored) return stored;
+    var pre = figure.querySelector('pre.mermaid');
+    var source = pre ? pre.textContent : '';
+    if (source) figure.setAttribute('data-source', source);
+    return source;
+  }
+
+  function adoptSvg(svgText) {
+    // Mermaid label HTML (<br> inside <p>) is not well-formed XML, so an
+    // XML parser rejects the SVG. Parse it as HTML in a detached node;
+    // scripts inserted that way do not run.
+    var holder = document.createElement('div');
+    holder.innerHTML = svgText;
+    var svg = holder.querySelector('svg');
+    if (!svg) return null;
+    svg.querySelectorAll('script').forEach(function (node) { node.remove(); });
+    var elements = svg.querySelectorAll('*');
+    var all = [svg];
+    for (var i = 0; i < elements.length; i++) all.push(elements[i]);
+    all.forEach(function (node) {
+      for (var a = node.attributes.length - 1; a >= 0; a--) {
+        var attr = node.attributes[a];
+        var name = attr.name;
+        var value = attr.value || '';
+        if (/^on/i.test(name) || ((name === 'href' || name === 'xlink:href') && /^\s*javascript:/i.test(value))) {
+          node.removeAttribute(name);
+        }
+      }
+    });
+    return svg;
+  }
+
+  function showDiagramError(figure) {
+    figure.classList.add('gr-mermaid-error');
+    figure.classList.remove('gr-mermaid-ready');
+    figure.setAttribute('aria-busy', 'false');
+    var msg = document.createElement('p');
+    msg.className = 'gr-mermaid-msg';
+    msg.textContent = 'This diagram could not be drawn.';
+    figure.replaceChildren(msg);
+  }
+
+  function renderMermaid(root) {
+    if (!root || !root.querySelector) return Promise.resolve();
+    var figures = root.querySelectorAll('figure.gr-mermaid');
+    if (!figures.length) return Promise.resolve();
+    var generation = ++mermaidGeneration;
+    var pending = Array.prototype.slice.call(figures);
+    mermaidChain = mermaidChain.then(function () {
+      if (generation !== mermaidGeneration) return;
+      return loadMermaid().then(function (api) {
+        if (generation !== mermaidGeneration) return;
+        var dark = document.documentElement.classList.contains('dark');
+        api.initialize({
+          startOnLoad: false,
+          securityLevel: 'antiscript',
+          suppressErrorRendering: true,
+          theme: dark ? 'dark' : 'neutral',
+          fontFamily: 'Source Sans 3, Segoe UI, sans-serif',
+          flowchart: { htmlLabels: true, useMaxWidth: false },
+          sequence: { useMaxWidth: false }
+        });
+        var step = Promise.resolve();
+        pending.forEach(function (figure) {
+          step = step.then(function () {
+            if (generation !== mermaidGeneration || !figure.isConnected) return;
+            var source = diagramSource(figure);
+            if (!source || !source.trim()) {
+              showDiagramError(figure);
+              return;
+            }
+            var id = 'grmd' + (++mermaidSeq);
+            return api.render(id, source).then(function (result) {
+              if (generation !== mermaidGeneration || !figure.isConnected) return;
+              var node = adoptSvg(result && result.svg);
+              if (!node) {
+                showDiagramError(figure);
+                return;
+              }
+              figure.classList.add('gr-mermaid-ready');
+              figure.classList.remove('gr-mermaid-error');
+              figure.setAttribute('aria-busy', 'false');
+              figure.replaceChildren(node);
+            }).catch(function () {
+              if (generation !== mermaidGeneration || !figure.isConnected) return;
+              showDiagramError(figure);
+            });
+          });
+        });
+        return step;
+      }).catch(function () {
+        if (generation !== mermaidGeneration) return;
+        pending.forEach(function (figure) {
+          if (figure.isConnected) showDiagramError(figure);
+        });
+      });
+    });
+    return mermaidChain;
   }
 
   function decorateAnchors(article, opts) {
@@ -461,6 +607,7 @@
     escapeHtml: escapeHtml,
     slugify: slugify,
     render: render,
+    renderMermaid: renderMermaid,
     autoLinkUCs: autoLinkUCs,
     decorateAnchors: decorateAnchors,
     buildTOC: buildTOC,

@@ -301,7 +301,7 @@ flowchart LR
 
     subgraph "Storage Source Plane (cat-6)"
         NETAPP[NetApp ONTAP<br/>EMS + REST + AIQ-UM]
-        DELLP[Dell PowerStore /<br/>Unity / PowerScale (Isilon)]
+        DELLP["Dell PowerStore /<br/>Unity / PowerScale (Isilon)"]
         PURE[Pure FlashArray / FlashBlade<br/>Pure1 telemetry]
         CEPH[Ceph + RADOSGW]
         OBJ[Object: S3 + StorageGRID +<br/>ECS + Scality + MinIO]
