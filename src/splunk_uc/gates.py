@@ -70,25 +70,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "
             """,
         ),
-        Gate(
-            "Version consistency",
-            r"""
-            VER=$(cat VERSION | tr -d '[:space:]')
-            CL_VER=$(grep -m1 -E '^## \[[0-9]' CHANGELOG.md | sed 's/## \[\(.*\)\].*/\1/')
-            echo "VERSION file: $VER"
-            echo "CHANGELOG top (released): $CL_VER"
-            FAIL=0
-            if [ -z "$CL_VER" ]; then
-              echo "::error::CHANGELOG.md has no numbered release heading (e.g. '## [6.0]')."
-              FAIL=1
-            fi
-            if [ "$VER" != "$CL_VER" ]; then
-              echo "::error::VERSION ($VER) does not match CHANGELOG top entry ($CL_VER)"
-              FAIL=1
-            fi
-            exit $FAIL
-            """,
-        ),
+        Gate("Version consistency", r"python3 -m splunk_uc prepare-release --check"),
     ),
     "content": (
         Gate(
@@ -236,6 +218,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "Audit — api/v1 recommender + equipment indexes are non-empty",
             r"python3 tools/audits/api_surface_nonempty.py dist",
         ),
+        Gate("Metrics history snapshot", r"python3 scripts/snapshot_metrics.py --check"),
         Gate(
             "Audit — URL freeze",
             r"""

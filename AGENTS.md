@@ -148,7 +148,7 @@ Every gate is listed once, in `GATES` in [`src/splunk_uc/gates.py`](src/splunk_u
 - UC text-quality blockers (`python -m splunk_uc audit-text-quality --files … --check --max-blocker 0` on the changed use cases; the full-catalogue count is a nightly report)
 - Equipment model tags (`python -m splunk_uc audit-equipment-models --check`)
 - Build freshness (regenerate and diff)
-- Version consistency (`VERSION` ↔ top `CHANGELOG.md` heading; the build renders the release notes from `CHANGELOG.md`)
+- Version consistency (`prepare-release --check`: `VERSION` ↔ newest `CHANGELOG.md` heading, `CITATION.cff`, `openapi.yaml`, `regulations.html`; the build renders the release notes from `CHANGELOG.md`)
 - License inventory (`python3 -m splunk_uc audit-license-inventory --check`)
 - Metrics history snapshot (`scripts/snapshot_metrics.py --check` — fails when `VERSION` is bumped without a matching `data/metrics-history/<VERSION>.json`)
 - Metrics shape (`dist/metrics.json` validates against `schemas/v2/metrics.schema.json` on every reproducible build)

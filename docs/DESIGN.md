@@ -470,14 +470,16 @@ Both are generated from `catalog.json`. Neither is hand-authored.
 
 ## 10. Release management
 
-### 10.1 Version triple
+### 10.1 Version consistency
 
-The single source of truth for the current version is the file [`VERSION`](../VERSION). Two locations must agree:
+The single source of truth for the current version is the file [`VERSION`](../VERSION) (single-line semver: `X.Y.Z`). These must agree with it:
 
-1. The `VERSION` file (single-line semver: `X.Y.Z`).
-2. The top header in [`CHANGELOG.md`](../CHANGELOG.md) (`## [X.Y.Z] - YYYY-MM-DD`).
+1. The newest numbered header in [`CHANGELOG.md`](../CHANGELOG.md) (`## [X.Y.Z] - YYYY-MM-DD`).
+2. Both `version` fields in [`CITATION.cff`](../CITATION.cff).
+3. `info.version` in [`openapi.yaml`](../openapi.yaml).
+4. The `Catalogue X.Y.Z` footer of [`regulations.html`](../regulations.html).
 
-The site's release notes are built from `CHANGELOG.md` (§6.5). The `Version consistency` gate in [`src/splunk_uc/gates.py`](../src/splunk_uc/gates.py) enforces the pair.
+`python -m splunk_uc prepare-release --version X.Y.Z` writes items 2–4 and `VERSION`; `prepare-release --check` is the `Version consistency` gate in [`src/splunk_uc/gates.py`](../src/splunk_uc/gates.py). The site's release notes are built from `CHANGELOG.md` (§6.5).
 
 ### 10.2 Versioning rules
 

@@ -1,10 +1,9 @@
 """Hermetic coverage suite for ``splunk_uc.tools.prepare_release``.
 
 The release-prep CLI is the gate that pins ``VERSION`` ↔ ``CHANGELOG.md``
-↔ ``index.html`` ↔ ``CITATION.cff`` ↔ ``openapi.yaml`` consistency.
-It is invoked from ``Makefile`` and the GitHub Actions release workflow,
-so a regression here can ship a release with one of the five files
-pointing at the wrong version.
+↔ ``CITATION.cff`` ↔ ``openapi.yaml`` ↔ ``regulations.html``. It runs as
+the ``Version consistency`` lint gate, so a regression here can ship a
+release with one of the files pointing at the wrong version.
 
 Module-level constants point at the live repo files; every test
 monkeypatches them onto tmp_path copies so the suite stays hermetic.
@@ -22,28 +21,29 @@ from splunk_uc.tools import prepare_release as pr
 
 @pytest.fixture
 def fake_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathlib.Path:
-    """Stage a fake repo root with all five tracked files at version 7.4.0."""
+    """Stage a fake repo root with every versioned file at 7.4.0."""
     (tmp_path / "VERSION").write_text("7.4.0\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text(
         "# Changelog\n\n## [7.4.0] - 2026-05-20\n\nRelease body.\n",
         encoding="utf-8",
     )
     (tmp_path / "CITATION.cff").write_text(
-        'cff-version: "1.2.0"\ntitle: "Splunk UC"\nversion: "7.4.0"\n',
+        'cff-version: "1.2.0"\ntitle: "Splunk UC"\nversion: "7.4.0"\n'
+        'date-released: "2026-05-20"\npreferred-citation:\n  version: "7.4.0"\n',
         encoding="utf-8",
     )
     (tmp_path / "openapi.yaml").write_text(
         'openapi: 3.0.3\ninfo:\n  title: x\n  version: "7.4.0"\n',
         encoding="utf-8",
     )
-    (tmp_path / "index.html").write_text(
-        "<html><body>v7.4.0 release notes</body></html>",
+    (tmp_path / "regulations.html").write_text(
+        "<footer><span>Catalogue 7.4.0</span></footer>",
         encoding="utf-8",
     )
     monkeypatch.setattr(pr, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(pr, "VERSION_FILE", tmp_path / "VERSION")
     monkeypatch.setattr(pr, "CHANGELOG", tmp_path / "CHANGELOG.md")
-    monkeypatch.setattr(pr, "INDEX_HTML", tmp_path / "index.html")
+    monkeypatch.setattr(pr, "REGULATIONS_HTML", tmp_path / "regulations.html")
     monkeypatch.setattr(pr, "CITATION", tmp_path / "CITATION.cff")
     monkeypatch.setattr(pr, "OPENAPI", tmp_path / "openapi.yaml")
     return tmp_path
@@ -63,12 +63,16 @@ class TestCheckChangelog:
         assert err is not None
         assert "missing ## [9.9.9]" in err
 
-    def test_special_chars_in_version_are_escaped(
-        self, fake_repo: pathlib.Path
-    ) -> None:
+    def test_returns_error_when_header_is_not_the_newest(self, fake_repo: pathlib.Path) -> None:
         (fake_repo / "CHANGELOG.md").write_text(
-            "## [7.4.0-rc.1] - 2026-05-20\n", encoding="utf-8"
+            "## [Unreleased]\n\n## [7.5.0] - 2026-06-01\n\n## [7.4.0] - 2026-05-20\n",
+            encoding="utf-8",
         )
+        assert pr.check_changelog("7.4.0") is not None
+        assert pr.check_changelog("7.5.0") is None
+
+    def test_special_chars_in_version_are_escaped(self, fake_repo: pathlib.Path) -> None:
+        (fake_repo / "CHANGELOG.md").write_text("## [7.4.0-rc.1] - 2026-05-20\n", encoding="utf-8")
         assert pr.check_changelog("7.4.0-rc.1") is None
         assert pr.check_changelog("7.4.0") is not None
 
@@ -102,30 +106,23 @@ class TestCheckOpenapi:
         assert pr.check_openapi("7.4.0") is None
 
 
-class TestCheckIndexHtml:
-    @pytest.mark.parametrize(
-        "marker_text",
-        [
-            "<div>v7.4.0</div>",
-            "<p>Version 7.4.0 release notes</p>",
-            "## [7.4.0] - released",
-        ],
-    )
-    def test_returns_none_for_any_supported_marker(
-        self, fake_repo: pathlib.Path, marker_text: str
-    ) -> None:
-        (fake_repo / "index.html").write_text(marker_text, encoding="utf-8")
-        assert pr.check_index_html("7.4.0") is None
-
-    def test_returns_error_when_no_marker_present(
-        self, fake_repo: pathlib.Path
-    ) -> None:
-        (fake_repo / "index.html").write_text(
-            "<html>nothing here</html>", encoding="utf-8"
+class TestCheckCitationEveryField:
+    def test_returns_error_when_one_field_lags(self, fake_repo: pathlib.Path) -> None:
+        text = (fake_repo / "CITATION.cff").read_text(encoding="utf-8")
+        (fake_repo / "CITATION.cff").write_text(
+            text.replace('  version: "7.4.0"', '  version: "7.3.0"'), encoding="utf-8"
         )
-        err = pr.check_index_html("7.4.0")
+        assert pr.check_citation("7.4.0") is not None
+
+
+class TestCheckRegulationsHtml:
+    def test_returns_none_when_footer_matches(self, fake_repo: pathlib.Path) -> None:
+        assert pr.check_regulations_html("7.4.0") is None
+
+    def test_returns_error_when_footer_lags(self, fake_repo: pathlib.Path) -> None:
+        err = pr.check_regulations_html("9.9.9")
         assert err is not None
-        assert "no reference to version 7.4.0" in err
+        assert "Catalogue 9.9.9" in err
 
 
 class TestMain:
@@ -146,7 +143,7 @@ class TestMain:
         captured = capsys.readouterr()
         assert "Release check FAILED for version 9.9.9" in captured.err
         # All four file checks should have failed.
-        for token in ("CHANGELOG.md", "CITATION.cff", "openapi.yaml", "index.html"):
+        for token in ("CHANGELOG.md", "CITATION.cff", "openapi.yaml", "regulations.html"):
             assert token in captured.err
 
     def test_drift_without_check_flag_still_returns_0(
@@ -160,15 +157,32 @@ class TestMain:
         captured = capsys.readouterr()
         assert "Release check FAILED for version 9.9.9" in captured.err
 
-    def test_version_flag_writes_version_file(
+    def test_version_flag_writes_every_file(
         self, fake_repo: pathlib.Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        rc = pr.main(["--version", "8.0.0"])
+        rc = pr.main(["--version", "8.0.0", "--date", "2026-12-18"])
         assert rc == 0
         assert (fake_repo / "VERSION").read_text(encoding="utf-8") == "8.0.0\n"
+        citation = (fake_repo / "CITATION.cff").read_text(encoding="utf-8")
+        assert citation.count('version: "8.0.0"') == 2
+        assert 'date-released: "2026-12-18"' in citation
+        assert 'version: "8.0.0"' in (fake_repo / "openapi.yaml").read_text(encoding="utf-8")
+        assert "<span>Catalogue 8.0.0</span>" in (fake_repo / "regulations.html").read_text(
+            encoding="utf-8"
+        )
         out = capsys.readouterr().out
-        assert "VERSION set to 8.0.0" in out
-        assert "must be updated manually" in out
+        assert "Version set to 8.0.0" in out
+        assert "## [8.0.0] - 2026-12-18" in out
+
+    def test_version_flag_skips_the_rename_hint_once_the_heading_exists(
+        self, fake_repo: pathlib.Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert pr.main(["--version", "7.4.0", "--date", "2026-12-18"]) == 0
+        assert "Rename" not in capsys.readouterr().out
+
+    def test_version_flag_defaults_the_date_to_today(self, fake_repo: pathlib.Path) -> None:
+        assert pr.main(["--version", "8.0.1"]) == 0
+        assert "date-released:" in (fake_repo / "CITATION.cff").read_text(encoding="utf-8")
 
     def test_help_text_does_not_crash_when_docstring_blank(
         self,

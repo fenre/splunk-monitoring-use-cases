@@ -144,7 +144,7 @@ The following are **domain-agnostic** and work unchanged in any fork:
 - The virtualised list in `index.html`.
 - The `api/cat-N.json` + `llms*.txt` output.
 - The CI audits: `audit_uc_ids.py`, `audit_uc_structure.py`, `audit_non_technical_sync.py`, `audit_links.py`, `audit_catalog_schema.py`.
-- The version triple (`VERSION` + `CHANGELOG.md` + `index.html` release notes) and its CI gate.
+- The version check (`VERSION` + `CHANGELOG.md`, via `prepare-release --check`) and its CI gate.
 - The release-notes regeneration from CHANGELOG.
 
 ---

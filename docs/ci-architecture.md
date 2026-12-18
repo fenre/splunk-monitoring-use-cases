@@ -124,7 +124,7 @@ Each job runs its group in one step:
 
 | Job | Step | Group |
 |---|---|---|
-| `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version triple |
+| `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
 | `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, mapping ledger, evidence signatures |
 | `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, URL freeze, Splunk Cloud compatibility, version matrix |
 | `frontend` | Frontend gates | `frontend`: non-technical view syntax, recommender and scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |

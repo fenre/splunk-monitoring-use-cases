@@ -1,22 +1,21 @@
-"""Release preparation -- validate or update version references across synced files.
+"""Release preparation -- set or check the version in every file that carries it.
 
-P6 (scripts taxonomy, 2026-05-10) relocated this driver from
-scripts/prepare_release.py to src/splunk_uc/tools/prepare_release.py.
-parents[3] resolves: prepare_release.py -> tools/ -> splunk_uc/ ->
-src/ -> repo root. The legacy ``parent.parent`` chain assumed depth
-one and is now wrong by two levels. The legacy shim re-exports
-``main`` so any direct CLI invocation still works during the soak
-period.
+``VERSION`` is the single source of truth. A release also needs the
+matching ``## [X.Y.Z]`` heading in ``CHANGELOG.md`` (written by hand; the
+site's release notes are built from it), and the version in
+``CITATION.cff``, ``openapi.yaml`` and the footer of ``regulations.html``,
+which ``--version`` writes.
 
 Usage::
 
-    python -m splunk_uc prepare-release --check          # CI mode: exit 1 on drift
-    python -m splunk_uc prepare-release --version 7.4    # Update VERSION to 7.4
+    python -m splunk_uc prepare-release --check            # exit 1 on drift (CI gate)
+    python -m splunk_uc prepare-release --version 9.0.0    # write the version everywhere
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import pathlib
 import re
 import sys
@@ -25,9 +24,14 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 VERSION_FILE = PROJECT_ROOT / "VERSION"
 CHANGELOG = PROJECT_ROOT / "CHANGELOG.md"
-INDEX_HTML = PROJECT_ROOT / "index.html"
 CITATION = PROJECT_ROOT / "CITATION.cff"
 OPENAPI = PROJECT_ROOT / "openapi.yaml"
+REGULATIONS_HTML = PROJECT_ROOT / "regulations.html"
+
+_CITATION_VERSION = re.compile(r'^(\s*version: )"[^"]*"', re.MULTILINE)
+_CITATION_DATE = re.compile(r'^(date-released: )"[^"]*"', re.MULTILINE)
+_OPENAPI_VERSION = re.compile(r'^(  version: )"[^"]*"', re.MULTILINE)
+_REGULATIONS_LABEL = re.compile(r"<span>Catalogue [0-9][^<]*</span>")
 
 
 def read_version() -> str:
@@ -36,41 +40,54 @@ def read_version() -> str:
 
 
 def check_changelog(version: str) -> str | None:
-    """Return an error message if the changelog header for ``version`` is missing."""
+    """Return an error message unless the newest numbered CHANGELOG heading is ``version``."""
     text = CHANGELOG.read_text(encoding="utf-8")
-    pattern = rf"^## \[{re.escape(version)}\]"
-    if not re.search(pattern, text, re.MULTILINE):
-        return f"CHANGELOG.md: missing ## [{version}] header"
+    top = re.search(r"^## \[(\d[^\]]*)\]", text, re.MULTILINE)
+    if top is None or top.group(1) != version:
+        return f"CHANGELOG.md: missing ## [{version}] header as the newest release"
     return None
 
 
 def check_citation(version: str) -> str | None:
-    """Return an error message if ``CITATION.cff`` does not pin ``version``."""
+    """Return an error message unless every ``version:`` in ``CITATION.cff`` is ``version``."""
     text = CITATION.read_text(encoding="utf-8")
-    if f'version: "{version}"' not in text:
+    found = re.findall(r'^\s*version: "([^"]*)"', text, re.MULTILINE)
+    if not found or any(v != version for v in found):
         return f"CITATION.cff: version field does not match {version}"
     return None
 
 
 def check_openapi(version: str) -> str | None:
     """Return an error message if ``openapi.yaml`` ``info.version`` does not start with ``version``."""
-    text = OPENAPI.read_text(encoding="utf-8")
-    expected = f'version: "{version}'
-    if expected not in text:
+    if f'version: "{version}' not in OPENAPI.read_text(encoding="utf-8"):
         return f"openapi.yaml: info.version does not start with {version}"
     return None
 
 
-def check_index_html(version: str) -> str | None:
-    """Return an error message if ``index.html`` carries no recognisable ``version`` marker."""
-    text = INDEX_HTML.read_text(encoding="utf-8")
-    if (
-        f"v{version}" not in text
-        and f"Version {version}" not in text
-        and f"[{version}]" not in text
-    ):
-        return f"index.html: no reference to version {version} in release notes"
+def check_regulations_html(version: str) -> str | None:
+    """Return an error message if the ``regulations.html`` footer shows another version."""
+    if f"<span>Catalogue {version}</span>" not in REGULATIONS_HTML.read_text(encoding="utf-8"):
+        return f"regulations.html: footer does not show Catalogue {version}"
     return None
+
+
+def write_version(version: str, *, released: str) -> None:
+    """Write ``version`` to VERSION, CITATION.cff, openapi.yaml and regulations.html."""
+    VERSION_FILE.write_text(version + "\n", encoding="utf-8")
+    citation = CITATION.read_text(encoding="utf-8")
+    citation = _CITATION_VERSION.sub(rf'\g<1>"{version}"', citation)
+    citation = _CITATION_DATE.sub(rf'\g<1>"{released}"', citation)
+    CITATION.write_text(citation, encoding="utf-8")
+    OPENAPI.write_text(
+        _OPENAPI_VERSION.sub(rf'\g<1>"{version}"', OPENAPI.read_text(encoding="utf-8"), count=1),
+        encoding="utf-8",
+    )
+    REGULATIONS_HTML.write_text(
+        _REGULATIONS_LABEL.sub(
+            f"<span>Catalogue {version}</span>", REGULATIONS_HTML.read_text(encoding="utf-8")
+        ),
+        encoding="utf-8",
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,35 +97,41 @@ def main(argv: list[str] | None = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--check", action="store_true", help="Check mode — exit 1 on drift")
-    parser.add_argument("--version", type=str, help="Set all files to this version")
+    parser.add_argument("--version", type=str, help="Write this version to every file")
+    parser.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="Release date for CITATION.cff (YYYY-MM-DD; default: today, UTC)",
+    )
     args = parser.parse_args(argv)
 
     if args.version:
-        VERSION_FILE.write_text(args.version + "\n", encoding="utf-8")
-        print(f"VERSION set to {args.version}")
+        released = args.date or _dt.datetime.now(_dt.UTC).date().isoformat()
+        write_version(args.version, released=released)
         print(
-            "NOTE: CHANGELOG.md, index.html, CITATION.cff, and openapi.yaml must be updated manually."
+            f"Version set to {args.version} in VERSION, CITATION.cff, openapi.yaml and regulations.html."
         )
+        if check_changelog(args.version):
+            print(
+                f"Rename the CHANGELOG.md [Unreleased] heading to ## [{args.version}] - {released}."
+            )
         return 0
 
     version = read_version()
-    checks: list[str | None] = [
+    checks = [
         check_changelog(version),
         check_citation(version),
         check_openapi(version),
-        check_index_html(version),
+        check_regulations_html(version),
     ]
-
     errors = [c for c in checks if c is not None]
-
     if errors:
         print(f"Release check FAILED for version {version}:", file=sys.stderr)
         for e in errors:
             print(f"  {e}", file=sys.stderr)
-        if args.check:
-            return 1
-    else:
-        print(f"Release check PASSED: all files reference version {version}.")
+        return 1 if args.check else 0
+    print(f"Release check PASSED: all files reference version {version}.")
     return 0
 
 

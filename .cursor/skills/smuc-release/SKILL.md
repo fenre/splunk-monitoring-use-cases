@@ -9,9 +9,11 @@ description: >-
 
 # SMUC Release
 
-`VERSION` is the single source of truth. CI enforces the pair
-`VERSION` ↔ top `CHANGELOG.md` heading. The build renders the site's
-release notes from `CHANGELOG.md`.
+`VERSION` is the single source of truth. `python -m splunk_uc
+prepare-release --check` is the CI gate: the newest `CHANGELOG.md`
+heading, `CITATION.cff`, `openapi.yaml` and the `regulations.html`
+footer must match `VERSION`. The build renders the site's release notes
+from `CHANGELOG.md`.
 
 ## Hard rule
 
@@ -26,21 +28,18 @@ Maintainer-only: `VERSION`. Subagents may append under
 ```
 Task progress:
 - [ ] 1. Confirm version with user
-- [ ] 2. Move Unreleased → ## [X.Y.Z] - YYYY-MM-DD
-- [ ] 3. Write VERSION
+- [ ] 2. Move Unreleased → ## [X.Y.Z] - YYYY-MM-DD (keep an empty ## [Unreleased])
+- [ ] 3. prepare-release --version X.Y.Z
 - [ ] 4. make build && make snapshot-metrics
-- [ ] 5. generate-id-ledger --record-revisions when cutting (release.yml path)
-- [ ] 6. Verify VERSION matches the top CHANGELOG heading
+- [ ] 5. prepare-release --check
+- [ ] 6. Tag vX.Y.Z (release.yml records the id-ledger revisions)
 ```
 
 ```bash
-# after VERSION + CHANGELOG updated:
-test "$(cat VERSION)" = "$(grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' VERSION)"
-# top changelog heading must match VERSION
-head -n 40 CHANGELOG.md | head -20
-
+PYTHONPATH=src python3 -m splunk_uc prepare-release --version X.Y.Z  # VERSION, CITATION.cff, openapi.yaml, regulations.html
 make build
 make snapshot-metrics   # writes data/metrics-history/<VERSION>.json
+PYTHONPATH=src python3 -m splunk_uc prepare-release --check
 # optional:
 make stewardship-digest
 ```
