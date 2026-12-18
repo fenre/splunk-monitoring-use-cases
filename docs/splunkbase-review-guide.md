@@ -7,9 +7,8 @@
 > **What this is**. A concise rubric for reviewing the Splunkbase-app
 > mappings that `python3 -m splunk_uc generate-splunkbase-mappings` proposes for
 > every UC. SME sign-off is the gate that flips a proposed mapping
-> from "machine-drafted" to "human-verified" and unlocks the recommender
-> app's per-card "Required Splunkbase apps" UI from a hedged "Splunkbase
-> mapping pending" state to confident install guidance.
+> from "machine-drafted" to "human-verified" in the published
+> `splunkbaseApps[]` data.
 
 ---
 
@@ -97,7 +96,7 @@ project.
 `data/provenance/splunkbase-mappings-signoffs.json` is ingested by
 `python -m splunk_uc generate-mapping-ledger` (impl. `src/splunk_uc/generators/mapping_ledger.py`) and covered by the Sigstore
 attestation on `data/provenance/mapping-ledger.json`. Auditors verifying
-the recommender's install guidance can therefore prove that every
+the published Splunkbase mappings can therefore prove that every
 machine-proposed mapping was reviewed by a named SME before the v9.0
 release. See [`docs/architecture.md`](architecture.md) for the broader
 provenance story.

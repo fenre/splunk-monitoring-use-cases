@@ -77,7 +77,7 @@ Every endpoint lives under `/api/v1/`. Five endpoint families:
 - `recommender/sourcetype-index.json` — sourcetype → UC reverse index.
 - `recommender/cim-index.json` — CIM model → UC reverse index.
 - `recommender/app-index.json` — app/TA → UC reverse index.
-- `recommender/uc-thin.json` — minimal UC records used for in-Splunk recommender matching.
+- `recommender/uc-thin.json` — minimal UC records for matching against your own sourcetypes, CIM models and apps.
 - `recommender/splunkbase-index.json` — Splunkbase id → UC reverse index.
 
 ### Equipment
@@ -164,5 +164,3 @@ Read [API Versioning](api-versioning.md) for the full policy.
   output of `make build`.
 - [`AGENTS-EXAMPLES.md`](../AGENTS-EXAMPLES.md) — copy-paste recipes
   for AI agents consuming the API.
-- [Recommender App](recommender-app.md) — the Splunk app that consumes
-  the recommender endpoints.

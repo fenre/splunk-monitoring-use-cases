@@ -159,14 +159,6 @@ register(
 )
 register(
     Verb(
-        name="audit-dashboard-spl",
-        module="audits.dashboard_spl",
-        help="Audit Simple XML dashboard SPL queries for token expansion + REST validity.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-cim-spl-alignment",
         module="audits.cim_spl_alignment",
         help="Detect drift between declared CIM Models and the data models invoked in CIM SPL.",
@@ -705,14 +697,6 @@ register(
         name="generate-story-payload",
         module="generators.story_payload",
         help="Regenerate api/v1/compliance/story/* (per-regulation buyer/auditor/implementer story).",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-recommender-app",
-        module="generators.recommender_app",
-        help="Regenerate splunk-apps/splunk-uc-recommender/ (single-artefact Cloud-safe Splunk app).",
         category="generators",
     )
 )

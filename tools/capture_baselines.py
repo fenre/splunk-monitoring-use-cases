@@ -189,7 +189,6 @@ def capture(*, run_build: bool, version: str | None) -> dict[str, object]:
         "use-cases": _du_kb(REPO_ROOT / "use-cases"),
         "data": _du_kb(REPO_ROOT / "data"),
         "schemas": _du_kb(REPO_ROOT / "schemas"),
-        "splunk-apps": _du_kb(REPO_ROOT / "splunk-apps"),
     }
 
     timing: dict[str, object] = {

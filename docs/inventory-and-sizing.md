@@ -100,8 +100,5 @@ backend to track what you selected.
   the equipment registry.
 - [Site User Guide](site-user-guide.md) — for the rest of the
   catalogue's UX.
-- [Recommender App](recommender-app.md) — the same idea pushed
-  *inside* Splunk: the recommender app scans your indexes and CIM
-  models, and recommends UCs based on what's actually flowing in.
 - [Build Artefacts Reference](build-artefacts-reference.md) — for what
   the build emits.

@@ -601,10 +601,6 @@ def _vendored_subject(rel_path: str) -> str:
             "Mermaid 11.12.2 diagram renderer vendored for the "
             "documentation reader (assets/mermaid/mermaid.min.js)."
         ),
-        "splunk-apps/splunk-uc-recommender/LICENSE": (
-            "splunk-uc-recommender Splunk app vendored verbatim under "
-            "splunk-apps/. Built and packaged separately from the catalogue."
-        ),
     }
     if rel_path in curated:
         return curated[rel_path]

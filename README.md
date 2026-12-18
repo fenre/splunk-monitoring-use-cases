@@ -228,26 +228,6 @@ and `data/crosswalks/`.
 
 ---
 
-## Splunk App
-
-Every release ships one Splunk app built from `catalog.json`:
-
-| Pack | File | Contents | Cloud-safe? |
-|------|------|----------|-------------|
-| UC Recommender | `splunk-uc-recommender-<ver>.spl` | Scans local sourcetypes / indexes / CIM acceleration / apps and recommends matching UCs. **Bundles every tier-1 compliance UC** (GDPR, HIPAA, PCI-DSS, NIS2, ISO 27001, NIST CSF, NIST 800-53, DORA, CMMC, SOC 2, SOX ITGC, UK GDPR) as **disabled** saved searches with a filterable Compliance view, plus **hybrid implementation tracking** (saved-search fingerprinting + inventory signals + manual override) and **Splunkbase install guidance** as of v9.0. The 12 per-regulation companion packs and the helper TA were folded into this single app. | Yes |
-
-Its saved searches are **disabled by default** and it passes AppInspect cloud vetting. Operator + developer docs for the recommender live at [docs/recommender-app.md](docs/recommender-app.md).
-
-Build the app locally:
-
-```bash
-make build                                   # full site + catalog outputs under dist/
-python3 -m splunk_uc generate-recommender-app  # regenerate recommender
-scripts/package_splunk_apps.sh dist/         # ships the recommender as a single .spl
-```
-
----
-
 ## Hosting on GitHub Pages
 
 The dashboard runs as a static site with no server-side dependencies:
@@ -304,7 +284,6 @@ If you use this catalog in research or production, please cite it — metadata i
 | [Catalog Schema](docs/catalog-schema.md) | catalog.json structure and scripting examples |
 | [GitHub Pages Setup](docs/github-pages-setup.md) | Step-by-step hosting instructions |
 | [Splunk Apps Comparison](docs/splunk-apps-use-cases-comparison.md) | How this repo relates to IT Essentials, ITSI content packs, and ESCU |
-| [Splunk UC Recommender app](docs/recommender-app.md) | Operator + developer guide for `splunk-uc-recommender` — scans your environment and previews matching UCs from this catalogue |
 | [Product Design](docs/DESIGN.md) | Full product design document describing architecture and replication targets |
 | [Replication Guide](docs/replication-guide.md) | Step-by-step guide to porting the platform to another stack |
 | [Architecture Decisions](docs/adr/) | ADRs capturing static-site, catalog.json and transcript-log choices |

@@ -6,8 +6,8 @@ the catalogue is dense vs sparse.
 
 Audience: Splunk admins planning data onboarding, detection engineers
 deciding which CIM model to target, content authors picking the right
-model when writing a new UC, integrators consuming the recommender
-API.
+model when writing a new UC, integrators consuming the
+`recommender/cim-index.json` API.
 
 For the *concept* of CIM and OCSF / data-model acceleration (DMA), read
 [CIM, DMA, and OCSF](cim-and-data-models.md). For the per-UC field
@@ -91,20 +91,6 @@ Three ways:
 3. **API** — `GET /api/v1/recommender/cim-index.json` returns the
    reverse index (CIM model → UC list) directly.
 
-## Recommender app
-
-The [Splunk UC Recommender](recommender-app.md) consumes
-`api/v1/recommender/cim-index.json` as its primary source of truth for
-"what CIM models are flowing in your Splunk?" and matches them to UCs
-in the catalogue. It will:
-
-1. Scan your local CIM-accelerated data models (via tstats).
-2. Build a **detected CIM model list** for your environment.
-3. Match it against this index and surface the highest-scoring UCs.
-
-This is often the fastest way to discover *which catalogue UCs your
-environment can run today*.
-
 ## Data-model acceleration (DMA) hints
 
 For UCs that benefit from a CIM-accelerated query, the per-UC sidecar
@@ -145,7 +131,7 @@ domain-specific guides under [`docs/guides/`](guides/).
   the primary signal. List the model that drives the detection.
 - **Ignoring sub-models** — if your detection genuinely targets
   `Endpoint.Processes`, tag it that way rather than the broader
-  `Endpoint`. Sub-models give the recommender finer reach.
+  `Endpoint`. Sub-models make the CIM index more precise.
 
 ## Future direction: OCSF
 
@@ -163,7 +149,6 @@ UC sidecars and this inventory will track.
   CIM column in the detail panel.
 - [API Docs page](api-docs-guide.md) — for `recommender/cim-index.json`
   and the rest of the API surface.
-- [Recommender App](recommender-app.md) — for the in-Splunk consumer.
 - [Use Case Field Reference](use-case-fields.md) — for the per-UC
   authoring contract.
 - [Implementation Guide](implementation-guide.md) — for `props.conf`

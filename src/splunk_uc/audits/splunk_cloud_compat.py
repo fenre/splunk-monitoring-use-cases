@@ -1,30 +1,21 @@
 #!/usr/bin/env python3
-"""Audit SPL and content packs for Splunk Cloud (Victoria / Classic) compatibility.
+"""Audit catalog SPL for Splunk Cloud (Victoria / Classic) compatibility.
 
-The audit surfaces patterns known to fail `splunk-appinspect --mode=pre-cert`
-or Splunk Cloud vetting:
-
-1.  **SPL-level** patterns scanned across every UC ``q`` / ``qs`` field in
-    ``catalog.json``. These are usually warnings; SPL can often be
-    rewritten, but sometimes represents an intentional on-prem pattern.
-
-2.  **Pack-level** patterns scanned across every ``.conf`` / manifest file
-    in ``splunk-apps/``. These are hard failures for Splunk Cloud — custom search
-    commands, modular inputs, REST endpoints, and bundled binaries are not
-    permitted in the ``cloudvet`` gate.
+The audit scans every UC ``q`` / ``qs`` field in ``catalog.json`` for
+patterns known to fail Splunk Cloud vetting. Most are warnings; SPL can
+often be rewritten, but sometimes represents an intentional on-prem
+pattern.
 
 Exit status
 -----------
-- 0 — no issues at any level
-- 0 — SPL warnings only (unless ``--strict``)
-- 1 — pack-level incompatibility detected, or ``--strict`` + any warning
+- 0 — no fail-level findings (warnings allowed unless ``--strict``)
+- 1 — a fail-level finding, or ``--strict`` + any warning
 - 2 — unexpected error
 
 Output
 ------
-Always writes ``docs/splunk-cloud-compat.md`` with tables per category and
-per pack. CI can also upload ``test-results/splunk-cloud-compat.json`` as a
-machine-readable artefact.
+Always writes ``docs/splunk-cloud-compat.md``. CI can also upload
+``test-results/splunk-cloud-compat.json`` as a machine-readable artefact.
 """
 
 from __future__ import annotations
@@ -54,7 +45,6 @@ def _resolve_catalog_path() -> Path | None:
     return None
 
 
-APP_DIRS = (REPO_ROOT / "splunk-apps",)
 DOC_OUT = REPO_ROOT / "docs" / "splunk-cloud-compat.md"
 JSON_OUT = REPO_ROOT / "test-results" / "splunk-cloud-compat.json"
 
@@ -150,85 +140,6 @@ SPL_RULES: list[SplRule] = [
 ]
 
 
-# --------------------------------------------------------------------- pack rules
-@dataclass(frozen=True)
-class PackRule:
-    id: str
-    severity: str  # "fail" | "warn"
-    filename_glob: str  # glob pattern the rule applies to
-    pattern: re.Pattern[str]
-    description: str
-    remediation: str
-
-
-PACK_RULES: list[PackRule] = [
-    PackRule(
-        id="CLOUD-PACK-001",
-        severity="fail",
-        filename_glob="**/commands.conf",
-        pattern=re.compile(r"^\s*\[[^\]]+\]", re.MULTILINE),
-        description="Custom search commands are not permitted in Splunk Cloud.",
-        remediation="Remove commands.conf or refactor logic into SPL macros / saved searches.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-002",
-        severity="fail",
-        filename_glob="**/restmap.conf",
-        pattern=re.compile(r"^\s*\[[^\]]+\]", re.MULTILINE),
-        description="Custom REST endpoints are not permitted in Splunk Cloud.",
-        remediation="Remove restmap.conf; drive automation from saved searches + alert actions.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-003",
-        severity="fail",
-        filename_glob="**/web.conf",
-        pattern=re.compile(r"^\s*\[expose:[^\]]+\]", re.MULTILINE),
-        description="`[expose:*]` stanzas in web.conf expose custom handlers; Cloud disallows.",
-        remediation="Remove the [expose:*] stanza.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-004",
-        severity="fail",
-        filename_glob="**/inputs.conf",
-        pattern=re.compile(r"^\s*\[script://", re.MULTILINE),
-        description="`[script://]` scripted inputs are disallowed in Cloud Classic and require ACS vetting in Victoria.",
-        remediation="Use Splunk Connect for Syslog / HEC / modular inputs shipped in vendor TAs.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-005",
-        severity="fail",
-        filename_glob="**/inputs.conf",
-        pattern=re.compile(r"^\s*\[monitor://.*/var/log/\s*\]", re.MULTILINE),
-        description="Absolute `/var/log/*` monitor stanzas imply local host access; not applicable in Cloud search head apps.",
-        remediation="Remove monitor://* stanzas from the TA meant to run on search heads.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-006",
-        severity="fail",
-        filename_glob="**/authentication.conf",
-        pattern=re.compile(r"^\s*\[authentication\]", re.MULTILINE),
-        description="authentication.conf changes require Splunk Cloud Support ticket, not app install.",
-        remediation="Remove authentication.conf.",
-    ),
-    PackRule(
-        id="CLOUD-PACK-007",
-        severity="fail",
-        filename_glob="**/*.conf",
-        pattern=re.compile(r"^\s*python\.version\s*=\s*python2", re.MULTILINE | re.IGNORECASE),
-        description="`python.version = python2` is not allowed; Cloud supports python3 only.",
-        remediation="Set `python.version = python3` (or remove the directive).",
-    ),
-    PackRule(
-        id="CLOUD-PACK-008",
-        severity="warn",
-        filename_glob="**/transforms.conf",
-        pattern=re.compile(r"^\s*external_cmd\s*=", re.MULTILINE),
-        description="External lookup commands require the external script to be allow-listed.",
-        remediation="Convert to CSV or KV Store lookup when possible.",
-    ),
-]
-
-
 # ---------------------------------------------------------------------- findings
 @dataclass
 class Finding:
@@ -277,39 +188,8 @@ def audit_spl() -> tuple[list[Finding], int]:
     return findings, total_ucs
 
 
-# ---------------------------------------------------------------------- pack scan
-def audit_packs() -> list[Finding]:
-    findings: list[Finding] = []
-    for root in APP_DIRS:
-        if not root.exists():
-            continue
-        for rule in PACK_RULES:
-            for path in sorted(root.glob(rule.filename_glob)):
-                if not path.is_file():
-                    continue
-                try:
-                    text = path.read_text("utf-8", errors="replace")
-                except Exception:
-                    continue
-                for m in rule.pattern.finditer(text):
-                    line_no = text.count("\n", 0, m.start()) + 1
-                    lines = text.splitlines()
-                    ctx = lines[line_no - 1].strip() if line_no - 1 < len(lines) else ""
-                    findings.append(
-                        Finding(
-                            rule_id=rule.id,
-                            severity=rule.severity,
-                            location=f"{path.relative_to(REPO_ROOT)}:{line_no}",
-                            context=ctx,
-                            message=rule.description,
-                            remediation=rule.remediation,
-                        )
-                    )
-    return findings
-
-
 # ---------------------------------------------------------------------- report
-def render_report(spl_findings: list[Finding], pack_findings: list[Finding], total_ucs: int) -> str:
+def render_report(spl_findings: list[Finding], total_ucs: int) -> str:
     def count_by_sev(findings: list[Finding]) -> dict[str, int]:
         out = {"fail": 0, "warn": 0, "info": 0}
         for f in findings:
@@ -317,7 +197,6 @@ def render_report(spl_findings: list[Finding], pack_findings: list[Finding], tot
         return out
 
     spl_by_sev = count_by_sev(spl_findings)
-    pack_by_sev = count_by_sev(pack_findings)
     uc_with_any = len({f.location.split(" ")[0] for f in spl_findings})
 
     lines = [
@@ -330,8 +209,6 @@ def render_report(spl_findings: list[Finding], pack_findings: list[Finding], tot
         f"- UCs audited: **{total_ucs:,}**",
         f"- UCs with at least one finding: **{uc_with_any}**  "
         f"(fail={spl_by_sev['fail']}, warn={spl_by_sev['warn']}, info={spl_by_sev['info']})",
-        f"- Pack-level findings: **{len(pack_findings)}**  "
-        f"(fail={pack_by_sev['fail']}, warn={pack_by_sev['warn']})",
         "",
         "## Severity legend",
         "",
@@ -343,49 +220,17 @@ def render_report(spl_findings: list[Finding], pack_findings: list[Finding], tot
         "",
         "## Rule catalog",
         "",
-        "### SPL rules",
-        "",
         "| Rule | Severity | Description |",
         "| ---- | -------- | ----------- |",
     ]
     for spl_rule in SPL_RULES:
         lines.append(f"| {spl_rule.id} | {spl_rule.severity} | {spl_rule.description} |")
-    lines.extend(
-        [
-            "",
-            "### Pack rules",
-            "",
-            "| Rule | Severity | Applies to | Description |",
-            "| ---- | -------- | ---------- | ----------- |",
-        ]
-    )
-    for pack_rule in PACK_RULES:
-        lines.append(
-            f"| {pack_rule.id} | {pack_rule.severity} "
-            f"| `{pack_rule.filename_glob}` | {pack_rule.description} |"
-        )
 
     def _fmt_ctx(s: str) -> str:
         # GitHub-flavoured markdown: inside a table cell, literal `|` must be
         # escaped even when wrapped in backticks. `&#124;` renders cleanly.
         return s.replace("|", "&#124;")[:80]
 
-    if pack_findings:
-        lines.extend(
-            [
-                "",
-                "## Pack findings",
-                "",
-                "| Location | Rule | Severity | Context |",
-                "| -------- | ---- | -------- | ------- |",
-            ]
-        )
-        for f in pack_findings:
-            lines.append(
-                f"| `{f.location}` | {f.rule_id} | {f.severity} | `{_fmt_ctx(f.context)}` |"
-            )
-    else:
-        lines.append("\n_No pack-level findings — packs are Splunk Cloud clean._\n")
     if spl_findings:
         lines.extend(
             [
@@ -430,11 +275,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     spl_findings, total_ucs = audit_spl()
-    pack_findings = audit_packs()
 
     if not args.no_write:
         DOC_OUT.parent.mkdir(parents=True, exist_ok=True)
-        DOC_OUT.write_text(render_report(spl_findings, pack_findings, total_ucs), "utf-8")
+        DOC_OUT.write_text(render_report(spl_findings, total_ucs), "utf-8")
         print(f"Wrote {DOC_OUT}")
 
         JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -443,16 +287,15 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "total_ucs": total_ucs,
                     "spl_findings": [f.__dict__ for f in spl_findings],
-                    "pack_findings": [f.__dict__ for f in pack_findings],
                 },
                 fh,
                 indent=2,
             )
         print(f"Wrote {JSON_OUT}")
 
-    fails = sum(1 for f in spl_findings + pack_findings if f.severity == "fail")
-    warns = sum(1 for f in spl_findings + pack_findings if f.severity == "warn")
-    infos = sum(1 for f in spl_findings + pack_findings if f.severity == "info")
+    fails = sum(1 for f in spl_findings if f.severity == "fail")
+    warns = sum(1 for f in spl_findings if f.severity == "warn")
+    infos = sum(1 for f in spl_findings if f.severity == "info")
     print(f"Findings: fail={fails}, warn={warns}, info={infos}")
 
     if fails > 0:

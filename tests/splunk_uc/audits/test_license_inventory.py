@@ -341,9 +341,9 @@ def test_is_inside_skip_dir_repo_root_itself_is_not_skipped(tmp_path: Path) -> N
 
 
 def test_vendored_subject_uses_curated_entry_when_match() -> None:
-    sub = audit._vendored_subject("splunk-apps/splunk-uc-recommender/LICENSE")
-    assert "splunk-uc-recommender" in sub
-    assert "vendored verbatim" in sub
+    sub = audit._vendored_subject("assets/mermaid/LICENSE")
+    assert "Mermaid" in sub
+    assert "documentation reader" in sub
 
 
 def test_vendored_subject_falls_back_to_two_level_structure() -> None:

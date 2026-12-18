@@ -85,7 +85,7 @@ class TestBuildBody:
     ) -> None:
         body = ern.build_body("1.2.0")
         assert "Released the foo feature." in body
-        assert "splunk-uc-recommender-1.2.0.spl" in body
+        assert "mapping ledger for v1.2.0" in body
 
     def test_falls_back_to_minimal_section_when_version_missing(
         self, fake_changelog: pathlib.Path
@@ -94,7 +94,7 @@ class TestBuildBody:
         assert "## 9.9.9" in body
         assert "documented in [CHANGELOG.md](CHANGELOG.md)" in body
         # Boilerplate still gets appended even for fallback sections.
-        assert "splunk-uc-recommender-9.9.9.spl" in body
+        assert "mapping ledger for v9.9.9" in body
 
 
 class TestMain:
@@ -112,7 +112,7 @@ class TestMain:
         assert rc == 0
         out = capsys.readouterr().out
         assert "Released the foo feature." in out
-        assert "splunk-uc-recommender-1.2.0.spl" in out
+        assert "mapping ledger for v1.2.0" in out
 
     def test_writes_body_to_file_when_output_path_given(
         self,

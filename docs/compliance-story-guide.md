@@ -158,8 +158,9 @@ story regenerates on next build.
    designed for this — see [Implementation Ordering](implementation-ordering.md).
 3. Pull the per-UC `detailedImplementation` for SPL and
    visualization specifics.
-4. Use the [Recommender App](recommender-app.md) inside Splunk to
-   confirm you have the data sources flowing.
+4. Check the UC's `dataSources` against your sourcetypes (the
+   `/api/v1/recommender/sourcetype-index.json` index maps each sourcetype
+   to its UCs) to confirm the data is flowing.
 
 ## Limitations
 

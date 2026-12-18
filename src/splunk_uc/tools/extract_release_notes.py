@@ -37,16 +37,14 @@ CHANGELOG = _REPO_ROOT / "CHANGELOG.md"
 
 BOILERPLATE = """
 
-## Splunk app
+## Release files
 
-This release ships one Splunk app:
+This release attaches the signed compliance mapping ledger for v{ver}:
 
-- `splunk-uc-recommender-{ver}.spl` — recommends use cases from the data
-  your indexes and CIM models already hold, and bundles the tier-1
-  compliance use cases as disabled saved searches.
+- `mapping-ledger.json`, attested with Sigstore
+  (`mapping-ledger.sigstore.bundle.json`).
 
-See `SHA256SUMS.txt` for integrity verification, and the
-[Recommender App guide](docs/recommender-app.md) for installation.
+See `SHA256SUMS.txt` for integrity verification.
 """
 
 

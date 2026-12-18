@@ -1,21 +1,17 @@
 name: Release
 
-# Packages and publishes the official Splunk artefacts as a GitHub
-# Release whenever a semantic-version tag is pushed:
+# Publishes a GitHub Release whenever a semantic-version tag is pushed:
 #
 #     git tag -a v5.2.0 -m "Release v5.2.0" && git push origin v5.2.0
 #
-# Shipped artefacts:
-#   * splunk-uc-recommender             (Cloud-safe recommender + bundled
-#                                        compliance saved searches)
-#   * splunk-uc-recommender-ta          (Optional Enterprise-only TA that
-#                                        adds the deep-scan modular input)
+# Shipped artefacts: the compliance mapping ledger, attested with
+# Sigstore, and its checksums.
 #
 # It can also be triggered manually via "workflow_dispatch"; the user
 # supplies the version string in that case.
 #
 # The workflow uses the built-in GITHUB_TOKEN with `contents: write`
-# to create the release, upload the .spl artefacts, and, when a
+# to create the release, upload the ledger files, and, when a
 # fingerprint changed since the last cut, commit the appended
 # id-ledger revision history back to main. Nothing else is committed.
 
@@ -48,7 +44,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build content packs
+    name: Build release files
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.resolve.outputs.version }}
@@ -133,25 +129,6 @@ jobs:
       - name: Regenerate catalog artefacts
         run: python3 tools/build/build.py --out dist
 
-      - name: Regenerate the unified Splunk recommender app (+ TA)
-        # The unified splunk-uc-recommender app already bundles every
-        # tier-1 compliance UC as disabled saved searches plus a
-        # filterable Compliance view, so we no longer ship the legacy
-        # per-regulation packs. The legacy ``scripts/generate_splunk_app.py``
-        # produced those per-regulation Splunk apps; it was removed
-        # in v8.0.0 once the unified recommender absorbed the use case.
-        # P6 (scripts taxonomy, 2026-05-10): routed through the dispatcher.
-        # The legacy ``python3 scripts/generate_recommender_app.py``
-        # invocation has since been deleted in the Phase 6 closure;
-        # callers must use the dispatcher form below.
-        run: PYTHONPATH=src python3 -m splunk_uc generate-recommender-app
-
-      - name: Package the unified Splunk recommender app (+ TA)
-        # Default behaviour packages only splunk-uc-recommender and
-        # splunk-uc-recommender-ta into .spl archives with per-file
-        # SHA-256 and a combined SHA256SUMS.txt.
-        run: scripts/package_splunk_apps.sh dist/
-
       # ------------------------------------------------------------------
       # Phase 5.4 — signed provenance ledger for compliance mappings
       # ------------------------------------------------------------------
@@ -215,8 +192,8 @@ jobs:
       - name: Generate release manifest
         working-directory: dist
         run: |
-          ls -1 *.spl | sort > files.txt
-          shasum -a 256 *.spl *.json > SHA256SUMS.txt
+          RELEASE_FILES="mapping-ledger.json mapping-ledger.sigstore.bundle.json"
+          shasum -a 256 ${RELEASE_FILES} > SHA256SUMS.txt
           {
             echo "## SHA-256 checksums"
             echo
@@ -228,7 +205,7 @@ jobs:
             echo
             echo "| File | Size |"
             echo "|------|------|"
-            for f in *.spl *.json; do
+            for f in ${RELEASE_FILES}; do
               [ -f "${f}" ] || continue
               SIZE=$(du -h "${f}" | cut -f1)
               echo "| \`${f}\` | ${SIZE} |"
@@ -236,13 +213,11 @@ jobs:
           } > manifest.md
           cat manifest.md
 
-      - name: Upload packs as workflow artefact
+      - name: Upload release files as workflow artefact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: splunk-packs-${{ steps.resolve.outputs.version }}
+          name: release-${{ steps.resolve.outputs.version }}
           path: |
-            dist/*.spl
-            dist/*.sha256
             dist/SHA256SUMS.txt
             dist/manifest.md
             dist/mapping-ledger.json
@@ -268,7 +243,7 @@ jobs:
       - name: Download artefacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: splunk-packs-${{ needs.build.outputs.version }}
+          name: release-${{ needs.build.outputs.version }}
           path: dist/
 
       - name: Extract release notes from CHANGELOG
@@ -288,8 +263,6 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            dist/*.spl
-            dist/*.sha256
             dist/SHA256SUMS.txt
             dist/manifest.md
             dist/mapping-ledger.json

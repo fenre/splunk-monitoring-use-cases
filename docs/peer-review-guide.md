@@ -176,12 +176,10 @@ re-run `python3 -m splunk_uc generate-phase3-3-derivatives --check`).
 make build
 python3 -m splunk_uc audit-compliance-mappings
 python3 -m splunk_uc generate-api-surface --check
-python3 -m splunk_uc generate-recommender-app --check
-python3 -m splunk_uc migrate-cat22-ntv --check
-node --test tests/scorecard/render.test.mjs tests/recommender/match.test.mjs
+node --test tests/scorecard/render.test.mjs
 ```
 
-All six commands must exit 0 before merge. CI runs them too, but the
+All four commands must exit 0 before merge. CI runs them too, but the
 reviewer confirms the author has seen the output locally.
 
 ## 4. Recording the sign-off

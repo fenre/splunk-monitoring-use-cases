@@ -66,7 +66,6 @@ years without their builds breaking when we improve the catalogue.
 /api/v1/recommender/sourcetype-index.json
 /api/v1/recommender/uc-thin.json
 /api/v1/recommender/splunkbase-index.json    # added v9.0 — see schema 1.7.0
-/api/v1/recommender/fingerprints.csv         # added v9.0 — saved-search fingerprints
 
 /api/v1/evidence-packs/index.json
 /api/v1/evidence-packs/<regulation>.json
@@ -287,18 +286,6 @@ curl https://cdn.jsdelivr.net/gh/<owner>/<repo>@v7.0.0/api/v1/manifest.json
 curl https://cdn.jsdelivr.net/gh/<owner>/<repo>@v7/api/v1/manifest.json
 ```
 
-### Splunk
-
-Install the unified `splunk-uc-recommender` app (v9.0+, the helper TA was
-folded back into the app). The app fetches `/api/v1/recommender/*.json` and
-the new `splunkbase-index.json` (catalogue 9.0+) at scheduled intervals to
-power the *Recommend* and *Implementations* dashboards. For ad-hoc queries:
-
-```spl
-| rest /services/apps/local/splunk-uc-recommender count=0
-| eval api_version="v1"
-```
-
 ### Python (typed client)
 
 ```python
@@ -311,17 +298,6 @@ ucs = client.compliance.ucs.list()     # typed against /api/v1/compliance/ucs/
 
 `splunk-uc-client` ships from CI on every tag, pinned to the matching catalogue
 version.
-
-### MCP server
-
-Point your MCP server's `resources` array at `/api/v1/manifest.json` and fetch
-endpoints lazily. The manifest includes a `deprecations` list so your tool can warn
-users on unsafe usage.
-
-```python
-# mcp/src/splunk_uc_mcp/server.py
-BASE_URL = os.environ.get("SPLUNK_UC_API", "https://splunk-monitoring.io/api/v1/")
-```
 
 ### Verifying provenance
 

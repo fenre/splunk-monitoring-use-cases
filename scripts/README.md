@@ -48,7 +48,6 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `generate_api_surface.py` | API payloads | Full API surface generation |
 | `generate_scorecard.py` | scorecard report | Quality scorecard markdown |
 | `generate_equipment_tags.py` | equipment tags | Equipment tag generation |
-| `generate_recommender_app.py` | Splunk app | Generates the unified `splunk-uc-recommender` app (single artefact since v9.0) |
 | `build_provenance.py` | provenance ledger | Per-UC source provenance |
 
 ## Shared libraries

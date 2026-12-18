@@ -161,8 +161,8 @@ _MACRO_RE = re.compile(
 # or bare values; we stop at whitespace, pipe, paren, comma, or a stray
 # backtick (which would otherwise smuggle in `\`` artefacts when the
 # author wrapped the predicate in a comment). We explicitly reject
-# token expansion (``$index$``) — those are Simple-XML tokens and are
-# validated by ``audit-dashboard-spl``, not us.
+# token expansion (``$index$``) — those are Simple-XML dashboard tokens,
+# not literal predicates.
 #
 # The ``=(?!=)`` requires exactly one ``=`` so we don't false-positive
 # on the comparison operator inside ``eval``/``case``/``where`` contexts:

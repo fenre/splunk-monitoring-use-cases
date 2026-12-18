@@ -72,7 +72,7 @@ The product serves three audiences, each addressed by a different surface:
 
 | Audience | Surface | Primary need |
 |---|---|---|
-| Splunk Sales Engineer (SE) | Dashboard + `.spl` exports | Find the 10 most relevant UCs for a customer conversation; drop the content pack into a live instance |
+| Splunk Sales Engineer (SE) | Dashboard + API | Find the 10 most relevant UCs for a customer conversation |
 | Splunk practitioner (detection engineer, platform admin) | Markdown source + CI | Author new UCs, enforce quality, rebase vendor-specific searches |
 | Integrator or tooling author | `catalog.json`, `api/cat-*.json`, `api/v1/*.json`, `llms*.txt`, OpenAPI, `AGENTS.md` | Pull the catalog into another system (CMDB tagging, chatbot, documentation portal, Cursor/Claude Desktop agent, compliance automation) |
 
@@ -431,11 +431,8 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `uc-manifest.yml` | push to main | Rebuild the UC summary manifest for internal consumers |
 | `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase sync; one tracking issue |
-| ~~`appinspect.yml`~~ | ~~PR~~ | ~~Validate generated `.spl` against Splunk AppInspect~~ (planned, not yet implemented) |
-| `uc-tests.yml` (v6.0) | PR (static) + nightly (dynamic) | Run `scripts/run_uc_tests.py` |
-| `release.yml` (v5.2+) | tag push | Publish `.spl` artefacts to the GitHub Release |
+| `release.yml` | tag push | Publish the attested mapping ledger as a GitHub Release |
 
 ---
 
@@ -454,10 +451,7 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 
 | Artefact | Path | Format |
 |---|---|---|
-| Recommender app | `splunk-uc-recommender-<ver>.spl` (release asset) | Splunk app that recommends use cases from the local data and bundles the tier-1 compliance use cases as disabled saved searches; see [`recommender-app.md`](recommender-app.md) |
 | OpenAPI spec | `openapi.yaml` + `api-docs.html` | OpenAPI 3.1 + vendored Swagger UI (`vendor/swagger-ui/`) |
-
-Both are generated from `catalog.json`. Neither is hand-authored.
 
 ### 9.3 Consumption patterns
 
@@ -582,7 +576,6 @@ Localisation is not on the current roadmap; the surface is documented so replica
 | Runtime | Static HTML + JS; no bundler; no framework | Forkability; editor can open `index.html` directly |
 | Hosting | GitHub Pages | Free, native for GitHub repos, integrates with CI |
 | CI | GitHub Actions | Matches hosting; free for public repos |
-| Content packs | Generated Splunk `.conf` files + tar.gz `.spl` | Native to the target platform |
 
 The only non-optional external dependency is Python 3. Node is invoked exactly once by CI to syntax-check `non-technical-view.js` (a JS file); the runtime never needs Node.
 

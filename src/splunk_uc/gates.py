@@ -199,8 +199,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "Tests that read the built catalogue",
             r"""
             python3 -m pytest -q -p no:cacheprovider \
-              tests/build/test_typed_models.py \
-              tests/scripts/test_audit_dashboard_spl.py
+              tests/build/test_typed_models.py
             """,
         ),
         Gate("Cascade-generator drift gate (umbrella)", r"make sync-generated-check"),
@@ -268,7 +267,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "
             """,
         ),
-        Gate("Recommender frontend unit tests", r"node --test tests/recommender/match.test.mjs"),
         Gate(
             "Phase 4.4 scorecard.html render test", r"node --test tests/scorecard/render.test.mjs"
         ),

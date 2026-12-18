@@ -251,10 +251,7 @@ var DOC_UC_MAP = {
     ucs: ["22.63.1", "22.63.2", "22.63.3", "22.63.4", "22.63.5", "22.63.6", "22.63.7"]
   },
 
-  /* ── Splunk App ──────────────────────────────────────────────────────── */
-  "docs/recommender-app.md": {
-    title: "Recommender App"
-  },
+  /* ── Splunk apps ─────────────────────────────────────────────────────── */
   "docs/splunk-apps-use-cases-comparison.md": {
     title: "Splunk Apps vs Use Cases Comparison"
   },

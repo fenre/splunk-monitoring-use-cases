@@ -25,16 +25,19 @@ Everything removed in this release stays in the git history.
   gone from `data/equipment-app-map.json` (schema 2.0.0) and
   `/api/v1/equipment/*.json`. The catalog no longer offers use-case
   checkboxes or the sizing tray.
-- **Releases ship one Splunk app.** The TA, ITSI and ES content packs
-  are no longer built or attached; `splunk-uc-recommender-<ver>.spl`
-  remains.
+- **Releases ship no Splunk app.** The `splunk-uc-recommender` app and
+  the TA, ITSI and ES content packs are no longer built or attached. A
+  release attaches the Sigstore-attested compliance mapping ledger. The
+  `/api/v1/recommender/` indexes stay in the API; the site's Start-here
+  wizard reads one of them.
 - **Removed commands.** `lift-score`, `lift-prompt`, `lift-validate`,
   `lift-batch`, `audit-mcp-tool-schemas`, `audit-roadmap-consistency`,
   `audit-subagent-uc-firewall`, `audit-codeowners-coverage`,
-  `migrate-cat22-ntv`, `splunk-fortune`, and 81 of the 113 Makefile
-  targets. Most only aliased one `python -m splunk_uc` command; the rest
-  served the removed parts (among them `make audit-full`,
-  `make export-roadmap` and `make worktree-new`).
+  `migrate-cat22-ntv`, `splunk-fortune`, `generate-recommender-app`,
+  `audit-dashboard-spl`, and 81 of the 113 Makefile targets. Most only
+  aliased one `python -m splunk_uc` command; the rest served the removed
+  parts (among them `make audit-full`, `make export-roadmap` and
+  `make worktree-new`).
 - **Removed workflows.** `codeql.yml`, `dependency-review.yml`,
   `gitleaks.yml` and `sarif.yml` are jobs of `security.yml`;
   `lighthouse.yml`, `link-check.yml`, `regulatory-watch.yml`,
@@ -103,9 +106,17 @@ Everything removed in this release stays in the git history.
   or `DA-ESS-monitoring-use-cases`; the site no longer publishes
   `/ta/`. Their builders (`scripts/build_ta.py`, `scripts/build_es.py`,
   `scripts/package_{ta,itsi,es}.sh`), tests and
-  `docs/enterprise-deployment.md` are moved out of the repository (the git history keeps them). The release still
-  ships the Splunk recommender app (`splunk-uc-recommender-<ver>.spl`),
-  and `audit-splunk-cloud-compat` now vets `splunk-apps/` only.
+  `docs/enterprise-deployment.md` are moved out of the repository (the
+  git history keeps them).
+- **The `splunk-uc-recommender` Splunk app.** Its generator
+  (`generate-recommender-app`), the saved-search fingerprinting it
+  shipped (`tools/build/spl_canonicalise.py`), the dashboard SPL audit
+  (`audit-dashboard-spl`), `scripts/package_splunk_apps.sh`,
+  `scripts/deploy_to_splunk.sh`, `docs/recommender-app.md`, and its Node
+  and Playwright tests are moved out of the repository (the git history
+  keeps them). CI no longer builds or uploads the `.spl`,
+  `audit-splunk-cloud-compat` checks the catalog SPL only, and
+  Playwright leaves the npm dev dependencies.
 - **The Data Sizing Assessment tool (`tools/data-sizing/`) and its
   catalog hand-offs.** The site no longer publishes `/tools/data-sizing/`.
   The catalog loses what only fed the tool: the use-case checkboxes
@@ -328,7 +339,7 @@ Everything removed in this release stays in the git history.
 - **Published rollups are generated in the CI build job.** Equipment app
   map, Cisco coverage, prerequisites, compliance coverage and gaps,
   sandbox validation, ATT&CK simulation, the Splunk version matrix,
-  the generated evidence packs, the recommender app, backlinks, Splunk
+  the generated evidence packs, backlinks, Splunk
   Cloud compatibility, and the OSCAL round-trip report are no longer
   committed. The build generates them and copies the same bytes into
   `dist/`. A rollup whose body has not changed keeps its published

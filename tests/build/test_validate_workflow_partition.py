@@ -112,9 +112,7 @@ CRITICAL_STEP_NAMES = [
     "Generate published rollups",
     "Story-layer UI smoke tests",
     "Tests that read the built catalogue",
-    "Package recommender .spl",
     # Frontend job
-    "Recommender frontend unit tests",
     "Phase 4.4 scorecard.html render test",
     "Phase 4.5d ATT&CK simulation gate",
     "Phase 4.5e OSCAL round-trip gate",

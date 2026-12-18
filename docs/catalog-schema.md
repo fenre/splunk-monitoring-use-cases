@@ -117,7 +117,7 @@ These fields are **not** authored in `content/cat-*/UC-*.json` — they are comp
 | `ind` | array | Industry tags (e.g. `["telco", "energy", "healthcare"]`). |
 | `tuc` | object | Telco use case narrative when present (label, sub-vertical, scope notes). |
 | `sapp` | array | Splunkbase app metadata for `splunkbaseApps[]`: `[{ "id": "<int>", "name": "<str>", "tier": "<premium|free>", "screenshots": ["<url>", …] }]`. |
-| `sb` | array | Thin variant of `sapp` used by the [recommender app](recommender-app.md) (Splunkbase IDs only, no metadata). |
+| `sb` | array | Thin variant of `sapp` published in `/api/v1/recommender/uc-thin.json` (Splunkbase IDs only, no metadata). |
 | `_qt` | string | **Quality tier**: `gold` / `silver` / `bronze` / `none`. From the [scorecard methodology](scorecard.md). |
 | `_qs` | number | Quality score (0–100). |
 | `_qg` | array | Quality gaps — list of gap codes for what's missing from this UC. |

@@ -1,7 +1,7 @@
 # Security Policy
 
-This repository ships **Splunk content** (SPL saved searches, conf files, a
-static dashboard, and a Python build pipeline) — not a networked service. The
+This repository ships **Splunk content** (the SPL searches in the catalog, a
+static site, and a Python build pipeline) — not a networked service. The
 attack surface is narrow, but we take vulnerabilities in any of the following
 seriously:
 
@@ -11,9 +11,6 @@ seriously:
   attacks)
 - The static dashboard (`index.html` + vendored Swagger UI) — DOM XSS, data
   leakage, or prototype pollution
-- The recommender app and recommender TA shipped under `splunk-apps/` — configuration that could cause denial-of-service on a
-  Splunk search head, leak data across tenants, or (for the recommender TA)
-  expose the modular-input REST surface
 
 ## Reporting a vulnerability
 
@@ -49,8 +46,7 @@ We will:
 
 **In scope:**
 
-- All SPL saved searches, macros, eventtypes, and correlation searches shipped
-  in `splunk-apps/`, `content/`, and `catalog.json`
+- All SPL searches in `content/` and `catalog.json`
 - Python scripts under `scripts/`, `tools/build/`, and `tools/audits/`
 - The static dashboard (`index.html`, shipped `dist/` pages, `custom-text.js`,
   `non-technical-view.js`, `regulatory-primer.html`, `scorecard.html`)
@@ -84,18 +80,6 @@ fixes. Older versions continue to function but do not receive patches.
 The project's design includes several defence-in-depth measures that security
 reviewers should be aware of:
 
-- Every shipped saved search / correlation search is `disabled = 1` by
-  default — installing a content pack cannot by itself trigger alerts or
-  generate load.
-- Index macros (`uc_index_*`) default to `index=*` but are intended to be
-  overridden before use. A misconfigured install cannot exfiltrate beyond the
-  Splunk user's existing role scope.
-- The recommender app under `splunk-apps/` is **configuration-only** — no
-  scripts, no modular inputs, no REST endpoints — and can be reviewed
-  deterministically.  The `splunk-uc-recommender-ta` is the exception: it ships one custom
-  modular input (`uc_recommender_modular`) whose source lives under
-  `splunk-apps/splunk-uc-recommender-ta/bin/` and is reviewed during every
-  release.
 - Swagger UI assets are self-hosted under `vendor/swagger-ui/` with
   SHA-256 checksums in `vendor/swagger-ui/checksums.txt` to guard against CDN
   compromise.

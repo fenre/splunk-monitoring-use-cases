@@ -36,7 +36,6 @@ def test_fixed_fallback_only_without_git(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr("splunk_uc.published_rollup_stamp.head_commit_epoch", lambda: None)
     assert frozen_published_stamp("equipment-app-map") == "2026-11-05T21:59:04Z"
     assert frozen_published_stamp("compliance-coverage") == "2026-11-05T20:47:57Z"
-    assert frozen_published_stamp("recommender-app") == "2026-11-05T22:25:18Z"
     assert resolve_published_stamp("scorecard") == "2026-11-06T12:04:37Z"
 
 

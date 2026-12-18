@@ -165,7 +165,7 @@ Structured metadata for ranking or filtering UCs by Splunk licensing impact. All
 
 | Field | JSON key | Description |
 |-------|----------|-------------|
-| Tier | `cost.tier` | Licensing-impact band: `low`, `medium`, `high`, or `extreme`. Primary sort/filter key for recommender and MCP consumers (F-2/F-3). |
+| Tier | `cost.tier` | Licensing-impact band: `low`, `medium`, `high`, or `extreme`. Primary sort/filter key for API consumers (F-2/F-3). |
 | Ingest (GB/day) | `cost.ingest_gb_per_day` | Worst-case indexed volume estimate at reference scale. Machine-only; omit when unknown. |
 | Search load | `cost.search_load` | Compute intensity: `light`, `moderate`, `heavy`, or `real-time`. |
 | Search load notes | `cost.search_load_notes` | Plain-English nuance for search load (max 400 chars). |

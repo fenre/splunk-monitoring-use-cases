@@ -153,29 +153,27 @@ stewardship-digest: ## Generate dist/stewardship-digest.{json,md}
 #   - Pure structural / schema audits (`audit-mitre-taxonomy`,
 #     `audit-known-fp`, etc.) run as gates in src/splunk_uc/gates.py.
 sync-generated: _require-py311 ## Run every cascade-style generator (write-mode) in dependency-safe order
-	@echo "==> [1/12] sidecar mutator: equipment-tags"
+	@echo "==> [1/11] sidecar mutator: equipment-tags"
 	@$(SPLUNK_UC) generate-equipment-tags
-	@echo "==> [2/12] sidecar mutator: grandma-explanations"
+	@echo "==> [2/11] sidecar mutator: grandma-explanations"
 	@$(SPLUNK_UC) generate-grandma-explanations
-	@echo "==> [3/12] derived artefact: non-technical-view.js"
+	@echo "==> [3/11] derived artefact: non-technical-view.js"
 	@$(SPLUNK_UC) generate-non-technical-view
-	@echo "==> [4/12] derived report: prerequisites graph"
+	@echo "==> [4/11] derived report: prerequisites graph"
 	@$(SPLUNK_UC) audit-prerequisites --write-report
-	@echo "==> [5/12] derived report: compliance gaps"
+	@echo "==> [5/11] derived report: compliance gaps"
 	@$(SPLUNK_UC) audit-compliance-gaps
-	@echo "==> [6/12] derived report: sandbox validation"
+	@echo "==> [6/11] derived report: sandbox validation"
 	@$(SPLUNK_UC) audit-sandbox-validation
-	@echo "==> [7/12] derived report: evidence packs"
+	@echo "==> [7/11] derived report: evidence packs"
 	@$(SPLUNK_UC) generate-evidence-packs
-	@echo "==> [8/12] derived report: mapping ledger"
+	@echo "==> [8/11] derived report: mapping ledger"
 	@$(SPLUNK_UC) generate-mapping-ledger
-	@echo "==> [9/12] derived report: Cisco portfolio coverage"
+	@echo "==> [9/11] derived report: Cisco portfolio coverage"
 	@$(SPLUNK_UC) generate-cisco-coverage
-	@echo "==> [10/12] derived artefact: splunk-uc-recommender app"
-	@$(SPLUNK_UC) generate-recommender-app
-	@echo "==> [11/12] doc footer: backlinks index"
+	@echo "==> [10/11] doc footer: backlinks index"
 	@$(PYTHON) scripts/generate_backlinks.py
-	@echo "==> [12/12] doc footer: APA references + inline citations"
+	@echo "==> [11/11] doc footer: APA references + inline citations"
 	@$(PYTHON) scripts/generate_doc_references.py
 	@echo "==> sync-generated: done"
 
@@ -194,7 +192,6 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 	  "$(SPLUNK_UC) audit-sandbox-validation --check" \
 	  "$(SPLUNK_UC) generate-evidence-packs --check" \
 	  "$(SPLUNK_UC) generate-mapping-ledger --check" \
-	  "$(SPLUNK_UC) generate-recommender-app --check" \
 	  "$(PYTHON) scripts/generate_backlinks.py --check" \
 	  "$(PYTHON) scripts/generate_doc_references.py --check"; do \
 	  i=$$((i+1)); \
@@ -225,8 +222,7 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 # Three waves. Inside a wave the commands share no inputs, so they run side by
 # side; a wave ends before the next starts because a later command reads an
 # earlier one's output:
-#   wave 2  evidence packs read the compliance reports, the recommender app reads
-#           the packs, and the license inventory lists the app's vendored LICENSE;
+#   wave 2  evidence packs read the compliance reports;
 #           the scorecard, the review report and the perf/a11y audit read the
 #           provenance and mapping files
 #   wave 3  backlinks index every doc on disk, itself included, so they run
@@ -264,7 +260,8 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(PYTHON) scripts/samples_index.py" \
 	  "$(SPLUNK_UC) generate-non-technical-view"; \
 	wave \
-	  "$(SPLUNK_UC) generate-evidence-packs && $(SPLUNK_UC) generate-recommender-app && $(SPLUNK_UC) audit-license-inventory --write && $(SPLUNK_UC) audit-license-inventory --check" \
+	  "$(SPLUNK_UC) generate-evidence-packs" \
+	  "$(SPLUNK_UC) audit-license-inventory --write && $(SPLUNK_UC) audit-license-inventory --check" \
 	  "$(SPLUNK_UC) generate-scorecard" \
 	  "$(SPLUNK_UC) generate-uc-review-report" \
 	  "$(SPLUNK_UC) audit-perf-a11y"; \

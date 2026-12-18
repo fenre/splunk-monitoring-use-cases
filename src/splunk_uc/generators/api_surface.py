@@ -48,7 +48,7 @@ Outputs (written to ``api/v1/``):
 * ``recommender/sourcetype-index.json`` - sourcetype -> UC ids (full 6k catalogue).
 * ``recommender/cim-index.json``        - CIM model -> UC ids.
 * ``recommender/app-index.json``        - Splunk app/TA -> UC ids.
-* ``recommender/uc-thin.json``          - compact UC records for the recommender UI
+* ``recommender/uc-thin.json``          - compact UC records for API clients
                                           (v9.0+ includes a ``sb`` array of
                                           required Splunkbase app ids).
 * ``recommender/splunkbase-index.json`` - Splunkbase app install metadata keyed
@@ -880,7 +880,8 @@ def _oscal_payloads() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Recommender indexes (consumed by splunk-apps/splunk-uc-recommender)
+# Recommender indexes (sourcetype, CIM and app lookups for API clients and
+# the site's Start-here wizard)
 # ---------------------------------------------------------------------------
 
 
@@ -998,7 +999,7 @@ def _load_catalog() -> list[dict[str, Any]]:
     """Return every use-case from ``catalog.json`` as a flat list.
 
     ``catalog.json`` is already a committed artefact and holds the full
-    7 000+ catalogue (compact schema). The recommender app needs breadth, so
+    7 000+ catalogue (compact schema). The indexes need breadth, so
     the indexes are built from this file instead of the ~1 500 compliance
     sidecars under ``content/cat-22-*/``. The compliance sidecars remain the
     authority for clause-level data and are served separately under
@@ -1289,7 +1290,7 @@ def _recommender_uc_thin(
     sidecar_sb_map: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     sidecar_spl_status: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Compact UC record consumed by the recommender UI (~200 bytes each).
+    """Compact UC record for API clients (~200 bytes each).
 
     ``equipment`` + ``equipmentModels`` come from the catalogue's compact
     ``e`` / ``em`` fields, which build.py populates from each UC's sidecar
@@ -1303,13 +1304,13 @@ def _recommender_uc_thin(
     apps required by the UC, sourced from each sidecar's
     ``splunkbaseApps[]`` array (uc.schema.json v1.7.0+). Each entry is
     a compact ``{id, role, name, requiresSmeReview}`` tuple — the
-    recommender UI cross-references ``id`` against
+    client cross-references ``id`` against
     ``/recommender/splunkbase-index.json`` to render the install
     checklist. Empty when the sidecar has not been migrated yet (we
     keep emitting the field so consumers can detect coverage gaps).
     """
     # ``wave`` + ``prerequisiteUseCases`` drive the "where do I start?"
-    # planner facets in the recommender UI. ``wave`` is a short string
+    # planner facets. ``wave`` is a short string
     # (crawl/walk/run) and the prereq list is sorted for reproducible
     # output; both are omitted via empty-string / empty-list when the
     # catalog doesn't declare them so serialization stays stable.
@@ -1441,9 +1442,8 @@ def _recommender_payloads(
             "catalogueVersion": version,
             "generatedAt": generated,
             "description": (
-                "Maps lowercased Splunk sourcetypes to use-case ids. The "
-                "recommender app joins this against "
-                "`| metadata type=sourcetypes index=*` to produce "
+                "Maps lowercased Splunk sourcetypes to use-case ids. Join "
+                "it against `| metadata type=sourcetypes index=*` to get "
                 "sourcetype-driven UC recommendations."
             ),
             "sourcetypeCount": len(sourcetype_bucket),
@@ -1481,7 +1481,7 @@ def _recommender_payloads(
             "catalogueVersion": version,
             "generatedAt": generated,
             "description": (
-                "Compact UC records used by the recommender UI. Call "
+                "Compact UC records for API clients. Call "
                 "/api/v1/compliance/ucs/{id}.json for the full sidecar "
                 "of compliance-tagged UCs (category 22). v9.0 adds the "
                 "`sb` field listing required Splunkbase apps; cross-"
@@ -1503,7 +1503,7 @@ def _recommender_splunkbase_index() -> dict[str, Any]:
     ``data/splunkbase-catalog.json`` (with ``data/splunkbase-catalog-
     overrides.json`` merged on top). Each entry is keyed by the
     Splunkbase app id (string-coerced for JSON-friendly use as an object
-    key) and carries the minimum metadata the recommender UI needs to
+    key) and carries the minimum metadata a client needs to
     render a "Required Splunkbase apps" checklist:
 
     * ``id`` — numeric Splunkbase app id
@@ -1578,7 +1578,7 @@ def _recommender_splunkbase_index() -> dict[str, Any]:
         "catalogueVersion": _read_version(),
         "generatedAt": _deterministic_timestamp(),
         "description": (
-            "Splunkbase app install metadata for the v9.0 recommender. "
+            "Splunkbase app install metadata. "
             "Keyed by Splunkbase app id. Refreshed weekly by "
             "scripts/sync_splunkbase_catalog.py with hand-curated "
             "overrides in data/splunkbase-catalog-overrides.json. "
@@ -2234,7 +2234,7 @@ paths:
       summary: ATT&CK -> D3FEND countermeasure mapping
   /recommender/sourcetype-index.json:
     get:
-      summary: Lowercased sourcetype → list of UC ids (drives the recommender app)
+      summary: Lowercased sourcetype → list of UC ids
   /recommender/cim-index.json:
     get:
       summary: CIM data-model name → list of UC ids
@@ -2243,7 +2243,7 @@ paths:
       summary: Splunk app / TA label → list of UC ids
   /recommender/uc-thin.json:
     get:
-      summary: Compact UC records (id, title, criticality, …) consumed by the recommender UI
+      summary: Compact UC records (id, title, criticality, …)
       description: |
         v9.0 adds a ``sb`` array on every record listing the
         Splunkbase apps required by the use case (id, role, name).
@@ -2263,7 +2263,7 @@ paths:
     get:
       summary: Splunkbase app install metadata keyed by Splunkbase id
       description: |
-        Required-Splunkbase-app metadata for the v9.0 recommender,
+        Required-Splunkbase-app metadata,
         sourced from data/splunkbase-catalog.json (refreshed weekly
         by scripts/sync_splunkbase_catalog.py) merged with
         data/splunkbase-catalog-overrides.json. Each entry carries
@@ -2530,7 +2530,7 @@ def _render(out_root: pathlib.Path) -> None:
     _write_json(out_root / "mitre" / "coverage.json", coverage_payload)
     _write_json(out_root / "mitre" / "d3fend.json", d3fend_payload)
 
-    # Recommender (drives splunk-apps/splunk-uc-recommender)
+    # Recommender indexes
     sidecar_sb_map: dict[str, list[dict[str, Any]]] = {}
     sidecar_spl_status: dict[str, str] = {}
     for uc in ucs:

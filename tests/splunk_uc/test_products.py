@@ -251,17 +251,6 @@ def test_default_fingerprint_matches_pre_registry_formula() -> None:
     assert id_ledger.content_fingerprint(uc) == hashlib.sha256(legacy.encode("utf-8")).hexdigest()
 
 
-@pytest.mark.parametrize("pid", PRODUCT_IDS)
-def test_exports_follow_registry(pid: str) -> None:
-    from splunk_uc.generators import recommender_app
-
-    uc = dict(FIXTURES[pid])
-    uc["_matchedCompliance"] = [{"_canonical": "gdpr", "regulation": "GDPR", "clause": "Art.32"}]
-    sections = recommender_app._compliance_savedsearches_sections([uc], {})
-    row = products.product(pid)
-    assert bool(sections) == row["exports"]["savedSearches"]
-
-
 @pytest.mark.parametrize("pid", NON_DEFAULT)
 def test_non_spl_products_skip_dashboards_and_alert_actions(pid: str, tmp_path: Path) -> None:
     from splunk_uc.generators import alert_actions, dashboards

@@ -63,7 +63,7 @@ After Phase 5.5 the `/api/v1/` static JSON tree exposes equipment at three layer
 | --- | --- |
 | `/api/v1/compliance/ucs/{uc_id}.json` | Full sidecar, including `equipment[]` and `equipmentModels[]`. |
 | `/api/v1/compliance/ucs/index.json` | Compact per-UC list with `equipment` and `equipmentModels` surfaced alongside `mitreAttack`, `regulationIds`, etc. |
-| `/api/v1/recommender/uc-thin.json` | Compact records across the full **7,364**-UC catalogue with `equipment` / `equipmentModels` (drives the recommender UI). |
+| `/api/v1/recommender/uc-thin.json` | Compact records across the full **7,364**-UC catalogue with `equipment` / `equipmentModels`. |
 | `/api/v1/equipment/index.json` | Flat equipment registry → UC + regulation rollup (all 105 equipment slugs and 66 model compounds). |
 | `/api/v1/equipment/app-index.json` | Curated Splunkbase add-ons per equipment slug. See [Equipment App Map](equipment-app-map.md). |
 | `/api/v1/equipment/{equipment_id}.json` | Per-equipment detail: UCs grouped by category, regulations grouped by framework with clause mappings. Answers the auditor question *"if I log equipment X, which regulatory clauses does it help me satisfy?"*. |

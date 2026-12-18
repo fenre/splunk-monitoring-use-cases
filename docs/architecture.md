@@ -131,15 +131,8 @@ flowchart LR
   every tag.
 * **PyPI**: `splunk-uc-schemas` (schemas + Pydantic models) and `splunk-uc-client`
   (thin async client around `/api/v1/`) ship from CI on every tag.
-* **Splunkbase** continues to receive existing `splunk-apps/*` releases.
-  As of v9.0 only **one** Splunk app ships from this repo:
-  `splunk-uc-recommender`. The 12 per-regulation companion packs and the
-  helper TA (`splunk-uc-recommender-ta`) were folded into the unified
-  app; see [`migration-v8.md`](migration-v8.md) for the upgrade path.
-  The recommender consumes `/api/v1/recommender/*.json` (including the
-  v9.0-added `splunkbase-index.json` and `fingerprints.csv`) and writes
-  per-UC implementation state to its own KV collections, so it can run
-  Cloud-safe with no outbound fetches beyond the catalogue's allow-list.
+* **Splunk apps**: none. Since catalogue 9.0.0 this repo releases no
+  Splunk app; the `/api/v1/recommender/*.json` indexes stay in the API.
 
 ## Performance budgets
 
@@ -254,8 +247,6 @@ A breaking change to these gates is recorded in an ADR and in
 * No paid hosting required — the entire stack must remain runnable on free GitHub
   Pages. CDN front, custom domain, and analytics are opt-in.
 * No login/auth/server-side state. Read-only static site.
-* No change to existing Splunk app sources (`splunk-apps/`,
-  `dashboards/`) other than where they read the catalog from.
 
 ## Forward-looking work
 

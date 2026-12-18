@@ -29,7 +29,6 @@ _FROZEN: dict[str, str] = {
     "license-inventory": "2026-11-06T12:06:27Z",
     "license-inventory-git-head": "ecfc0a82088c1f0c83c6c71e6ec78d8deaeabff2",
     "provenance": "2026-11-06T12:04:34Z",
-    "recommender-app": "2026-11-05T22:25:18Z",
     "scorecard": "2026-11-06T12:04:37Z",
 }
 

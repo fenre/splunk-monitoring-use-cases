@@ -2,9 +2,9 @@
 """Propose ``splunkbaseApps[]`` arrays for UC sidecars (v9.0 migration).
 
 Schema field ``splunkbaseApps[]`` was added in ``uc.schema.json`` v1.7.0
-(see ``schemas/changelogs/uc.md``). The recommender app
-(``splunk-uc-recommender``) consumes this array to render the per-card
-"Required Splunkbase apps" section and to compute install-guidance status.
+(see ``schemas/changelogs/uc.md``). The API publishes it as the ``sb``
+array in ``/api/v1/recommender/uc-thin.json`` so clients can list each use
+case's required Splunkbase apps.
 This script joins the existing UC fields (``app``, ``premiumApps``,
 ``equipment``, ``dataSources``) against ``data/splunkbase-catalog.json`` and
 proposes a structured mapping for every UC, **always** flagging the proposed

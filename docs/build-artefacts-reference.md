@@ -97,8 +97,8 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/api/v1/compliance/ucs/<id>.json` | Per-UC compliance roll-up. |
 | `dist/api/v1/oscal/{index,catalogs/<id>,component-definitions/<uc>}.json` | OSCAL artefacts. |
 | `dist/api/v1/mitre/{index,techniques,coverage,d3fend}.json` | MITRE ATT&CK and D3FEND. See [MITRE ATT&CK Mapping](mitre-attack-mapping.md). |
-| `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices for the [Recommender App](recommender-app.md). See also [CIM Models Inventory](cim-models-inventory.md). |
-| `dist/api/v1/recommender/uc-thin.json` | Minimal UC records for in-Splunk matching. |
+| `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices (sourcetype, CIM model, app and Splunkbase id to UC ids). See also [CIM Models Inventory](cim-models-inventory.md). |
+| `dist/api/v1/recommender/uc-thin.json` | Minimal UC records for matching against your own data. |
 | `dist/api/v1/equipment/{index,<id>}.json` | Equipment registry. See [Equipment Table](equipment-table.md). |
 | `dist/api/v1/evidence-packs/<regulation>.json` | JSON twins of the [evidence packs](evidence-packs/). |
 
@@ -152,7 +152,7 @@ through to `dist/`:
 (second path), and a few others.
 
 The `_PROJECT_CONTENT_DIRS` setting copies whole subtrees: `api/`,
-`docs/`, `schemas/`, `samples/`, `splunk-apps/`, `reports/`.
+`docs/`, `schemas/`, `samples/`, `reports/`.
 
 ## Exports
 
