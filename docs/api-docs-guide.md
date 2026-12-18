@@ -70,7 +70,7 @@ Every endpoint lives under `/api/v1/`. Five endpoint families:
 - `mitre/index.json` — MITRE coverage entry point.
 - `mitre/techniques.json` — every technique with mapped UCs.
 - `mitre/coverage.json` — tactic × technique coverage matrix.
-- `mitre/d3fend.json` — D3FEND<sup class="ref">[<a href="#ref-3">3</a>]</sup> defensive-technique mappings.
+- `mitre/d3fend.json` — D3FEND<sup class="ref">[<a href="#ref-2">2</a>]</sup> defensive-technique mappings.
 
 ### Recommender
 
@@ -78,7 +78,7 @@ Every endpoint lives under `/api/v1/`. Five endpoint families:
 - `recommender/cim-index.json` — CIM model → UC reverse index.
 - `recommender/app-index.json` — app/TA → UC reverse index.
 - `recommender/uc-thin.json` — minimal UC records used for in-Splunk recommender matching.
-- `recommender/splunkbase-index.json` — Splunkbase<sup class="ref">[<a href="#ref-6">6</a>]</sup> id → UC reverse index.
+- `recommender/splunkbase-index.json` — Splunkbase<sup class="ref">[<a href="#ref-5">5</a>]</sup> id → UC reverse index.
 
 ### Equipment
 
@@ -149,17 +149,12 @@ Read [API Versioning](api-versioning.md) for the full policy.
   patterns.
 - The build emits `integrity.json` with SHA-256 of every artefact; use
   it to skip re-fetching unchanged files.
-- The MCP server (see [MCP Server](mcp-server.md)) provides a
-  query-driven interface that's often more efficient than scanning
-  raw JSON.
 
 ## Where to fetch from
 
 - **Live (recommended)**: `https://fenre.github.io/splunk-monitoring-use-cases/api/v1/…`
 - **Local clone**: build the catalogue (`make build`) and read from
   `dist/api/v1/…`.
-- **MCP server** (recommended for AI agents): see
-  [`mcp/README.md`](../mcp/README.md) and [MCP Server](mcp-server.md).
 
 ## Where to go next
 
@@ -169,7 +164,6 @@ Read [API Versioning](api-versioning.md) for the full policy.
   output of `make build`.
 - [`AGENTS-EXAMPLES.md`](../AGENTS-EXAMPLES.md) — copy-paste recipes
   for AI agents consuming the API.
-- [MCP Server](mcp-server.md) — typed query interface for AI agents.
 - [Recommender App](recommender-app.md) — the Splunk app that consumes
   the recommender endpoints.
 
@@ -183,17 +177,15 @@ Read [API Versioning](api-versioning.md) for the full policy.
 
 ### Supporting sources
 
-<a id="ref-1"></a>**[1]** Anthropic, et al. (2026). *Model Context Protocol Specification*. Anthropic PBC. Retrieved May 11, 2026, from https://modelcontextprotocol.io/
+<a id="ref-1"></a>**[1]** Bray, T. (Ed.). (2017, December). *The JavaScript Object Notation (JSON) Data Interchange Format*. Internet Engineering Task Force. RFC 8259 / STD 90. https://www.rfc-editor.org/rfc/rfc8259
 
-<a id="ref-2"></a>**[2]** Bray, T. (Ed.). (2017, December). *The JavaScript Object Notation (JSON) Data Interchange Format*. Internet Engineering Task Force. RFC 8259 / STD 90. https://www.rfc-editor.org/rfc/rfc8259
+<a id="ref-2"></a>**[2]** MITRE Corporation. (2026). *MITRE D3FEND Knowledge Graph*. MITRE. https://d3fend.mitre.org/
 
-<a id="ref-3"></a>**[3]** MITRE Corporation. (2026). *MITRE D3FEND Knowledge Graph*. MITRE. https://d3fend.mitre.org/
+<a id="ref-3"></a>**[3]** Splunk Inc. (2026). *Splunk Developer Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://dev.splunk.com/
 
-<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Splunk Developer Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://dev.splunk.com/
+<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
 
-<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
-
-<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
+<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
 
 ### Related repository documents
 
@@ -203,7 +195,6 @@ Read [API Versioning](api-versioning.md) for the full policy.
 - [`docs/clause-navigator-guide.md`](clause-navigator-guide.md)
 - [`docs/compliance-story-guide.md`](compliance-story-guide.md)
 - [`docs/equipment-app-map.md`](equipment-app-map.md)
-- [`docs/mcp-server.md`](mcp-server.md)
 - [`docs/recommender-app.md`](recommender-app.md)
 
 ### Cited by

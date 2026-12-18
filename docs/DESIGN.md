@@ -36,7 +36,7 @@ Every architectural claim in this document is linked to a concrete file in the r
 
 The product is a curated, machine-readable, versioned catalog of IT monitoring and detection use cases, together with a static single-page web dashboard and a set of downstream integrations (Splunk TA, ITSI content pack, Enterprise Security content pack, OpenAPI feed, LLM-readable indices).
 
-The current scope is Splunk-native content: use cases implemented on the Splunk platform carry a ready-to-run SPL query, CIM data model mappings where applicable, and a TA/App reference; use cases implemented in another Splunk product (for example Splunk Agent Observability) carry that product's configuration in `productArtifacts` instead of SPL (see [ADR-0017](adr/0017-splunk-product-per-use-case.md)). The same information architecture, build pipeline, and runtime are deliberately designed to carry a non-Splunk payload (KQL for Sentinel, DQL for Datadog, SignalFlow for Splunk Observability Cloud<sup class="ref">[<a href="#ref-11">11</a>]</sup>, YARA-L for Chronicle) without structural changes; see [§14 Replication guide](#14-replication-guide).
+The current scope is Splunk-native content: use cases implemented on the Splunk platform carry a ready-to-run SPL query, CIM data model mappings where applicable, and a TA/App reference; use cases implemented in another Splunk product (for example Splunk Agent Observability) carry that product's configuration in `productArtifacts` instead of SPL (see [ADR-0017](adr/0017-splunk-product-per-use-case.md)). The same information architecture, build pipeline, and runtime are deliberately designed to carry a non-Splunk payload (KQL for Sentinel, DQL for Datadog, SignalFlow for Splunk Observability Cloud<sup class="ref">[<a href="#ref-10">10</a>]</sup>, YARA-L for Chronicle) without structural changes; see [§14 Replication guide](#14-replication-guide).
 
 The scope explicitly excludes:
 
@@ -74,7 +74,7 @@ The product serves three audiences, each addressed by a different surface:
 |---|---|---|
 | Splunk Sales Engineer (SE) | Dashboard + `.spl` exports | Find the 10 most relevant UCs for a customer conversation; drop the content pack into a live instance |
 | Splunk practitioner (detection engineer, platform admin) | Markdown source + CI | Author new UCs, enforce quality, rebase vendor-specific searches |
-| Integrator or tooling author | `catalog.json`, `api/cat-*.json`, `api/v1/*.json`, `llms*.txt`, OpenAPI, MCP server, `AGENTS.md` | Pull the catalog into another system (CMDB tagging, chatbot, documentation portal, Cursor/Claude Desktop agent, compliance automation) |
+| Integrator or tooling author | `catalog.json`, `api/cat-*.json`, `api/v1/*.json`, `llms*.txt`, OpenAPI, `AGENTS.md` | Pull the catalog into another system (CMDB tagging, chatbot, documentation portal, Cursor/Claude Desktop agent, compliance automation) |
 
 Replicators who want to stand up the same system for a different vendor are served by [§14 Replication guide](#14-replication-guide) and `templates/replication-starter/`.
 
@@ -265,7 +265,6 @@ The full curator rubric, legal syntax, and downstream surfaces are documented in
 - `index.html` — wave badge on the UC panel, `Implement first` + `Enables` chip lists, and a per-category `Crawl → Walk → Run` roadmap band above the UC list (renders only when the category has at least one UC tagged with a wave).
 - `catalog.json` (when emitted) and `/api/v1/*` — compact `wv` and `pre` per UC plus the top-level `implementationRoadmap` object keyed by category id → wave bucket.
 - `/api/v1/uc-thin.json`, `/api/v1/compliance/*.json`, and the JSON-LD context surface the same fields for agents.
-- The MCP server's `search_use_cases` accepts a `wave` filter; `get_use_case` returns `wave`, `prerequisiteUseCases`, and the reverse `enables` list.
 - The static per-UC HTML pages rendered by [`tools/build/templates/uc.py`](../tools/build/templates/uc.py) render the wave badge, the clickable prerequisite chips, and the reverse-lookup "Enables" list.
 
 ---
@@ -290,7 +289,7 @@ All generated site files are written under `dist/` (see [docs/architecture.md](a
 |---|---|---|
 | `dist/api/catalog-index.json` | `/browse/` SPA | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for 16,644+ UCs) |
 | `dist/api/cat-N.json` | SPA + integrations | Full category slice (lazy-loaded) |
-| `dist/api/v1/*.json` | HTTP clients + MCP | Versioned catalog, compliance, manifest, recommender, JSON-LD |
+| `dist/api/v1/*.json` | HTTP clients | Versioned catalog, compliance, manifest, recommender, JSON-LD |
 | `dist/browse/`, `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
 | `dist/catalog.json` | Bulk consumers | Full catalog tree (when enabled for release) |
 | `dist/llms.txt`, `dist/llms-full.txt` | AI agents | llms.txt convention exports |
@@ -348,19 +347,14 @@ flowchart LR
     browser["Browser"]
     bot["LLM / bot"]
     integrator["Integrator<br/>script"]
-    mcp["splunk-uc-mcp<br/>(local stdio)"]
-    agent["MCP-capable agent<br/>(Cursor / Claude)"]
 
     repo -- "on push (ci.yml)" --> pages
     pages -- "/browse/ + /api/catalog-index.json" --> browser
     pages -- "llms.txt / llms-full.txt" --> bot
     pages -- "catalog.json / api/v1/*.json" --> integrator
-    pages -- "api/v1/*.json (HTTPS fallback)" --> mcp
-    repo -- "local clone (preferred)" --> mcp
-    mcp -- "JSON-RPC stdio" --> agent
 ```
 
-The production site is **GitHub Pages** serving the contents of `dist/` from `main`. There is no application back-end. The MCP server runs **client-side**, alongside the agent, and reads `api/v1/*.json` either from a local checkout of `dist/` (preferred) or the Pages mirror (HTTPS fallback).
+The production site is **GitHub Pages** serving the contents of `dist/` from `main`. There is no application back-end.
 
 ### 7.2 Dashboard architecture
 
@@ -408,7 +402,7 @@ All audits are pure Python (stdlib) and live under [`scripts/`](../scripts/). Ea
 | [`audit_changelog_uc_refs.py`](../scripts/audit_changelog_uc_refs.py) | CHANGELOG version headers (shape, dates, ordering, uniqueness); UC references in markdown point at real UCs |
 | [`audit_repo_consistency.py`](../scripts/audit_repo_consistency.py) | `INDEX.md` / `content/` vs HTML; icons; Quick Start entries; `CAT_GROUPS` coverage |
 | [`audit_spl_hallucinations.py`](../scripts/audit_spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
-| [`audit_splunkbase_ids.py`](../scripts/audit_splunkbase_ids.py) | Splunkbase<sup class="ref">[<a href="#ref-12">12</a>]</sup> app ID references cross-checked for consistent app naming |
+| [`audit_splunkbase_ids.py`](../scripts/audit_splunkbase_ids.py) | Splunkbase<sup class="ref">[<a href="#ref-11">11</a>]</sup> app ID references cross-checked for consistent app naming |
 | [`audit_links.py`](../scripts/audit_links.py) | HTTP HEAD every external URL; report broken |
 | [`audit_quality_metadata.py`](../scripts/audit_quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
 | [`audit_splunk_cloud_compat.py`](../scripts/audit_splunk_cloud_compat.py) (v6.0) | Flags SPL commands restricted on Splunk Cloud |
@@ -441,7 +435,7 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 | `traffic.yml` | daily cron | Persist GitHub traffic stats for long-term analysis |
 | `uc-manifest.yml` | push to main | Rebuild the UC summary manifest for internal consumers |
 | `link-check.yml` (v5.1+) | weekly cron | Run `audit_links.py`; open an Issue on new breakage |
-| ~~`appinspect.yml`~~ | ~~PR~~ | ~~Validate generated `.spl` against Splunk AppInspect<sup class="ref">[<a href="#ref-5">5</a>]</sup>~~ (planned, not yet implemented) |
+| ~~`appinspect.yml`~~ | ~~PR~~ | ~~Validate generated `.spl` against Splunk AppInspect<sup class="ref">[<a href="#ref-4">4</a>]</sup>~~ (planned, not yet implemented) |
 | `uc-tests.yml` (v6.0) | PR (static) + nightly (dynamic) | Run `scripts/run_uc_tests.py` |
 | `release.yml` (v5.2+) | tag push | Publish `.spl` artefacts to the GitHub Release |
 
@@ -475,53 +469,6 @@ All four are generated from `catalog.json` by scripts under [`scripts/`](../scri
 - **HTTP GET `catalog.json`** — full catalog (~40 MB). Suitable for bulk offline processing; cache aggressively.
 - **`git clone` + `make build`** — reproduce `dist/` locally; use when changing parsers, renderers, or emitted APIs.
 - **`git clone` + `pip install openapi-generator-cli` + codegen** — the OpenAPI 3.1 spec at `openapi.yaml` (rendered at [`/api-docs.html`](../api-docs.html)) means typed client code is a single `openapi-generator-cli generate -i openapi.yaml -g <lang>` away.
-- **`pip install -e mcp/` + MCP-capable client** — the Phase 6 Model Context Protocol<sup class="ref">[<a href="#ref-1">1</a>]</sup> server at [`mcp/`](../mcp/) wraps `api/v1/*.json` in an LLM-addressable surface (ten tools + four URI schemes) for Cursor, Claude Desktop, Claude Code, and any other MCP-compatible agent.
-
-### 9.4 MCP server (Phase 6)
-
-The project ships a **Model Context Protocol** server, `splunk-uc-mcp`, that
-exposes the `api/v1/*.json` catalogue to LLM agents. It is a separately
-installable Python package at [`mcp/`](../mcp/) built on the official
-[`mcp`](https://pypi.org/project/mcp/) Python SDK.
-
-**Transport.** Stdio (JSON-RPC over stdin/stdout). No HTTP listener,
-no authentication surface, no DNS-rebinding risk. Stdio is the
-recommended MCP transport per the CoSAI MCP Security guidance; HTTP
-streaming is on the backlog for opt-in remote single-tenant
-deployments.
-
-**Data source.** The server resolves catalogue paths with a
-**local-clone-first** strategy and falls back to the GitHub Pages
-mirror only when a local clone is absent. The fallback base URL is
-allow-listed at process start (default
-`https://fenre.github.io/splunk-monitoring-use-cases`); path
-traversal sequences (`..`, `/`, absolute paths) are rejected before
-any read.
-
-**Surface.** Eight read-only tools (`search_use_cases`,
-`get_use_case`, `list_categories`, `list_regulations`,
-`get_regulation`, `list_equipment`, `get_equipment`,
-`find_compliance_gap`) and four URI schemes (`uc://`, `reg://`,
-`equipment://`, `ledger://`). Each tool has a JSON `inputSchema` and
-`outputSchema` that the MCP SDK validates on both sides of the wire.
-Errors return a canonical `{"error", "message"}` envelope wrapped in
-a `CallToolResult(isError=True)` so agents have an unambiguous
-`isError` signal without having to introspect the JSON payload.
-
-**Audit gates.** `python3 -m splunk_uc audit-mcp-tool-schemas` exercises every
-tool against the committed `api/v1/*.json` tree and validates each
-response against its declared `outputSchema`. The guard also freezes
-the slug regex set, asserts the 10 tools are declared with non-empty
-descriptions, and verifies `api/v1/manifest.json` still exposes the
-endpoints the remote-fallback catalogue depends on. Wired into
-`.github/workflows/validate.yml` so schema drift between `api/v1`
-and the MCP tool surface fails a PR before it ships.
-
-**Security posture.** Read-only by construction, input-validated at
-every boundary (regex-validated slugs, 200-char query cap,
-1..100-bounded `limit`, 10 MB payload cap on local reads and
-HTTPS streams), SHA-256-hashed argument logging. See
-[`docs/mcp-server.md`](mcp-server.md) §7 for the full model.
 
 ---
 
@@ -656,7 +603,7 @@ This section shows how to stand up the same product for a different content doma
 
 ### 14.1 Swap the content domain
 
-To replicate for **Microsoft Sentinel<sup class="ref">[<a href="#ref-3">3</a>]</sup> analytic rules** (KQL):
+To replicate for **Microsoft Sentinel<sup class="ref">[<a href="#ref-2">2</a>]</sup> analytic rules** (KQL):
 
 1. Keep the JSON schema fields. Swap `splQuery` (or equivalent) payloads from SPL to KQL in each `UC-*.json`.
 2. Replace equipment / connector maps in the shared metadata the parser loads so tags reflect Sentinel data sources.
@@ -760,8 +707,6 @@ The product is designed to be extended without forking the parser. These are the
 | Add a new generated output | New `render_*` module + [`tools/build/build.py`](../tools/build/build.py) stage list | Register stage; add integrity coverage |
 | Replace the query language | UC JSON + templates + SPL audits | Swap validators and field names; keep URLs stable |
 | Replace the runtime UI | `src/` pages + scripts | Keep `/api/*` contracts stable for integrators |
-| Add an MCP tool | [`mcp/src/splunk_uc_mcp/tools/`](../mcp/src/splunk_uc_mcp/tools/) | Declare `TOOL_DEF`, schemas, handler; register in `server.py`; extend drift guard tests |
-| Add an MCP URI scheme | [`mcp/src/splunk_uc_mcp/resources/`](../mcp/src/splunk_uc_mcp/resources/) | Add slug regex + resolver; register in `server.py`; add tests. Keep read-only and path-traversal-safe. |
 
 This list is exhaustive for the purpose of adding content, automations, or exports. Anything beyond it needs an ADR.
 
@@ -775,44 +720,40 @@ This list is exhaustive for the purpose of adding content, automations, or expor
 
 ### Supporting sources
 
-<a id="ref-1"></a>**[1]** Anthropic, et al. (2026). *Model Context Protocol Specification*. Anthropic PBC. Retrieved May 11, 2026, from https://modelcontextprotocol.io/
+<a id="ref-1"></a>**[1]** Bray, T. (Ed.). (2017, December). *The JavaScript Object Notation (JSON) Data Interchange Format*. Internet Engineering Task Force. RFC 8259 / STD 90. https://www.rfc-editor.org/rfc/rfc8259
 
-<a id="ref-2"></a>**[2]** Bray, T. (Ed.). (2017, December). *The JavaScript Object Notation (JSON) Data Interchange Format*. Internet Engineering Task Force. RFC 8259 / STD 90. https://www.rfc-editor.org/rfc/rfc8259
+<a id="ref-2"></a>**[2]** Microsoft Corporation. (2026). *Microsoft Sentinel Documentation*. Retrieved May 11, 2026, from https://learn.microsoft.com/en-us/azure/sentinel/
 
-<a id="ref-3"></a>**[3]** Microsoft Corporation. (2026). *Microsoft Sentinel Documentation*. Retrieved May 11, 2026, from https://learn.microsoft.com/en-us/azure/sentinel/
+<a id="ref-3"></a>**[3]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
 
-<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
+<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Splunk AppInspect documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://dev.splunk.com/enterprise/docs/developapps/testvalidate/appinspect/
 
-<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunk AppInspect documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://dev.splunk.com/enterprise/docs/developapps/testvalidate/appinspect/
+<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunk Cloud Platform Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/SplunkCloud
 
-<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunk Cloud Platform Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/SplunkCloud
+<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunk Common Information Model Add-on Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/CIM
 
-<a id="ref-7"></a>**[7]** Splunk Inc. (2026). *Splunk Common Information Model Add-on Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/CIM
+<a id="ref-7"></a>**[7]** Splunk Inc. (2026). *Splunk Enterprise Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk
 
-<a id="ref-8"></a>**[8]** Splunk Inc. (2026). *Splunk Enterprise Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk
+<a id="ref-8"></a>**[8]** Splunk Inc. (2026). *Splunk Enterprise Security Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ES
 
-<a id="ref-9"></a>**[9]** Splunk Inc. (2026). *Splunk Enterprise Security Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ES
+<a id="ref-9"></a>**[9]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
 
-<a id="ref-10"></a>**[10]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
+<a id="ref-10"></a>**[10]** Splunk Inc. (2026). *Splunk Observability Cloud Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/observability/en/
 
-<a id="ref-11"></a>**[11]** Splunk Inc. (2026). *Splunk Observability Cloud Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/observability/en/
-
-<a id="ref-12"></a>**[12]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
+<a id="ref-11"></a>**[11]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
 
 <details>
-<summary>Additional online sources cited in the document body (6)</summary>
+<summary>Additional online sources cited in the document body (5)</summary>
 
-<a id="ref-13"></a>**[13]** llmstxt.org. *llms.txt convention*. Retrieved May 11, 2026, from https://llmstxt.org/
+<a id="ref-12"></a>**[12]** llmstxt.org. *llms.txt convention*. Retrieved May 11, 2026, from https://llmstxt.org/
 
-<a id="ref-14"></a>**[14]** adr.github.io. *MADR*. Retrieved May 11, 2026, from https://adr.github.io/madr/
+<a id="ref-13"></a>**[13]** adr.github.io. *MADR*. Retrieved May 11, 2026, from https://adr.github.io/madr/
 
-<a id="ref-15"></a>**[15]** splunkbase.splunk.com. *Splunk Security Essentials*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/3435
+<a id="ref-14"></a>**[14]** splunkbase.splunk.com. *Splunk Security Essentials*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/3435
 
-<a id="ref-16"></a>**[16]** splunkbase.splunk.com. *Splunk Enterprise Security*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/263
+<a id="ref-15"></a>**[15]** splunkbase.splunk.com. *Splunk Enterprise Security*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/263
 
-<a id="ref-17"></a>**[17]** splunkbase.splunk.com. *IT Service Intelligence*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/1841
-
-<a id="ref-18"></a>**[18]** pypi.org. *pypi.org: Mcp*. Retrieved May 11, 2026, from https://pypi.org/project/mcp/
+<a id="ref-16"></a>**[16]** splunkbase.splunk.com. *IT Service Intelligence*. Retrieved May 11, 2026, from https://splunkbase.splunk.com/app/1841
 
 </details>
 

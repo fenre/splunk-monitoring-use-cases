@@ -62,7 +62,7 @@ VALIDATE_YML = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 # The five jobs the partition created. Adding a new job is allowed,
 # but the test below asserts the *minimum* set is present so a job
 # can never silently disappear.
-EXPECTED_JOBS = ("lint", "unit-tests", "audits-content", "audits-build", "mcp", "frontend")
+EXPECTED_JOBS = ("lint", "unit-tests", "audits-content", "audits-build", "frontend")
 
 # Setup-prelude step names that should appear in every job. They are
 # allowed to differ in suffix (``Set up Python (with audits)`` vs
@@ -117,10 +117,6 @@ CRITICAL_STEP_NAMES = [
     "Roadmap consistency",
     "Tests that read the built catalogue",
     "Package recommender .spl",
-    # MCP job
-    "Install MCP server",
-    "MCP server unit tests",
-    "MCP tool schema drift guard",
     # Frontend job
     "Recommender frontend unit tests",
     "Phase 4.4 scorecard.html render test",

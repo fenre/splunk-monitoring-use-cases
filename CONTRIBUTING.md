@@ -112,7 +112,7 @@ Full rules (central files, schema cycles, proposal queues, merge protocol):
 
 ## CI overview
 
-Every PR runs [`.github/workflows/validate.yml`](.github/workflows/validate.yml) — five parallel jobs (`lint`, `audits-content`, `audits-build`, `mcp`, `frontend`). The detailed map is in [`docs/ci-architecture.md`](docs/ci-architecture.md); the umbrella drift gate sits at the top of `audits-content`.
+Every push and PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): one `build` job, then `lint`, `unit-tests`, `audits-content`, `audits-build` and `frontend`. The detailed map is in [`docs/ci-architecture.md`](docs/ci-architecture.md); the umbrella drift gate sits at the top of `audits-content`.
 
 A separate UC end-to-end harness ([`.github/workflows/uc-tests.yml`](.github/workflows/uc-tests.yml)) spins up Splunk Enterprise and replays every UC fixture; it requires two repo secrets (`UC_TEST_SPLUNK_PASSWORD`, `UC_TEST_HEC_TOKEN`) and short-circuits cleanly when they aren't present.
 

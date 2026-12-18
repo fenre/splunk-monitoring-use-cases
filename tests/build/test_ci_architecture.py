@@ -30,7 +30,7 @@ CI_DOC = REPO_ROOT / "docs" / "ci-architecture.md"
 
 # The five parallel jobs the partition created. Mirrors the pinned
 # set in tests/build/test_validate_workflow_partition.py.
-EXPECTED_JOBS = ("lint", "audits-content", "audits-build", "mcp", "frontend")
+EXPECTED_JOBS = ("lint", "audits-content", "audits-build", "frontend")
 
 # The two composite actions §P2 introduced.
 EXPECTED_COMPOSITES = ("setup-python", "setup-node")

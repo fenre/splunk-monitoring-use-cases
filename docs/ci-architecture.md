@@ -92,12 +92,12 @@ Every other workflow is a scheduled maintenance probe or a release.
 
 | Workflow | Purpose | Trigger | Cadence | Writes to repo? |
 | --- | --- | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `mcp`, `frontend`; the last three reuse its artifact | `pull_request` and `push` to `main` | per PR and push | No (Pages only) |
+| [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `frontend`; the last two reuse its artifact | `pull_request` and `push` to `main` | per PR and push | No (Pages only) |
 | [`release.yml`](../.github/workflows/release.yml) | Package + publish TA / DA / recommender `.spl` artefacts as a GitHub Release | `push` of `v*.*.*` tag, `workflow_dispatch` | per release | No (Release) |
 | [`security.yml`](../.github/workflows/security.yml) | Four jobs: `Scan for secrets` (gitleaks), `Dependency review` (PRs only; blocks high CVEs and non-allowlisted licences), `Analyze` (CodeQL Python + JavaScript), `generate-and-upload-sarif` (full SARIF to Code Scanning) | `push` and `pull_request` to `main`; weekly crons; `workflow_dispatch` | per PR and push (gitleaks, dependency review); Tue 03:42 UTC (gitleaks); Mon 04:30 UTC (SARIF) and 06:17 UTC (CodeQL) | No |
 | [`link-check.yml`](../.github/workflows/link-check.yml) | External-link health audit; opens an issue on failure | `workflow_dispatch`, weekly cron | Mon 06:00 UTC | Issue |
-| [`regulatory-watch.yml`](../.github/workflows/regulatory-watch.yml) | Probes regulator artefacts (NIST OSCAL, MITRE ATT&CK<sup class="ref">[<a href="#ref-2">2</a>]</sup>, PCI SSC, HHS, EUR-Lex), commits manifest deltas | `workflow_dispatch`, weekly cron | Mon 09:00 UTC | Commit + Issue |
-| [`splunkbase-sync.yml`](../.github/workflows/splunkbase-sync.yml) | Refreshes `data/splunkbase-catalog.json` from Splunkbase<sup class="ref">[<a href="#ref-6">6</a>]</sup> REST; opens PR with diff | `workflow_dispatch`, weekly cron | Tue 08:00 UTC | PR |
+| [`regulatory-watch.yml`](../.github/workflows/regulatory-watch.yml) | Probes regulator artefacts (NIST OSCAL, MITRE ATT&CK<sup class="ref">[<a href="#ref-1">1</a>]</sup>, PCI SSC, HHS, EUR-Lex), commits manifest deltas | `workflow_dispatch`, weekly cron | Mon 09:00 UTC | Commit + Issue |
+| [`splunkbase-sync.yml`](../.github/workflows/splunkbase-sync.yml) | Refreshes `data/splunkbase-catalog.json` from Splunkbase<sup class="ref">[<a href="#ref-5">5</a>]</sup> REST; opens PR with diff | `workflow_dispatch`, weekly cron | Tue 08:00 UTC | PR |
 | [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Asserts two consecutive `--reproducible` builds produce byte-identical `dist/integrity.json` | `workflow_dispatch`, nightly cron, build-pipeline PRs | 03:00 UTC nightly | No |
 | [`lighthouse.yml`](../.github/workflows/lighthouse.yml) | Lighthouse perf and a11y trends | weekly cron, `workflow_dispatch` | Mon 07:00 UTC | No |
 | [`traffic.yml`](../.github/workflows/traffic.yml) | Archives GitHub repo traffic data daily (extends GitHub's 14-day window) | `workflow_dispatch`, daily cron | 00:00 UTC daily | Commit |
@@ -138,7 +138,7 @@ the audit is the source of truth).
 
 The merge gate. PRs cannot merge until every required job in this
 workflow returns success. `lint`, `unit-tests` and `audits-content`
-start immediately. `audits-build`, `mcp` and `frontend` wait for the `build`
+start immediately. `audits-build` and `frontend` wait for the `build`
 job and download its `dist/` and `api/v1/` artifact instead of
 building the catalog again. Deploy waits only for `build`.
 
@@ -241,22 +241,7 @@ evidence-pack pages. Local recovery: run `make build` (or download and
 unpack the PR's `catalog-dist` artifact), then `make sync-generated`,
 and commit any `docs/**/*.md` footer drift.
 
-### Job 4: `mcp` (~10 min budget)
-
-Decoupled from the other jobs because `mcp/` has its own
-`pyproject.toml` and editable install path.
-
-| Step                                      | Script / command                                              |
-|-------------------------------------------|---------------------------------------------------------------|
-| Generate api/v1 tree                      | `python3 -m splunk_uc generate-api-surface`                             |
-| Install MCP server (editable)             | `pip install -e mcp/[test]`                                   |
-| MCP server unit tests (291 tests, --cov)  | `pytest mcp/tests --cov-fail-under=70`                        |
-| MCP tool schema drift guard               | `python3 -m splunk_uc audit-mcp-tool-schemas`                           |
-
-**When this job fails:** an MCP-only change broke a tool's
-`outputSchema`. The drift guard names the offending tool + field.
-
-### Job 5: `frontend` (~10 min budget)
+### Job 4: `frontend` (~10 min budget)
 
 Render-tier and Phase 4.5 drift-guard tests. The Python `--check`
 halves of the Phase 4.5d/e/f gates run here too because they share
@@ -548,7 +533,6 @@ hard — the tests are the contract.
 | `Cascade-generator drift gate (umbrella)` fails | Run `make sync-generated && git add -A && git diff --staged` and commit the regenerated tree. |
 | Other named generator `--check` fails           | Re-run the named script without `--check` and commit the regenerated output.    |
 | `URL freeze` fails                              | URL change is breaking — see [external-consumer-matrix.md](external-consumer-matrix.md). |
-| MCP `cov-fail-under=70` fails                   | Add tests; coverage floor is intentionally low to allow uplift.                  |
 | Node test "module not found"                    | `npm ci` in the workspace root; the composite handles this in CI.                |
 
 ## See also
@@ -569,17 +553,15 @@ hard — the tests are the contract.
 
 ### Supporting sources
 
-<a id="ref-1"></a>**[1]** Anthropic, et al. (2026). *Model Context Protocol Specification*. Anthropic PBC. Retrieved May 11, 2026, from https://modelcontextprotocol.io/
+<a id="ref-1"></a>**[1]** MITRE Corporation. (2026). *MITRE ATT&CK Knowledge Base*. MITRE Engenuity. https://attack.mitre.org/
 
-<a id="ref-2"></a>**[2]** MITRE Corporation. (2026). *MITRE ATT&CK Knowledge Base*. MITRE Engenuity. https://attack.mitre.org/
+<a id="ref-2"></a>**[2]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
 
-<a id="ref-3"></a>**[3]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
+<a id="ref-3"></a>**[3]** Splunk Inc. (2026). *Splunk Cloud Platform Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/SplunkCloud
 
-<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Splunk Cloud Platform Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/SplunkCloud
+<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Splunk Enterprise Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk
 
-<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunk Enterprise Documentation*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk
-
-<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
+<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
 
 ### Related repository documents
 

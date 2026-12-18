@@ -400,14 +400,6 @@ register(
 )
 register(
     Verb(
-        name="audit-mcp-tool-schemas",
-        module="audits.mcp_tool_schemas",
-        help="Drift guard: MCP tool/resource surface vs. api/v1/* + outputSchema runtime probes.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-gold-profile-v2",
         module="audits.gold_profile_v2",
         help="Gold-standard v2 audit: SPL provenance, KFP separators, deterministic suppressions.",

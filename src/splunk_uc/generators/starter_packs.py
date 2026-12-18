@@ -11,7 +11,7 @@ Outputs (deterministic, no timestamps):
   each step resolved against its UC sidecar (title, criticality, authored
   difficulty, wave, status) plus the data keys the step searches, the
   pack's audit readiness, and the sourcetype alias groups. One fetch is
-  enough for the wizard, the paste matcher, and the MCP planner.
+  enough for the wizard and the paste matcher.
 * ``api/v1/starter-packs/{id}.json`` — the same record for one pack.
 * ``api/v1/starter-packs/index.html`` — the same list as a readable page.
   The markup is static; the page fetches ``index.json``.

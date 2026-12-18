@@ -6519,7 +6519,7 @@ def write_llms_txt(data, cat_meta, files, total_uc):
         "## Docs",
         "",
         f"- [AGENTS.md]({SITE_BASE_URL}/AGENTS.md): AI agent entrypoint — schemas, field maps, "
-        "MCP tools, build commands, and Cursor rules",
+        "build commands, and Cursor rules",
         f"- [Catalog JSON]({SITE_BASE_URL}/catalog.json): Machine-readable JSON catalog of all use cases "
         "(structured data with abbreviated field keys; includes inline _field_map)",
         f"- [Catalog Schema]({SITE_BASE_URL}/docs/catalog-schema.md): Field reference for catalog.json — "

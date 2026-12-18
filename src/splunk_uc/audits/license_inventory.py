@@ -5,7 +5,7 @@ Repo-overhaul plan §P11 (2026-05-09).
 Relocated to ``splunk_uc.audits.license_inventory`` under §P6, 2026-05-09.
 
 Every Python dependency declared
-in ``pyproject.toml`` (root + ``mcp/``) carries a software licence, and
+in ``pyproject.toml`` carries a software licence, and
 every ``LICENSE*`` file the repo vendors covers some upstream code. A
 contributor adding a new dependency or vendoring a new third-party app
 must record the licence so legal/release reviewers can spot anything
@@ -27,8 +27,7 @@ Maintainer workflow when adding a dependency::
     # ... edit pyproject.toml to add the new dep ...
     pip install -e ".[audits,test,dev]"
     python3 scripts/audit_license_inventory.py --write
-    git add pyproject.toml mcp/pyproject.toml \\
-            data/license-inventory.json docs/license-inventory.md
+    git add pyproject.toml data/license-inventory.json docs/license-inventory.md
     git commit -m "deps: add <pkg>"
 
 Why a committed snapshot
@@ -110,12 +109,7 @@ class _MetadataLike(Protocol):
 # only one level deep so this is the only path adjustment needed.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# Two pyproject.toml files contribute Python deps. Order is stable so
-# the rendered docs/output order is deterministic.
-_PYPROJECT_FILES: tuple[tuple[str, Path], ...] = (
-    ("splunk-uc", REPO_ROOT / "pyproject.toml"),
-    ("splunk-uc-mcp", REPO_ROOT / "mcp" / "pyproject.toml"),
-)
+_PYPROJECT_FILES: tuple[tuple[str, Path], ...] = (("splunk-uc", REPO_ROOT / "pyproject.toml"),)
 
 _INVENTORY_PATH = REPO_ROOT / "data" / "license-inventory.json"
 _INVENTORY_MD_PATH = REPO_ROOT / "docs" / "license-inventory.md"
@@ -405,8 +399,7 @@ def _resolve_python_packages(
         raise RuntimeError(
             "audit_license_inventory: the following declared dependencies are "
             f"not importable in the running interpreter: {joined}. "
-            'Run `pip install -e ".[audits,test,dev]"` (and `pip install -e '
-            "mcp/[test]` for the MCP package) before re-running this audit."
+            'Run `pip install -e ".[audits,test,dev]"` before re-running this audit.'
         )
     return out
 

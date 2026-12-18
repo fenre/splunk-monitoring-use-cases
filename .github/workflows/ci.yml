@@ -2,14 +2,14 @@ name: CI
 
 # One catalog build per pull request and per push to main.
 #
-# The build job writes dist/ once and uploads it. audits-build, mcp,
+# The build job writes dist/ once and uploads it. audits-build,
 # frontend and the fixture check download that artifact. lint,
 # audits-content, data-sizing and the manifest check do not need dist/
 # and start immediately.
 #
 # Deploy publishes that same artifact and waits only for build. Once
 # main has been green for a week, deploy should also need the content
-# checks (lint, audits-content, audits-build, mcp, frontend).
+# checks (lint, audits-content, audits-build, frontend).
 #
 # CodeQL, SARIF and Lighthouse run weekly. The reproducibility double
 # build stays in build-reproducibility.yml. On every Pages deploy,
@@ -68,9 +68,6 @@ jobs:
           install-audits: "true"
           # The license inventory resolves every declared dependency.
           install-extras: "audits,test,dev"
-
-      - name: Install MCP subpackage (license inventory)
-        run: pip install --disable-pip-version-check -e 'mcp/[test]'
 
       - name: Set up Node.js
         # Root npm ci: axe-core and jsdom for perf + a11y.
@@ -399,22 +396,6 @@ jobs:
           # audits + dev: the license-inventory tests import every
           # declared dependency.
           install-extras: "audits,test,dev"
-
-      - name: Install MCP subpackage (required by audit-license-inventory)
-        # PR-5 hotfix #2 (2026-05-12): ``tests/scripts/test_audit_license_
-        # inventory.py`` drives ``splunk_uc.audits.license_inventory.main()``
-        # end-to-end. The auditor imports every declared dependency to
-        # validate the licence inventory; ``mcp`` is declared in
-        # ``mcp/pyproject.toml`` as a runtime dep of the ``splunk-uc-mcp``
-        # subpackage and is NOT pulled in by ``pip install -e ".[test]"``
-        # against the root pyproject. Without it the audit raises
-        #     audit_license_inventory: the following declared dependencies are
-        #     not importable in the running interpreter: mcp.
-        # …and the three end-to-end tests (write, check-pass, check-drift)
-        # fail. Install the MCP subpackage so the auditor's import-check
-        # walks every dependency successfully. The mcp job also installs
-        # this for its own test suite (different concern, same line).
-        run: pip install --disable-pip-version-check -e 'mcp/[test]'
 
       - name: Set up Node.js
         # Some generators under test shell out to node; none need npm deps.
@@ -953,75 +934,7 @@ jobs:
         run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
 
   # ============================================================================
-  # Job 4: mcp (~10 min budget)
-  # ============================================================================
-  # Decoupled from the other jobs because ``mcp/`` has its own
-  # ``pyproject.toml`` and editable install path. Regenerates the api/v1
-  # tree locally (~5s) rather than depending on ``audits-build``.
-  # When this job fails, an MCP-only change broke a tool's
-  # ``outputSchema``. The drift guard names the offending tool + field.
-  mcp:
-    name: mcp
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: ./.github/actions/setup-python
-        with:
-          install-audits: "true"
-
-      - name: Download catalog build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: catalog-dist
-          path: .
-      - name: Unpack catalog build
-        run: tar -xzf catalog-dist.tar.gz && rm -f catalog-dist.tar.gz
-
-      - name: Install MCP server (splunk-uc-mcp) for drift guard + tests
-        # Phase 6 deliverable. The MCP server (mcp/) exposes the
-        # api/v1 catalogue to LLM agents over JSON-RPC stdio. The
-        # drift guard and unit tests both require the package
-        # installed in editable mode so ``import splunk_uc_mcp``
-        # resolves from the sources.
-        run: pip install --disable-pip-version-check -e 'mcp/[test]'
-
-      - name: MCP server unit tests
-        # Phase 6 deliverable. The 291-test suite exercises every
-        # tool (search_use_cases, get_use_case, list_categories,
-        # list_regulations, get_regulation, list_equipment,
-        # get_equipment, find_compliance_gap), every URI resource
-        # (uc://, reg://, equipment://, ledger://), catalog
-        # loading (local-first, HTTPS fallback, path traversal,
-        # SSRF protection, payload caps), and the JSON-RPC
-        # server handshake itself. Must be green before the drift
-        # guard runs — a failing test almost certainly indicates
-        # a real drift between the MCP surface and the api/v1
-        # JSON files.
-        run: python3 -m pytest mcp/tests -q --cov=splunk_uc_mcp --cov-report=term-missing --cov-fail-under=70
-
-      - name: MCP tool schema drift guard
-        # Phase 6 deliverable. src/splunk_uc/audits/mcp_tool_schemas.py
-        # exercises every MCP tool against the committed
-        # api/v1/*.json tree and validates each response against
-        # the tool's declared outputSchema. If someone renames a
-        # field in api/v1 without updating the tool schema (or
-        # vice versa) the MCP server would silently start
-        # returning "Output validation error" to every client —
-        # this drift guard catches that in CI. The guard also
-        # asserts the tool list is complete (8 tools), every
-        # tool has descriptions + schemas, the slug regex set is
-        # frozen, and api/v1/manifest.json still exposes the
-        # endpoint URLs the remote-fallback catalogue depends on.
-        # P6 (scripts taxonomy, 2026-05-09): routed through the dispatcher.
-        run: PYTHONPATH=src python3 -m splunk_uc audit-mcp-tool-schemas
-
-  # ============================================================================
-  # Job 5: frontend (~15 min budget)
+  # Job 4: frontend (~15 min budget)
   # ============================================================================
   # Render-tier and Phase 4.5 drift-guard tests. The Python ``--check``
   # halves of the Phase 4.5d/e/f gates run here too because they share
@@ -1241,7 +1154,7 @@ jobs:
   deploy:
     # Waits only for the catalog build. Once main has been green for a
     # week, this job should also need the content checks:
-    # lint, audits-content, audits-build, mcp, frontend.
+    # lint, audits-content, audits-build, frontend.
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest

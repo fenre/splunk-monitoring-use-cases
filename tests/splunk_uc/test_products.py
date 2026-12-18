@@ -2,8 +2,7 @@
 
 One fixture UC per registered product runs through every consumer that reads
 the registry: structure audit, gold tiers, build loader and quality score,
-UC templates, identity fingerprint, exports, lift prompt, and the MCP
-``get_use_case`` output schema.
+UC templates, identity fingerprint, exports, and the lift prompt.
 """
 
 from __future__ import annotations
@@ -18,7 +17,7 @@ import jsonschema
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-for extra in (REPO_ROOT / "src", REPO_ROOT / "tools", REPO_ROOT / "mcp" / "src"):
+for extra in (REPO_ROOT / "src", REPO_ROOT / "tools"):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
 
@@ -85,7 +84,6 @@ def test_absent_products_means_default() -> None:
 _CONSUMER_ROOTS = (
     REPO_ROOT / "src" / "splunk_uc",
     REPO_ROOT / "tools" / "build",
-    REPO_ROOT / "mcp" / "src" / "splunk_uc_mcp",
 )
 _REGISTRY_IMPORT = re.compile(r"from splunk_uc import products|import splunk_uc\.products")
 
@@ -97,7 +95,7 @@ def _consumer_files() -> list[Path]:
             if "__pycache__" in path.parts or path.name == "products.py":
                 continue
             text = path.read_text(encoding="utf-8")
-            if _REGISTRY_IMPORT.search(text) or "splunk_uc_mcp" in path.parts:
+            if _REGISTRY_IMPORT.search(text):
                 files.append(path)
     files.extend(sorted((REPO_ROOT / "src" / "scripts").glob("*.js")))
     return files
@@ -354,13 +352,6 @@ def test_uc_thin_carries_products_only_when_non_default(pid: str) -> None:
         assert "products" not in record and "productArtifacts" not in record
     else:
         assert record["products"] == [pid]
-
-
-@pytest.mark.parametrize("pid", PRODUCT_IDS)
-def test_mcp_output_schema_accepts_fixture(pid: str) -> None:
-    from splunk_uc_mcp.tools.use_case import GET_USE_CASE_OUTPUT_SCHEMA
-
-    jsonschema.validate(FIXTURES[pid], GET_USE_CASE_OUTPUT_SCHEMA)
 
 
 @pytest.mark.parametrize("pid", PRODUCT_IDS)

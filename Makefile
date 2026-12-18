@@ -13,7 +13,7 @@
 	audit-openapi-drift audit-content-quality audit-exclusions-coverage \
 	audit-text-quality uc-review-triage uc-review-route uc-review-deep uc-review-adjudicate \
 	uc-review-status uc-review-calibrate-select uc-review-report \
-       audit-mcp-tool-schemas audit-cisco-tag-evidence audit-escu-drilldown-spl \
+       audit-cisco-tag-evidence audit-escu-drilldown-spl \
        audit-splunkbase-app-status \
        stewardship-digest audit-reproducibility audit-reproducibility-fast \
        baseline devcontainer-init \
@@ -253,9 +253,6 @@ uc-review-calibrate-select: ## Write the stratified 150-UC calibration set
 
 uc-review-report: ## Roll the review ledger into summary.json, fix-queue.json, docs/uc-review-findings.md
 	$(SPLUNK_UC) generate-uc-review-report
-
-audit-mcp-tool-schemas: ## Drift guard: MCP tool surface vs api/v1/* + outputSchema runtime probes
-	$(SPLUNK_UC) audit-mcp-tool-schemas
 
 audit-gold-profile-v2: ## Gold-standard v2 audit (SPL provenance, KFP, suppressions)
 	$(SPLUNK_UC) audit-gold-profile-v2

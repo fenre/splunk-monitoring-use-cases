@@ -51,7 +51,6 @@ flowchart LR
     npm["npm: @splunk-uc/schemas"]
     pypi["PyPI: splunk-uc-schemas / -client"]
     sb["Splunkbase apps (existing)"]
-    mcp["MCP server (reads /api/v1/)"]
   end
   src --> build --> dist
   dist --> ghp
@@ -59,7 +58,6 @@ flowchart LR
   dist --> cf
   schemas --> npm
   schemas --> pypi
-  api --> mcp
 ```
 
 ## Layered model
@@ -69,7 +67,7 @@ flowchart LR
 | **Source** (`content/`, `data/`, `schemas/`, `src/`, `public/`) | Authored truth | Yes |
 | **Build** (`tools/build/`, `tools/audits/`, `tools/validate/`) | Pure-Python pipeline | Yes |
 | **Distribution** (`dist/`) | Generated artefacts deployed to GitHub Pages | No (`.gitignore`) |
-| **Channels** (Pages, jsDelivr, Cloudflare, npm, PyPI, Splunkbase<sup class="ref">[<a href="#ref-7">7</a>]</sup>, MCP) | Read-only consumers of `dist/` | n/a |
+| **Channels** (Pages, jsDelivr, Cloudflare, npm, PyPI, Splunkbase<sup class="ref">[<a href="#ref-7">7</a>]</sup>) | Read-only consumers of `dist/` | n/a |
 
 ### Source
 
@@ -142,9 +140,6 @@ flowchart LR
   v9.0-added `splunkbase-index.json` and `fingerprints.csv`) and writes
   per-UC implementation state to its own KV collections, so it can run
   Cloud-safe with no outbound fetches beyond the catalogue's allow-list.
-* **MCP**: `mcp/src/splunk_uc_mcp/server.py` reads from `/api/v1/` (URL is
-  configurable so the same server can target a local checkout, GitHub Pages, jsDelivr,
-  or a private mirror).
 
 ## Performance budgets
 
@@ -259,7 +254,7 @@ the RFC process for breaking changes.
 * No paid hosting required — the entire stack must remain runnable on free GitHub
   Pages. CDN front, custom domain, and analytics are opt-in.
 * No login/auth/server-side state. Read-only static site.
-* No change to existing Splunk app sources (`splunk-apps/`, `ta/`, `mcp/`,
+* No change to existing Splunk app sources (`splunk-apps/`, `ta/`,
   `dashboards/`, `tools/data-sizing/`) other than where they read the catalog from.
 
 ## Forward-looking work

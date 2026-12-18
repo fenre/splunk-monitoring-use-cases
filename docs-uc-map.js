@@ -1562,9 +1562,6 @@ var DOC_UC_MAP = {
   "AGENTS.md": {
     title: "AI Agent Entrypoint"
   },
-  "docs/mcp-server.md": {
-    title: "MCP Server Reference"
-  },
 
   /* ── Quality & Governance ────────────────────────────────────────────── */
   "docs/scorecard.md": {

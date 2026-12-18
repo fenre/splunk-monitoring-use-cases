@@ -4,13 +4,12 @@
 > Splunk Monitoring Use Cases catalog. Read [`AGENTS.md`](AGENTS.md)
 > first; this file is the practical companion.
 
-This catalog has three principal access patterns. Choose the one that
+This catalog has two principal access patterns. Choose the one that
 matches your tooling, then use the recipes below.
 
 | Pattern | Best when | Entry point |
 |---|---|---|
-| **MCP server** | You're in Cursor / Claude Desktop / Claude Code with MCP enabled | `pip install -e mcp/` then load `splunk-uc-mcp` — see [`docs/mcp-server.md`](docs/mcp-server.md) |
-| **JSON API (cold fetch)** | You're a serverless function, RAG pipeline, or any non-MCP runtime | `GET /catalog.json` (full) or `GET /api/v1/manifest.json` (versioned) |
+| **JSON API (cold fetch)** | You're an agent, a serverless function, or a RAG pipeline | `GET /catalog.json` (full) or `GET /api/v1/manifest.json` (versioned) |
 | **`llms.txt` (LLM-readable text)** | You only have a single fetch budget and need a human-readable summary | `GET /llms.txt` |
 
 ---
@@ -58,12 +57,6 @@ this catalog. They prevent the most common agent failure modes:
 
 **User intent:** "Show me the highest-priority Active Directory monitoring."
 
-### MCP
-
-```
-search_use_cases(query="active directory", filters={"criticality": "critical", "category": 9})
-```
-
 ### JSON
 
 ```bash
@@ -88,13 +81,6 @@ UC-ID | Title | Criticality | App/TA | One-line description.
 ## Recipe 2 — Find compliance gap for a regulation
 
 **User intent:** "What GDPR<sup class="ref">[<a href="#ref-3">3</a>]</sup> clauses don't have any Splunk coverage in this catalog?"
-
-### MCP
-
-```
-list_uncovered_clauses(regulationId="gdpr")
-find_compliance_gap(regulationId="gdpr")
-```
 
 ### JSON
 
@@ -122,13 +108,6 @@ where coveredBy is empty. For each uncovered clause, give:
 
 **User intent:** "I have Cisco ISE<sup class="ref">[<a href="#ref-2">2</a>]</sup>. What can I monitor?"
 
-### MCP
-
-```
-list_equipment()                # find the slug
-get_equipment(equipmentId="cisco_ise")
-```
-
 ### JSON
 
 ```bash
@@ -153,24 +132,8 @@ and what unlocks last (run).
 
 Start with the starter packs: short, ordered use-case lists per goal
 (security or operations) and technology, matched to the sourcetypes the
-user already has. The same planner runs in the site's "Start here"
-wizard (`#start`), so the agent and the browser agree. Packs still in
-curation carry `status=draft` and are hidden unless you opt in.
-
-### MCP
-
-```
-list_starter_packs(goal="operations")
-plan_rollout(goal="operations", level="beginner",
-             sourcetypes=["splunkd", "WinEventLog:System"],
-             indexes=["_internal"], equipment=["windows"])
-get_starter_pack(pack_id="windows-ops", include_drafts=true)
-```
-
-Ask the user to run
-`| tstats count where (index=* OR index=_*) by index, sourcetype` and
-pass the result as `paste=` to `plan_rollout`; it is parsed the same
-way as the wizard's paste box.
+user already has. The site's "Start here" wizard (`#start`) builds its
+plan from the same packs. Packs still in curation carry `status=draft`.
 
 ### JSON
 
@@ -283,24 +246,15 @@ implementation notes, and the false-positive guidance for UC-22.1.1
 verbatim, formatted as plain markdown so I can drop it straight into
 my prompt context — no JSON parsing, no field-name wrangling."
 
-### MCP
-
-```
-get_use_case_markdown(uc_id="22.1.1")
-```
-
-Returns `{ id, url, markdown, lastModified }`. The `markdown` field is
-ready to splice into the model's context window.
-
 ### JSON
 
 ```bash
 curl -s https://fenre.github.io/splunk-monitoring-use-cases/uc/UC-22.1.1/uc.md
 ```
 
-The `uc.md` artefact is byte-identical between the MCP tool and the
-static site, so a RAG pipeline can keep its retrieval layer simple
-(fetch → chunk → embed) without re-implementing the renderer.
+The `uc.md` artefact is plain markdown, so a RAG pipeline can keep its
+retrieval layer simple (fetch → chunk → embed) without re-implementing
+the renderer.
 
 ### Prompt for an LLM that only has fetch
 
@@ -335,9 +289,8 @@ in the catalog. Confirm or refute by:
 
 ## Cross-references
 
-- [`AGENTS.md`](AGENTS.md) — agent entrypoint with field maps and MCP tool list
+- [`AGENTS.md`](AGENTS.md) — agent entrypoint with field maps
 - [`docs/catalog-schema.md`](docs/catalog-schema.md) — abbreviated key reference
-- [`docs/mcp-server.md`](docs/mcp-server.md) — MCP server install and tools
 - [`llms.txt`](llms.txt) — LLM-readable concise index with steering directives
 - [`llms-full.txt`](llms-full.txt) — every UC-ID with title and criticality
 - [`ai.txt`](ai.txt) — usage policy and attribution preferences

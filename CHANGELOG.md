@@ -14,6 +14,14 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **The MCP server (`mcp/`, package `splunk-uc-mcp`).** It moved out of
+  the catalog to the `incoming/catalog-extras` branch of Project FOCUS,
+  with `docs/mcp-server.md`. CI drops the `mcp` job, the
+  `audit-mcp-tool-schemas` gate and the editable installs of the
+  package; Dependabot no longer watches `/mcp`, and the root test extra
+  no longer pulls in `pytest-asyncio` and `respx`. `AGENTS.md`,
+  `AGENTS-EXAMPLES.md`, `ai.txt`, `llms.txt` and the docs now describe
+  two access patterns: the JSON API and the LLM text files.
 - **The `apps/web` scaffold and its Node toolchain.** The Vite and
   TypeScript scaffold from ADR-0013 (now deprecated) produced only
   `non-technical-view.js`. Its data moved to `data/non-technical-view.json`,

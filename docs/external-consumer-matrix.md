@@ -172,8 +172,6 @@ consumer surface row touched.
   [`docs/url-scheme.md`](url-scheme.md).
 - Schema versioning contract:
   [`docs/schema-versioning.md`](schema-versioning.md).
-- MCP tool surface:
-  [`docs/mcp-server.md`](mcp-server.md).
 - Catalog field abbreviations:
   [`docs/catalog-schema.md`](catalog-schema.md).
 - Migration tracker:

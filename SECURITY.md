@@ -17,11 +17,6 @@ seriously:
   `splunk-apps/` — configuration that could cause denial-of-service on a
   Splunk search head, leak data across tenants, or (for the recommender TA)
   expose the modular-input REST surface
-- The Model Context Protocol<sup class="ref">[<a href="#ref-1">1</a>]</sup> server (`mcp/`, package `splunk-uc-mcp`) —
-  read-only by construction, stdio-only transport (no network listener), but
-  any input-handling defect that allows path traversal off the catalogue
-  root, or any tool that returns more data than its schema advertises, is in
-  scope
 
 ## Reporting a vulnerability
 
@@ -60,9 +55,6 @@ We will:
 - All SPL saved searches, macros, eventtypes, and correlation searches shipped
   in `ta/`, `splunk-apps/`, `content/`, and `catalog.json`
 - Python scripts under `scripts/`, `tools/build/`, and `tools/audits/`
-- The MCP server source under `mcp/src/splunk_uc_mcp/` (the JSON-RPC
-  request/response handlers, the schema-validated tool surface, and the
-  resource URI parsers)
 - The static dashboard (`index.html`, shipped `dist/` pages, `custom-text.js`,
   `non-technical-view.js`, `regulatory-primer.html`, `scorecard.html`)
 - The Data Sizing Assessment tool (`tools/data-sizing/index.html` + JS)
@@ -75,7 +67,7 @@ We will:
 
 - Vulnerabilities in upstream Splunk products (Enterprise, ITSI, ES, CIM) —
   report those directly to Splunk via <https://www.splunk.com/en_us/product-security.html>
-- Third-party Splunkbase<sup class="ref">[<a href="#ref-7">7</a>]</sup> TAs referenced in UC `References:` lines — report to
+- Third-party Splunkbase<sup class="ref">[<a href="#ref-6">6</a>]</sup> TAs referenced in UC `References:` lines — report to
   the respective vendor
 - Social-engineering, physical, or DoS attacks on the GitHub infrastructure
   itself — report to GitHub at <https://bugcrowd.com/github>
@@ -109,13 +101,6 @@ reviewers should be aware of:
   modular input (`uc_recommender_modular`) whose source lives under
   `splunk-apps/splunk-uc-recommender-ta/bin/` and is reviewed during every
   release.
-- The MCP server (`mcp/`) is read-only by construction (no `write`, no
-  `delete`, no shell-out) and uses stdio-only transport (no network
-  listener), eliminating the entire class of remote-network attack
-  surfaces.  Tool inputs and outputs are JSON-Schema-validated against
-  the schemas defined inline in `mcp/src/splunk_uc_mcp/tools/`, with a CI guard
-  (`python3 -m splunk_uc audit-mcp-tool-schemas`) that fails the build if the
-  shipped schemas drift from the runtime ones.
 - Swagger UI assets are self-hosted under `vendor/swagger-ui/` with
   SHA-256 checksums in `vendor/swagger-ui/checksums.txt` to guard against CDN
   compromise.
@@ -147,30 +132,28 @@ coordinate with us on timing so the release note + advisory goes out first.
 
 ### Supporting sources
 
-<a id="ref-1"></a>**[1]** Anthropic, et al. (2026). *Model Context Protocol Specification*. Anthropic PBC. Retrieved May 11, 2026, from https://modelcontextprotocol.io/
+<a id="ref-1"></a>**[1]** Cybersecurity and Infrastructure Security Agency. (2026). *CISA Known Exploited Vulnerabilities Catalog*. U.S. Department of Homeland Security. Retrieved May 11, 2026, from https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 
-<a id="ref-2"></a>**[2]** Cybersecurity and Infrastructure Security Agency. (2026). *CISA Known Exploited Vulnerabilities Catalog*. U.S. Department of Homeland Security. Retrieved May 11, 2026, from https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+<a id="ref-2"></a>**[2]** National Institute of Standards and Technology. (2012). *Computer Security Incident Handling Guide* (Revision 2). U.S. Department of Commerce. NIST SP 800-61 Rev. 2. Retrieved May 11, 2026, from https://csrc.nist.gov/pubs/sp/800/61/r2/final
 
-<a id="ref-3"></a>**[3]** National Institute of Standards and Technology. (2012). *Computer Security Incident Handling Guide* (Revision 2). U.S. Department of Commerce. NIST SP 800-61 Rev. 2. Retrieved May 11, 2026, from https://csrc.nist.gov/pubs/sp/800/61/r2/final
+<a id="ref-3"></a>**[3]** OWASP Foundation. (2026). *OWASP Cheat Sheet Series*. OWASP Foundation, Inc. Retrieved May 11, 2026, from https://cheatsheetseries.owasp.org/
 
-<a id="ref-4"></a>**[4]** OWASP Foundation. (2026). *OWASP Cheat Sheet Series*. OWASP Foundation, Inc. Retrieved May 11, 2026, from https://cheatsheetseries.owasp.org/
+<a id="ref-4"></a>**[4]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
 
-<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Search Reference: SPL Commands and Functions*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/WhatsInThisManual
+<a id="ref-5"></a>**[5]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
 
-<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunk IT Service Intelligence Administration Manual*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://docs.splunk.com/Documentation/ITSI
-
-<a id="ref-7"></a>**[7]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
+<a id="ref-6"></a>**[6]** Splunk Inc. (2026). *Splunkbase — the Splunk app marketplace*. Splunk LLC, a Cisco company. Retrieved May 11, 2026, from https://splunkbase.splunk.com/
 
 <details>
 <summary>Additional online sources cited in the document body (4)</summary>
 
-<a id="ref-8"></a>**[8]** splunk.com. *splunk.com: Product Security*. Retrieved May 11, 2026, from https://www.splunk.com/en_us/product-security.html
+<a id="ref-7"></a>**[7]** splunk.com. *splunk.com: Product Security*. Retrieved May 11, 2026, from https://www.splunk.com/en_us/product-security.html
 
-<a id="ref-9"></a>**[9]** bugcrowd.com. *bugcrowd.com: Github*. Retrieved May 11, 2026, from https://bugcrowd.com/github
+<a id="ref-8"></a>**[8]** bugcrowd.com. *bugcrowd.com: Github*. Retrieved May 11, 2026, from https://bugcrowd.com/github
 
-<a id="ref-10"></a>**[10]** github.com. *GitHub: fenre/splunk-monitoring-use-cases*. Retrieved May 11, 2026, from https://github.com/fenre/splunk-monitoring-use-cases/security/advisories/new
+<a id="ref-9"></a>**[9]** github.com. *GitHub: fenre/splunk-monitoring-use-cases*. Retrieved May 11, 2026, from https://github.com/fenre/splunk-monitoring-use-cases/security/advisories/new
 
-<a id="ref-11"></a>**[11]** github.com. *GitHub: fenre/splunk-monitoring-use-cases*. Retrieved May 11, 2026, from https://github.com/fenre/splunk-monitoring-use-cases/security/advisories
+<a id="ref-10"></a>**[10]** github.com. *GitHub: fenre/splunk-monitoring-use-cases*. Retrieved May 11, 2026, from https://github.com/fenre/splunk-monitoring-use-cases/security/advisories
 
 </details>
 

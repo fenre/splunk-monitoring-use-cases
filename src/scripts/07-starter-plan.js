@@ -1,8 +1,7 @@
 // Starter-pack planner (guided onboarding). Pure functions only: no DOM,
-// no fetch, no globals beyond the ones defined here. The same algorithm is
-// mirrored in mcp/src/splunk_uc_mcp/starter_plan.py; the shared fixture in
-// tests/fixtures/starter-plan-parity.json must produce identical output in
-// both. Change both files together.
+// no fetch, no globals beyond the ones defined here. The cases in
+// tests/fixtures/starter-plan-parity.json pin its output
+// (tools/audits/starter_plan_parity.js).
 
 var SP_LEVELS = { beginner: 0, intermediate: 1, advanced: 2, expert: 3 };
 var SP_UNLOCK_RANK = { full: 0, partial: 1, none: 2 };

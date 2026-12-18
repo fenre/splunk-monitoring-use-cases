@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Starter-plan parity check: runs src/scripts/07-starter-plan.js against
 // tests/fixtures/starter-plan-parity.json and compares every case with the
-// recorded expectation. mcp/tests/test_starter_plan_parity.py checks the
-// Python mirror against the same expectations.
+// recorded expectation.
 //
 //   node tools/audits/starter_plan_parity.js           # check (exit 1 on mismatch)
 //   node tools/audits/starter_plan_parity.js --write   # re-record expectations from JS

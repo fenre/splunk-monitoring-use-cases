@@ -5,8 +5,8 @@ Repo-overhaul plan §P6 (2026-05-09).
 The package is the canonical home for what used to live ad-hoc in
 ``scripts/``: catalogue audits, content generators, migrations,
 ingest pipelines, and feasibility tooling. The build pipeline
-(``tools/build/``) and the MCP server (``mcp/``) keep their
-separate package trees, but everything that operates *on* the
+(``tools/build/``) keeps its
+separate package tree, but everything that operates *on* the
 catalogue source rather than *building* the static site lives here.
 
 Layout
