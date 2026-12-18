@@ -4,7 +4,7 @@ These six CSS files are the authoritative stylesheet sources for the
 v7 site. The build pipeline (`tools/build/render_assets.py`)
 concatenates them in lexicographic order, computes a SHA-256 content
 hash, and emits `dist/assets/styles.<hash>.css`. The HTML rewrite
-stage swaps the source `index.html`'s inline `<style>` block for a
+stage swaps the source `index.html`'s placeholder `<style>` block for a
 `<link rel="preload">` to that fingerprinted bundle.
 
 ## File layout
@@ -28,9 +28,8 @@ fetch. The remaining files load via `<link rel="preload">` with an
 
 ## Editing rules
 
-1. **`src/styles/` is the source-of-truth** — never edit the inline
-   `<style>` block in `index.html` directly. The CI audit
-   `tools/audits/asset_drift.py` blocks PRs that desynchronise them.
+1. **`src/styles/` is the only copy** — the `<style>` block in
+   `index.html` is a placeholder the build replaces.
 2. **Keep tokens centralised in `01-tokens.css`** — every colour,
    spacing, font, and shadow value lives as a CSS custom property
    here. Components reference them via `var(--…)`.
@@ -47,19 +46,8 @@ fetch. The remaining files load via `<link rel="preload">` with an
 1. Append the rules to `03-components.css` if they belong to an
    existing component family, or create `06-<feature>.css` with the
    next free numeric prefix.
-2. Run `python3 tools/audits/asset_drift.py --fix` to mirror the
-   change into the legacy inline `<style>` block (so direct
-   `python -m http.server` from repo root keeps working during the
-   v7 transition).
-3. Run `python3 tools/build/build.py --out dist` and inspect
+2. Run `python3 tools/build/build.py --out dist` and inspect
    `dist/assets/styles.<hash>.css` — the hash will change to reflect
    the new content.
-
-## Lifecycle
-
-The legacy inline `<style>` block in source `index.html` is removed
-in the `cleanup-and-docs` todo (post-`render_pages.py` SSG); at that
-point `tools/audits/asset_drift.py` is also retired. Until then this
-audit is the only thing keeping the two surfaces in sync.
 
 See `docs/architecture.md` § "Asset pipeline" for the rationale.

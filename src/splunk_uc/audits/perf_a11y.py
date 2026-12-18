@@ -96,19 +96,13 @@ PerfBudget = dict[str, Any]
 _PERF_BUDGETS: list[PerfBudget] = [
     {
         "file": "index.html",
-        "budget_bytes": 851_312,  # 810,773 + 5%
+        "budget_bytes": 49_152,  # 48 KiB; the page was 40,584 bytes on 2026-12-18
         "tier": "critical-path",
         "note": (
-            "Main catalog landing page; inlines all CSS/JS for offline "
-            "auditor mode.  Budget raised after Phase C/E bulk UC "
-            "generation pushed the page past the original 430 KiB limit; "
-            "nudged to ~720 KiB in v8.11.0 to absorb accumulating release "
-            "notes entries (each release appends a versioned block). "
-            "Raised to 740 KiB after catalogue growth pushed index.html "
-            "past the v8.11.0 ~720 KiB ceiling. "
-            "Raised to 760 KiB after equipment-app-map Recommended Apps "
-            "panel and inventory modal grouping landed in index.html. "
-            "Owner decision 2026-11-04: grew with the integration; size work belongs to oppgave 12."
+            "Source page of the catalog app. Its <style> and <script> "
+            "blocks are placeholders the build swaps for the bundled "
+            "src/styles and src/scripts, and the release notes come "
+            "from CHANGELOG.md, so the page holds markup only."
         ),
     },
     {

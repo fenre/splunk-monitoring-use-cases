@@ -5,7 +5,7 @@ site's interactive layer. The build pipeline
 (`tools/build/render_assets.py`) concatenates them in lexicographic
 order, computes a SHA-256 content hash, and emits
 `dist/assets/app.<hash>.js`. The HTML rewrite stage swaps the source
-`index.html`'s inline `<script>` block for a single
+`index.html`'s placeholder `<script>` block for a single
 `<script defer src="assets/app.<hash>.js">`.
 
 ## File layout
@@ -17,7 +17,7 @@ order, computes a SHA-256 content hash, and emits
 | `03-render.js`   |   ~635 | UC card rendering, sidebar, overview, search results, subcategory view, category view, non-technical viz mockups |
 | `04-panel.js`    |   ~285 | Detail panel: `fillPanelBody`, `openPanel`, `closePanel`, `navPanel`, `copyCode`, MITRE map modal |
 | `05-app.js`     |  ~1040 | Source catalog, inventory modal, exports, hash routing, non-technical view, theme/a11y, `initApp()` (bootstraps the whole app on load), mobile sidebar |
-| `07-starter-plan.js` | ~260 | Pure starter-plan logic: paste parser, sourcetype alias map, `spPlanRollout` (mirrored by `mcp/src/splunk_uc_mcp/starter_plan.py`; parity fixture `tests/fixtures/starter-plan-parity.json`) |
+| `07-starter-plan.js` | ~260 | Pure starter-plan logic: paste parser, sourcetype alias map, `spPlanRollout` (parity fixture `tests/fixtures/starter-plan-parity.json`) |
 | `08-onboarding.js`   | ~520 | "Start here" wizard (`#start` hash), paste UI, plan rendering and exports |
 
 The numeric prefix (`01-`, `02-`, …) is significant: it defines both
@@ -30,8 +30,7 @@ listeners. **Do not reorder.**
 ## Loading model
 
 * Non-module IIFE-style code (no `import`/`export`, no `type="module"`)
-  — every top-level `function` and `var` is a global, just like the
-  legacy inline script.
+  — every top-level `function` and `var` is a global.
 * Loaded via `<script defer src="…">`: the bundle downloads in
   parallel with HTML parsing but executes after the DOM is parsed
   and after the data-layer scripts (`custom-text.js`,
@@ -44,8 +43,8 @@ listeners. **Do not reorder.**
 
 ## Editing rules
 
-1. **`src/scripts/` is the source-of-truth** — never edit the inline
-   `<script>` block in `index.html` directly.
+1. **`src/scripts/` is the only copy** — the last `<script>` block in
+   `index.html` is a placeholder the build replaces.
 2. **No `import`/`export`** — until the build pipeline ships an ES
    module bundler, every symbol is a top-level `var` or `function`.
 3. **No external runtime dependencies** — zero npm packages, zero

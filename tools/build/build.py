@@ -374,6 +374,7 @@ _PROJECT_CONTENT_DIRS = (
     "vendor",
 )
 
+
 def _looks_like_ssg_landing(path: Path) -> bool:
     """Detect the SSG landing page at dist/index.html via a small fingerprint.
 
@@ -413,19 +414,19 @@ def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> N
     SSG landing owns ``dist/index.html``; falls back to the legacy
     location for byte-identical transitional builds.
 
-    Runs after ``_stage_public`` (which mirrored the legacy inline
+    Runs after ``_stage_public`` (which mirrored the source
     ``index.html``) and after ``_stage_assets`` (which fingerprinted the
     bundles and stashed their names on ``catalog.asset_hashes``).
 
     Two surgical edits:
 
-    1. The first ``<style>...</style>`` block (the entire ~950-line
-       inline stylesheet) is replaced with a short ``<style>`` containing
+    1. The first ``<style>...</style>`` block (a placeholder in the
+       source page) is replaced with a short ``<style>`` containing
        the critical above-the-fold CSS (tokens + base reset) followed by
        a preload link to the fingerprinted bundle, and a ``<noscript>``
        fallback for users without JS.
-    2. The trailing bare ``<script>...</script>`` block (the entire
-       ~2 700-line inline app code) is replaced with a single
+    2. The trailing bare ``<script>...</script>`` block (also a
+       placeholder) is replaced with a single
        ``<script defer src="assets/app.<hash>.js"></script>``. The
        upstream ``<script src="data.js">`` etc. tags are left intact so
        the v6 data layer keeps working through the transition.
