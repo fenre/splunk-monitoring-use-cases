@@ -422,6 +422,15 @@ Everything removed in this release stays in the git history.
   (`assets/mermaid/mermaid.min.js`), loaded only when a document
   contains a diagram. The infrastructure monitoring architecture
   diagram quotes the PowerScale (Isilon) label so Mermaid can parse it.
+- **UK GDPR names the Information Commission.** Since 30 September 2026
+  (Data (Use and Access) Act 2025 s.119, SI 2026/386) the Information
+  Commission has replaced the Information Commissioner's Office. The UK
+  GDPR evidence pack, the regulatory primer, the plain-language view and
+  the UK NIS use cases (UC-22.27.1–22.27.10) now name it. The Art.45
+  divergence note on UC-22.38.2 and UC-22.38.5 now says UK adequacy is
+  approved by Secretary of State regulations (Art.45A); it previously
+  credited the ICO. Clause numbers did not change, so no mapping moved.
+  The regulatory change-watch finding is cleared (#114).
 
 ### Security
 

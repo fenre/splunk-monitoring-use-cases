@@ -638,9 +638,10 @@ applicable.
 
 **Regulation:** UK GDPR as onshored via the European Union (Withdrawal) Act
 2018 and amended by the Data Protection, Privacy and Electronic
-Communications (Amendments etc.) (EU Exit) Regulations 2019/419. Clause
-numbering is preserved 1:1 with EU GDPR. Supervisory authority is the
-Information Commissioner's Office (ICO).
+Communications (Amendments etc.) (EU Exit) Regulations 2019/419 and the
+Data (Use and Access) Act 2025. Clause numbering is preserved 1:1 with EU
+GDPR. Supervisory authority is the Information Commission, which replaced
+the Information Commissioner's Office (ICO) on 30 September 2026.
 
 **Who must comply:** all controllers and processors handling UK personal
 data, including non-UK organisations targeting the UK market.
@@ -651,8 +652,9 @@ GDPR mapping into UK GDPR with one-step assurance
 degradation (GDPR `full` → UK GDPR `partial`, GDPR `partial` → UK GDPR
 `contributing`). Known divergences flagged as `derivationSource.divergenceNote`:
 
-- **Art.45 (Adequacy decisions):** UK adequacy decisions are managed by
-  the ICO and the UK government; not by the European Commission.
+- **Art.45 (Adequacy decisions):** UK adequacy is approved by Secretary of
+  State regulations (Art.45A, inserted by the Data (Use and Access) Act
+  2025); not by the European Commission.
 - **Art.50 (International cooperation):** the UK has its own international
   cooperation mechanisms outside the EU framework.
 
@@ -2905,7 +2907,7 @@ mechanically, with full traceability via the
 `Art.N` → derivative `Art.N` for every clause not listed in `divergences`.
 
 **Divergences:**
-- `Art.45` (adequacy decisions): UK-managed by the ICO / UK government.
+- `Art.45` (adequacy decisions): approved by UK Secretary of State regulations (Art.45A).
 - `Art.50` (international cooperation): UK has its own mechanisms.
 
 ### 5.2 CCPA / CPRA ← GDPR (mapped mode)
@@ -3009,7 +3011,7 @@ derivative-aware form. **P** indicates parent; **D** indicates derivative
 | Reg | Jurisdiction | Effective | Parent / relation | Supervisory authority |
 |-----|--------------|-----------|-------------------|------------------------|
 | GDPR | EU/EEA | 25 May 2018 | **P** (the paradigmatic data-protection parent) | Member-state DPAs (EDPB cooperation) |
-| UK GDPR | UK | 31 Dec 2020 | **D** identity from GDPR | ICO |
+| UK GDPR | UK | 31 Dec 2020 | **D** identity from GDPR | Information Commission (formerly ICO) |
 | CCPA / CPRA | US-CA | 1 Jan 2020 / 1 Jan 2023 | **D** mapped from GDPR | CPPA |
 | LGPD | BR | 18 Sep 2020 | **D** mapped from GDPR | ANPD |
 | APPI | JP | 1 Apr 2022 (2020 amendment) | **D** mapped from GDPR | PPC |
