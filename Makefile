@@ -523,13 +523,13 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	wave "$(PYTHON) scripts/generate_backlinks.py && $(PYTHON) scripts/generate_backlinks.py"; \
 	echo "==> generate-published-rollups: done"
 
-# api/v1 is generated after the rollups, in order: the surface, the evidence
-# packs that read it, then the starter packs and the OSCAL round trip, which
-# read what those wrote and share nothing with each other.
-generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, evidence packs, starter packs, OSCAL round trip)
+# api/v1 is generated after the rollups, in order: the surface, then the
+# starter packs and the OSCAL round trip, which read what it wrote and share
+# nothing with each other. The rollups already wrote api/v1/evidence-packs/,
+# which the surface leaves in place.
+generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, starter packs, OSCAL round trip)
 	@set -u; \
 	$(SPLUNK_UC) generate-api-surface; \
-	$(SPLUNK_UC) generate-evidence-packs; \
 	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	( $(SPLUNK_UC) generate-starter-packs --validate > "$$tmp/starter.log" 2>&1; echo $$? > "$$tmp/starter.rc" ) & \
 	( $(SPLUNK_UC) audit-oscal-roundtrip > "$$tmp/oscal.log" 2>&1; echo $$? > "$$tmp/oscal.rc" ) & \
