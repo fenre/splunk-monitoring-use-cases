@@ -12,6 +12,71 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Breaking changes
+
+Everything removed in this release stays in the git history.
+
+- **Fewer files on the site.** `/provenance.json` (the catalog page keeps
+  using `/provenance.js`), `/api/shortlinks.json` (it was empty),
+  `/reports/perf-a11y.json` and `/metrics.json` are no longer published, nor
+  are the site copies of the repository files removed below.
+- **`/browse/` forwards to `/`.** It was a second copy of the catalog page;
+  old links, including their hash, still work.
+- **Deploys are no longer Sigstore-signed and releases attach no files.**
+  `/integrity.json` still lists the SHA-256 of every published file.
+- **Review sign-offs and the signed mapping ledger are gone:** the peer,
+  legal, SME and Splunkbase sign-off files, `data/provenance/mapping-ledger.json`,
+  their schemas, audits and review guides.
+- **Citation footers are gone** from the docs, with the bibliography in
+  `data/source-*.json`, the footer and backlink generators and the source
+  link checker. The doc URL, regulation and vendor-name sweeps are gone too.
+- **Telemetry is gone:** the `metrics.json` build stage and
+  `data/metrics-history/`, build telemetry, the stewardship digest,
+  `data/baselines/`, the coverage ratchet (and `pytest-cov`), the licence
+  inventory, weekly evidence signing and the byte-budget checker.
+- **Removed commands.** `generate-mapping-ledger`, `audit-mapping-ledger`,
+  `generate-evidence-signatures`,
+  `audit-evidence-signatures`, `generate-stewardship-digest`,
+  `audit-coverage-budget`, `audit-license-inventory`,
+  `generate-observability-metrics`, `audit-spl-duplicates`,
+  `audit-openapi-drift`, `audit-exclusions-coverage`,
+  `audit-spl-anti-patterns`, `audit-cost-coverage`, `audit-vendor-changelog`,
+  `add-vendor-changelog-entry`, `generate-rag-chunks`, `generate-dashboards`,
+  `generate-alert-actions`, `audit-splunkbase-ids`,
+  `generate-splunkbase-mappings` and `inventory-ucs`, with their data
+  (`data/inventory/`, `data/vendor-changelog/`, `data/spl-anti-patterns*.json`)
+  and templates. The `preflight`, `preflight-fast`, `preflight-check`,
+  `snapshot-metrics`, `audit-metrics-snapshot` and `stewardship-digest` make
+  targets are gone; `make sync-generated` now covers only the equipment tags
+  and plain-language explanations written into sidecars.
+- **Schema governance is gone:** the schema-diff and URL-freeze gates, the
+  per-schema changelogs, the `x-stability`, `x-since` and `x-changelog`
+  annotations, and the schemas nothing validated against
+  (`cisco-portfolio`, `id-ledger-collisions`, `per-regulation-phase3.2`,
+  `uc-id-migration`). `data/splunk-products.json` loses its unused `exports`
+  flag.
+- **Process docs are gone:** the rollback playbook, migration logs, scripts
+  taxonomy, schema-versioning guide and every ADR except 0016 and 0017. The
+  standing decisions are listed in `docs/DESIGN.md` §15.
+
+### Changed
+
+- `make build` runs the same four steps as CI (catalog, rollups, `api/v1`,
+  full site); CI and the weekly Lighthouse run call it. `make ci` runs the
+  build, the unit tests and every gate group.
+- Gates in a group run in parallel. A CI run now takes about 3 minutes.
+- The nightly workflow runs only the two-build reproducibility check.
+- `docs/architecture.md`, `docs/url-scheme.md` and `docs/api-versioning.md`
+  describe what the build produces and how the API changes, instead of files
+  and policies that did not exist.
+- The build no longer writes and then deletes a 155 MB `data.js`.
+
+### Fixed
+
+- The docs page's links to the changelog, roadmap, contributing guide,
+  security policy, legal notice, code of conduct and codebase diagram now
+  open; those files were never published.
+
 ## [9.0.0] - 2026-12-18
 
 ### Breaking changes
