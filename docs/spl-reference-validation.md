@@ -14,8 +14,7 @@ for a different failure mode:
 | [`audit-spl-references`](../src/splunk_uc/audits/spl_references.py) | **Plausible-looking but fabricated identifiers** — fake macros, misspelled sourcetypes, eval functions that don't exist, datamodel paths from non-existent models. | HIGH on `--check`. |
 
 `audit-spl-references` is the newest of the three and the focus of
-this document. See `reports/quality-review/2026-05-16-spl-references.md`
-for the first run's findings.
+this document.
 
 ## How the audit works
 

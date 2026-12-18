@@ -18,7 +18,6 @@
 | [`regulatory-watch.yml`](#regulatory-watch-yml) | Refresh `data/regulations-watch.json`.             | ~3 min     | weekly cron + manual   |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
 | [`link-check.yml`](#link-check-yml)    | Markdown link-check.                               | ~2 min     | weekly cron + PR       |
-| [`traffic.yml`](#traffic-yml)          | Cache GitHub repo traffic stats.                   | ~10 sec    | daily cron             |
 
 **Composite actions** live under `.github/actions/`:
 
@@ -99,7 +98,6 @@ Every other workflow is a scheduled maintenance probe or a release.
 | [`splunkbase-sync.yml`](../.github/workflows/splunkbase-sync.yml) | Refreshes `data/splunkbase-catalog.json` from Splunkbase<sup class="ref">[<a href="#ref-5">5</a>]</sup> REST; opens PR with diff | `workflow_dispatch`, weekly cron | Tue 08:00 UTC | PR |
 | [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Asserts two consecutive `--reproducible` builds produce byte-identical `dist/integrity.json` | `workflow_dispatch`, nightly cron, build-pipeline PRs | 03:00 UTC nightly | No |
 | [`lighthouse.yml`](../.github/workflows/lighthouse.yml) | Lighthouse perf and a11y trends | weekly cron, `workflow_dispatch` | Mon 07:00 UTC | No |
-| [`traffic.yml`](../.github/workflows/traffic.yml) | Archives GitHub repo traffic data daily (extends GitHub's 14-day window) | `workflow_dispatch`, daily cron | 00:00 UTC daily | Commit |
 
 ### Cadence calendar
 
@@ -111,7 +109,6 @@ Mon 07:00 UTC   lighthouse.yml           (weekly)
 Mon 09:00 UTC   regulatory-watch.yml     (weekly)
 Tue 03:42 UTC   security.yml (gitleaks)  (weekly + on PR/push)
 Tue 08:00 UTC   splunkbase-sync.yml      (weekly)
-Daily 00:00 UTC traffic.yml              (every day)
 Daily 03:00 UTC build-reproducibility.yml (every night)
 Per-PR          ci.yml, security.yml (gitleaks, dependency review)
 Per-push-main   ci.yml (includes the Pages deploy), security.yml (gitleaks)
@@ -121,10 +118,7 @@ Per-tag         release.yml
 The Monday cluster (`link-check` → `codeql` → `regulatory-watch`)
 intentionally lands in the same triage window so a maintainer's first
 look of the week sees the whole batch. `gitleaks` and `splunkbase-sync`
-are staggered to Tuesday so the backlog doesn't double up. The two
-daily jobs are separated by 3 hours so `traffic.yml` (which has
-`contents: write`) and `build-reproducibility.yml` (which uploads
-large artefacts) don't contend for the runner pool.
+are staggered to Tuesday so the backlog doesn't double up.
 
 All workflows run on `ubuntu-latest`, use the two composite setup
 actions for toolchain provisioning, and pin every third-party action
@@ -358,12 +352,6 @@ internet for regulatory data.
 Weekly + on PR (when markdown changes). Validates the markdown link
 graph. Soft-fails on transient 5xx upstream — flaky external sites
 are a known FP class.
-
-## Traffic.yml
-
-Daily: pulls GitHub repo traffic stats into `data/traffic-cache.json`
-(GitHub's API only retains 14 days; the cache extends visibility).
-Manual + cron.
 
 ## Stewardship digest (on-demand only)
 

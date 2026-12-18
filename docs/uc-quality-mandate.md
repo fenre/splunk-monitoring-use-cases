@@ -66,8 +66,8 @@ Read these in priority order before writing any UC content:
 4. **Vendor API documentation** — verify endpoint paths, response schemas, fields
 5. **Existing sibling UCs** — cross-reference for consistency in field names,
    API paths, RBAC descriptions, and shared facts
-6. **Domain packs if they exist** (e.g., `data/catalyst-center-domain-packs.json`,
-   `data/nis2-domain-packs.json`) — canonical facts for cross-UC coherence
+6. **Domain packs if they exist** (e.g., `data/nis2-domain-packs.json`,
+   `data/domain-packs/`) — canonical facts for cross-UC coherence
 
 ### Read the quality standards
 

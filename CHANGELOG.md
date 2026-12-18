@@ -14,6 +14,20 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **One-off scripts, unused data and stale reports.** The July cloud and
+  industry use-case generators (`tools/research/generate_*_ucs.py`,
+  `enhance_*_uc_quality.py`) with their inputs in `data/cloud_expansion/`
+  and `data/industry_expansion/`, `tools/resolve-registry-conflict.py`,
+  seven data files nothing reads (`regulations.draft.json`,
+  `catalyst-center-domain-packs.json`, `doc-spl-mentions.json`,
+  `uc-link-fallbacks.json`, `uc-link-status.json`,
+  `cat25_merge_manifest.json`, `splunkbase-id-step2-backlog.json`) and
+  reports from finished tasks (Meraki triage, `ucl_*_findings.csv`,
+  `agent-handoff.md`, `external-links-todo.md`,
+  `guide-external-links.json`, `reports/quality-review/`).
+- **The `traffic.yml` workflow and `traffic/data.json`.** The default
+  token cannot read the traffic API, so the nightly run reported success
+  without new data since June, and nothing read the file.
 - **The machinery for parallel agent lanes and code owners.** Work lands
   directly on `main`, so the subagent UC-firewall audit (it keyed off
   pull-request labels and never ran on a push), the parallel-execution

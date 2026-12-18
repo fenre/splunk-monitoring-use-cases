@@ -431,7 +431,6 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `traffic.yml` | daily cron | Persist GitHub traffic stats for long-term analysis |
 | `uc-manifest.yml` | push to main | Rebuild the UC summary manifest for internal consumers |
 | `link-check.yml` (v5.1+) | weekly cron | Run `audit_links.py`; open an Issue on new breakage |
 | ~~`appinspect.yml`~~ | ~~PR~~ | ~~Validate generated `.spl` against Splunk AppInspect<sup class="ref">[<a href="#ref-4">4</a>]</sup>~~ (planned, not yet implemented) |
