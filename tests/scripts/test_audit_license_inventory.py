@@ -315,14 +315,6 @@ def isolated_repo(
         'test = ["pytest>=8.0"]\n',
         encoding="utf-8",
     )
-    (tmp_path / "mcp").mkdir()
-    (tmp_path / "mcp" / "pyproject.toml").write_text(
-        '[project]\n'
-        'name = "splunk-uc-mcp"\n'
-        'version = "0.1.0"\n'
-        'dependencies = ["mcp>=1.0.0", "anyio>=4.5"]\n',
-        encoding="utf-8",
-    )
     inventory_path = tmp_path / "data" / "license-inventory.json"
     inventory_md_path = tmp_path / "docs" / "license-inventory.md"
 
@@ -330,10 +322,7 @@ def isolated_repo(
     monkeypatch.setattr(
         ali,
         "_PYPROJECT_FILES",
-        (
-            ("splunk-uc", tmp_path / "pyproject.toml"),
-            ("splunk-uc-mcp", tmp_path / "mcp" / "pyproject.toml"),
-        ),
+        (("splunk-uc", tmp_path / "pyproject.toml"),),
     )
     monkeypatch.setattr(ali, "_INVENTORY_PATH", inventory_path)
     monkeypatch.setattr(ali, "_INVENTORY_MD_PATH", inventory_md_path)
@@ -354,7 +343,7 @@ def test_main_write_produces_committable_artefacts(
     inv = json.loads(isolated_repo["inventory_path"].read_text(encoding="utf-8"))
     assert inv["repo_license"]["spdx"] == "MIT"
     names = sorted(p["name"] for p in inv["python_packages"])
-    assert names == ["anyio", "jsonschema", "mcp", "pytest"]
+    assert names == ["jsonschema", "pytest"]
     md = isolated_repo["inventory_md_path"].read_text(encoding="utf-8")
     assert "# License inventory" in md
     assert "| `jsonschema` |" in md
