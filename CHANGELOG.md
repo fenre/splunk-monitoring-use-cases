@@ -12,6 +12,19 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Removed
+
+- **The `apps/web` scaffold and its Node toolchain.** The Vite and
+  TypeScript scaffold from ADR-0013 (now deprecated) produced only
+  `non-technical-view.js`. Its data moved to `data/non-technical-view.json`,
+  and `python -m splunk_uc generate-non-technical-view` writes the same
+  script, byte for byte. That one source also replaces the cat-22
+  generator (`migrate-cat22-ntv`), which rewrote the cat-22 block after
+  the TypeScript emitter ran. The build no longer runs `npm ci` for the
+  scaffold, and the frontend job drops its four scaffold steps; the
+  shape rules its Vitest suite checked now run in pytest. The scaffold
+  is parked on the `incoming/catalog-extras` branch of Project FOCUS.
+
 ### Fixed
 
 - **The weekly Splunkbase sync runs green again.** The Splunkbase

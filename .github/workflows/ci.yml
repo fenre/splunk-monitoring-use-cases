@@ -78,10 +78,6 @@ jobs:
         with:
           install-deps: "true"
 
-      - name: apps/web — install deps (non-technical-view.js emit)
-        working-directory: apps/web
-        run: npm ci --no-audit --no-fund
-
       - name: Restore sidecar quality-score cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -812,8 +808,7 @@ jobs:
       - name: Cascade-generator drift gate (umbrella)
         # `make sync-generated-check` runs the cascade generators with
         # --check in dependency-safe order: sidecar mutators (equipment
-        # tags, grandma explanations), the cat-22 non-technical-view block,
-        # the prerequisite graph, compliance gaps, sandbox validation,
+        # tags, grandma explanations), the prerequisite graph, compliance gaps, sandbox validation,
         # evidence packs, the mapping ledger, the recommender app, and the
         # backlinks and doc-reference footers. Generators that need
         # dist/catalog.json read it from the catalog artifact.
@@ -1096,82 +1091,6 @@ jobs:
         # catches scoring regressions and XSS drift without needing
         # a live Splunk search head.
         run: node --test tests/recommender/match.test.mjs
-
-      - name: apps/web — install scaffold deps
-        # P5 first-migration follow-on (2026-05-16). The
-        # apps/web/ tree is the typed companion home for the
-        # frontend rebuild ratified by ADR-0013. ``npm ci`` is
-        # required because the scaffold pins Vite + Vitest +
-        # TypeScript at exact lockfile versions and the test
-        # harness imports vitest's jsdom environment. Cold install
-        # is ~10s; the cache hit on subsequent runs is faster.
-        # No CI-side caching here yet — the install is small
-        # enough that adding actions/cache machinery is premature
-        # (matches the same restraint the root ``npm ci`` uses).
-        working-directory: apps/web
-        run: npm ci
-
-      - name: apps/web — typecheck (tsc --noEmit, strict)
-        if: ${{ !cancelled() }}
-        # Strict TypeScript typecheck against the apps/web/ tree.
-        # The tsconfig.json there enables noUncheckedIndexedAccess,
-        # exactOptionalPropertyTypes, verbatimModuleSyntax and the
-        # standard --strict bundle. This is the frontend twin of
-        # the ``mypy --strict`` floor that ``audits-content``
-        # enforces on src/splunk_uc/ — same intent (catch type
-        # drift at compile time), different toolchain.
-        working-directory: apps/web
-        run: npm run typecheck
-
-      - name: apps/web — Vitest shape invariants over non-technical-view.js
-        if: ${{ !cancelled() }}
-        # First real consumer of the apps/web/ scaffold. The
-        # vitest suite under apps/web/src/__tests__/ loads the
-        # legacy non-technical-view.js via node:vm in a jsdom
-        # environment and asserts:
-        #   * categories 1..23 with no gaps and no extras
-        #   * every area has name + description + 1..10 UCs
-        #   * every UC reference is shaped X.Y.Z and has a
-        #     non-empty `why` string, and the category prefix of
-        #     the UC id matches its declaring category number
-        #   * every cat-22 area carrying an evidencePack also
-        #     carries the four other Phase 4.3 elevation fields
-        #     (whatItIs / whoItAffects / splunkValue / primer)
-        #     per .cursor/rules/non-technical-sync.mdc
-        # Plus the SOT-inversion suite (2026-05-17): asserts the
-        # typed NON_TECHNICAL export deep-equals the legacy-loaded
-        # catalog, and the emitter's renderLegacy() output is
-        # byte-identical to the on-disk non-technical-view.js.
-        # The deeper "every UC id resolves to a real catalogue
-        # entry" cross-check stays in the Python audit
-        # ``audit-non-technical-references`` (audits-content) so
-        # the Node side never re-walks the 7,929 sidecars.
-        working-directory: apps/web
-        run: npm test
-
-      - name: apps/web — non-technical-view.js SOT drift guard
-        if: ${{ !cancelled() }}
-        # P5 / F16 source-of-truth inversion (2026-05-17). The
-        # canonical surface for the non-technical catalogue is now
-        # ``apps/web/src/data/non-technical-view.data.ts`` and the
-        # repo-root ``non-technical-view.js`` is a generated artefact
-        # emitted by ``apps/web/scripts/emit-legacy.ts`` via
-        # ``npm run emit:legacy``. This step regenerates the legacy
-        # JS from the typed source and fails the build if it drifts
-        # from the checked-in file. Mirrors the pattern used by the
-        # Python freshness gates (``--check`` guards) but for the
-        # frontend half of the catalogue. Contributors should run
-        # ``cd apps/web && npm run emit:legacy`` after any edit to
-        # ``src/data/non-technical-view.data.ts``. The file is no longer
-        # committed: this re-emits it and compares with the copy the
-        # build job published, after the cat-22 block is rewritten.
-        working-directory: apps/web
-        run: |
-          cp ../../non-technical-view.js "$RUNNER_TEMP/ntv-built.js"
-          npm run emit:legacy
-          cd ../..
-          PYTHONPATH=src python3 -m splunk_uc migrate-cat22-ntv
-          cmp non-technical-view.js "$RUNNER_TEMP/ntv-built.js"
 
       - name: Phase 4.4 scorecard.html render test
         if: ${{ !cancelled() }}

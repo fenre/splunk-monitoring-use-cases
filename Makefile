@@ -408,8 +408,8 @@ sync-generated: _require-py311 ## Run every cascade-style generator (write-mode)
 	@$(SPLUNK_UC) generate-equipment-tags
 	@echo "==> [2/12] sidecar mutator: grandma-explanations"
 	@$(SPLUNK_UC) generate-grandma-explanations
-	@echo "==> [3/12] derived report: cat-22 non-technical-view block"
-	@$(SPLUNK_UC) migrate-cat22-ntv
+	@echo "==> [3/12] derived artefact: non-technical-view.js"
+	@$(SPLUNK_UC) generate-non-technical-view
 	@echo "==> [4/12] derived report: prerequisites graph"
 	@$(SPLUNK_UC) audit-prerequisites --write-report
 	@echo "==> [5/12] derived report: compliance gaps"
@@ -440,7 +440,6 @@ sync-generated-check: _require-py311 ## CI drift gate — run every cascade gene
 	for step in \
 	  "$(SPLUNK_UC) generate-equipment-tags --check" \
 	  "$(SPLUNK_UC) generate-grandma-explanations --check" \
-	  "$(SPLUNK_UC) migrate-cat22-ntv --check" \
 	  "$(SPLUNK_UC) audit-prerequisites --check" \
 	  "$(SPLUNK_UC) audit-compliance-gaps --check" \
 	  "$(SPLUNK_UC) audit-sandbox-validation --check" \
@@ -514,7 +513,7 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) audit-splunk-cloud-compat" \
 	  "$(PYTHON) scripts/build_provenance.py" \
 	  "$(PYTHON) scripts/samples_index.py" \
-	  "( cd apps/web && npm run --silent emit:legacy ) && $(SPLUNK_UC) migrate-cat22-ntv"; \
+	  "$(SPLUNK_UC) generate-non-technical-view"; \
 	wave \
 	  "$(SPLUNK_UC) generate-evidence-packs && $(SPLUNK_UC) generate-recommender-app && $(SPLUNK_UC) audit-license-inventory --write && $(SPLUNK_UC) audit-license-inventory --check" \
 	  "$(SPLUNK_UC) generate-scorecard" \
@@ -554,7 +553,7 @@ generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, starter packs, OS
 #   make preflight-check   CI-faithful drift mirror — writes nothing you must
 #                          keep; exits non-zero if any committed artefact is
 #                          stale (what the pre-push hook + a careful dev run).
-#   make preflight-fast    the ~30s subset (cascade generators + legacy emit)
+#   make preflight-fast    the ~30s subset (cascade generators)
 #                          the pre-push hook runs on every push.
 #
 # Ordering matters and is enforced below:
@@ -564,7 +563,7 @@ generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, starter packs, OS
 #   3. api-surface         api/v1/* is regenerated from dist/.
 #   4. report writers      cloud-compat, oscal-roundtrip (needs api/v1),
 #                          perf-a11y (needs dist/).
-#   5. emit:legacy         non-technical-view.js is re-emitted from the TS SOT.
+#   5. non-technical-view  non-technical-view.js from data/non-technical-view.json.
 preflight: _require-py311 ## Regenerate every committed derived artefact, then show the diff to commit
 	@echo "==> preflight [1/5] cascade generators (sidecar mutators + derived reports)"
 	@$(MAKE) --no-print-directory sync-generated
@@ -580,12 +579,8 @@ preflight: _require-py311 ## Regenerate every committed derived artefact, then s
 	@$(SPLUNK_UC) audit-oscal-roundtrip
 	@echo "    → reports/perf-a11y.json"
 	@$(SPLUNK_UC) audit-perf-a11y
-	@echo "==> preflight [5/5] legacy non-technical-view.js"
-	@if command -v npm >/dev/null 2>&1; then \
-	  ( cd apps/web && npm run --silent emit:legacy ); \
-	else \
-	  echo "    SKIP: npm not found — non-technical-view.js not re-emitted (the CI frontend job still guards it)."; \
-	fi
+	@echo "==> preflight [5/5] non-technical-view.js"
+	@$(SPLUNK_UC) generate-non-technical-view
 	@echo ""
 	@echo "==> preflight: done. Review and commit the diff below:"
 	@git status --short

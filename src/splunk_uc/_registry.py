@@ -44,7 +44,7 @@ class Verb:
     category
         Subpackage label used to group verbs in ``--help`` output.
         Currently one of ``audits``, ``generators``, ``ingest``,
-        ``migrations``, ``feasibility``.
+        ``review``, ``tools``, ``lift``.
     """
 
     name: str
@@ -622,6 +622,14 @@ register(
 )
 register(
     Verb(
+        name="generate-non-technical-view",
+        module="generators.non_technical_view",
+        help="Write non-technical-view.js from data/non-technical-view.json.",
+        category="generators",
+    )
+)
+register(
+    Verb(
         name="generate-stewardship-digest",
         module="generators.stewardship_digest",
         help="P8 step 4 release-over-release stewardship digest (deltas + stale UCs).",
@@ -855,21 +863,6 @@ register(
         module="ingest.run_all",
         help="Run every ingest driver in order (oscal -> attack -> d3fend -> atomic -> olir).",
         category="ingest",
-    )
-)
-
-# ----------------------------------------------------------------------
-# Migrations (Tier 2 batch 10) -- standalone one-shot migrations that
-# rewrite UC sidecars or regenerate UI helper artefacts. They differ
-# from generators because they mutate JSON SSOT in place rather than
-# re-emit derived files; the ``--check`` flag is the drift guard.
-# ----------------------------------------------------------------------
-register(
-    Verb(
-        name="migrate-cat22-ntv",
-        module="migrations.regenerate_cat22_ntv",
-        help="Regenerate the cat-22 block in non-technical-view.js (--check / --write).",
-        category="migrations",
     )
 )
 

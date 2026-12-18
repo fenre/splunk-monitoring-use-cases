@@ -29,7 +29,7 @@ We use the [MADR 3.0](https://adr.github.io/madr/) template (simplified).
 | [ADR-0010](0010-sample-and-sample-data-co-exist.md) | `samples/` and `sample-data/` are separate, complementary regimes (closes F22) | Accepted |
 | [ADR-0011](0011-schema-lineage-governance.md) | Schema lineage governance — ratify the lifecycle contract (closes F23) | Accepted |
 | [ADR-0012](0012-sample-data-canonical-shape.md) | `sample-data/` canonical shape is the top-level `positive` / `negative` array (closes F22 follow-on) | Accepted |
-| [ADR-0013](0013-frontend-rebuild-scaffold.md) | Use Vite + TypeScript + Vitest for the `apps/web/` frontend rebuild scaffold (closes P5; unblocks F16, F17) | Accepted |
+| [ADR-0013](0013-frontend-rebuild-scaffold.md) | Use Vite + TypeScript + Vitest for the `apps/web/` frontend rebuild scaffold (closes P5; unblocks F16, F17) | Deprecated |
 | [ADR-0014](0014-per-uc-thresholds-field.md) | Add a structured per-UC `thresholds` field (P12 first cut; unblocks the content-quality lift-loop rubric) | Proposed |
 | [ADR-0015](0015-cost-field-group.md) | Add optional per-UC `cost` field group for Splunk licensing-impact ranking (Lane F schema head) | Accepted |
 | [ADR-0016](0016-permanent-uc-identifiers.md) | Permanent UC identifiers with append-only ledger (supersedes ADR-0005 gap-free rule) | Accepted |

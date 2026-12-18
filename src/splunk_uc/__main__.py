@@ -88,7 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Avoid the surprise where users type `python -m splunk_uc audits build`
     # expecting the old positional category form. Help them to the right
     # invocation rather than failing silently.
-    if verb_name in {"audits", "generators", "ingest", "migrations", "feasibility"}:
+    if verb_name in {"audits", "generators", "ingest", "feasibility"}:
         sys.stderr.write(
             f"error: {verb_name!r} is a category, not a verb. "
             "Run `python -m splunk_uc --help` to list verbs by category.\n"

@@ -207,7 +207,7 @@ Sequence:
 4. **Cascade-generator drift gate (umbrella)** — `make
    sync-generated-check` runs every cascade generator with `--check`
    in dependency-safe order (`generate-equipment-tags`,
-   `generate-grandma-explanations`, `migrate-cat22-ntv`,
+   `generate-grandma-explanations`,
    `audit-prerequisites`, `audit-compliance-gaps`,
    `audit-sandbox-validation`, `generate-evidence-packs`,
    `generate-mapping-ledger`, the recommender app, `generate-backlinks`,
@@ -464,17 +464,17 @@ comes from *better drift tooling* (below), not from deleting artefacts.
 
 | Target | Scope | Cost | Use |
 |--------|-------|-----:|-----|
-| `make preflight` | **Regenerate** every committed derived artefact (cascade via `sync-generated`, full build, `api/v1`, splunk-cloud-compat, OSCAL round-trip, perf/a11y, legacy `emit:legacy`). | ~3–5 min | Before committing a content change — fixes drift in one shot. |
+| `make preflight` | **Regenerate** every committed derived artefact (cascade via `sync-generated`, full build, `api/v1`, splunk-cloud-compat, OSCAL round-trip, perf/a11y, `non-technical-view.js`). | ~3–5 min | Before committing a content change — fixes drift in one shot. |
 | `make preflight-check` | **CI-faithful drift mirror** — runs the same set in `--check` mode (or `git diff` for writers without a `--check` flag). Read-only. | ~3–5 min | Reproduce a CI drift failure locally. |
-| `make preflight-fast` | The ~30s subset: `sync-generated-check` + the `non-technical-view.js` legacy-emit guard. | ~30 s | Pre-push hook (below). |
+| `make preflight-fast` | The ~30s subset: `sync-generated-check`. | ~30 s | Pre-push hook (below). |
 | `make ci` | **Full local mirror of the merge gate** — `preflight-check` (drift) + `test-unit` (pytest) + `audit-full` (content audits). Aggregates failures instead of stopping at the first, mirroring the un-masked CI gates. | ~5–8 min | Reproduce the *whole* `validate.yml` verdict before pushing a large or risky change. |
 
 `make bootstrap` provisions a Python ≥ 3.11 environment (the
 `_require-py311` guard refuses older interpreters — `datetime.UTC` and
 `tomllib` are hard requirements) and registers the git hooks, including
 the **pre-push** hook that runs `make preflight-fast`. That hook catches
-the highest-frequency drift class (cascade reports + the emitted
-`non-technical-view.js`) on `git push`, before CI ever sees the branch.
+the highest-frequency drift class (cascade reports) on `git push`,
+before CI ever sees the branch.
 
 ### Un-masked drift gates (report every stale file in one run)
 

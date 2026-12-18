@@ -1,6 +1,10 @@
 # ADR-0013: Use Vite + TypeScript + Vitest for the `apps/web/` frontend rebuild scaffold
 
-- **Status:** Accepted
+- **Status:** Deprecated (2026-12-18). The scaffold left the repository: it
+  was parked in Project FOCUS (`fenre/project-FOCUS`, branch
+  `incoming/catalog-extras`). The non-technical view data it owned is
+  `data/non-technical-view.json`, written to `non-technical-view.js` by
+  `python -m splunk_uc generate-non-technical-view`.
 - **Date:** 2026-05-16
 - **Deciders:** Repository maintainers
 - **Closes plan finding:** P5 first cut — the empty-scaffolding step
@@ -86,8 +90,8 @@ We will scaffold the future frontend at **`apps/web/`** with:
    `npm ci` works for everyone.
 
 This scaffold introduces **one** module
-([`src/main.ts`](../../apps/web/src/main.ts)) and **one** test
-([`src/__tests__/smoke.test.ts`](../../apps/web/src/__tests__/smoke.test.ts))
+(`src/main.ts`) and **one** test
+(`src/__tests__/smoke.test.ts`)
 purely to prove the toolchain wires up.
 
 ## Consequences
@@ -202,12 +206,12 @@ explicitly out of scope here.
 ## Links
 
 - Related code:
-  [`apps/web/`](../../apps/web/),
-  [`apps/web/package.json`](../../apps/web/package.json),
-  [`apps/web/tsconfig.json`](../../apps/web/tsconfig.json),
-  [`apps/web/vite.config.ts`](../../apps/web/vite.config.ts),
-  [`apps/web/src/main.ts`](../../apps/web/src/main.ts),
-  [`apps/web/src/__tests__/smoke.test.ts`](../../apps/web/src/__tests__/smoke.test.ts)
+  `apps/web/`,
+  `apps/web/package.json`,
+  `apps/web/tsconfig.json`,
+  `apps/web/vite.config.ts`,
+  `apps/web/src/main.ts`,
+  `apps/web/src/__tests__/smoke.test.ts`
 - Related ADRs:
   [ADR-0002](0002-static-single-page-app.md) (static SPA shape — preserved),
   [ADR-0004](0004-python-stdlib-only.md) (analogous tooling-restraint norm for the Python side),

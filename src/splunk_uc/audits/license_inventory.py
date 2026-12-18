@@ -547,7 +547,7 @@ def _is_inside_skip_dir(path: Path, repo_root: Path) -> bool:
        ``.vscode/``, ``.venv/``, ``.venv-feasibility/``, …). Anything
        starting with ``.`` or named ``__pycache__`` is treated as
        infrastructure noise. ``node_modules/`` is skipped at any depth
-       too (``apps/web/node_modules`` exists wherever the web app is built).
+       too.
     2. Top-level build/vendor output dirs listed in
        :data:`_SKIP_TOP_LEVEL_DIRS`. Always gitignored.
     """

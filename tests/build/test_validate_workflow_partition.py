@@ -101,7 +101,7 @@ CRITICAL_STEP_NAMES = [
     # sync-generated-check``. The umbrella covers (and the per-step
     # log makes visible) every previously-named cascade gate, so
     # losing it would still lose coverage for: prerequisite graph,
-    # equipment-tags, grandma explanations, cat-22 NTV regen, compliance-gaps,
+    # equipment-tags, grandma explanations, compliance-gaps,
     # evidence-packs, mapping-ledger determinism, sandbox-validation,
     # backlinks index, and the auto-generated doc references rewrite.
     # If the umbrella is ever split back into individual steps, add
@@ -127,7 +127,6 @@ CRITICAL_STEP_NAMES = [
     "Phase 4.5d ATT&CK simulation gate",
     "Phase 4.5e OSCAL round-trip gate",
     "Accessibility gate (axe-core)",
-    "apps/web — non-technical-view.js SOT drift guard",
 ]
 
 # Floor: the partition landed with this many non-setup steps in
