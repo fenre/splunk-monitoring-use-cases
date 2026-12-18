@@ -79,7 +79,6 @@ def render_html(
 
     breadcrumbs = [
         ("Home", f"{ctx.site_url}/"),
-        ("Browse", f"{ctx.site_url}/"),
         (cat_name, cat_url),
         (sub_name, f"{cat_url}#{_helpers.slug(sub_name)}"),
         (f"UC-{uc_id}", page_url),

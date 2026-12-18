@@ -61,7 +61,6 @@ def render_html(
 
     breadcrumbs = [
         ("Home", f"{ctx.site_url}/"),
-        ("Browse", f"{ctx.site_url}/"),
         (cat_name, page_url),
     ]
 
