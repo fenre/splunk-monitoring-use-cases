@@ -266,7 +266,7 @@ class TestRenderIndexJson:
     def test_returns_dict_with_required_keys(self, sample_uc, cat, sub, render_ctx):
         payload = uc_template.render_index_json(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
         assert isinstance(payload, dict)
-        for key in ("$schema", "version", "id", "shortId", "title", "url", "html", "json", "markdown"):
+        for key in ("version", "id", "shortId", "title", "url", "html", "json", "markdown"):
             assert key in payload, f"missing key: {key}"
 
     def test_id_carries_uc_prefix_and_shortid_does_not(self, sample_uc, cat, sub, render_ctx):
@@ -289,21 +289,17 @@ class TestRenderIndexJson:
         assert payload["subcategory"]["id"] == "1.1"
         assert payload["subcategory"]["name"] == "Authentication"
 
-    def test_fields_block_strips_empties(self, sample_uc, cat, sub, render_ctx):
-        # Add a couple of empty fields to the sample to prove they're stripped.
-        sample_uc_with_empties = dict(sample_uc)
-        sample_uc_with_empties["empty_string"] = ""
-        sample_uc_with_empties["empty_list"] = []
-        sample_uc_with_empties["null_field"] = None
+    def test_sidecar_is_published_as_use_case(self, sample_uc, cat, sub, render_ctx):
+        sidecar = {"id": "1.1.1", "title": "Sample", "controlTest": {"positive": "x"}}
         payload = uc_template.render_index_json(
-            sample_uc_with_empties, cat, sub, "identity-access", ctx=render_ctx
+            sample_uc, cat, sub, "identity-access", ctx=render_ctx, sidecar=sidecar
         )
-        assert "empty_string" not in payload["fields"]
-        assert "empty_list" not in payload["fields"]
-        assert "null_field" not in payload["fields"]
-        # Non-empty fields survive.
-        assert payload["fields"]["i"] == "1.1.1"
-        assert payload["fields"]["c"] == "high"
+        assert payload["useCase"] == sidecar
+        assert "fields" not in payload
+
+    def test_no_use_case_without_a_sidecar(self, sample_uc, cat, sub, render_ctx):
+        payload = uc_template.render_index_json(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
+        assert "useCase" not in payload
 
     def test_implementation_ordering_includes_wave_and_prereqs(self, sample_uc, cat, sub, render_ctx):
         payload = uc_template.render_index_json(sample_uc, cat, sub, "identity-access", ctx=render_ctx)

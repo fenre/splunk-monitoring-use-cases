@@ -301,6 +301,7 @@ class TestEmitUc:
             cat={"i": 1, "n": "C"},
             sub={"i": "1.1", "n": "S"},
             cat_slug="c",
+            sidecars={},
             out_dir=out,
             ctx=ctx,
             reproducible=True,
@@ -316,19 +317,23 @@ class TestEmitUc:
         out = tmp_path / "dist"
         out.mkdir()
         uc = _make_uc("9.9.99", "Test UC")
+        sidecar = tmp_path / "UC-9.9.99.json"
+        sidecar.write_text('{"id": "9.9.99", "title": "Test UC"}', encoding="utf-8")
         rp._emit_uc(
             uc,
             cat={"i": 9, "n": "Test Cat"},
             sub={"i": "9.9", "n": "Test Sub"},
             cat_slug="test-cat",
+            sidecars={"9.9.99": sidecar},
             out_dir=out,
             ctx=ctx,
             reproducible=True,
         )
         uc_dir = out / "uc" / "UC-9.9.99"
         assert (uc_dir / "index.html").exists()
-        assert (uc_dir / "index.json").exists()
         assert (uc_dir / "uc.md").exists()
+        twin = json.loads((uc_dir / "index.json").read_text(encoding="utf-8"))
+        assert twin["useCase"]["title"] == "Test UC"
 
 
 class TestEmitRegulations:

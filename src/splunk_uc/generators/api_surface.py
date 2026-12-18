@@ -33,8 +33,8 @@ Outputs (written to ``api/v1/``):
 * ``compliance/regulations/<id>@<version>.json``
                                         - single-version slice with the UCs
                                           that claim any clause from it.
-* ``compliance/ucs/index.json``         - compact list of UCs touching compliance.
-* ``compliance/ucs/<id>.json``          - full UC sidecar (canonical form).
+* ``compliance/ucs/index.json``         - compact list of UCs touching compliance;
+                                          each links to its ``/uc/UC-<id>/index.json``.
 * ``oscal/index.json``
 * ``oscal/catalogs/<id>.json``          - normalised NIST catalogs.
 * ``oscal/component-definitions/index.json``
@@ -614,7 +614,11 @@ def _ucs_index_payload(
     ucs: Sequence[Mapping[str, Any]],
     alias_to_id: Mapping[str, str],
 ) -> dict[str, Any]:
-    items = [_uc_compact(u, alias_to_id) for u in ucs if u.get("compliance")]
+    items = [
+        {**_uc_compact(u, alias_to_id), "useCase": f"/uc/UC-{u['id']}/index.json"}
+        for u in ucs
+        if u.get("compliance")
+    ]
     items.sort(key=lambda c: _uc_sort_key({"id": c["id"]}))
     return {
         "apiVersion": API_VERSION,
@@ -622,18 +626,6 @@ def _ucs_index_payload(
         "count": len(items),
         "items": items,
     }
-
-
-def _uc_detail_payload(uc: Mapping[str, Any]) -> dict[str, Any]:
-    payload = {k: v for k, v in uc.items() if not k.startswith("_")}
-    payload["apiVersion"] = API_VERSION
-    payload["_meta"] = {
-        "generatedAt": _deterministic_timestamp(),
-        "sourcePath": uc.get("_sourcePath"),
-        "sidecarEndpoint": f"/api/{API_VERSION}/compliance/ucs/{uc['id']}.json",
-        "oscalEndpoint": f"/api/{API_VERSION}/oscal/component-definitions/{uc['id']}.json",
-    }
-    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -995,9 +987,8 @@ def _load_catalog() -> list[dict[str, Any]]:
     ``catalog.json`` is already a committed artefact and holds the full
     7 000+ catalogue (compact schema). The indexes need breadth, so
     the indexes are built from this file instead of the ~1 500 compliance
-    sidecars under ``content/cat-22-*/``. The compliance sidecars remain the
-    authority for clause-level data and are served separately under
-    ``/api/v1/compliance/ucs/``.
+    sidecars under ``content/cat-22-*/``. The sidecars remain the authority
+    for clause-level data and are served in full under ``/uc/UC-<id>/index.json``.
     """
     catalog_path = _resolve_catalog_path()
     if catalog_path is None:
@@ -1476,8 +1467,8 @@ def _recommender_payloads(
             "generatedAt": generated,
             "description": (
                 "Compact UC records for API clients. Call "
-                "/api/v1/compliance/ucs/{id}.json for the full sidecar "
-                "of compliance-tagged UCs (category 22). v9.0 adds the "
+                "/uc/UC-{id}/index.json for the full sidecar of any UC. "
+                "v9.0 adds the "
                 "`sb` field listing required Splunkbase apps; cross-"
                 "reference each id against /recommender/splunkbase-"
                 "index.json for the install metadata. Records that "
@@ -2131,16 +2122,6 @@ paths:
   /compliance/ucs/index.json:
     get:
       summary: Compact list of UCs touching compliance
-  /compliance/ucs/{ucId}.json:
-    get:
-      summary: Full UC sidecar (canonical form)
-      parameters:
-        - name: ucId
-          in: path
-          required: true
-          schema:
-            type: string
-            pattern: ^[0-9]+\\.[0-9]+\\.[0-9]+$
   /compliance/clauses/{clauseId}.json:
     get:
       summary: Per-clause detail (coverage, covering UCs, obligation text)
@@ -2349,8 +2330,8 @@ curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/compliance/cover
 # List common clauses that no UC yet covers
 curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/compliance/gaps.json | jq '.entries[:5]'
 
-# Fetch a single UC sidecar in canonical JSON form
-curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/compliance/ucs/22.35.1.json | jq '.compliance[0]'
+# Fetch a single UC sidecar in full (the useCase key of its page twin)
+curl https://fenre.github.io/splunk-monitoring-use-cases/uc/UC-22.35.1/index.json | jq '.useCase.compliance[0]'
 
 # Fetch its auditor-ready OSCAL component-definition
 curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/oscal/component-definitions/22.35.1.json
@@ -2475,11 +2456,6 @@ def _render(out_root: pathlib.Path) -> None:
         out_root / "compliance" / "ucs" / "index.json",
         _ucs_index_payload(ucs, alias_to_id),
     )
-    for uc in ucs:
-        _write_json(
-            out_root / "compliance" / "ucs" / f"{uc['id']}.json",
-            _uc_detail_payload(uc),
-        )
 
     # OSCAL
     oscal_index, comp_index, bundles = _oscal_payloads()

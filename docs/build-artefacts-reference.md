@@ -52,11 +52,8 @@ For every `UC-X.Y.Z`:
 | Path | Format | Purpose |
 |---|---|---|
 | `dist/uc/UC-X.Y.Z/index.html` | HTML | Static SSG page (humans + crawlers). |
-| `dist/uc/UC-X.Y.Z/index.json` | JSON | Machine-readable twin (~2 KB). |
+| `dist/uc/UC-X.Y.Z/index.json` | JSON | Machine-readable twin: page links, category, and the full sidecar under `useCase`. |
 | `dist/uc/UC-X.Y.Z/uc.md` | Markdown | LLM-friendly twin, stamped with `Last-modified` + `Catalogue-version`. |
-| `dist/uc/UC-X.Y.Z/index.jsonld` | JSON-LD | Linked-data twin. |
-| `dist/uc/UC-X.Y.Z/component-definition.json` | OSCAL | OSCAL Component Definition. |
-| `dist/uc/UC-X.Y.Z/stix.json` | STIX 2.1 | Cyber-threat-intelligence twin (when MITRE present). |
 
 For embedding patterns, see [Embedding](embedding.md).
 
@@ -91,7 +88,7 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/api/v1/compliance/regulations/<id>{,@<version>}.json` | Per-regulation drill. |
 | `dist/api/v1/compliance/clauses/index.json` | Per-clause reverse index (consumed by [Clause Navigator](clause-navigator-guide.md)). |
 | `dist/api/v1/compliance/story/<id>.json` | Per-regulation narrative (consumed by [Compliance Story](compliance-story-guide.md)). |
-| `dist/api/v1/compliance/ucs/<id>.json` | Per-UC compliance roll-up. |
+| `dist/api/v1/compliance/ucs/index.json` | Compliance-tagged UCs, each linking to its UC twin. |
 | `dist/api/v1/oscal/{index,catalogs/<id>,component-definitions/<uc>}.json` | OSCAL artefacts. |
 | `dist/api/v1/mitre/{index,techniques,coverage,d3fend}.json` | MITRE ATT&CK and D3FEND. See [MITRE ATT&CK Mapping](mitre-attack-mapping.md). |
 | `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices (sourcetype, CIM model, app and Splunkbase id to UC ids). See also [CIM Models Inventory](cim-models-inventory.md). |

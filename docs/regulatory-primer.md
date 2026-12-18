@@ -156,7 +156,7 @@ confirmation, and cross-cluster replication attestation.
 
 **Where to look in the catalogue:**
 [`content/cat-22-regulatory-compliance/` §22.35](../content/cat-22-regulatory-compliance/)
-(UC-22.35.1 through UC-22.35.5) · `api/v1/compliance/ucs/22.35.1.json` ff.
+(UC-22.35.1 through UC-22.35.5) · `uc/UC-22.35.1/index.json` ff.
 
 ### 3.2 22.36 — Data subject rights fulfillment
 
@@ -186,7 +186,7 @@ downstream systems), denial-reason audit trails, identity-verification
 anti-abuse heuristics, cross-system completeness attestation.
 
 **Where to look in the catalogue:**
-§22.36 (UC-22.36.1 through UC-22.36.5) · `api/v1/compliance/ucs/22.36.1.json` ff.
+§22.36 (UC-22.36.1 through UC-22.36.5) · `uc/UC-22.36.1/index.json` ff.
 
 ### 3.3 22.37 — Consent lifecycle and lawful basis
 
@@ -216,7 +216,7 @@ downstream systems, pre-authorisation legitimate-interest assessment
 artefact tracking, special-category evidence-of-explicit-consent tagging.
 
 **Where to look in the catalogue:**
-§22.37 (UC-22.37.1 through UC-22.37.5) · `api/v1/compliance/ucs/22.37.1.json` ff.
+§22.37 (UC-22.37.1 through UC-22.37.5) · `uc/UC-22.37.1/index.json` ff.
 
 ### 3.4 22.38 — Cross-border transfer controls
 
@@ -244,7 +244,7 @@ assessment) [evidence packs](evidence-packs/README.md), adequacy-decision age tr
 clauses-to-country mapping attestation.
 
 **Where to look in the catalogue:**
-§22.38 (UC-22.38.1 through UC-22.38.5) · `api/v1/compliance/ucs/22.38.1.json` ff.
+§22.38 (UC-22.38.1 through UC-22.38.5) · `uc/UC-22.38.1/index.json` ff.
 
 ### 3.5 22.39 — Incident notification timeliness
 
@@ -276,7 +276,7 @@ auto-routing with tailored notification templates, post-incident
 retrospective evidence packaging.
 
 **Where to look in the catalogue:**
-§22.39 (UC-22.39.1 through UC-22.39.5) · `api/v1/compliance/ucs/22.39.1.json` ff.
+§22.39 (UC-22.39.1 through UC-22.39.5) · `uc/UC-22.39.1/index.json` ff.
 
 ### 3.6 22.40 — Privileged access evidence
 
@@ -305,7 +305,7 @@ impossible-travel on break-glass accounts, orphaned-sudoer discovery, PAM
 vault-reconciliation audits, service-account-as-human detection.
 
 **Where to look in the catalogue:**
-§22.40 (UC-22.40.1 through UC-22.40.5) · `api/v1/compliance/ucs/22.40.1.json` ff.
+§22.40 (UC-22.40.1 through UC-22.40.5) · `uc/UC-22.40.1/index.json` ff.
 
 ### 3.7 22.41 — Encryption and key management attestation
 
@@ -336,7 +336,7 @@ bring-your-own-key (BYOK) custody audits, TDE (transparent data encryption)
 enablement verification.
 
 **Where to look in the catalogue:**
-§22.41 (UC-22.41.1 through UC-22.41.5) · `api/v1/compliance/ucs/22.41.1.json` ff.
+§22.41 (UC-22.41.1 through UC-22.41.5) · `uc/UC-22.41.1/index.json` ff.
 
 ### 3.8 22.42 — Change management and configuration baseline
 
@@ -367,7 +367,7 @@ emergency-change retrospective evidence capture, pre-production-to-production
 promotion attestation.
 
 **Where to look in the catalogue:**
-§22.42 (UC-22.42.1 through UC-22.42.5) · `api/v1/compliance/ucs/22.42.1.json` ff.
+§22.42 (UC-22.42.1 through UC-22.42.5) · `uc/UC-22.42.1/index.json` ff.
 
 ### 3.9 22.43 — Vulnerability management and patch SLAs
 
@@ -396,7 +396,7 @@ reporting with compensating-control attestation, SBOM-driven dependency
 scanning, zero-day emergency patching workflow attestation.
 
 **Where to look in the catalogue:**
-§22.43 (UC-22.43.1 through UC-22.43.5) · `api/v1/compliance/ucs/22.43.1.json` ff.
+§22.43 (UC-22.43.1 through UC-22.43.5) · `uc/UC-22.43.1/index.json` ff.
 
 ### 3.10 22.44 — Third-party and supply-chain risk
 
@@ -427,7 +427,7 @@ external-attack-surface-management (EASM) correlation with owned third
 parties.
 
 **Where to look in the catalogue:**
-§22.44 (UC-22.44.1 through UC-22.44.5) · `api/v1/compliance/ucs/22.44.1.json` ff.
+§22.44 (UC-22.44.1 through UC-22.44.5) · `uc/UC-22.44.1/index.json` ff.
 
 ### 3.11 22.45 — Backup integrity and recovery testing
 
@@ -456,7 +456,7 @@ verification, immutable-backup-policy attestation, cross-region replication
 lag alerting, restore-to-clean-room attestation for ransomware scenarios.
 
 **Where to look in the catalogue:**
-§22.45 (UC-22.45.1 through UC-22.45.5) · `api/v1/compliance/ucs/22.45.1.json` ff.
+§22.45 (UC-22.45.1 through UC-22.45.5) · `uc/UC-22.45.1/index.json` ff.
 
 ### 3.12 22.46 — Training and awareness
 
@@ -485,7 +485,7 @@ alerting, new-hire training-SLA reporting, regulator-specific training-
 topic-mapping attestation.
 
 **Where to look in the catalogue:**
-§22.46 (UC-22.46.1 through UC-22.46.5) · `api/v1/compliance/ucs/22.46.1.json` ff.
+§22.46 (UC-22.46.1 through UC-22.46.5) · `uc/UC-22.46.1/index.json` ff.
 
 ### 3.13 22.47 — Control testing evidence freshness
 
@@ -514,7 +514,7 @@ control-owner-review-attestation workflows, exception-investigation audit
 trails, period-of-operation heatmaps for external audits.
 
 **Where to look in the catalogue:**
-§22.47 (UC-22.47.1 through UC-22.47.5) · `api/v1/compliance/ucs/22.47.1.json` ff.
+§22.47 (UC-22.47.1 through UC-22.47.5) · `uc/UC-22.47.1/index.json` ff.
 
 ### 3.14 22.48 — Segregation of duties enforcement
 
@@ -544,7 +544,7 @@ packaging, emergency-SoD-override attestation, sensitive-access-review
 (SAR) workflow integration.
 
 **Where to look in the catalogue:**
-§22.48 (UC-22.48.1 through UC-22.48.5) · `api/v1/compliance/ucs/22.48.1.json` ff.
+§22.48 (UC-22.48.1 through UC-22.48.5) · `uc/UC-22.48.1/index.json` ff.
 
 ### 3.15 22.49 — Retention and disposal automation
 
@@ -580,7 +580,7 @@ evidence, cross-system deletion-propagation audit, retention-policy-drift
 alerting.
 
 **Where to look in the catalogue:**
-§22.49 (UC-22.49.1 through UC-22.49.5) · `api/v1/compliance/ucs/22.49.1.json` ff.
+§22.49 (UC-22.49.1 through UC-22.49.5) · `uc/UC-22.49.1/index.json` ff.
 
 ---
 

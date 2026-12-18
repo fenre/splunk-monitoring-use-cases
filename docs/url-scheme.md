@@ -21,7 +21,7 @@ Pages URL). Removals and renames are listed under "Breaking changes" in
 |---|---|
 | `/` | Catalog page (single-page app). Loads `/api/catalog-index.json`. |
 | `/browse/` | Forwards to `/`, keeping the hash. |
-| `/uc/UC-X.Y.Z/` | One use case: `index.html`, `index.json` (JSON twin), `uc.md` (markdown twin). |
+| `/uc/UC-X.Y.Z/` | One use case: `index.html`, `index.json` (JSON twin, with the full sidecar under `useCase`), `uc.md` (markdown twin). |
 | `/category/<slug>/` | One category: `index.html`, `index.json`. |
 | `/regulation/` and `/regulation/<slug>/` | Regulation index and one page per regulation, with `index.json`. |
 | `/scorecard.html`, `/clause-navigator.html`, `/compliance-story.html`, `/regulatory-primer.html`, `/regulations.html` | Compliance tools. |

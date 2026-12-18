@@ -200,10 +200,10 @@ the versioned JSON API under [`api/v1/`](api/v1/):
 | `api/v1/compliance/coverage.json` | Clause %, priority-weighted %, assurance-adjusted % |
 | `api/v1/compliance/gaps.json` | Per-regulation common_clause coverage + gap list |
 | `api/v1/compliance/regulations/{id}.json` | Per-framework detail (versions, aliases, tagged UCs) |
-| `api/v1/compliance/ucs/{uc_id}.json` | Per-UC compliance view |
+| `api/v1/compliance/ucs/index.json` | Compliance-tagged UCs; each links to `uc/UC-X.Y.Z/index.json` |
 | `api/v1/oscal/catalogs/{catalog-id}.json` | OSCAL catalogs ingested from NIST |
 | `api/v1/oscal/component-definitions/{uc_id}.json` | OSCAL component definition per UC |
-| `api/v1/mitre/techniques/{technique_id}.json` | Per-technique UC coverage + D3FEND mappings |
+| `api/v1/mitre/techniques.json` | Per-technique UC coverage |
 | `api/v1/mitre/coverage.json` | ATT&CK matrix coverage summary |
 | `api/v1/mitre/d3fend.json` | D3FEND → ATT&CK countermeasure mappings |
 

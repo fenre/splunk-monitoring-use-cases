@@ -295,8 +295,10 @@ def test_templates_render_products_and_artifacts(pid: str) -> None:
     assert "| Implemented in | " + row["name"] in md
     for artifact in FIXTURES[pid].get("productArtifacts", []):
         assert artifact["title"] in html and artifact["title"] in md
-    payload = uc_template.render_index_json(legacy, cat, sub, "fixtures", ctx=ctx)
-    assert payload["fields"]["prd"] == [pid]
+    payload = uc_template.render_index_json(
+        legacy, cat, sub, "fixtures", ctx=ctx, sidecar=FIXTURES[pid]
+    )
+    assert payload["useCase"]["products"] == [pid]
 
 
 def test_template_has_no_product_section_for_default() -> None:

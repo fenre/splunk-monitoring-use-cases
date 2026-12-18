@@ -62,8 +62,8 @@ iteration, and sets `LC_ALL=C`, so the same commit gives the same bytes.
 ## What the site serves
 
 * `/` — the catalog page, a single-page app. `/browse/` forwards to it.
-* `/uc/UC-X.Y.Z/` — `index.html`, `index.json` (JSON twin) and `uc.md` (markdown
-  twin) for every use case.
+* `/uc/UC-X.Y.Z/` — `index.html`, `index.json` (JSON twin, with the full sidecar
+  under `useCase`) and `uc.md` (markdown twin) for every use case.
 * `/category/<slug>/` and `/regulation/<slug>/` — static HTML and a JSON twin.
 * `/api/catalog-index.json`, `/api/cat-N.json`, `/api/manifest.json` and the
   versioned `/api/v1/` tree (compliance, OSCAL, ATT&CK, equipment, recommender
