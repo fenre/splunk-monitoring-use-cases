@@ -178,7 +178,7 @@ function _maybeClearOverlayClass() {
     document.body.classList.remove('overlay-open');
 }
 
-var HELP_TABS = ['web', 'api', 'ai', 'packs', 'tools'];
+var HELP_TABS = ['web', 'api', 'ai', 'tools'];
 
 function openHelpGuide(tab) {
   var id = (tab && HELP_TABS.indexOf(tab) !== -1) ? tab : 'web';
