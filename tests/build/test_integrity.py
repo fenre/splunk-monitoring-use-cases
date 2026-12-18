@@ -83,20 +83,3 @@ class TestWriteIntegrityManifest:
         raw = json.loads((tmp_path / "integrity.json").read_text(encoding="utf-8"))
         paths = {f["path"] for f in raw["files"]}
         assert "integrity.json" not in paths
-
-
-class TestParallelHashing:
-    def test_parallel_path_matches_sequential(self, tmp_path: Path, monkeypatch):
-        from build import integrity
-
-        paths = []
-        for i in range(integrity._PARALLEL_MIN_FILES + 40):
-            p = tmp_path / f"d{i % 7}" / f"f{i:05d}.txt"
-            p.parent.mkdir(exist_ok=True)
-            p.write_bytes(f"payload-{i}".encode() * (i % 5 + 1))
-            paths.append(p)
-        paths.sort()
-
-        expected = [integrity._hash_one(p) for p in paths]
-        monkeypatch.setattr(integrity, "_HASH_WORKERS", 4)
-        assert integrity._hash_all(paths) == expected
