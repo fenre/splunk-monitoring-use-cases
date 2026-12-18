@@ -31,9 +31,10 @@ Everything removed in this release stays in the git history.
 - **Removed commands.** `lift-score`, `lift-prompt`, `lift-validate`,
   `lift-batch`, `audit-mcp-tool-schemas`, `audit-roadmap-consistency`,
   `audit-subagent-uc-firewall`, `audit-codeowners-coverage`,
-  `migrate-cat22-ntv`, `splunk-fortune`, and 71 Makefile targets that
-  only aliased one `python -m splunk_uc` command (among them
-  `make audit-full`, `make export-roadmap` and `make worktree-new`).
+  `migrate-cat22-ntv`, `splunk-fortune`, and 81 of the 113 Makefile
+  targets. Most only aliased one `python -m splunk_uc` command; the rest
+  served the removed parts (among them `make audit-full`,
+  `make export-roadmap` and `make worktree-new`).
 - **Removed workflows.** `codeql.yml`, `dependency-review.yml`,
   `gitleaks.yml` and `sarif.yml` are jobs of `security.yml`;
   `lighthouse.yml`, `link-check.yml`, `regulatory-watch.yml`,

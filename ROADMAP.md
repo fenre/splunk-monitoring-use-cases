@@ -14,7 +14,7 @@ check it; everything else moved out.**
 ### Shipped outcomes
 
 - **Moved out:** the MCP server, the data-sizing tool, the TA, ITSI and ES content packs, the content-quality lift loop, the `apps/web` scaffold, team-process docs, and the machinery for parallel PR lanes. The git history keeps all of it.
-- **Simpler CI:** one list of gates for CI and `make ci`, one `security.yml`, one `weekly.yml` that keeps a single maintenance issue, and 32 Makefile targets instead of 103.
+- **Simpler CI:** one list of gates for CI and `make ci`, one `security.yml`, one `weekly.yml` that keeps a single maintenance issue, five workflows instead of 14, and 32 Makefile targets instead of 113.
 - **Release notes come from `CHANGELOG.md`** at build time, and `prepare-release` keeps `VERSION`, `CITATION.cff`, `openapi.yaml` and `regulations.html` in step.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.0.0 release entry.
