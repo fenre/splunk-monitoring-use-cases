@@ -122,6 +122,11 @@ def normalize_url(raw: str) -> str:
     return url
 
 
+def _has_host(url: str) -> bool:
+    """True for an http(s) URL with a host; SPL patterns like ``"http://*"`` have none."""
+    return re.match(r"https?://[^/?#]", url) is not None
+
+
 def collect_urls() -> dict[str, list[str]]:
     """Map URL -> list of UC locations (for reporting).
 
@@ -154,7 +159,7 @@ def collect_urls() -> dict[str, list[str]]:
                 url = entry.get("url")
                 if isinstance(url, str):
                     url = normalize_url(url.strip())
-                    if url.startswith(("http://", "https://")):
+                    if _has_host(url):
                         url_sources.setdefault(url, []).append(loc)
 
         for field in prose_fields:
@@ -163,18 +168,7 @@ def collect_urls() -> dict[str, list[str]]:
                 continue
             for raw in URL_PATTERN.findall(v):
                 url = normalize_url(raw)
-                if url.startswith(  # pragma: no branch - False arm
-                    # unreachable. ``URL_PATTERN`` (line 42) anchors on
-                    # ``https?://``, and ``normalize_url`` (line 78)
-                    # only strips trailing decoration — it never
-                    # touches the prefix. So every ``url`` yielded by
-                    # ``URL_PATTERN.findall`` always starts with one
-                    # of these schemes. The guard is preserved as a
-                    # defence-in-depth contract in case a future
-                    # refactor of ``normalize_url`` ever rewrites
-                    # the head of the URL.
-                    ("http://", "https://")
-                ):
+                if _has_host(url):
                     url_sources.setdefault(url, []).append(loc)
 
     return url_sources

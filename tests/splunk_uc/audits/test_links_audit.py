@@ -178,6 +178,23 @@ def test_collect_urls_pulls_from_prose_fields(
     ]
 
 
+def test_collect_urls_skips_urls_without_a_host(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(audit, "REPO_ROOT", tmp_path)
+    sidecar = tmp_path / "content" / "cat-01-x" / "UC-1.1.4.json"
+    sidecar.parent.mkdir(parents=True)
+    sidecar.touch()
+    payload = {
+        "id": "1.1.4",
+        "detailedImplementation": 'where Web.url="http://*" or https://splunk.com/x',
+        "references": [{"url": "https://"}],
+    }
+    _stub_sidecars(monkeypatch, [(sidecar, payload)])
+    assert list(audit.collect_urls()) == ["https://splunk.com/x"]
+
+
 def test_collect_urls_handles_missing_references_field(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
