@@ -14,6 +14,12 @@ the release notes block in `index.html` by hand.
 
 ### Fixed
 
+- **The weekly Splunkbase sync runs green again.** The Splunkbase
+  listing leaves out archived apps, so archived apps that use cases
+  still cite (1352 and 4413) dropped out of
+  `data/splunkbase-catalog.json` and their vendor overrides failed
+  validation. The sync now keeps the last known entry for every cited
+  app the listing no longer returns.
 - **Documentation diagrams render in the docs reader.** Mermaid
   blocks in guides and reference docs are drawn on the page. The
   reader previously replaced every diagram with a note pointing at
