@@ -120,8 +120,9 @@ flowchart LR
 
 ### Channels
 
-* **GitHub Pages** is the primary host. The `pages.yml` workflow uploads `dist/` and
-  deploys via `actions/deploy-pages@v4`.
+* **GitHub Pages** is the primary host. On every push to `main`, the `build` job in
+  `ci.yml` uploads `dist/` as the Pages artifact and the `deploy` job publishes it
+  with `actions/deploy-pages`.
 * **jsDelivr** automatically mirrors the repo at
   `https://cdn.jsdelivr.net/gh/<owner>/<repo>@v<version>/api/v1/...`. No setup
   required.

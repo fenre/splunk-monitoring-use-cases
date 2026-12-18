@@ -183,7 +183,7 @@ unverifiable. To roll back a release:
 - PR templates: [`architecture.md`](../.github/PULL_REQUEST_TEMPLATE/architecture.md),
   [`security.md`](../.github/PULL_REQUEST_TEMPLATE/security.md)
 - Release pipeline: [`release.yml`](../.github/workflows/release.yml)
-- Pages pipeline: [`pages.yml`](../.github/workflows/pages.yml)
+- Pages pipeline: the `build` and `deploy` jobs in [`ci.yml`](../.github/workflows/ci.yml)
 - Capacity calibration that sizes the rollback workload:
   [`docs/capacity-and-staffing.md`](capacity-and-staffing.md)
 - External-consumer surfaces that any rollback must preserve:

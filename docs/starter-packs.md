@@ -104,7 +104,7 @@ reports no warnings or errors for the pack.
 
 The `api/` tree is gitignored. `starter-packs` is listed in
 `api_surface._EXTERNAL_SUBTREES`, so `generate-api-surface` leaves it
-alone; `pages.yml` runs `generate-starter-packs` after
+alone; `make generate-api-v1` (run by the `build` job in `ci.yml`) runs `generate-starter-packs` after
 `generate-api-surface`. Inputs are only the pack files, UC sidecars, the
 alias map, and `VERSION`, so `--check` is hermetic.
 

@@ -271,11 +271,11 @@ scripts/package_splunk_apps.sh dist/         # ships the recommender as a single
 
 The dashboard runs as a static site with no server-side dependencies:
 
-1. Ensure `index.html`, `custom-text.js`, and `non-technical-view.js` are committed
-2. Enable GitHub Pages from the repository settings (deploy from `main` branch, root)
+1. In the repository settings, set **Pages → Source** to **GitHub Actions**
+2. Push to `main`: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds `dist/` and deploys it to Pages
 3. The site is live at `https://<username>.github.io/<repo>/`
 
-A GitHub Actions workflow (`.github/workflows/pages.yml`) is included for automatic deployment on push. See [docs/github-pages-setup.md](docs/github-pages-setup.md) for step-by-step instructions.
+`dist/` is gitignored; CI builds it on every push. See [docs/github-pages-setup.md](docs/github-pages-setup.md) for step-by-step instructions.
 
 ---
 

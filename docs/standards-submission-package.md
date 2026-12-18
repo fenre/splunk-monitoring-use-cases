@@ -24,7 +24,7 @@ The catalogue addresses this gap by:
 1. **Structuring** each monitoring intent as a JSON sidecar validated against [`schemas/uc.schema.json`](../schemas/uc.schema.json) (schema version **1.7.0** at time of drafting).
 2. **Mapping** detections to regulatory clauses via `compliance[]` entries with assurance levels, control objectives, and evidence artefacts (see [`docs/coverage-methodology.md`](coverage-methodology.md)).
 3. **Publishing** deterministic API exports — compliance roll-ups, OSCAL catalog slices, MITRE coverage — under `/api/v1/` (see [`docs/api-versioning.md`](api-versioning.md)).
-4. **Preserving provenance** through reproducible builds, CI audit gates, and Sigstore attestation on GitHub Pages releases (see [`.github/workflows/pages.yml`](../.github/workflows/pages.yml)).
+4. **Preserving provenance** through reproducible builds, CI audit gates, and Sigstore attestation on GitHub Pages releases (see [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 
 The catalogue does **not** claim to replace vendor documentation, certified assessors, or production tuning; SPL queries are starting points requiring environment-specific validation (see [`ai.txt`](../ai.txt)).
 
@@ -130,7 +130,7 @@ The catalogue **ingests** OASIS-related security standards data where upstream c
 | Decision-making | [`GOVERNANCE.md`](../GOVERNANCE.md) — lead maintainer; lightweight issue-first process for non-trivial changes |
 | Architecture decisions | [`docs/adr/`](adr/) — ADR index (e.g. ADR-0007 JSON SSOT, ADR-0013 frontend scaffold) |
 | Reproducible builds | `make audit-reproducibility` — two consecutive `--reproducible` builds must produce byte-identical `dist/integrity.json` |
-| Supply-chain attestation | [`.github/workflows/pages.yml`](../.github/workflows/pages.yml) — Sigstore keyless attestation via `actions/attest-build-provenance@v4` |
+| Supply-chain attestation | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Sigstore keyless attestation via `actions/attest-build-provenance@v4` |
 | API stability | [`docs/api-versioning.md`](api-versioning.md) — additive-only within `/api/v1/`; URL freeze audit |
 | Schema stability | [`docs/schema-versioning.md`](schema-versioning.md) — UC schema changelog at [`schemas/changelogs/uc.md`](../schemas/changelogs/uc.md) |
 | Licence | MIT ([`LICENSE`](../LICENSE)); AI policy in [`ai.txt`](../ai.txt) |

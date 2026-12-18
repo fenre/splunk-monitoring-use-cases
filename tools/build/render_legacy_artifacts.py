@@ -28,7 +28,7 @@ So we keep this stage running because:
 
 1. It exercises the SSOT code path (loader → enrichment → writer) on every
    build, surfacing drift the moment it appears.
-2. The CI determinism check (``pages.yml``) gains real teeth: two
+2. The CI determinism check (``audit-reproducibility``) gains real teeth: two
    ``--reproducible`` builds must emit byte-identical catalog.json/llms*.txt
    from the SSOT, regardless of project-root state.
 3. The parity test
@@ -94,8 +94,8 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
         ``llms-full.txt``.
     reproducible
         If True, embeds the catalog's ``last_modified`` timestamp instead
-        of ``datetime.utcnow()``. Required for the determinism gate in
-        ``pages.yml``.
+        of ``datetime.utcnow()``. Required for the determinism gate
+        (``audit-reproducibility``).
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

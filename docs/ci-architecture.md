@@ -441,7 +441,7 @@ make de-committing unsafe:
 
 1. **GitHub Pages runtime dependencies.** `scorecard.html` fetches
    `reports/compliance-coverage.json` and `reports/compliance-gaps.json`
-   *client-side at runtime*. `pages.yml` does **not** regenerate
+   *client-side at runtime*. The Pages build in `ci.yml` does **not** regenerate
    reports — `tools/build/build.py` copies the committed files into
    `dist/`. De-committing them yields a 404 on the live scorecard.
 2. **Signed provenance.** `data/provenance/mapping-ledger.json` is the

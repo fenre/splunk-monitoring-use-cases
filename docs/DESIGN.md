@@ -351,7 +351,7 @@ flowchart LR
     mcp["splunk-uc-mcp<br/>(local stdio)"]
     agent["MCP-capable agent<br/>(Cursor / Claude)"]
 
-    repo -- "on push (pages.yml)" --> pages
+    repo -- "on push (ci.yml)" --> pages
     pages -- "/browse/ + /api/catalog-index.json" --> browser
     pages -- "llms.txt / llms-full.txt" --> bot
     pages -- "catalog.json / api/v1/*.json" --> integrator
@@ -432,13 +432,12 @@ Representative steps (order may evolve—read the workflow for truth):
 10. Build reproducibility + budgets + Lighthouse / axe (per [docs/architecture.md](architecture.md))
 11. Build freshness — `make build` / `python3 tools/build/build.py --out dist` must match committed generated artefacts enumerated in `.github/workflows/validate.yml` (catalog mirrors, API shards, LLM exports, sitemaps, scorecard outputs, etc.).
 
-Post-merge, `pages.yml` publishes `dist/` to GitHub Pages.
+On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
 
 ### 8.3 Other workflows
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `pages.yml` | push to main | Build `dist/` and deploy GitHub Pages |
 | `traffic.yml` | daily cron | Persist GitHub traffic stats for long-term analysis |
 | `uc-manifest.yml` | push to main | Rebuild the UC summary manifest for internal consumers |
 | `link-check.yml` (v5.1+) | weekly cron | Run `audit_links.py`; open an Issue on new breakage |
