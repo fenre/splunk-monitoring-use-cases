@@ -1,7 +1,7 @@
 """Hermetic tests for ``scripts/sync_splunkbase_catalog.py``.
 
 The script is wired into the weekly cron in
-``.github/workflows/splunkbase-sync.yml``: ``--check`` runs in PR CI to
+the ``splunkbase-sync`` job in ``.github/workflows/weekly.yml``: ``--check`` runs in PR CI to
 validate the cached catalog, ``--sync`` runs against the live Splunkbase
 REST API and opens a PR via ``peter-evans/create-pull-request``. The
 tests here exercise every code path with stubbed ``urllib.request.urlopen``

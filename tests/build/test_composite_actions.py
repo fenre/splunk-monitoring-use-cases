@@ -198,7 +198,7 @@ def test_setup_python_exposes_install_audits() -> None:
     inputs = data.get("inputs", {})
     assert "install-audits" in inputs, (
         "setup-python must declare an ``install-audits`` input — validate.yml, "
-        "regulatory-watch.yml, and uc-tests.yml all rely on it to install "
+        "weekly.yml all rely on it to install "
         "the requirements-ci.txt audit floor"
     )
     default = inputs["install-audits"].get("default")

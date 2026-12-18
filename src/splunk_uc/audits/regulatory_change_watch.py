@@ -14,7 +14,7 @@ Three modes:
   deltas back to ``data/regulations-watch.json`` and emits
   ``reports/regulatory-change-watch.json`` for downstream consumers (issue
   opener, dashboard). Intended for the scheduled
-  ``.github/workflows/regulatory-watch.yml`` job.
+  ``regulatory-watch`` job in ``.github/workflows/weekly.yml``.
 
 - ``--freeze``: records the current moment as ``lastCheckedAt`` for every entry
   without touching observed state. Useful when seeding or resetting the ledger.

@@ -1,0 +1,398 @@
+name: Weekly maintenance
+
+# One weekly run of the maintenance jobs: link check, regulatory
+# change-watch, Lighthouse, evidence signing and the Splunkbase sync.
+# The last job writes one tracking issue (label `weekly-maintenance`):
+# it is opened or updated when a job fails or finds something, and
+# closed when a run is clean.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      url_override:
+        description: "Lighthouse: optional single URL path to audit instead of the four-page default."
+        type: string
+        required: false
+        default: ""
+      strict:
+        description: "Change-watch: fail if any probe returned an error."
+        type: boolean
+        default: false
+      gpg_fallback:
+        description: "Evidence: force GPG signing instead of Sigstore attestation."
+        type: boolean
+        default: false
+
+concurrency:
+  group: weekly-maintenance
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  link-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      exit_code: ${{ steps.audit.outputs.exit_code }}
+      broken: ${{ steps.audit.outputs.broken }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+
+      - name: Run link audit
+        id: audit
+        run: |
+          set +e
+          PYTHONPATH=src python3 -m splunk_uc audit-links 2>audit.err | tee audit.out
+          code=${PIPESTATUS[0]}
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "broken=$(grep -c '^BROKEN ' audit.err || true)" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload audit logs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: link-audit-logs
+          path: |
+            audit.out
+            audit.err
+          retention-days: 14
+
+  regulatory-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      findings_count: ${{ steps.fetch.outputs.findings_count }}
+      findings_md: ${{ steps.fetch.outputs.findings_md }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+        with:
+          install-audits: "true"
+
+      - name: Run change-watch fetch
+        id: fetch
+        run: |
+          set -u
+          strict_flag=""
+          if [ "${{ inputs.strict }}" = "true" ]; then
+            strict_flag="--strict"
+          fi
+          PYTHONPATH=src python3 -m splunk_uc audit-regulatory-change-watch --fetch ${strict_flag} | tee fetch.log
+          python3 - <<'PYEOF'
+          import json, os, pathlib
+          report = pathlib.Path("reports/regulatory-change-watch.json")
+          findings = []
+          if report.exists():
+              payload = json.loads(report.read_text())
+              findings = payload.get("openFindings", [])
+          lines = ["| Regulation | Observed | Summary |", "| --- | --- | --- |"]
+          for f in findings:
+              lines.append(
+                  f"| `{f.get('regulationId','?')}` "
+                  f"| {f.get('observedAt','?')} "
+                  f"| {f.get('summary','?')} |"
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"findings_count={len(findings)}\n")
+              fh.write("findings_md<<EOT\n" + ("\n".join(lines) if findings else "(none)") + "\nEOT\n")
+          PYEOF
+
+      - name: Commit manifest + report (if changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/regulations-watch.json reports/regulatory-change-watch.json
+          if git diff --cached --quiet; then
+            echo "No manifest/report changes; skipping commit."
+            exit 0
+          fi
+          git commit -m "chore(regwatch): refresh regulatory change-watch manifest $(date -u +%Y-%m-%d)"
+          git push
+
+      - name: Upload fetch log + report artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: regulatory-change-watch
+          path: |
+            fetch.log
+            reports/regulatory-change-watch.json
+            data/regulations-watch.json
+          if-no-files-found: ignore
+
+      - name: Change-watch check (hermetic)
+        run: PYTHONPATH=src python3 -m splunk_uc audit-regulatory-change-watch --check
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+        with:
+          install-audits: true
+
+      - name: Set up Node.js
+        uses: ./.github/actions/setup-node
+        with:
+          install-deps: "false"
+
+      - name: Build dist/
+        run: |
+          PYTHONPATH=src python3 tools/build/build.py --out dist --reproducible
+
+      - name: Resolve audit URL override (if any)
+        id: urls
+        run: |
+          override="${{ github.event.inputs.url_override }}"
+          if [ -n "$override" ]; then
+            echo "Using single-URL override: $override"
+            echo "urls=http://localhost/${override#/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "urls=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Lighthouse CI
+        uses: treosh/lighthouse-ci-action@f7e634c1119b73c70851271c2182a2be93d762a1 # 13.8.0
+        with:
+          configPath: ./.lighthouserc.json
+          urls: ${{ steps.urls.outputs.urls }}
+          temporaryPublicStorage: true
+          uploadArtifacts: true
+          artifactName: lighthouse-results
+
+      - name: Inspect aggregate results
+        if: always()
+        run: |
+          if [ ! -f ".lighthouseci/manifest.json" ]; then
+            echo "Lighthouse did not complete a run (no .lighthouseci/manifest.json)."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path(".lighthouseci/manifest.json").read_text())
+          print(f"Lighthouse runs captured: {len(manifest)}")
+          for row in manifest:
+              summary = row.get("summary", {})
+              print(
+                  f"  {row.get('url','?'):<60} "
+                  f"perf={summary.get('performance',0):.2f} "
+                  f"a11y={summary.get('accessibility',0):.2f} "
+                  f"bp={summary.get('best-practices',0):.2f} "
+                  f"seo={summary.get('seo',0):.2f}"
+              )
+          PY
+
+  sign-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+        with:
+          install-audits: "true"
+          install-extras: "test"
+
+      - name: Generate evidence packs
+        run: PYTHONPATH=src python3 -m splunk_uc generate-evidence-packs
+
+      - name: Generate evidence manifests
+        run: PYTHONPATH=src python3 -m splunk_uc generate-evidence-signatures --all
+
+      - name: Attest evidence-pack JSON (Sigstore)
+        if: ${{ inputs.gpg_fallback != true }}
+        id: pack-attest
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/evidence-packs/gdpr.json
+
+      - name: Place Sigstore bundle at canonical path
+        if: steps.pack-attest.outcome == 'success'
+        run: |
+          BUNDLE_SRC="${{ steps.pack-attest.outputs.bundle-path }}"
+          if [ -n "${BUNDLE_SRC}" ] && [ -f "${BUNDLE_SRC}" ]; then
+            cp "${BUNDLE_SRC}" dist/evidence-packs/gdpr.sigstore.bundle.json
+          fi
+
+      - name: Stamp pack descriptor (Sigstore)
+        if: steps.pack-attest.outcome == 'success'
+        env:
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          PYTHONPATH=src python3 - <<'PY'
+          import os
+          from splunk_uc.generators.sign_evidence import stamp_pack_sigstore
+          stamp_pack_sigstore(
+              "gdpr",
+              "gdpr.sigstore.bundle.json",
+              run_id=os.environ.get("GITHUB_RUN_ID", ""),
+              commit=os.environ.get("GITHUB_SHA", ""),
+          )
+          PY
+
+      - name: GPG fallback signing
+        if: steps.pack-attest.outcome != 'success' || inputs.gpg_fallback == true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnupg
+          gpg --batch --passphrase '' --quick-gen-key "Evidence Pack Bot <evidence-bot@local>" default default
+          FINGERPRINT="$(gpg --list-secret-keys --with-colons | awk -F: '$1=="sec"{print $5; exit}')"
+          PYTHONPATH=src python3 -m splunk_uc generate-evidence-signatures --all --gpg --gpg-key "${FINGERPRINT}"
+          gpg --armor --export "${FINGERPRINT}" > dist/evidence-packs/gpg-public-key.asc
+
+      - name: Verify evidence signatures
+        run: PYTHONPATH=src python3 -m splunk_uc audit-evidence-signatures --check --verify-signature
+
+      - name: Upload evidence artefacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-signatures
+          path: |
+            dist/evidence/
+            dist/evidence-packs/
+          if-no-files-found: warn
+
+  splunkbase-app-status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+
+      - name: Splunkbase app status (full sweep)
+        run: PYTHONPATH=src python3 -m splunk_uc audit-splunkbase-app-status --check
+
+  splunkbase-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+
+      - name: Refresh catalog
+        run: python3 -u scripts/sync_splunkbase_catalog.py --sync | tee sync.log
+
+      - name: Validate refreshed catalog
+        run: python3 scripts/sync_splunkbase_catalog.py --check
+
+      - name: Open pull request on diff
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          commit-message: "chore(splunkbase): refresh data/splunkbase-catalog.json"
+          branch: chore/splunkbase-catalog-sync
+          delete-branch: true
+          title: "chore(splunkbase): weekly catalog refresh"
+          body: |
+            Automated refresh of `data/splunkbase-catalog.json` from the public Splunkbase REST API.
+
+            * Source: <https://splunkbase.splunk.com/api/v1/app/>
+            * Script: `scripts/sync_splunkbase_catalog.py --sync`
+            * Trigger: the `splunkbase-sync` job in `.github/workflows/weekly.yml`
+
+            If the catalog body looks wrong, **do not merge** — add a corrective
+            entry to `data/splunkbase-catalog-overrides.json` and re-run the workflow.
+          labels: |
+            splunkbase
+            chore
+          add-paths: |
+            data/splunkbase-catalog.json
+
+      - name: Upload sync log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: splunkbase-catalog-sync
+          path: sync.log
+          if-no-files-found: ignore
+
+  report:
+    needs: [link-check, regulatory-watch, lighthouse, sign-evidence, splunkbase-app-status, splunkbase-sync]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: |
+            link-check=${{ needs.link-check.result }}
+            regulatory-watch=${{ needs.regulatory-watch.result }}
+            lighthouse=${{ needs.lighthouse.result }}
+            sign-evidence=${{ needs.sign-evidence.result }}
+            splunkbase-app-status=${{ needs.splunkbase-app-status.result }}
+            splunkbase-sync=${{ needs.splunkbase-sync.result }}
+          BROKEN: ${{ needs.link-check.outputs.broken }}
+          LINK_EXIT: ${{ needs.link-check.outputs.exit_code }}
+          FINDINGS: ${{ needs.regulatory-watch.outputs.findings_count }}
+          FINDINGS_MD: ${{ needs.regulatory-watch.outputs.findings_md }}
+        run: |
+          problems=0
+          table=$'| Job | Result |\n| --- | --- |'
+          while IFS='=' read -r job result; do
+            [ -z "$job" ] && continue
+            table+=$'\n'"| ${job} | ${result} |"
+            [ "$result" = "success" ] || problems=1
+          done <<< "$RESULTS"
+          [ "${LINK_EXIT:-0}" != "0" ] && problems=1
+          [ "${FINDINGS:-0}" != "0" ] && problems=1
+
+          body="Weekly maintenance run: ${RUN_URL}"$'\n\n'"${table}"
+          if [ "${LINK_EXIT:-0}" != "0" ]; then
+            body+=$'\n\n'"### Broken references: ${BROKEN:-?}"$'\n\n'"Download the \`link-audit-logs\` artifact, or run \`python3 -m splunk_uc audit-links\` locally."
+          fi
+          if [ "${FINDINGS:-0}" != "0" ]; then
+            body+=$'\n\n'"### Regulatory change-watch findings: ${FINDINGS}"$'\n\n'"${FINDINGS_MD}"$'\n\n'"Review each against the publisher, re-run the ingest if the change is material, then clear its \`openFinding\` in \`data/regulations-watch.json\`."
+          fi
+
+          gh label create weekly-maintenance --color FBCA04 \
+            --description "Weekly maintenance findings" --force >/dev/null 2>&1 || true
+          existing=$(gh issue list --label weekly-maintenance --state open --json number --jq '.[0].number' || true)
+          if [ "$problems" = "1" ]; then
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --body "$body"
+            else
+              gh issue create --title "Weekly maintenance findings" --label weekly-maintenance --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "All clear: ${RUN_URL}"
+            gh issue close "$existing"
+          fi
+          echo "$body" >> "$GITHUB_STEP_SUMMARY"

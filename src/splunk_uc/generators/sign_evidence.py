@@ -6,7 +6,7 @@ Phase C-2 — signed evidence packs (Catalog Parallel Execution Atlas).
 Produces deterministic, content-addressable manifests under
 ``dist/evidence/<uc-id>/manifest.json`` and optional pack-level artefacts
 under ``dist/evidence-packs/``. Signatures are applied externally (Sigstore
-via ``.github/workflows/sign-evidence.yml``, GPG via ``--gpg``) so PR CI
+via the ``sign-evidence`` job in ``.github/workflows/weekly.yml``, GPG via ``--gpg``) so PR CI
 stays byte-deterministic with ``signature.state="unsigned"``.
 
 Usage

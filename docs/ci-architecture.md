@@ -13,10 +13,8 @@
 | [`ci.yml`](#ciyml-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~5 min | PR + push to `main` |
 | [`release.yml`](#release-yml)          | Tag-driven release: SBOM, .spl, attestation.       | ~10 min    | tag `v*.*.*`           |
 | [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
-| [`splunkbase-sync.yml`](#splunkbase-sync-yml) | Refresh `data/splunkbase-catalog.json`.            | ~5 min     | weekly cron + manual   |
-| [`regulatory-watch.yml`](#regulatory-watch-yml) | Refresh `data/regulations-watch.json`.             | ~3 min     | weekly cron + manual   |
+| [`weekly.yml`](#weeklyyml)            | Link check, change-watch, Lighthouse, evidence signing, Splunkbase<sup class="ref">[<a href="#ref-5">5</a>]</sup> sync. | ~15 min | weekly cron + manual |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
-| [`link-check.yml`](#link-check-yml)    | Markdown link-check.                               | ~2 min     | weekly cron + PR       |
 
 **Composite actions** live under `.github/actions/`:
 
@@ -84,40 +82,28 @@ The audit runs in the `lint` job (~5 minutes from PR open).
 ## Workflow inventory
 
 The merge gate is `ci.yml`. It builds the catalog once and deploys
-Pages from that artifact. CodeQL, SARIF and Lighthouse are weekly.
-Every other workflow is a scheduled maintenance probe or a release.
+Pages from that artifact. The scheduled maintenance probes share one
+weekly workflow.
 
-| Workflow | Purpose | Trigger | Cadence | Writes to repo? |
-| --- | --- | --- | --- | --- |
-| [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `frontend`; the last two reuse its artifact | `pull_request` and `push` to `main` | per PR and push | No (Pages only) |
-| [`release.yml`](../.github/workflows/release.yml) | Package + publish TA / DA / recommender `.spl` artefacts as a GitHub Release | `push` of `v*.*.*` tag, `workflow_dispatch` | per release | No (Release) |
-| [`security.yml`](../.github/workflows/security.yml) | Four jobs: `Scan for secrets` (gitleaks), `Dependency review` (PRs only; blocks high CVEs and non-allowlisted licences), `Analyze` (CodeQL Python + JavaScript), `generate-and-upload-sarif` (full SARIF to Code Scanning) | `push` and `pull_request` to `main`; weekly crons; `workflow_dispatch` | per PR and push (gitleaks, dependency review); Tue 03:42 UTC (gitleaks); Mon 04:30 UTC (SARIF) and 06:17 UTC (CodeQL) | No |
-| [`link-check.yml`](../.github/workflows/link-check.yml) | External-link health audit; opens an issue on failure | `workflow_dispatch`, weekly cron | Mon 06:00 UTC | Issue |
-| [`regulatory-watch.yml`](../.github/workflows/regulatory-watch.yml) | Probes regulator artefacts (NIST OSCAL, MITRE ATT&CK<sup class="ref">[<a href="#ref-1">1</a>]</sup>, PCI SSC, HHS, EUR-Lex), commits manifest deltas | `workflow_dispatch`, weekly cron | Mon 09:00 UTC | Commit + Issue |
-| [`splunkbase-sync.yml`](../.github/workflows/splunkbase-sync.yml) | Refreshes `data/splunkbase-catalog.json` from Splunkbase<sup class="ref">[<a href="#ref-5">5</a>]</sup> REST; opens PR with diff | `workflow_dispatch`, weekly cron | Tue 08:00 UTC | PR |
-| [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Asserts two consecutive `--reproducible` builds produce byte-identical `dist/integrity.json` | `workflow_dispatch`, nightly cron, build-pipeline PRs | 03:00 UTC nightly | No |
-| [`lighthouse.yml`](../.github/workflows/lighthouse.yml) | Lighthouse perf and a11y trends | weekly cron, `workflow_dispatch` | Mon 07:00 UTC | No |
+| Workflow | Purpose | Trigger | Writes to repo? |
+| --- | --- | --- | --- |
+| [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `frontend` (the last two reuse its artifact); `deploy` on `main` | `pull_request` and `push` to `main` | No (Pages only) |
+| [`weekly.yml`](../.github/workflows/weekly.yml) | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase app status and catalog sync; a `report` job keeps one `weekly-maintenance` issue | Monday 06:00 UTC, `workflow_dispatch` | Commit (change-watch ledger), PR (Splunkbase catalog), issue |
+| [`security.yml`](../.github/workflows/security.yml) | gitleaks, dependency review (PRs), CodeQL, SARIF upload | push and PR to `main`; weekly crons; `workflow_dispatch` | No |
+| [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Two `--reproducible` builds must give the same `dist/integrity.json`; coverage budget and content-quality reports | nightly 03:00 UTC, build-pipeline PRs, `workflow_dispatch` | No |
+| [`release.yml`](../.github/workflows/release.yml) | Package the recommender `.spl`, SBOM and attestations as a GitHub Release | `v*.*.*` tag, `workflow_dispatch` | No (Release) |
 
-### Cadence calendar
+### Cadence
 
 ```
-Mon 04:30 UTC   security.yml (SARIF)     (weekly)
-Mon 06:00 UTC   link-check.yml           (weekly)
-Mon 06:17 UTC   security.yml (CodeQL)    (weekly)
-Mon 07:00 UTC   lighthouse.yml           (weekly)
-Mon 09:00 UTC   regulatory-watch.yml     (weekly)
-Tue 03:42 UTC   security.yml (gitleaks)  (weekly + on PR/push)
-Tue 08:00 UTC   splunkbase-sync.yml      (weekly)
-Daily 03:00 UTC build-reproducibility.yml (every night)
-Per-PR          ci.yml, security.yml (gitleaks, dependency review)
-Per-push-main   ci.yml (includes the Pages deploy), security.yml (gitleaks)
-Per-tag         release.yml
+Mon 04:30 UTC   security.yml (SARIF)
+Mon 06:00 UTC   weekly.yml (all maintenance jobs, one tracking issue)
+Mon 06:17 UTC   security.yml (CodeQL)
+Tue 03:42 UTC   security.yml (gitleaks; also on every PR and push)
+Daily 03:00 UTC build-reproducibility.yml
+Per PR / push   ci.yml, security.yml (gitleaks, dependency review)
+Per tag         release.yml
 ```
-
-The Monday cluster (`link-check` → `codeql` → `regulatory-watch`)
-intentionally lands in the same triage window so a maintainer's first
-look of the week sees the whole batch. `gitleaks` and `splunkbase-sync`
-are staggered to Tuesday so the backlog doesn't double up.
 
 All workflows run on `ubuntu-latest`, use the two composite setup
 actions for toolchain provisioning, and pin every third-party action
@@ -141,7 +127,7 @@ Each job runs its group in one step:
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version triple |
 | `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, starter packs, schema diff, MITRE, CIM, compliance mappings, mapping ledger, evidence signatures |
 | `audits-build` | Build gates | `build`: catalog schema, non-technical view, tests over the built catalog, the cascade drift gate (`make sync-generated-check`), story-layer smoke tests, URL freeze, Splunk Cloud compatibility, version matrix |
-| `frontend` | Frontend gates | `frontend`: non-technical view syntax, recommender and scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
+| `frontend` | Frontend gates | `frontend`: non-technical view syntax, recommender and scorecard tests, ATT&CK<sup class="ref">[<a href="#ref-1">1</a>]</sup> simulation, OSCAL round trip, accessibility |
 
 `python -m splunk_uc run-gates --list` prints every gate.
 `run-gates <group>` runs a group: every gate runs even when an earlier
@@ -188,40 +174,19 @@ hits stay warm across runs that don't change CI deps.
 | `node-version` | `20`    | Pin override (e.g. `"22"` for Playwright matrix).      |
 | `install-deps` | `true`  | When `true`, runs `npm ci --no-audit --no-fund`.       |
 
-## Pages.yml
-
-Two-job workflow that builds the static site (job 1) and deploys it
-to GitHub Pages (job 2). Job 2 depends on job 1 via `needs:`.
-
-The path-based trigger filter is generous (every documentation +
-content + asset path) so the site rebuilds whenever anything
-user-visible changes.
-
 ## Release.yml
 
 Triggered by tag pattern `v*.*.*`. Builds the release artefacts:
 
 1. Full build via `tools/build/build.py`.
 2. Anchore SBOM (SPDX + CycloneDX + source).
-3. `.spl` packaging via `scripts/package_splunk_apps.sh`.
+3. The recommender `.spl` via `scripts/package_splunk_apps.sh`.
 4. Sigstore attestation of the `.spl`.
 5. GitHub release with all artefacts attached.
 
 The mapping-ledger audit re-runs here with `--require-signature
 --verify-signature` (vs `unsigned` on PR builds). Release.yml
 stamps the ledger.
-
-## UC-tests.yml
-
-Playwright UC smoke matrix — the only workflow that uses Node 22
-(via the composite override). Manual / nightly trigger; not part
-of the merge gate.
-
-## UC-manifest.yml
-
-Manual: emits a JSON manifest of every UC's exported fields.
-Useful for impact-analysis ahead of an `additionalProperties: false`
-change to `uc.schema.json`.
 
 ## Security.yml
 
@@ -237,30 +202,27 @@ permissions. The weekly jobs match their own cron through
 - `generate-and-upload-sarif`: full SARIF upload to Code Scanning. Monday
   04:30 UTC and on demand.
 
-## Splunkbase-sync.yml
+## Weekly.yml
 
-The **only** workflow that talks to splunkbase.splunk.com. Refreshes
-`data/splunkbase-catalog.json` on a weekly schedule, and runs the full
-`audit-splunkbase-app-status --check` sweep. A pull request resolves
-only the Splunkbase ids in the use cases it changes. Manually
-triggerable. The catalog cache is the input to
-`scripts/sync_splunkbase_catalog.py --check` in `audits-content`,
-which is hermetic.
+One weekly run, Monday 06:00 UTC, with six independent jobs and a
+report:
 
-## Regulatory-watch.yml
-
-Weekly: fetches the regulator-published artefacts named in
-`data/regulations-watch.json` and computes their SHA-256s, then runs
-the hermetic `audit-regulatory-change-watch --check`. The check is
-not a pull-request gate: it tracks upstream publishers, which a PR
-cannot change. The fetch step is the only thing that touches the
-internet for regulatory data.
-
-## Link-check.yml
-
-Weekly + on PR (when markdown changes). Validates the markdown link
-graph. Soft-fails on transient 5xx upstream — flaky external sites
-are a known FP class.
+- `link-check`: `audit-links` over every external reference.
+- `regulatory-watch`: fetches the regulator artefacts named in
+  `data/regulations-watch.json`, commits the refreshed ledger, then runs
+  the hermetic `audit-regulatory-change-watch --check`. A pull request
+  cannot change upstream publishers, so this is not a PR gate.
+- `lighthouse`: Lighthouse perf and a11y over a fresh build.
+- `sign-evidence`: regenerates and signs the evidence packs (Sigstore,
+  GPG fallback) and verifies the signatures.
+- `splunkbase-app-status` and `splunkbase-sync`: the full app-status
+  sweep, and the catalog refresh that opens a pull request with the
+  diff. These are the only jobs that talk to splunkbase.splunk.com; PR
+  CI resolves only the ids in the use cases a PR changes.
+- `report`: runs after the others, even when they fail. It opens or
+  updates one issue labelled `weekly-maintenance` with each job's
+  result, the broken-link count and the change-watch findings, and
+  closes it when a run is clean.
 
 ## Stewardship digest (on-demand only)
 

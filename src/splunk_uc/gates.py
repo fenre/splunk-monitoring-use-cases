@@ -117,7 +117,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "Splunkbase app status",
             r"""
             if [ -z "$BASE_SHA" ]; then
-              echo "Full Splunkbase sweep runs weekly (splunkbase-sync.yml)."
+              echo "Full Splunkbase sweep runs weekly (weekly.yml)."
               exit 0
             fi
             mapfile -t files < <(git diff --name-only "$BASE_SHA"...HEAD -- content | grep -E '/UC-.*\.json$' || true)

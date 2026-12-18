@@ -377,7 +377,7 @@ def test_uniform_node_setup_action_path(workflow: dict[str, Any]) -> None:
 def test_regulatory_change_watch_check_runs_weekly() -> None:
     """The change-watch --check left PR CI for the weekly workflow; it must not vanish."""
     weekly = yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "regulatory-watch.yml").read_text(encoding="utf-8")
+        (REPO_ROOT / ".github" / "workflows" / "weekly.yml").read_text(encoding="utf-8")
     )
     runs = [step.get("run", "") for job in weekly["jobs"].values() for step in job["steps"]]
     assert any("audit-regulatory-change-watch --check" in r for r in runs)
@@ -403,7 +403,7 @@ def test_nightly_keeps_the_checks_that_left_pull_requests() -> None:
         "audit-perf-a11y",
     ):
         assert report in nightly, report
-    weekly = "\n".join(_workflow_runs("splunkbase-sync.yml"))
+    weekly = "\n".join(_workflow_runs("weekly.yml"))
     assert "audit-splunkbase-app-status --check" in weekly
     from splunk_uc import gates
 

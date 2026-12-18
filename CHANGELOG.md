@@ -147,6 +147,15 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **One weekly maintenance workflow and one tracking issue.**
+  `lighthouse.yml`, `link-check.yml`, `regulatory-watch.yml`,
+  `sign-evidence.yml` and `splunkbase-sync.yml` become jobs of
+  `weekly.yml`, which runs Monday 06:00 UTC. Each job keeps its own
+  steps and permissions. A final `report` job opens or updates one issue
+  labelled `weekly-maintenance` with every job's result, the broken-link
+  count and the change-watch findings, and closes it when a run is
+  clean. The committed macOS `actionlint` binary, which nothing ran,
+  is gone.
 - **One list of CI gates.** Every gate CI runs is listed once, in
   `src/splunk_uc/gates.py`, in four groups: `lint`, `content`, `build`
   and `frontend`. Each CI job runs its group in one step with

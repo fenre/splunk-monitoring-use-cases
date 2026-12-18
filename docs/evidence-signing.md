@@ -3,7 +3,7 @@
 > **Status:** required for changes to
 > `src/splunk_uc/generators/sign_evidence.py`,
 > `src/splunk_uc/audits/evidence_signatures.py`, or
-> `.github/workflows/sign-evidence.yml`.
+> the `sign-evidence` job in `.github/workflows/weekly.yml`.
 
 Auditors need more than a markdown evidence pack — they need proof that the
 machine-readable twin they downloaded matches what the catalogue maintainers
@@ -40,7 +40,7 @@ UC sidecars declare intent via `evidenceSigning.method`:
 
 | Method | Primary use | Production path |
 | ------ | ----------- | --------------- |
-| `sigstore` | Tier-1 evidence packs | `.github/workflows/sign-evidence.yml` + OIDC |
+| `sigstore` | Tier-1 evidence packs | `sign-evidence` job in `.github/workflows/weekly.yml` + OIDC |
 | `rfc3161-tsa` | Timestamp authority anchoring | TSA URL recorded in manifest; token path in signed envelope |
 | `gpg` | Air-gapped / fallback | `generate-evidence-signatures --gpg` |
 | `none` | Manifest only, no signature | Hash-only verification |

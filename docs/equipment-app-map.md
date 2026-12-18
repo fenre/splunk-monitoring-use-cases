@@ -79,7 +79,7 @@ shape via:
 python3 scripts/sync_splunkbase_catalog.py --check
 ```
 
-Scheduled sync (`.github/workflows/splunkbase-sync.yml`) refreshes the
+The weekly sync (the `splunkbase-sync` job in `.github/workflows/weekly.yml`) refreshes the
 cache from Splunkbase; overrides in `data/splunkbase-catalog-overrides.json`
 preserve vendor names the REST API omits.
 

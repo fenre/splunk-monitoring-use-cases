@@ -432,7 +432,7 @@ On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHu
 | Workflow | Trigger | Purpose |
 |---|---|---|
 | `uc-manifest.yml` | push to main | Rebuild the UC summary manifest for internal consumers |
-| `link-check.yml` (v5.1+) | weekly cron | Run `audit_links.py`; open an Issue on new breakage |
+| `weekly.yml` | weekly cron | Link check, regulatory change-watch, Lighthouse, evidence signing, Splunkbase sync; one tracking issue |
 | ~~`appinspect.yml`~~ | ~~PR~~ | ~~Validate generated `.spl` against Splunk AppInspect<sup class="ref">[<a href="#ref-4">4</a>]</sup>~~ (planned, not yet implemented) |
 | `uc-tests.yml` (v6.0) | PR (static) + nightly (dynamic) | Run `scripts/run_uc_tests.py` |
 | `release.yml` (v5.2+) | tag push | Publish `.spl` artefacts to the GitHub Release |
@@ -566,7 +566,7 @@ Localisation is not on the current roadmap; the surface is documented so replica
 
 - No secrets in the repo (enforced by workspace rules).
 - No server-side code, no back-end attack surface.
-- External link integrity enforced via `audit_links.py` and weekly `link-check.yml`.
+- External link integrity enforced via `audit_links.py` and the weekly link check in `weekly.yml`.
 - `.github/workflows/*.yml` uses pinned action versions (@v4, @v5) to limit supply-chain risk.
 
 ---

@@ -2,7 +2,7 @@
 
 > Status: **required** for any change to
 > `data/regulations-watch.json`, `schemas/regulations-watch.schema.json`,
-> `python3 -m splunk_uc audit-regulatory-change-watch`, or the `.github/workflows/regulatory-watch.yml` job.
+> `python3 -m splunk_uc audit-regulatory-change-watch`, or the `regulatory-watch` job in `.github/workflows/weekly.yml`.
 >
 > Scope: tier-1 regulations plus the MITRE ATT&CK / D3FEND crosswalks we rely on.
 
@@ -20,7 +20,7 @@ stale.
 | `data/regulations-watch.json` | Ledger of every regulation we track, the detection strategy, and the last observed state. |
 | `schemas/regulations-watch.schema.json` | JSON Schema (Draft 2020-12) that governs the ledger. |
 | `python3 -m splunk_uc audit-regulatory-change-watch` | Audit + fetch + freeze tool. Three modes: `--check` (hermetic CI), `--fetch` (network probe), `--freeze` (seed/reset timestamps). |
-| `.github/workflows/regulatory-watch.yml` | Runs `--fetch` weekly (Monday 09:00 UTC), commits the refreshed ledger, opens a GitHub issue when upstream changes are detected, then runs `--check`; the job fails when the ledger is too stale or disagrees with the ingest manifest. Pull requests do not run it. |
+| `.github/workflows/weekly.yml` (`regulatory-watch` job) | Runs `--fetch` weekly (Monday 06:00 UTC), commits the refreshed ledger; the run's `report` job lists findings in the `weekly-maintenance` issue when upstream changes are detected, then runs `--check`; the job fails when the ledger is too stale or disagrees with the ingest manifest. Pull requests do not run it. |
 | `reports/regulatory-change-watch.json` | Latest fetch snapshot — bundled into the QA-gates artifact. |
 
 ## 2. Detection strategies

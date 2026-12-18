@@ -21,7 +21,7 @@ Modes:
             throttles at 1 request/sec, honours ``Retry-After`` on HTTP 429,
             and writes only entries whose body actually changed (deterministic
             JSON, sorted keys). Intended for the scheduled GitHub Actions job
-            ``.github/workflows/splunkbase-sync.yml``, which then opens a PR
+            the ``splunkbase-sync`` job in ``.github/workflows/weekly.yml``, which then opens a PR
             via ``peter-evans/create-pull-request@<pinned-sha>``.
 
 Resilience contract:
