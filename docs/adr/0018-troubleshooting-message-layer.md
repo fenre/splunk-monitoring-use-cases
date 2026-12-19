@@ -197,20 +197,17 @@ assumptions until Phase 1/3 evidence.
 - Maintainers must keep `data/sources/manifest.json` aligned with quoted upstream
   material.
 
-## Decisions (recorded overnight 2026-12-19, pending Fredrik review)
+## Open questions (Fredrik)
 
-1. **Message URLs** — Same triple as use cases: `/message/<id>/index.html`,
-   `index.json`, and `message.md`. Vendor codes (`MESSAGE_ID`, mnemonics) live in
-   JSON fields (`messageId`, `ecsEventCode`), not as the primary path key.
-2. **Sources manifest** — One file: `data/sources/manifest.json`.
-3. **CIM models** — Do not vendor pytest-splunk-addon's CIM JSON. TA verification uses
-   field/tag/datamodel checks via local SPL and committed reports; document when PSA
-   CIM packages are unavailable in the open repo.
-4. **Lab-only Splunk observations** — SC4S `nix:syslog`, segmentation `sshd` matching,
-   and `auth.log-4` remain labelled as lab notes in the ADR fact table until `ta-tested`
-   or a primary Splunk/SC4S citation exists. They are not promoted to confirmed facts.
-5. **Build** — Additive only: `parse_messages` + `render_messages` in the existing
-   `make build` pipeline; use-case parse and emit paths are unchanged.
+1. **Stable message IDs** — kebab-case file ids only, or also expose vendor codes
+   (`MESSAGE_ID`, mnemonics) as the primary URL key?
+2. **`sources-manifest`** — single `manifest.json` vs one JSON per upstream project.
+3. **CIM in open repo** — run PSA CIM tests only in private/lab CI, or document
+   tag/datamodel checks without splunk-cim-models in git?
+4. **Segmentation / SC4S** — accept lab-only evidence for `sshd` token matching and
+   SC4S sourcetype until Splunk/SC4S docs are citeable?
+5. **Phase 1 build integration** — separate `make build-messages` vs extending
+   `make build` (default proposal: extend build only when validators exist).
 
 ## References
 
