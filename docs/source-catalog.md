@@ -463,7 +463,6 @@ published obligation texts.
 | `compliance/clauses/{clauseId}.json` | `python3 -m splunk_uc generate-clause-index` | ✅ USED | Per-clause reverse index &mdash; every UC that covers this clause with `controlObjective` + `evidenceArtifact` |
 | `compliance/story/{regulationId}.json` | `python3 -m splunk_uc generate-story-payload` | ✅ USED | Unified buyer/auditor/implementer narrative; 70 payloads shipped |
 | `compliance/story/index.json` | `python3 -m splunk_uc generate-story-payload` | ✅ USED | Story-landing rollup |
-| `compliance/ucs/index.json` | `python3 -m splunk_uc generate-api-surface` | ✅ USED | Compact list of compliance-tagged UCs |
 | `oscal/` catalogues | `python3 -m splunk_uc generate-api-surface` | ✅ USED | NIST CSF 2.0 and SP 800-53 Rev. 5 controls, used by `audit-compliance-mappings` to check clauses |
 
 ### Audience surfaces (HTML pages served next to `index.html`)

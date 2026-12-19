@@ -473,7 +473,7 @@ class TestGapsReport:
 
 
 # ---------------------------------------------------------------------------
-# _compliance_index / _coverage_payload / _ucs_index_payload / _uc_detail
+# _compliance_index / _coverage_payload / _uc_detail
 # ---------------------------------------------------------------------------
 
 
@@ -515,20 +515,6 @@ class TestCoveragePayload:
         assert out["counts"] == {"foo": 1}
         assert out["coverage"] == {"bar": 2}
         assert out["methodology"] == "/docs/coverage-methodology.md"
-
-
-class TestUcsIndexPayload:
-    def test_includes_only_ucs_with_compliance(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
-        ucs = [
-            {"id": "1.1.1", "_category": 1, "compliance": [{}]},
-            {"id": "2.1.1", "_category": 2},  # no compliance
-        ]
-        out = M._ucs_index_payload(ucs, {})
-        assert out["count"] == 1
-        assert out["items"][0]["id"] == "1.1.1"
 
 
 # ---------------------------------------------------------------------------

@@ -57,7 +57,6 @@ Every endpoint lives under `/api/v1/`. Five endpoint families:
 - `compliance/regulations/<id>@<version>.json` — per-regulation, per-version detail.
 - `compliance/clauses/index.json` — every clause with its mapped UCs (consumed by the [Clause Navigator](clause-navigator-guide.md)).
 - `compliance/story/<id>.json` — narrative story (consumed by the [Compliance Story](compliance-story-guide.md)).
-- `compliance/ucs/index.json` — compliance-tagged UCs; each links to its `/uc/UC-X.Y.Z/index.json`, which carries the full sidecar.
 
 ### OSCAL
 

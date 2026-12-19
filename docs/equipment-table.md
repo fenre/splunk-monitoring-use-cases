@@ -14,7 +14,7 @@ The dashboard lets users **filter use cases by equipment** they have (e.g. "Wind
 2. **Per-use case equipment tags** (post–Phase 5.5 structured authoring)
    Every use case's tags live in two places:
    - **Compact `uc.e` / `uc.em`** in `catalog.json` and the built SPA payload — consumed by the UI dropdown and by the flat `/api/v1/recommender/uc-thin.json` endpoint.
-   - **Structured `equipment[]` / `equipmentModels[]`** in each UC JSON (`content/cat-*/UC-*.json`) — validated against `schemas/uc.schema.json` and exposed on `/api/v1/compliance/ucs/{id}.json`, `/api/v1/compliance/ucs/index.json`, and the per-equipment facade at `/api/v1/equipment/{id}.json`.
+   - **Structured `equipment[]` / `equipmentModels[]`** in each UC JSON (`content/cat-*/UC-*.json`) — validated against `schemas/uc.schema.json` and exposed on `/api/v1/recommender/uc-thin.json` and the per-equipment facade at `/api/v1/equipment/{id}.json`.
 
 3. **Precedence and matching**
    The build resolves each UC's `uc.e` / `uc.em` in the following order:
@@ -61,7 +61,6 @@ After Phase 5.5 the `/api/v1/` static JSON tree exposes equipment at three layer
 | Endpoint | Shape |
 | --- | --- |
 | `/uc/UC-X.Y.Z/index.json` | Full sidecar under `useCase`, including `equipment[]` and `equipmentModels[]`. |
-| `/api/v1/compliance/ucs/index.json` | Compact per-UC list with `equipment` and `equipmentModels` surfaced alongside `mitreAttack`, `regulationIds`, etc. |
 | `/api/v1/recommender/uc-thin.json` | Compact records across the full **7,364**-UC catalogue with `equipment` / `equipmentModels`. |
 | `/api/v1/equipment/index.json` | Flat equipment registry → UC + regulation rollup (all 105 equipment slugs and 66 model compounds). |
 | `/api/v1/equipment/app-index.json` | Curated Splunkbase add-ons per equipment slug. See [Equipment App Map](equipment-app-map.md). |

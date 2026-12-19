@@ -192,7 +192,6 @@ the versioned JSON API under [`api/v1/`](api/v1/):
 | `api/v1/compliance/coverage.json` | Clause %, priority-weighted %, assurance-adjusted % |
 | `api/v1/compliance/gaps.json` | Per-regulation common_clause coverage + gap list |
 | `api/v1/compliance/regulations/{id}.json` | Per-framework detail (versions, aliases, tagged UCs) |
-| `api/v1/compliance/ucs/index.json` | Compliance-tagged UCs; each links to `uc/UC-X.Y.Z/index.json` |
 | `api/v1/oscal/catalogs/{catalog-id}.json` | NIST CSF 2.0 and SP 800-53 Rev. 5 control catalogs (OSCAL) |
 | `api/v1/mitre/techniques.json` | Per-technique UC coverage |
 | `api/v1/mitre/coverage.json` | ATT&CK matrix coverage summary |

@@ -88,7 +88,6 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/api/v1/compliance/regulations/<id>{,@<version>}.json` | Per-regulation drill. |
 | `dist/api/v1/compliance/clauses/index.json` | Per-clause reverse index (consumed by [Clause Navigator](clause-navigator-guide.md)). |
 | `dist/api/v1/compliance/story/<id>.json` | Per-regulation narrative (consumed by [Compliance Story](compliance-story-guide.md)). |
-| `dist/api/v1/compliance/ucs/index.json` | Compliance-tagged UCs, each linking to its UC twin. |
 | `dist/api/v1/oscal/{index,catalogs/<id>}.json` | NIST CSF 2.0 and SP 800-53 Rev. 5 control catalogs (OSCAL, normalised). |
 | `dist/api/v1/mitre/{index,techniques,coverage,d3fend}.json` | MITRE ATT&CK and D3FEND. See [MITRE ATT&CK Mapping](mitre-attack-mapping.md). |
 | `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices (sourcetype, CIM model, app and Splunkbase id to UC ids). See also [CIM Models Inventory](cim-models-inventory.md). |

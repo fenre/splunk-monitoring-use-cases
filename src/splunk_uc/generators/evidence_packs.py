@@ -1000,9 +1000,6 @@ def _render_markdown_pack(
         f"- [`api/v1/compliance/regulations/{reg_id}.json`](../../api/v1/compliance/regulations/{reg_id}.json) — regulation metadata and per-version coverage metrics"
     )
     lines.append(
-        "- [`api/v1/compliance/ucs/index.json`](../../api/v1/compliance/ucs/index.json) — compliance-tagged UCs, each linking to its full sidecar"
-    )
-    lines.append(
         "- [`api/v1/compliance/coverage.json`](../../api/v1/compliance/coverage.json) — global coverage snapshot"
     )
     lines.append(

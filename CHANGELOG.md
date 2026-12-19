@@ -134,6 +134,13 @@ the release notes block in `index.html` by hand.
   800-171 or SSDF, and the baselines were profiles listed as catalogs.
   `oscal/index.json` no longer has `componentDefinitions` or `oscalVersion`.
   The `source` field of each catalog entry now names the file that exists.
+- **`/api/v1/compliance/ucs/index.json` is gone.** It listed the 2,839
+  compliance-tagged use cases with their regulations and control family. The
+  same use cases are in `/api/v1/recommender/uc-thin.json` (all 16,726, with
+  `wave`, `prerequisiteUseCases`, `equipment` and `mitreAttack`), and each
+  one's regulations are in its `uc/UC-<id>/index.json` and in
+  `compliance/regulations/<id>.json`. The `ucs` key in `compliance/index.json`
+  and in the API manifest is removed too.
 
 ### Removed
 
@@ -164,6 +171,10 @@ the release notes block in `index.html` by hand.
   the two catalogs that are used.
 - **The documentation no longer promises OSCAL, STIX, JSON or ZIP exports.**
   `/exports/` has only ever held `catalog.csv`.
+- **`audit-uc-structure` no longer has a known-issues baseline.**
+  `data/audit-baselines/uc-structure-json.txt` listed 407 issues, and the
+  audit passes on all 16,726 sidecars without it, so the entries were stale.
+  The `--baseline` and `--print-baseline` flags are gone with it.
 - **`data/crosswalks/olir/` (6 MB) and `ingest-olir` are gone.** Nothing read
   the folder: the CTID ATT&CK mappings and the two older copies of the NIST
   catalogs it held were never loaded, although the coverage methodology said

@@ -31,8 +31,6 @@ Outputs (written to ``api/v1/``):
 * ``compliance/regulations/<id>@<version>.json``
                                         - single-version slice with the UCs
                                           that claim any clause from it.
-* ``compliance/ucs/index.json``         - compact list of UCs touching compliance;
-                                          each links to its ``/uc/UC-<id>/index.json``.
 * ``oscal/index.json``
 * ``oscal/catalogs/<id>.json``          - normalised NIST catalogs.
 * ``mitre/index.json``
@@ -581,7 +579,6 @@ def _compliance_index(
             "coverage": f"/api/{API_VERSION}/compliance/coverage.json",
             "gaps": f"/api/{API_VERSION}/compliance/gaps.json",
             "regulations": f"/api/{API_VERSION}/compliance/regulations/index.json",
-            "ucs": f"/api/{API_VERSION}/compliance/ucs/index.json",
         },
         "relatedEndpoints": {
             "equipmentIndex": f"/api/{API_VERSION}/equipment/index.json",
@@ -602,24 +599,6 @@ def _coverage_payload(coverage: Mapping[str, Any]) -> dict[str, Any]:
         "counts": coverage.get("counts", {}),
         "coverage": coverage.get("coverage", {}),
         "methodology": "/docs/coverage-methodology.md",
-    }
-
-
-def _ucs_index_payload(
-    ucs: Sequence[Mapping[str, Any]],
-    alias_to_id: Mapping[str, str],
-) -> dict[str, Any]:
-    items = [
-        {**_uc_compact(u, alias_to_id), "useCase": f"/uc/UC-{u['id']}/index.json"}
-        for u in ucs
-        if u.get("compliance")
-    ]
-    items.sort(key=lambda c: _uc_sort_key({"id": c["id"]}))
-    return {
-        "apiVersion": API_VERSION,
-        "generatedAt": _deterministic_timestamp(),
-        "count": len(items),
-        "items": items,
     }
 
 
@@ -1888,7 +1867,6 @@ def _manifest(
                 "coverage": f"/api/{API_VERSION}/compliance/coverage.json",
                 "gaps": f"/api/{API_VERSION}/compliance/gaps.json",
                 "regulations": f"/api/{API_VERSION}/compliance/regulations/index.json",
-                "ucs": f"/api/{API_VERSION}/compliance/ucs/index.json",
             },
             "oscal": {
                 "index": f"/api/{API_VERSION}/oscal/index.json",
@@ -2046,9 +2024,6 @@ paths:
           in: path
           required: true
           schema: { type: string }
-  /compliance/ucs/index.json:
-    get:
-      summary: Compact list of UCs touching compliance
   /compliance/clauses/{clauseId}.json:
     get:
       summary: Per-clause detail (coverage, covering UCs, obligation text)
@@ -2360,12 +2335,6 @@ def _render(out_root: pathlib.Path) -> None:
                 out_root / "compliance" / "regulations" / f"{detail['id']}@{slug}.json",
                 version_payload,
             )
-
-    # UCs
-    _write_json(
-        out_root / "compliance" / "ucs" / "index.json",
-        _ucs_index_payload(ucs, alias_to_id),
-    )
 
     # OSCAL
     oscal_index, oscal_catalogs = _oscal_payloads()

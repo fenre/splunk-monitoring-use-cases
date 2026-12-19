@@ -638,8 +638,7 @@ class TestRenderEndToEnd:
         # Per-version slice for GDPR 2018.
         per_version = list((out / "compliance" / "regulations").glob("gdpr@*.json"))
         assert len(per_version) == 1
-        assert (out / "compliance" / "ucs" / "index.json").exists()
-        assert not (out / "compliance" / "ucs" / "1.1.1.json").exists()
+        assert not (out / "compliance" / "ucs").exists()
 
         # MITRE subtree.
         assert (out / "mitre" / "index.json").exists()

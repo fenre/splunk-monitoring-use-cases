@@ -16,7 +16,6 @@ how they change. URLs outside `/api/` are listed in [`url-scheme.md`](url-scheme
 /api/v1/compliance/regulations/<id>.json  One regulation (and <id>@<version>.json)
 /api/v1/compliance/clauses/…              One file per clause
 /api/v1/compliance/story/<id>.json        Data for compliance-story.html
-/api/v1/compliance/ucs/index.json         Compliance-tagged UCs, compact; each links to /uc/UC-<id>/index.json
 
 /api/v1/equipment/index.json              Equipment slugs
 /api/v1/equipment/<slug>.json             UCs for one equipment slug
