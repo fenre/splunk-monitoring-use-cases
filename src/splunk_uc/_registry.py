@@ -319,14 +319,6 @@ register(
 )
 register(
     Verb(
-        name="audit-template-provenance",
-        module="audits.template_provenance",
-        help="Detect bulk-enricher template fingerprints in UC sidecars (hand-craft burndown queue).",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="honesty-report",
         module="audits.honesty_report",
         help="Read-only counts of template text, reviewers, verified status, samples and ESCU use.",
@@ -338,6 +330,14 @@ register(
         name="audit-trust-markers",
         module="audits.trust_markers",
         help="Fail on hard-coded use-case counts and unchecked quality wording in public text.",
+        category="audits",
+    )
+)
+register(
+    Verb(
+        name="audit-template-text",
+        module="audits.template_text",
+        help="Fail when description, value, evidence, exclusions or controlTest carry generator template text.",
         category="audits",
     )
 )

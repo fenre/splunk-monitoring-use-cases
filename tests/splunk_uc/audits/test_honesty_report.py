@@ -52,7 +52,26 @@ def test_template_families_flag_generated_text() -> None:
     families = field_template_families(uc)
     assert set(families) == {"description", "evidence", "exclusions", "controlTest"}
     assert {"self_ref", "scheduled_window", "keyword_routing"} <= set(families["description"])
-    assert {"uc_skeleton", "variant_n", "self_ref"} <= set(families["controlTest"])
+    assert {"uc_skeleton", "variant_n"} <= set(families["controlTest"])
+
+
+def test_controltest_citing_its_own_id_is_not_flagged_by_itself() -> None:
+    hand_written = {
+        "id": "21.3.33",
+        "controlTest": {
+            "positiveScenario": "In an isolated index, ingest six HL7 messages and confirm UC-21.3.33 alerts.",
+            "negativeScenario": "Ingest one message and confirm no alert.",
+        },
+    }
+    replay = {
+        "id": "21.3.34",
+        "controlTest": {
+            "positiveScenario": "Replay sample `hl7:message` events matching `*` into `index=healthcare`.",
+            "negativeScenario": "Replay benign `hl7:message` traffic.",
+        },
+    }
+    assert field_template_families(hand_written) == {}
+    assert field_template_families(replay) == {"controlTest": ["replay_sample"]}
 
 
 def test_hand_written_text_is_not_flagged() -> None:

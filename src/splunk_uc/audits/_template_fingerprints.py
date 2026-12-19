@@ -1,6 +1,6 @@
 """Detect bulk-enricher template fingerprints in UC sidecars.
 
-Shared by ``audit-template-provenance`` and ``audit-text-quality``.
+Shared by ``audit-template-text``, ``audit-text-quality`` and ``honesty-report``.
 Fingerprints mirror strings emitted by:
 
 * ``scripts/enrich_gold_v2_bulk.py`` (GENERIC_KFP, controlTest, exclusions, evidence)
@@ -18,9 +18,7 @@ meaning.
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
-
-Priority = Literal["P0", "P1", "P2", "P3", "P4"]
+from typing import Any
 
 GENERIC_KFP_PREFIX = "1. **Scheduled maintenance windows**"
 GENERIC_CONTROLTEST_PHRASE = "On a lab host or staging index"
@@ -45,26 +43,6 @@ GENERIC_REF_URLS = (
     "https://docs.splunk.com/Documentation/CIM",
     "https://splunkbase.splunk.com/app/617",
 )
-
-INDEX_TOKEN_RE = re.compile(r"index\s*=\s*([a-zA-Z0-9_\-]+)", re.IGNORECASE)
-SOURCETYPE_TOKEN_RE = re.compile(
-    r"sourcetype\s*[=:]\s*['\"]?([a-zA-Z0-9_:\-\.]+)", re.IGNORECASE
-)
-SPLUNKBASE_TOKEN_RE = re.compile(
-    r"(?:Splunkbase\s+(\d{2,5})|splunkbase\.splunk\.com/app/(\d+))",
-    re.IGNORECASE,
-)
-TITLE_WORD_RE = re.compile(r"\b[a-zA-Z]{4,}\b")
-
-FULL_V2_TEMPLATE_FLAGS = frozenset(
-    {
-        "generic_kfp",
-        "generic_controlTest",
-        "generic_exclusions",
-        "generic_evidence",
-    }
-)
-
 
 def _as_str(value: Any) -> str:
     if value is None:
@@ -267,8 +245,8 @@ VALUE_FLAGGED_TEMPLATES: dict[str, re.Pattern[str]] = {
 
 #: Template families per narrative field. Every pattern matches wording that
 #: only the retired generators produced; hand-written text does not use it.
-#: A sidecar citing its own UC ID in ``description``, ``value`` or
-#: ``controlTest`` is a further family (``self_ref``), checked in code.
+#: A sidecar citing its own UC ID in ``description`` or ``value`` is a
+#: further family (``self_ref``), checked in code.
 FIELD_TEMPLATE_PATTERNS: dict[str, dict[str, re.Pattern[str]]] = {
     "description": {
         "scheduled_window": re.compile(r"`the scheduled window`"),
@@ -318,9 +296,10 @@ FIELD_TEMPLATE_PATTERNS: dict[str, dict[str, re.Pattern[str]]] = {
         "uc_skeleton": V2_CONTROLTEST_SKELETON_RE,
         "variant_n": V2_CONTROLTEST_VARIANT_RE,
         "lab_host_v1": re.compile(re.escape(GENERIC_CONTROLTEST_PHRASE)),
+        "replay_sample": re.compile(r"^Replay sample `[^`]+` events (?:with|matching) "),
     },
 }
-SELF_REF_FIELDS = ("description", "value", "controlTest")
+SELF_REF_FIELDS = ("description", "value")
 
 
 def _field_texts(uc: dict[str, Any], field: str) -> list[str]:
@@ -413,51 +392,3 @@ def generated_fields(uc: dict[str, Any]) -> list[str]:
 def v2_flags_in_fields(flags: list[str] | set[str], fields: set[str]) -> list[str]:
     """Subset of v2 ``flags`` whose residue lives in one of ``fields``."""
     return sorted(flag for flag in flags if V2_FAMILIES.get(flag, ("", ""))[0] in fields)
-
-
-def is_fully_templated_v2(flags: list[str] | set[str]) -> bool:
-    """True when all four v2 bulk narrative fingerprints are present."""
-    return FULL_V2_TEMPLATE_FLAGS.issubset(set(flags))
-
-
-def extract_domain_tokens(uc: dict[str, Any]) -> set[str]:
-    """Tokens an agent must reflect in hand-crafted narrative fields."""
-    tokens: set[str] = set()
-    for field_name in ("spl", "dataSources", "app", "title", "implementation"):
-        text = _as_str(uc.get(field_name))
-        for match in INDEX_TOKEN_RE.finditer(text):
-            tokens.add(match.group(1).lower())
-        for match in SOURCETYPE_TOKEN_RE.finditer(text):
-            tokens.add(match.group(1).lower())
-        for match in SPLUNKBASE_TOKEN_RE.finditer(text):
-            sid = match.group(1) or match.group(2)
-            if sid:
-                tokens.add(f"splunkbase_{sid}")
-    title = _as_str(uc.get("title"))
-    for word in TITLE_WORD_RE.findall(title):
-        lowered = word.lower()
-        if lowered not in {"monitoring", "detection", "alert", "use", "case"}:
-            tokens.add(lowered)
-    return tokens
-
-
-def infer_priority(uc: dict[str, Any], *, rel_path: str = "") -> Priority:
-    """Queue priority for hand-craft burndown."""
-    flags = detect_template_flags(uc)
-    if not flags:
-        return "P4"
-
-    compliance = uc.get("compliance")
-    if isinstance(compliance, list):
-        for entry in compliance:
-            if not isinstance(entry, dict):
-                continue
-            assurance = _as_str(entry.get("assurance")).lower()
-            if assurance == "full":
-                return "P0"
-
-    if "cat-10-" in rel_path or "cat-17-" in rel_path or "cat-09-" in rel_path:
-        return "P1"
-    if "cat-25-" in rel_path:
-        return "P3"
-    return "P2"

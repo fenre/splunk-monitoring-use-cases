@@ -12,6 +12,29 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Honesty
+
+- **Generated text is gone from `description`, `value`, `evidence`, `exclusions`
+  and `controlTest`.** Wording written by the retired generators (the scheduled
+  window and "Purpose-built for" descriptions, "Covers the detection logic
+  documented for" exclusions, the audit-evidence export sentences, "Variant N"
+  and "Replay sample" control tests, value sentences built from the title and
+  UC id) was removed from the main catalogue. That is 9,811 descriptions,
+  3,066 values, 7,461 evidence, 7,427 exclusions and 9,780 control tests, in
+  9,831 sidecars. Nothing was rewritten in its place, so most use cases now
+  have no `description`. Category 25 was not touched.
+- **The 67 starter-pack use cases that lost their description have a new,
+  hand-written one**, written from the SPL and saying only what the search
+  does. `UC-5.9.9` says it charts a trend and applies no threshold.
+- **The fields are optional everywhere.** A use case with none of the five
+  fields builds, renders and validates; the page, the markdown twin and the
+  JSON twin leave the section out instead of showing a placeholder.
+- **A CI gate keeps the wording out.** `audit-template-text --check` fails when
+  any of the five fields matches a known generator family, or when a
+  `description` or `value` cites its own UC id.
+- **Removed `audit-template-provenance`.** It only ranked a burndown of the
+  template text that no longer exists. `audit-template-text` replaces it.
+
 ## [9.2.0] - 2026-12-19
 
 ### Honesty
