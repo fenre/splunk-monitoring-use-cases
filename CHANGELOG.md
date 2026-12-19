@@ -34,6 +34,32 @@ the release notes block in `index.html` by hand.
   `description` or `value` cites its own UC id.
 - **Removed `audit-template-provenance`.** It only ranked a burndown of the
   template text that no longer exists. `audit-template-text` replaces it.
+- **Generated false-positive lists are gone.** In `knownFalsePositives`, list
+  items from the generators ("Maintenance window on …", "Batch `count` on …",
+  "Approved exercise replay", "Authorised … control testing", items that cite
+  a UC id or quote the use case's own title, and the other fixed sets) and
+  "Suppression mechanism" lines naming an exception-register lookup that
+  nothing defines were removed: 7,883 fields changed, 7,874 of them are now
+  empty. Hand-written items stay.
+- **Generated implementation scaffolding is gone.** In `detailedImplementation`,
+  every sentence or code block whose wording (with names, values, numbers,
+  ids and the title masked) appears in 100 or more use cases was removed,
+  together with headings left without content. The SPL copy of the use case's
+  own search is always kept. 9,237 fields changed, 429 are now empty, and the
+  text shrank from 60.6 to 27.6 million characters. Hand-written guides were
+  not touched.
+- **Every plain-language explanation that ended in a shared stock sentence
+  has a new one.** 6,784 `grandmaExplanation` sentences that were shared by
+  five or more use cases (5,062 of them by 50 or more) were replaced with a
+  sentence about that use case. They were drafted by AI agents from each use
+  case's title, description and SPL, under rules that forbid any fact not in
+  those inputs, and checked for duplicates and stock wording. Formulaic
+  opening sentences ("… to stay ahead of the risks described in …") were
+  dropped where the new sentence stands on its own.
+- **The gate covers these fields too.** `audit-template-text --check` also
+  fails on generated false-positive items, on implementation text repeated in
+  100+ use cases, and on a plain-language explanation whose ending is shared
+  by five or more use cases. The honesty report shows all three.
 
 ## [9.2.0] - 2026-12-19
 

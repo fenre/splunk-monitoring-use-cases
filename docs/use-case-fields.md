@@ -82,7 +82,7 @@ A use case keeps one id and one default search (`spl`). `splVariants` holds anot
 
 To clear a flag, replace the text with prose that is specific to the use case, or remove the field.
 
-`description`, `value`, `evidence`, `exclusions` and `controlTest` are optional. When a use case has no text for one of them, the field is left out of the sidecar and nothing is shown in its place. `audit-template-text --check` fails CI when any of the five carries wording a retired generator wrote (the families are in `FIELD_TEMPLATE_PATTERNS`, plus a `description` or `value` that cites its own UC id). Category 25 is not checked.
+`description`, `value`, `evidence`, `exclusions` and `controlTest` are optional. When a use case has no text for one of them, the field is left out of the sidecar and nothing is shown in its place. `audit-template-text --check` fails CI when any of the five carries wording a retired generator wrote (the families are in `FIELD_TEMPLATE_PATTERNS`, plus a `description` or `value` that cites its own UC id). The same gate fails on generated `knownFalsePositives` items (`KFP_TITLE_PATTERNS`, `KFP_SUPPRESSION_RE`), on a `detailedImplementation` sentence or code block repeated in 100 or more use cases, and on a `grandmaExplanation` whose last nine words are shared by five or more use cases. Category 25 is not checked.
 
 ## Quality metadata (optional, v5.1+)
 

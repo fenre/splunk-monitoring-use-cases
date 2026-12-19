@@ -34,8 +34,14 @@ from typing import Any
 
 from splunk_uc.audits import trust_markers
 from splunk_uc.audits._template_fingerprints import (
+    DI_MIN_REPEATS,
     FIELD_TEMPLATE_PATTERNS,
+    GE_MIN_REPEATS,
+    di_repeated_skeletons,
+    di_template_units,
     field_template_families,
+    ge_ending,
+    kfp_template_families,
 )
 from splunk_uc.audits._uc_walk import REPO, iter_uc_sidecars
 from splunk_uc.audits.text_quality import sentence_skeleton
@@ -43,7 +49,6 @@ from splunk_uc.audits.text_quality import sentence_skeleton
 SAMPLES = REPO / "samples"
 CAT25_PREFIX = "cat-25-"
 SKELETON_MIN = 50
-GE_ENDING_WORDS = 9
 TOP_REVIEWERS = 12
 
 TEMPLATE_FIELDS = tuple(FIELD_TEMPLATE_PATTERNS)
@@ -111,11 +116,6 @@ def _references_text(uc: dict[str, Any]) -> str:
     return json.dumps(refs) if refs else ""
 
 
-def _ge_ending(text: str) -> str:
-    words = text.split()
-    return " ".join(words[-GE_ENDING_WORDS:]) if len(words) >= GE_ENDING_WORDS else ""
-
-
 def _new_bucket() -> dict[str, Any]:
     return {
         "ucs": 0,
@@ -125,6 +125,8 @@ def _new_bucket() -> dict[str, Any]:
         },
         "any_template_field": 0,
         "ge": {"present": 0, "stock_ending": 0, "openers": Counter()},
+        "kfp": {"present": 0, "template": 0},
+        "di": {"present": 0, "template": 0},
         "status": Counter(),
         "reviewer_class": Counter(),
         "reviewers": Counter(),
@@ -137,15 +139,18 @@ def _new_bucket() -> dict[str, Any]:
 def collect(records: list[tuple[Path, dict[str, Any]]], sampled: set[str]) -> dict[str, Any]:
     skeletons: dict[str, Counter[str]] = {f: Counter() for f in TEMPLATE_FIELDS}
     endings: Counter[str] = Counter()
+    main_ucs = [uc for path, uc in records if not path.parent.name.startswith(CAT25_PREFIX)]
     for _, uc in records:
         for field, paths in SKELETON_FIELDS.items():
             for p in paths:
                 sk = sentence_skeleton(_field_text(uc, p))
                 if sk:
                     skeletons[field][sk] += 1
-        ending = _ge_ending(_field_text(uc, "grandmaExplanation"))
+    for uc in main_ucs:
+        ending = ge_ending(_field_text(uc, "grandmaExplanation"))
         if ending:
             endings[ending] += 1
+    di_repeated = di_repeated_skeletons(main_ucs)
 
     buckets = {"main": _new_bucket(), "cat25": _new_bucket()}
     for path, uc in records:
@@ -172,11 +177,20 @@ def collect(records: list[tuple[Path, dict[str, Any]]], sampled: set[str]) -> di
         ge = _field_text(uc, "grandmaExplanation").strip()
         if ge:
             b["ge"]["present"] += 1
-            if endings.get(_ge_ending(ge), 0) >= SKELETON_MIN:
+            if endings.get(ge_ending(ge), 0) >= GE_MIN_REPEATS:
                 b["ge"]["stock_ending"] += 1
             for label, prefix in GE_OPENERS.items():
                 if ge.startswith(prefix):
                     b["ge"]["openers"][label] += 1
+
+        if _field_text(uc, "knownFalsePositives").strip():
+            b["kfp"]["present"] += 1
+            if kfp_template_families(uc):
+                b["kfp"]["template"] += 1
+        if _field_text(uc, "detailedImplementation").strip():
+            b["di"]["present"] += 1
+            if di_template_units(uc, di_repeated):
+                b["di"]["template"] += 1
 
         status = uc.get("status") or "(absent)"
         b["status"][status] += 1
@@ -264,9 +278,14 @@ def render(report: dict[str, Any]) -> str:
     ge = m["ge"]
     lines += [
         "",
-        "grandmaExplanation (decision pending; not counted as template above)",
-        f"  stock ending shared by {SKELETON_MIN}+ UCs: {_pct(ge['stock_ending'], ge['present'])}",
-        "  openers: " + ", ".join(f"{k} {v:,}" for k, v in ge["openers"].items()),
+        "Other generated text",
+        f"  grandmaExplanation ending shared by {GE_MIN_REPEATS}+ UCs: "
+        f"{_pct(ge['stock_ending'], ge['present'])}",
+        "    openers: " + ", ".join(f"{k} {v:,}" for k, v in ge["openers"].items()),
+        f"  knownFalsePositives with generated items: "
+        f"{_pct(m['kfp']['template'], m['kfp']['present'])}",
+        f"  detailedImplementation with text repeated in {DI_MIN_REPEATS}+ UCs: "
+        f"{_pct(m['di']['template'], m['di']['present'])}",
         "",
         "Status and reviewer",
         "  status: "

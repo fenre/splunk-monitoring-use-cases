@@ -18,6 +18,7 @@ meaning.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any
 
 GENERIC_KFP_PREFIX = "1. **Scheduled maintenance windows**"
@@ -43,6 +44,7 @@ GENERIC_REF_URLS = (
     "https://docs.splunk.com/Documentation/CIM",
     "https://splunkbase.splunk.com/app/617",
 )
+
 
 def _as_str(value: Any) -> str:
     if value is None:
@@ -109,19 +111,13 @@ _UC_ID_RE = r"UC-\d+\.\d+\.\d+"
 V2_CONTROLTEST_VARIANT_RE = re.compile(r"\bVariant \d+ confirms\b")
 V2_CONTROLTEST_SKELETON_RE = re.compile(rf"^{_UC_ID_RE} (?:positive|negative) \(")
 V2_PURPOSE_BUILT_PHRASE = "Purpose-built for"
-V2_KFP_SELFREF_HEADING_RE = re.compile(
-    rf"\*\*[^*\n]*(?:\({_UC_ID_RE}\)|for {_UC_ID_RE})\*\*"
-)
-V2_EVIDENCE_SKELETON_RE = re.compile(
-    rf"^Saved search `[^`]+` \({_UC_ID_RE}\), SOC dashboard panel"
-)
+V2_KFP_SELFREF_HEADING_RE = re.compile(rf"\*\*[^*\n]*(?:\({_UC_ID_RE}\)|for {_UC_ID_RE})\*\*")
+V2_EVIDENCE_SKELETON_RE = re.compile(rf"^Saved search `[^`]+` \({_UC_ID_RE}\), SOC dashboard panel")
 V2_EXCLUSIONS_SKELETON_RE = re.compile(
     r"^(?:Covers the detection logic documented for '"
     r"|Covers personal hobby monitoring for '.*' only\.)"
 )
-V2_TITLE_TOKEN_SALAD_RE = re.compile(
-    rf"{_UC_ID_RE} — (?:[A-Z][\w/+.&-]*, )+[A-Z][\w/+.&-]* —"
-)
+V2_TITLE_TOKEN_SALAD_RE = re.compile(rf"{_UC_ID_RE} — (?:[A-Z][\w/+.&-]*, )+[A-Z][\w/+.&-]* —")
 V2_EXCEPTION_REGISTER = "ops_exception_register.csv"
 V2_LANTERN_ROOT_URL = "https://lantern.splunk.com"
 
@@ -217,9 +213,7 @@ def detect_template_flags_v2(uc: dict[str, Any]) -> list[str]:
     if V2_EXCLUSIONS_SKELETON_RE.search(_as_str(uc.get("exclusions"))):
         flags.add("v2_exclusions_skeleton")
 
-    if any(
-        url.rstrip("/") == V2_LANTERN_ROOT_URL for url in _reference_urls(uc.get("references"))
-    ):
+    if any(url.rstrip("/") == V2_LANTERN_ROOT_URL for url in _reference_urls(uc.get("references"))):
         flags.add("v2_lantern_root_reference")
 
     return sorted(flags)
@@ -300,6 +294,289 @@ FIELD_TEMPLATE_PATTERNS: dict[str, dict[str, re.Pattern[str]]] = {
     },
 }
 SELF_REF_FIELDS = ("description", "value")
+
+#: Bold titles of generated ``knownFalsePositives`` list items. A title that
+#: cites a UC ID, or an item body that quotes the sidecar's own title, is a
+#: further family (``self_ref_title`` / ``quotes_own_title``), checked in code.
+KFP_TITLE_PATTERNS: dict[str, re.Pattern[str]] = {
+    "ops_skeleton": re.compile(
+        r"^(?:Maintenance window on |Batch `[^`]+` on |Onboarding burst for |Synthetic probe on )"
+    ),
+    "capacity_skeleton": re.compile(
+        r"^(?:Patch Tuesday on |Nightly backup I/O on |New host onboarding$)"
+    ),
+    "rba_skeleton": re.compile(
+        r"^(?:Approved exercise replay|Sibling rule interference|Macro or lookup drift)$"
+    ),
+    "escu_skeleton": re.compile(
+        r"^(?:ESCU content update|TA field alias drift on |Approved atomic test on |EDR bulk install on )"
+    ),
+    "compliance_skeleton": re.compile(
+        r"^(?:External assessor sampling|Planned maintenance affecting control telemetry"
+        r"|Third-party processor under contract|Authorised .+ testing"
+        r"|Scheduled register refresh lag|Emergency break-glass access)$"
+    ),
+    "nis2_skeleton": re.compile(
+        r"^(?:Unclassified / pre-classified mapping lag|Authorised control exercise"
+        r"|Evidence artefact delay|Proxy awareness timestamp)$"
+    ),
+    "network_skeleton": re.compile(
+        r"^(?:Certificate or EAP profile rollout|RADIUS/PSN maintenance restart"
+        r"|Guest or IoT onboarding surge|Approved pen-test or scanner traffic"
+        r"|Vulnerability scanner signature matches|Policy push during change window"
+        r"|Encrypted traffic inspection gap|Red-team C2 simulation"
+        r"|Remote workforce login storm|IdP or SAML metadata refresh"
+        r"|Split-tunnel policy change|Synthetic ZTNA health checks)$"
+    ),
+    "soc_skeleton": re.compile(
+        r"^(?:Approved vulnerability scanner|Signature definition update|Red-team emulation"
+        r"|Backup replication traffic|Active major incident triage|Correlation rule tuning"
+        r"|Risk-Based Alerting aggregation|Holiday on-call gap)$"
+    ),
+    "soci_skeleton": re.compile(
+        r"^(?:Planned maintenance window|Pen-test / red-team activity"
+        r"|Vendor remote-access sessions|Regulatory transition / grace period)$"
+    ),
+}
+#: Generated "Suppression mechanism" paragraphs naming an exception register
+#: that no add-on or use case defines.
+KFP_SUPPRESSION_RE = re.compile(
+    r"^\*\*Suppression(?: mechanism)?(?::\*\*|\*\*:) "
+    r"(?:(?:ES Notable Event Suppression or )?`[^`]+\.csv` keyed on "
+    r"|filter results with lookup `[a-z0-9]+(?:_\d+){3}_exceptions`)"
+)
+_KFP_ITEM_RE = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s+")
+_KFP_TITLE_RE = re.compile(r"^\s*(?:\d+[.)]|[-*•])\s+\*\*(.+?)\*\*")
+_KFP_NUMBER_RE = re.compile(r"^(\s*)\d+([.)])")
+
+
+def split_kfp_blocks(text: str) -> list[tuple[str, str]]:
+    """Split a known-false-positives text into ``(separator, block)`` pairs.
+
+    A block starts after a blank line or at a list item; ``separator`` is the
+    whitespace that preceded it, so joining the pairs restores the text.
+    """
+    blocks: list[tuple[str, str]] = []
+    sep = ""
+    for i, part in enumerate(re.split(r"(\n\s*\n)", text)):
+        if i % 2:
+            sep = part
+            continue
+        current: list[str] = []
+        for line in part.split("\n"):
+            if current and _KFP_ITEM_RE.match(line):
+                blocks.append((sep, "\n".join(current)))
+                sep, current = "\n", []
+            current.append(line)
+        if "\n".join(current).strip():
+            blocks.append((sep, "\n".join(current)))
+    return blocks
+
+
+def kfp_block_family(block: str, uc_id: str, title: str) -> str | None:
+    """Template family of one known-false-positives block, else None."""
+    text = block.strip()
+    if KFP_SUPPRESSION_RE.match(text):
+        return "suppression_register"
+    m = _KFP_TITLE_RE.match(text)
+    if not m:
+        return None
+    heading = m.group(1).strip()
+    for name, pattern in KFP_TITLE_PATTERNS.items():
+        if pattern.search(heading):
+            return name
+    if re.search(_UC_ID_RE, heading):
+        return "self_ref_title"
+    if title and re.search(rf"['\"\u201c\u2018]{re.escape(title)}['\"\u201d\u2019]", text):
+        return "quotes_own_title"
+    return None
+
+
+def kfp_template_families(uc: dict[str, Any]) -> list[str]:
+    """Sorted template families found in ``knownFalsePositives``."""
+    text = _as_str(uc.get("knownFalsePositives"))
+    uc_id, title = _uc_id(uc), _as_str(uc.get("title")).strip()
+    return sorted(
+        {f for _, b in split_kfp_blocks(text) if (f := kfp_block_family(b, uc_id, title))}
+    )
+
+
+#: A ``grandmaExplanation`` whose last ``GE_ENDING_WORDS`` words are shared by
+#: at least ``GE_MIN_REPEATS`` use cases ends in a stock sentence.
+GE_ENDING_WORDS = 9
+GE_MIN_REPEATS = 5
+
+
+def ge_ending(text: str) -> str:
+    words = _as_str(text).split()
+    return " ".join(words[-GE_ENDING_WORDS:]) if len(words) >= GE_ENDING_WORDS else ""
+
+
+def ge_shared_endings(ucs: list[dict[str, Any]]) -> set[str]:
+    """Endings of ``grandmaExplanation`` shared by ``GE_MIN_REPEATS`` or more of ``ucs``."""
+    counts = Counter(ge_ending(_as_str(uc.get("grandmaExplanation"))) for uc in ucs)
+    return {e for e, n in counts.items() if e and n >= GE_MIN_REPEATS}
+
+
+#: A ``detailedImplementation`` sentence or code block whose skeleton (see
+#: ``di_skeleton``) appears in at least this many use cases is generated text.
+DI_MIN_REPEATS = 100
+_DI_FENCE_RE = re.compile(r"^\s*```")
+_DI_HEADING_RE = re.compile(
+    r"^\s*(?:#{1,6} \S.*|\*\*[^*]+\*\*:?|Step \d+\s*[\u2014\u2013-].*"
+    r"|[A-Z][^.!?:;]{0,60}|[A-Za-z][^!?:;]{0,50}:)\s*$"
+)
+_DI_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z•(\[`*\"'])")
+
+
+def di_skeleton(text: str, uc: dict[str, Any]) -> str:
+    """Wording of ``text`` with names, values, numbers, IDs and the title masked."""
+    s = text
+    title = _as_str(uc.get("title")).strip()
+    if title:
+        s = re.sub(re.escape(title), "TITLE", s, flags=re.IGNORECASE)
+    s = re.sub(r"`+[^`]*`+", "`x`", s)
+    s = re.sub(r"\*\*[^*]+\*\*", "**x**", s)
+    s = re.sub(r"\"[^\"]*\"|“[^”]*”|'[^'\s][^']*'", "'x'", s)
+    s = re.sub(r"\b[\w.:]+=(?:'x'|\S+)", "k=v", s)
+    s = re.sub(_UC_ID_RE, "UC-X", s)
+    s = re.sub(r"\d+(?:\.\d+)*", "N", s)
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _di_parse(text: str) -> list[tuple[str, str]]:
+    """Split into ``(kind, text)`` units: ``code``, ``heading``, ``prose`` or ``blank``."""
+    units: list[tuple[str, str]] = []
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if _DI_FENCE_RE.match(line):
+            j = i + 1
+            while j < len(lines) and not _DI_FENCE_RE.match(lines[j]):
+                j += 1
+            units.append(("code", "\n".join(lines[i : j + 1])))
+            i = j + 1
+            continue
+        if not line.strip():
+            units.append(("blank", line))
+        elif _DI_HEADING_RE.match(line) and len(line.split()) <= 10:
+            units.append(("heading", line))
+        else:
+            units.append(("prose", line))
+        i += 1
+    return units
+
+
+def _di_sentences(line: str) -> list[str]:
+    parts = _DI_SENTENCE_SPLIT_RE.split(line.strip())
+    out: list[str] = []
+    for part in parts:
+        if out and re.fullmatch(r"(?:[-*•]\s*)?(?:\d+|[A-Za-z])[.)]", out[-1].strip()):
+            out[-1] = f"{out[-1]} {part}"
+        else:
+            out.append(part)
+    return out
+
+
+def _di_code_body(block: str) -> str:
+    return "\n".join(block.split("\n")[1:-1])
+
+
+def _uc_spl_texts(uc: dict[str, Any]) -> set[str]:
+    texts = [_as_str(uc.get("spl")), _as_str(uc.get("cimSpl"))]
+    for variant in uc.get("splVariants") or []:
+        if isinstance(variant, dict):
+            texts.append(_as_str(variant.get("spl")))
+    return {re.sub(r"\s+", " ", t).strip() for t in texts if t.strip()}
+
+
+def _di_keys(uc: dict[str, Any]) -> list[tuple[str, str]]:
+    """``(kind, skeleton)`` for every prose sentence and non-SPL code block."""
+    keys: list[tuple[str, str]] = []
+    spl = _uc_spl_texts(uc)
+    for kind, text in _di_parse(_as_str(uc.get("detailedImplementation"))):
+        if kind == "prose":
+            for sentence in _di_sentences(text):
+                keys.append(("prose", di_skeleton(sentence, uc)))
+        elif kind == "code":
+            body = _di_code_body(text)
+            if re.sub(r"\s+", " ", body).strip() not in spl:
+                keys.append(("code", di_skeleton(body, uc)))
+    return keys
+
+
+def di_repeated_skeletons(ucs: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """Skeletons that appear in ``DI_MIN_REPEATS`` or more of ``ucs``."""
+    counts: Counter[tuple[str, str]] = Counter()
+    for uc in ucs:
+        counts.update(set(_di_keys(uc)))
+    return {k for k, n in counts.items() if n >= DI_MIN_REPEATS and k[1]}
+
+
+def di_template_units(uc: dict[str, Any], repeated: set[tuple[str, str]]) -> int:
+    """Number of repeated sentences and code blocks in ``detailedImplementation``."""
+    return sum(1 for k in _di_keys(uc) if k in repeated)
+
+
+def strip_di_template(uc: dict[str, Any], repeated: set[tuple[str, str]]) -> str:
+    """``detailedImplementation`` without repeated sentences, code blocks and empty sections."""
+    spl = _uc_spl_texts(uc)
+    kept: list[tuple[str, str]] = []
+    for kind, text in _di_parse(_as_str(uc.get("detailedImplementation"))):
+        if kind == "prose":
+            sentences = _di_sentences(text)
+            keep = [s for s in sentences if ("prose", di_skeleton(s, uc)) not in repeated]
+            if len(keep) == len(sentences):
+                kept.append((kind, text))
+            elif keep:
+                lead = text[: len(text) - len(text.lstrip())]
+                kept.append((kind, lead + " ".join(keep)))
+            continue
+        if kind == "code":
+            body = _di_code_body(text)
+            if (
+                re.sub(r"\s+", " ", body).strip() not in spl
+                and (
+                    "code",
+                    di_skeleton(body, uc),
+                )
+                in repeated
+            ):
+                continue
+        kept.append((kind, text))
+    out: list[tuple[str, str]] = []
+    for idx, (kind, text) in enumerate(kept):
+        if kind == "heading":
+            minor = text.rstrip().endswith(":")
+            has_content = False
+            for k, t in kept[idx + 1 :]:
+                if k == "heading" and (minor or not t.rstrip().endswith(":")):
+                    break
+                if k in ("prose", "code"):
+                    has_content = True
+                    break
+            if not has_content:
+                continue
+        out.append((kind, text))
+    joined = "\n".join(t for _, t in out)
+    return re.sub(r"\n{3,}", "\n\n", joined).strip()
+
+
+def strip_kfp_template(uc: dict[str, Any]) -> str:
+    """``knownFalsePositives`` with generated blocks removed and lists renumbered."""
+    text = _as_str(uc.get("knownFalsePositives"))
+    uc_id, title = _uc_id(uc), _as_str(uc.get("title")).strip()
+    kept = [(s, b) for s, b in split_kfp_blocks(text) if not kfp_block_family(b, uc_id, title)]
+    out: list[str] = []
+    n = 0
+    for i, (sep, block) in enumerate(kept):
+        m = _KFP_NUMBER_RE.match(block)
+        if m:
+            n += 1
+            block = f"{m.group(1)}{n}{m.group(2)}" + block[m.end() :]
+        out.append(("" if i == 0 else sep or "\n\n") + block)
+    return "".join(out).strip()
 
 
 def _field_texts(uc: dict[str, Any], field: str) -> list[str]:
