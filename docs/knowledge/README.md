@@ -22,7 +22,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 14 | CyberArk | 131 | [privileged-access-manager](cyberark/privileged-access-manager.md) | done |
 | 15 | HashiCorp | 127 | — | not started |
 | 16 | GitHub | 124 | — | not started |
-| 17 | Juniper | 122 | — | not started |
+| 17 | Juniper | 122 | [junos-syslog](juniper/junos-syslog.md) | done |
 | 18 | Nozomi | 122 | — | not started |
 | 19 | Tenable | 112 | — | not started |
 | 20 | SAP | 107 | — | not started |
