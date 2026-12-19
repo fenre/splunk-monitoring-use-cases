@@ -14,10 +14,10 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 6 | Linux / OpenSSH | 430 | [openssh](linux/openssh.md), [pam](linux/pam-unix.md), [sudo](linux/sudo.md), [journald](linux/systemd-journald-syslog.md) | done |
 | 7 | ServiceNow | 407 | [itsm-audit](servicenow/itsm-audit.md) | done |
 | 8 | Google Cloud | 328 | [gcp-audit-logging](google/gcp-audit-logging.md) | done |
-| 9 | Palo Alto Networks | 239 | — | not started |
-| 10 | Kubernetes | 222 | — | not started |
-| 11 | VMware | 186 | — | not started |
-| 12 | Oracle | 183 | — | not started |
+| 9 | Palo Alto Networks | 239 | [panos](palo-alto/panos.md) | done |
+| 10 | Kubernetes | 222 | [audit-logs](kubernetes/audit-logs.md) | done |
+| 11 | VMware | 186 | [vsphere](vmware/vsphere.md) | done |
+| 12 | Oracle | 183 | [database-audit](oracle/database-audit.md) | done |
 | 13 | Citrix | 136 | [virtual-apps-desktops](citrix/virtual-apps-desktops.md) | done |
 | 14 | CyberArk | 131 | [privileged-access-manager](cyberark/privileged-access-manager.md) | done |
 | 15 | HashiCorp | 127 | [vault](hashicorp/vault.md) | done |
