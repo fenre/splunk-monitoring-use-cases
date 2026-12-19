@@ -77,7 +77,7 @@ We link to these projects where a catalogue user would benefit, but we do not re
 ### 3.7 Splunk Security Content (Apache License 2.0)
 
 - **Splunk Security Content** (ESCU detections, macros and drill-down searches) — copyright 2026 Splunk Inc. Licence: Apache 2.0, <https://github.com/splunk/security_content/blob/develop/LICENSE>. Full licence text and attribution: [`third-party/splunk-security-content/`](third-party/splunk-security-content/NOTICE.md).
-- A use case is listed as derived from this material only when its `spl` matches a detection's search (or an ESCU drill-down search) at the upstream commit recorded in [`data/escu-attribution.json`](data/escu-attribution.json). Other matches are listed as uncertain and are not attributed.
+- [`data/escu-attribution.json`](data/escu-attribution.json) lists the use cases attributed to this material, with the evidence for each, at the upstream commit it records. A use case is attributed when its `spl` matches a detection's search exactly, copies an ESCU drill-down search, or is at least 90 % similar to the search of the detection with the same title. By maintainer decision, 100 use cases that use ESCU macros or link research.splunk.com, without a matching search, are attributed too. Title-only matches below 90 % similarity and matches to deprecated detections are listed as not attributed.
 - For the listed use cases, the SPL text is Splunk's Apache 2.0 material. The repository's `LICENSE` (MIT) does not apply to that text.
 - A `research.splunk.com` reference is added only for use cases whose SPL matched a detection exactly and whose link was checked: the page resolved and its title matched the upstream detection name (2026-12-19).
 

@@ -54,10 +54,12 @@ the release notes block in `index.html` by hand.
   report counted drafts as covering nothing, so the two reports disagreed.
 - **ESCU attribution.** `data/escu-attribution.json` lists the use cases whose
   SPL matches a Splunk Security Content detection exactly (1,752 at upstream
-  commit `1d523b3`), plus 115 that copy the generic ESCU risk drill-down search.
-  Use cases that only match by title (157), only use an ESCU macro or link (100),
-  or match a deprecated detection (5) are listed as uncertain and not attributed.
-  The 1,752 exact matches each gained a `research.splunk.com` reference; each
+  commit `1d523b3`), plus 115 that copy the generic ESCU risk drill-down search,
+  55 whose SPL is at least 90 % similar to the same-titled detection, and 100
+  that use an ESCU macro or link research.splunk.com without a matching search
+  (attributed by maintainer decision). 102 title-only matches below 90 %
+  similarity and 5 matches to deprecated detections are listed as not attributed.
+  Only the 1,752 exact matches gained a `research.splunk.com` reference; each
   link was checked on 2026-12-19 (page resolved and titled with the detection
   name).
 - **Licence and attribution.** `LEGAL.md` section 3.7 credits Splunk Security
