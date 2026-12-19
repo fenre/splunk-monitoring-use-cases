@@ -192,33 +192,6 @@ def audit_uc_json(uc_path: str, payload: dict[str, Any]) -> list[str]:
     return issues
 
 
-def _load_baseline(path: str | None) -> set[str]:
-    """Read a known-issues baseline file. One issue line per row.
-
-    Lines beginning with ``#`` are comments. Blank lines are ignored.
-    Issues that match a baseline line are filtered out of the audit
-    output and do not contribute to the failure count. As authors fix
-    UCs, baseline lines should be deleted in the same PR — never
-    expanded.
-
-    Returns an empty set if ``path`` is None or the file does not exist
-    (CI can run without a baseline; just makes the audit stricter).
-    """
-    if not path:
-        return set()
-    if not os.path.exists(path):
-        sys.stderr.write(f"audit_uc_structure: baseline {path!r} does not exist; ignoring.\n")
-        return set()
-    out: set[str] = set()
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            line = line.rstrip("\n")
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            out.add(line)
-    return out
-
-
 def _audit_json_corpus(args: argparse.Namespace) -> tuple[int, int]:
     """Run the SSOT JSON corpus audit. Returns (issue_count, uc_total)."""
     paths = sorted(glob.glob(CONTENT))
@@ -255,21 +228,10 @@ def _audit_json_corpus(args: argparse.Namespace) -> tuple[int, int]:
     for path, payload in to_check:
         raw_issues.extend(audit_uc_json(path, payload))
 
-    baseline = _load_baseline(args.baseline)
-    new_issues = [i for i in raw_issues if i not in baseline]
-    fixed_baselined = sorted(baseline - set(raw_issues))
-
-    if args.print_baseline:
-        for line in sorted(set(raw_issues)):
-            print(line)
-        return 0, total
-
     print("=" * 72)
     print("UC structure audit — JSON SSOT (content/cat-*/UC-*.json)")
     print("=" * 72)
     print(f"Sidecars scanned: {total} (parse errors: {len(parse_errors)})")
-    if baseline:
-        print(f"Baseline: {len(baseline)} known issues filtered.")
     if sampled:
         print(
             f"Sampling: {SAMPLE_SIZE} UCs checked (random seed={seed}, "
@@ -280,27 +242,19 @@ def _audit_json_corpus(args: argparse.Namespace) -> tuple[int, int]:
     else:
         print(f"All {total} UCs checked (population at or under threshold {LARGE_THRESHOLD})")
     print()
-    print(f"Total raw JSON issues:                   {len(raw_issues)}")
-    print(f"Total NEW JSON issues (not in baseline): {len(new_issues)}")
-    print(f"Baseline lines now FIXED (delete):       {len(fixed_baselined)}")
+    print(f"Total JSON issues: {len(raw_issues)}")
     print()
-    if new_issues:
-        print("NEW JSON ISSUES (must fix or add to baseline):")
+    if raw_issues:
+        print("JSON ISSUES (must fix):")
         print("-" * 72)
-        for line in new_issues:
+        for line in raw_issues:
             print(line)
         print()
-    if fixed_baselined:
-        print("FIXED BASELINE LINES (delete from baseline file):")
-        print("-" * 72)
-        for line in fixed_baselined:
-            print(line)
-        print()
-    if not new_issues and not fixed_baselined:
-        print("No JSON issues vs. baseline.")
+    else:
+        print("No JSON issues.")
     print()
 
-    return len(new_issues), total
+    return len(raw_issues), total
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -312,39 +266,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Check every UC (ignore 5000+ sampling rule)",
     )
-    ap.add_argument(
-        "--baseline",
-        default=os.path.join(REPO_ROOT, "data", "audit-baselines", "uc-structure-json.txt"),
-        help=(
-            "Path to a known-issues baseline file. Issues that match a "
-            "line in this file are filtered out and do not fail the "
-            "audit. Pass '' (empty string) to disable baseline filtering. "
-            "Default: data/audit-baselines/uc-structure-json.txt."
-        ),
-    )
-    ap.add_argument(
-        "--print-baseline",
-        action="store_true",
-        help=(
-            "Print the full raw issue list (sorted, one per line) to "
-            "stdout and exit 0. Used to refresh the baseline file when "
-            "intentionally accepting new known issues."
-        ),
-    )
     args = ap.parse_args(argv)
-    if args.baseline == "":
-        args.baseline = None
-
-    if args.print_baseline:
-        _audit_json_corpus(args)
-        return 0
 
     js_issues, js_total = _audit_json_corpus(args)
 
     print("=" * 72)
     print("SUMMARY")
     print("=" * 72)
-    print(f"  json SSOT: {js_total} UCs, {js_issues} new issues vs. baseline")
+    print(f"  json SSOT: {js_total} UCs, {js_issues} issues")
     print()
 
     if js_issues == 0:

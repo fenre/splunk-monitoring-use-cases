@@ -233,15 +233,3 @@ def test_required_fields_match_agents_md(audit):
     }
     assert set(audit.REQUIRED_JSON_FIELDS) == expected
 
-
-def test_baseline_filtering(audit, tmp_path):
-    """A line in the baseline must filter the matching audit issue."""
-    payload = _good_uc()
-    del payload["cimModels"]
-    p = tmp_path / "UC-1.2.3.json"
-    raw = audit.audit_uc_json(str(p), payload)
-    assert raw, "audit should produce at least one issue"
-    baseline_path = tmp_path / "baseline.txt"
-    baseline_path.write_text("\n".join(raw) + "\n", encoding="utf-8")
-    loaded = audit._load_baseline(str(baseline_path))
-    assert raw[0] in loaded
