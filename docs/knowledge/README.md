@@ -26,7 +26,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 18 | Nozomi | 122 | — | not started |
 | 19 | Tenable | 112 | — | not started |
 | 20 | SAP | 107 | — | not started |
-| 21 | Okta | 87 | — | not started |
+| 21 | Okta | 87 | [identity-cloud](okta/identity-cloud.md) | done |
 | 22 | Canonical / Ubuntu | 86 | — | not started |
 | 23 | Fortinet | 86 | — | not started |
 | 24 | Ubiquiti | 68 | — | not started |
