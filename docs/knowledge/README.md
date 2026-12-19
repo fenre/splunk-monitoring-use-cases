@@ -32,7 +32,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 24 | Ubiquiti | 68 | [unifi](ubiquiti/unifi.md) | done |
 | 25 | HPE / Aruba | 65 | [clearpass](hpe-aruba/clearpass.md) | done |
 | 26 | Zscaler | 64 | [zia](zscaler/zia.md) | done |
-| 27 | nginx | 61 | — | not started |
+| 27 | nginx | 61 | [nginx](nginx/nginx.md) | done |
 | 28 | PostgreSQL | 54 | — | not started |
 | 29 | Arista | 50 | — | not started |
 | 30 | Symantec / Broadcom | 46 | — | not started |
