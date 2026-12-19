@@ -53,7 +53,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 45 | F5 | 24 | [big-ip](f5/big-ip.md) | done |
 | 46 | Dell | 24 | [idrac](dell/idrac.md) | done |
 | 47 | NetApp | 22 | [ontap](netapp/ontap.md) | done |
-| 48 | Alibaba Cloud | 21 | — | not started |
+| 48 | Alibaba Cloud | 21 | [actiontrail](alibaba-cloud/actiontrail.md) | done |
 | 49 | SonicWall | 20 | — | not started |
 | 50 | SUSE | 13 | — | not started |
 | 51 | Datadog | 7 | — | not started |
