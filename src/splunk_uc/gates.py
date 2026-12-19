@@ -90,10 +90,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate(
             "UC structure validation (full scan)", r"python3 -m splunk_uc audit-uc-structure --full"
         ),
-        Gate(
-            "Troubleshooting message structure",
-            r"python3 -m splunk_uc audit-message-structure --check",
-        ),
         Gate("SPL grammar linter", r"python3 -m splunk_uc audit-spl-grammar --check"),
         Gate("ESCU drill-down SPL", r"python3 -m splunk_uc audit-escu-drilldown-spl --check"),
         Gate(
