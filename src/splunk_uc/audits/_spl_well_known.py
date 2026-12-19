@@ -2347,6 +2347,25 @@ WELL_KNOWN_SOURCETYPES: set[str] = {
     "gov:audit",
     "education:audit",
     "cc:event",
+    # Cisco DC Networking (Splunkbase 7777) — ACI, Nexus Dashboard and Nexus 9000 inputs
+    "cisco:dc:aci:class",
+    "cisco:dc:aci:health",
+    "cisco:dc:aci:stats",
+    "cisco:dc:aci:authentication",
+    "cisco:dc:aci:managed_object",
+    "cisco:dc:aci:syslog",
+    "cisco:dc:nd:anomalies",
+    "cisco:dc:nd:advisories",
+    "cisco:dc:nd:congestion",
+    "cisco:dc:nd:endpoints",
+    "cisco:dc:nd:flows",
+    "cisco:dc:nd:protocols",
+    "cisco:dc:nd:mso",
+    "cisco:dc:nd:syslog",
+    "cisco:dc:mso:syslog",
+    "cisco:dc:nexus9k",
+    "cisco:dc:nexus9k:dme",
+    "cisco:dc:nexus9k:syslog",
 }
 
 
