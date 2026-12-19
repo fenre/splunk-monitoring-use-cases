@@ -354,25 +354,29 @@ def run_uc_test(client: SplunkClient, uc_id: str, sample_dir: Path, dry_run: boo
     age_minutes = int(manifest.get("event_age_minutes") or 0)
     now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=age_minutes)
     event_time = now.timestamp() if age_minutes else None
+    neg_source = f"uc-tests/{uc_id}/negative"
     positive_events = [rewrite_timestamp(ev, now) for ev in split_events(pos_path.read_text("utf-8"))]
-    for ev in positive_events:
-        client.hec_post_event(ev, index, sourcetype, source, host, event_time)
-
+    negative_events: list[str] = []
     if neg_path.exists() and neg_path.stat().st_size > 0:
-        neg_source = f"uc-tests/{uc_id}/negative"
         negative_events = [rewrite_timestamp(ev, now) for ev in split_events(neg_path.read_text("utf-8"))]
-        for ev in negative_events:
-            client.hec_post_event(ev, index, sourcetype, neg_source, host, event_time)
 
-    # Wait for indexing to complete.
-    deadline = time.time() + 60
-    while time.time() < deadline:
+    # Other samples may share this index and source, so wait for the count to
+    # grow by this sample's events rather than for an absolute count.
+    def indexed_count() -> int:
         probe = client.run_oneshot(
-            f'index={index} source="{source}" | stats count as n',
+            f'index={index} (source="{source}" OR source="{neg_source}") | stats count as n',
             earliest=f"-{age_minutes + 5}m",
         )
-        if probe and int(probe[0].get("n", 0)) >= len(positive_events):
-            break
+        return int(probe[0].get("n", 0)) if probe else 0
+
+    target = indexed_count() + len(positive_events) + len(negative_events)
+    for ev in positive_events:
+        client.hec_post_event(ev, index, sourcetype, source, host, event_time)
+    for ev in negative_events:
+        client.hec_post_event(ev, index, sourcetype, neg_source, host, event_time)
+
+    deadline = time.time() + 60
+    while time.time() < deadline and indexed_count() < target:
         time.sleep(2)
 
     results = client.run_oneshot(spl, earliest=timerange)

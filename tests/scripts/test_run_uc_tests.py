@@ -177,6 +177,21 @@ def _stub_urlopen(
     return captured
 
 
+_PROBE_CALLS = [0]
+
+
+@pytest.fixture(autouse=True)
+def _reset_probe_calls() -> None:
+    _PROBE_CALLS[0] = 0
+
+
+def _probe_reply() -> bytes:
+    """Index-count probe: empty before the sample is posted, full afterwards."""
+    _PROBE_CALLS[0] += 1
+    n = 0 if _PROBE_CALLS[0] == 1 else 10**6
+    return json.dumps({"results": [{"n": str(n)}]}).encode()
+
+
 # ----------------------------------------------------- rewrite_timestamp
 
 
@@ -788,9 +803,8 @@ class TestRunUcTest:
                 )
                 return b""
             if "/search/jobs" in url:
-                # Probe loop expects a count of >=1.
                 if b"%7C+stats+count+as+n" in (req.data or b""):
-                    return b'{"results": [{"n": "1"}]}'
+                    return _probe_reply()
                 # Final SPL run returns one matching event.
                 return (
                     b'{"results": [{"_time": "x", "user": "alice", '
@@ -838,7 +852,7 @@ class TestRunUcTest:
                 return b""
             if b"stats+count+as+n" in (req.data or b""):
                 probes.append(req.data or b"")
-                return b'{"results": [{"n": "1"}]}'
+                return _probe_reply()
             return b'{"results": [{"user": "alice"}]}'
 
         _stub_urlopen(monkeypatch, handler=_h)
@@ -878,7 +892,7 @@ class TestRunUcTest:
                 return b""
             if "/search/jobs" in url:
                 if b"stats+count+as+n" in (req.data or b""):
-                    return b'{"results": [{"n": "1"}]}'
+                    return _probe_reply()
                 return b'{"results": []}'
             raise AssertionError(f"unexpected URL: {url}")
 
@@ -925,7 +939,7 @@ class TestRunUcTest:
                     if probe_calls["count"] == 1:
                         # Indexing not yet caught up.
                         return b'{"results": [{"n": "0"}]}'
-                    return b'{"results": [{"n": "1"}]}'
+                    return _probe_reply()
                 return b'{"results": [{"_time": "x"}]}'
             raise AssertionError(f"unexpected URL: {url}")
 
@@ -962,7 +976,7 @@ class TestRunUcTest:
                 return b""
             if "/search/jobs" in url:
                 if b"stats+count+as+n" in (req.data or b""):
-                    return b'{"results": [{"n": "1"}]}'
+                    return _probe_reply()
                 return b'{"results": [{"_time": "x"}]}'
             raise AssertionError(f"unexpected URL: {url}")
 
