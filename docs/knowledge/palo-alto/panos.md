@@ -1,6 +1,8 @@
 # Palo Alto Networks PAN-OS — syslog and traffic logs
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** UCs on `pan:traffic`, `pan:threat`, `pan:system`, GlobalProtect, and Splunk Add-on for Palo Alto Networks (`Splunk_TA_paloalto_networks`, Splunkbase **7523**).
 
 ## What it is

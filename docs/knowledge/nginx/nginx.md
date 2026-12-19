@@ -1,6 +1,8 @@
 # nginx HTTP access and error logs
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Web tier UCs on `nginx:plus:access`, `nginx:access`, reverse proxy WAF adjacency.
 
 ## What it is

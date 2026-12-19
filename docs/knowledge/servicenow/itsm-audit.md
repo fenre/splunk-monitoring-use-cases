@@ -1,6 +1,8 @@
 # ServiceNow ITSM — audit, tickets, and CMDB pulls
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** UCs on `snow:incident`, `snow:problem`, `snow:cmdb_*`, GRC tables, and Splunk Add-on for ServiceNow (`Splunk_TA_snow`, Splunkbase **1928**).
 
 ## What it is

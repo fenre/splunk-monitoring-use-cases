@@ -1,6 +1,8 @@
 # NetApp ONTAP EMS and audit events
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Storage UCs on `ontap:ems`, snapshot, ransomware detection adjacency.
 
 ## What it is

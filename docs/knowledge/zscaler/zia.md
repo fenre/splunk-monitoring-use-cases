@@ -1,6 +1,8 @@
 # Zscaler Internet Access (ZIA) NSS and log streaming
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** SASE and web proxy UCs on `zscaler:zia:web`, `zscaler:zia:dns`, firewall log feeds.
 
 ## What it is

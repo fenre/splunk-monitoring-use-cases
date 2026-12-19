@@ -1,6 +1,8 @@
 # Canonical Ubuntu system audit (auditd & journal)
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Ubuntu LTS `auditd` and auth paths overlapping Linux knowledge but Ubuntu-specific defaults.
 
 ## What it is

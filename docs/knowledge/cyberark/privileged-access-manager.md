@@ -1,6 +1,8 @@
 # CyberArk Privileged Access Manager (Vault, PSM, PTA)
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** NIS2 and supply-chain UCs on `index=pam` with `sourcetype=cyberark:session` and `cyberark:pta`; Splunk Add-on for CyberArk (Splunkbase 2891).
 
 ## What it is

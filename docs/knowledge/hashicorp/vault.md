@@ -1,6 +1,8 @@
 # HashiCorp Vault audit and operational logs
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Secrets-management and DevOps UCs referencing Vault audit devices, `hashicorp:vault:audit`, and cloud KMS adjacency.
 
 ## What it is

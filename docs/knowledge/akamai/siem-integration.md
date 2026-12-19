@@ -1,6 +1,8 @@
 # Akamai CDN and security event SIEM feed
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** CDN/WAF UCs on `akamai:cdn`, bot management, WAF rules.
 
 ## What it is

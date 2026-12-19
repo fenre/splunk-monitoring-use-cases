@@ -1,6 +1,8 @@
 # Citrix Virtual Apps and Desktops (CVAD / DaaS)
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Subcategory 2.6 and HIPAA/NIS2 UCs referencing `index=citrix`, `citrix:session`, `citrix:monitor:odata`, StoreFront, and NetScaler-adjacent session telemetry.
 
 ## What it is

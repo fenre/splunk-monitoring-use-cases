@@ -1,6 +1,8 @@
 # Okta Identity Cloud system log
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** IAM and NIS2 UCs on `okta:systemlog`, `OktaIM2:log`, `index=auth`, failed MFA and terminated-user login correlation.
 
 ## What it is

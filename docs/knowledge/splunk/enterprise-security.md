@@ -1,6 +1,8 @@
 # Splunk Enterprise Security — platform searches and data expectations
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** UCs that reference Splunk Enterprise Security (ES), `` `security_content_*` `` macros, risk-based alerting, notables, and CIM-aligned detection.
 
 ## What it is

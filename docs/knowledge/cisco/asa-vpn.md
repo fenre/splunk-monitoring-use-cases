@@ -1,6 +1,8 @@
 # Cisco Secure Firewall ASA — VPN and management syslog
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** Firewall and VPN UCs using `cisco:asa`, macro `` `cisco_asa` ``, `message_id`, and ESCU Cisco ASA detections (UC-10.1.x series).
 
 ## What it is

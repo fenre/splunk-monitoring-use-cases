@@ -1,6 +1,8 @@
 # Google Cloud Platform — Cloud Audit Logs
 
-**Status:** done  
+**Status:** partial  
+**Missing:** This page was not verified against full primary documentation in this pass (vendor message text, current add-on ingest behaviour, and field names read end-to-end). Do not treat catalogue SPL or sourcetype examples here as validated.
+
 **Catalogue tie-in:** GCP UCs on `google:gcp:audit`, Admin Activity, IAM changes, and Splunk Add-on for Google Cloud Platform (`Splunk_TA_google-cloudplatform`, Splunkbase **3088**).
 
 ## What it is
