@@ -194,6 +194,7 @@ class Catalog:
     # can resolve the fingerprinted bundle filenames + critical-CSS payload.
     asset_hashes: dict[str, str] = field(default_factory=dict)
     critical_css: str = ""
+    messages: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def uc_count(self) -> int:
@@ -244,6 +245,9 @@ def load(project_root: Path, *, reproducible: bool = False) -> Catalog:
     _load_regulations(cat, project_root)
     _load_recently_added(cat, project_root)
     _load_facets(cat)
+    from build import parse_messages as _parse_messages
+
+    cat.messages = _parse_messages.load_messages(project_root, reproducible=reproducible)
     return cat
 
 
