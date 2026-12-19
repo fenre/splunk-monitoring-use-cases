@@ -20,8 +20,8 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 12 | Oracle | 183 | — | not started |
 | 13 | Citrix | 136 | [virtual-apps-desktops](citrix/virtual-apps-desktops.md) | done |
 | 14 | CyberArk | 131 | [privileged-access-manager](cyberark/privileged-access-manager.md) | done |
-| 15 | HashiCorp | 127 | — | not started |
-| 16 | GitHub | 124 | — | not started |
+| 15 | HashiCorp | 127 | [vault](hashicorp/vault.md) | done |
+| 16 | GitHub | 124 | [enterprise-audit-log](github/enterprise-audit-log.md) | done |
 | 17 | Juniper | 122 | [junos-syslog](juniper/junos-syslog.md) | done |
 | 18 | Nozomi | 122 | [guardian](nozomi/guardian.md) | done |
 | 19 | Tenable | 112 | [tenable-io](tenable/tenable-io.md) | done |
