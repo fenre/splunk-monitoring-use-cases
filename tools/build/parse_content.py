@@ -266,14 +266,10 @@ def _load_categories(cat: Catalog, project_root: Path, *, reproducible: bool) ->
 def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproducible: bool) -> None:
     """Walk content/cat-NN-slug/ → emit short-key category records.
 
-    Behaviour parity with ``_load_categories_from_legacy``:
-
-    * The category record schema is identical
-      ({"i", "n", "s": [{"i", "n", "u": [...]}]}).
-    * Every UC dict is initialised with the same default short-keys
-      ``parse_category_file`` produces, so consumers calling
-      ``uc.get("kfp", "")`` etc. see the same shape.
-    * The same post-processor block runs at the end of each category
+    * Category records are ``{"i", "n", "s": [{"i", "n", "u": [...]}]}``.
+    * Every UC dict starts from the default short keys, so consumers
+      calling ``uc.get("kfp", "")`` etc. see the same shape.
+    * A post-processor runs at the end of each category
       (``is_escu_detection`` → ``escu`` / ``escu_rba`` / regenerated
       ``md``; equipment tagging from sidecar or TA string; ``sapp``;
       ``ta_link``; ``pillar``; ``premium``; ``regs``).
@@ -433,9 +429,8 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
 # Canonical → short-key conversion
 # ---------------------------------------------------------------------------
 
-# Empty-string defaults that ``parse_category_file`` initialises on every
-# UC dict. We mirror them so downstream code calling ``uc.get("v")``
-# (no default) continues to get ``""`` instead of ``None``.
+# Empty-string defaults on every UC dict, so downstream code calling
+# ``uc.get("v")`` (no default) gets ``""`` instead of ``None``.
 _LEGACY_STRING_DEFAULTS = (
     "c",
     "f",
@@ -466,7 +461,7 @@ _LEGACY_LIST_DEFAULTS = ("mitre",)
 
 
 def _legacy_default_uc() -> dict[str, Any]:
-    """Return the same UC skeleton ``parse_category_file`` initialises."""
+    """Return the default UC skeleton."""
     out: dict[str, Any] = dict.fromkeys(_LEGACY_STRING_DEFAULTS, "")
     for key in _LEGACY_LIST_DEFAULTS:
         out[key] = []
@@ -657,8 +652,8 @@ def _canonical_uc_to_legacy(canonical: dict[str, Any]) -> dict[str, Any]:
         uc["gf"] = gf
 
     # prerequisiteUseCases → sorted, deduped list stored as "pre".
-    # Normalised to the canonical "UC-X.Y.Z" form. Validation (unknown
-    # ids, cycles) happens later in build.py::validate_prerequisites.
+    # Normalised to the canonical "UC-X.Y.Z" form. Unknown ids and cycles
+    # are reported by audit-prerequisites.
     if isinstance(canonical.get("prerequisiteUseCases"), list):
         pre = sorted(
             {
@@ -1299,8 +1294,7 @@ def _load_cat_meta(cat: Catalog, project_root: Path) -> None:
 def _load_cat_meta_from_content(cat: Catalog, project_root: Path) -> None:
     """Build ``cat_meta`` from per-category ``_category.json`` files.
 
-    Mirrors what ``parse_index_metadata`` returns for the cat_meta half
-    (icon/desc/quick). Quick-Start data is exposed via the per-category
+    Emits icon / desc / plain / quick per category. Quick-Start data is exposed via the per-category
     JSON's ``quickStart`` field; the renderers that need it should read
     it from there.
     """

@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """Audit the implementation-ordering graph encoded in catalog.json.
 
-This is the CI-side enforcement gate that complements the in-build
-validator in ``build.py::validate_prerequisites``.  Where the build
-script reads parsed UC structures in memory and warns on graph shape,
-this audit reads the *committed* ``catalog.json`` artefact directly so
-that:
+It reads the built ``catalog.json`` directly so that:
 
 * Hand-edits to ``catalog.json`` (which should never happen, but do)
   are caught even if the catalogue was not regenerated.
