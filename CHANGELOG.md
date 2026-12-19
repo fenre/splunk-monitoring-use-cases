@@ -14,6 +14,12 @@ the release notes block in `index.html` by hand.
 
 ### Honesty
 
+- **The last 79 "We help you ..." plain-language sentences are rewritten.**
+  Each one now says what that use case's search actually reports, written by
+  hand from the title and the search. Where the title promised more than the
+  search does (for example the Azure part of 6.2.6, or fans and power supplies
+  in 5.11.9), the sentence only covers what the search covers.
+
 - **Generated text is gone from `description`, `value`, `evidence`, `exclusions`
   and `controlTest`.** Wording written by the retired generators (the scheduled
   window and "Purpose-built for" descriptions, "Covers the detection logic
