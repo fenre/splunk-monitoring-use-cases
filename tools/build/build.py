@@ -62,7 +62,6 @@ from build import (
     render_legacy_artifacts,
     render_meta,
     release_notes,
-    render_messages,
     render_pages,
     render_search,
 )
@@ -129,12 +128,10 @@ def _git_commit_epoch() -> str:
 def _stage_parse(opts: BuildOptions) -> parse_content.Catalog:
     t0 = time.monotonic()
     catalog = parse_content.load(PROJECT_ROOT, reproducible=opts.reproducible)
-    n_msg = len(catalog.messages or [])
     _log(
         f"parsed {catalog.uc_count} UCs / "
         f"{len(catalog.categories)} categories / "
-        f"{len(catalog.regulations)} regulations / "
-        f"{n_msg} messages",
+        f"{len(catalog.regulations)} regulations",
         t0,
     )
     return catalog
@@ -149,9 +146,7 @@ def _stage_assets(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
 def _stage_pages(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
     t0 = time.monotonic()
     render_pages.render(catalog, opts.out_dir, reproducible=opts.reproducible)
-    render_messages.render(catalog, opts.out_dir, reproducible=opts.reproducible)
-    n_msg = len(catalog.messages or [])
-    _log(f"pages emitted ({n_msg} messages)" if n_msg else "pages emitted", t0)
+    _log("pages emitted", t0)
 
 
 def _stage_api(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
