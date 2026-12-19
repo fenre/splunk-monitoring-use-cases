@@ -33,6 +33,19 @@ the release notes block in `index.html` by hand.
 - A new check, `python -m splunk_uc audit-trust-markers --check`, fails when a
   public file hard-codes a use-case count or calls the catalogue curated or
   production-ready.
+- **No use case claims a named reviewer any more.** The 3,522 reviewer values
+  were not people: panel and team names, maintainer groups, and agent labels.
+  Those reviewers, and the `lastReviewed` dates recorded with them, are
+  removed. The 1,263 use cases marked `verified` and the 1,813 marked
+  `community` with such a reviewer are now `draft`. The `verified` count is
+  **0**. It rises again only when a named person checks a use case against
+  data and records the date.
+- **Compliance coverage moved, and the reason is the draft cap.** A draft use
+  case now counts at the same 0.5 cap as `community`, where before it counted
+  for nothing. Global clause coverage is now 97.5 % (it was 92.6 %), but most of
+  that rests on unverified content at half weight. Assurance-adjusted coverage
+  fell from 70.5 % to 48.1 %. Clause coverage on its own says little now; read
+  the assurance figure.
 
 ### Tooling
 

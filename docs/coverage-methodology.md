@@ -31,8 +31,8 @@ in isolation.
 | `data/provenance/ingest-manifest.json`   | SHA-256 provenance of upstream crosswalks used for reconciliation.                         |
 | `data/crosswalks/olir/*.normalised.json` | Authoritative capability ↔ [ATT&CK](mitre-attack-mapping.md) mappings used as a sanity check.                         |
 
-The numerator for any metric is derived only from `compliance[]`
-entries with `status != "draft"` (see § 7). The denominator is fixed
+The numerator for any metric is derived from every `compliance[]`
+entry; its status sets the cap on its assurance multiplier (see § 7). The denominator is fixed
 per regulation-version at the set of clauses in the relevant
 `commonClauses[]` list. Clauses outside that list still contribute to
 the numerator when a UC maps to them (they become "bonus coverage"
@@ -86,10 +86,9 @@ assurance entries do not stack (§ 4.3 explains why).
 ## 4. The three metrics
 
 Let `C` be the set of in-scope `(regulation, version, clause)` triples
-taken from `commonClauses[]`. Let `covered?(c)` be `True` if any non-
-draft UC has a `compliance[]` entry mapping to `c`. Let `pw(c)` be the
+taken from `commonClauses[]`. Let `covered?(c)` be `True` if any UC has a `compliance[]` entry mapping to `c`. Let `pw(c)` be the
 clause's `priorityWeight`. Let `a*(c)` be the maximum assurance
-multiplier across all non-draft UCs mapping to `c`, or `0` if the
+multiplier across all UCs mapping to `c`, or `0` if the
 clause is not covered.
 
 ### 4.1 Clause coverage %
@@ -126,14 +125,14 @@ Weights priority-adjusted coverage by how strong the evidence is.
 \]
 
 where \(\tilde{a}(c) = \max_{u \in U_c} \text{cap}(\text{status}(u), a_u(c))\)
-taken over every non-draft UC \(u\) that maps to clause \(c\), with
+taken over every UC \(u\) that maps to clause \(c\), with
 \(a_u(c) \in \{0.25, 0.5, 1.0\}\) the declared multiplier and
 \(\text{cap}(s, a)\) defined as:
 
 - \(s \in \{\text{verified}\}\): no cap, return \(a\).
 - \(s \in \{\text{community}, \text{unset}\}\): cap at \(0.5\), i.e.
   return \(\min(a, 0.5)\).
-- \(s = \text{draft}\): excluded entirely (return \(0\)).
+- \(s = \text{draft}\): cap at \(0.5\), the same as community (maintainer decision, 2026-12-19).
 
 Interpretation: "what fraction of the regulator's *stated* effort is
 covered **with primary, verified evidence**". A `contributing` UC
@@ -224,23 +223,23 @@ For a release to ship:
   **sole** contribution is to clauses with `priorityWeight ≤ 0.2`.
 - Stacking multiple `contributing` UCs against a `must` clause does not
   synthesise `full`; we take the max, not the sum (§ 4.3).
-- `status: draft` entries never count.
+- `status: draft` entries count at most at 0.5, the same as community.
 
 ## 7. Status lifecycle
 
 The UC catalogue carries a UC-level `status` field defined in
 `schemas/uc.schema.json`:
 
-- `draft` — work in progress.
-- `community` — contributed, unreviewed.
-- `verified` — production-ready, reviewed by the maintainer.
+- `draft` — incomplete or generated. Counts at most at 0.5.
+- `community` — written by a contributor, not independently checked. Counts at most at 0.5.
+- `verified` — a named person (GitHub handle in `reviewer`) checked the SPL against data on the date in `lastReviewed`.
 - *(unset)* — legacy, migrated from markdown before Phase 1.3. Treated as
   `community` for coverage purposes.
 
 Rules applied by `python3 -m splunk_uc audit-compliance-mappings`:
 
-- UCs with `status == "draft"` are **fully excluded** from every
-  coverage numerator. Their mappings still validate, but do not count.
+- UCs with `status == "draft"` count in every coverage numerator at most
+  at assurance `partial` (0.5), the same cap as `community`.
 - UCs with `status == "community"` or unset contribute to **clause
   coverage %** and **priority-weighted %** at the full assurance
   multiplier declared in the entry, but are **capped at assurance
