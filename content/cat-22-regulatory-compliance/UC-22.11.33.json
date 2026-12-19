@@ -66,5 +66,14 @@
   "detailedImplementation": "## Prerequisites\n\n• **Technology Add-on**: Tenable Add-on for Splunk (Splunkbase app ID 4060) must be installed on search heads and indexers.\n\n## Step 1 — Configure data collection\n\nData collection is performed by the Tenable Add-on for Splunk (Splunkbase app ID 4060), landing events in `vm` under `tenable:sc:vuln`, `qualys:host`. Daily vulnerability deltas for a 10000-asset estate produce 50000-500000 findings/day (~5-50 GB/month). Full snapshots weekly add more.\n\nConfigure the input through Settings > Data Inputs > Tenable.sc Vulnerability.\n\n```ini\n[tenable_sc_vuln://prod]\nendpoint = https://tenable.example.com\ninterval = 86400\nindex = vulnerability\nsourcetype = tenable:sc:vuln\n```\n\n• **Hint 1:** Normalize severity strings across vendors.\n\n• **Hint 2:** Deduplicate by `plugin_id`+asset.\n\n• **Hint 3:** Sync with patch CAB weekly.\n\n• **Hint 4:** Export for ASV/internal scan evidence crosswalk.\n\n## Step 2 — Implement the search\n\nFor \"Critical and High Vulnerabilities on Payment Application Servers,\" the aggregation produces the risk posture — the per-row values should reconcile to the organisation's risk register entries, not stand alone as engineering metrics.\n\nThis search enriches raw events with context from the lookup `pci_app_tier.csv` — the authoritative Cardholder Data Environment (CDE) scope register.\n\n```spl\n| tstats summariesonly=t dc(Vulnerabilities.dest) as agg_value from datamodel=Vulnerabilities.Vulnerabilities by Vulnerabilities.severity, Vulnerabilities.signature, Vulnerabilities.dest | sort - agg_value\n```\n\n```ini\n[UC-22.11.33: Critical and High Vulnerabilities on Payment Application Ser]\ncron_schedule = 0 1 * * *\ndispatch.earliest_time = -24h\ndispatch.latest_time = now\nactions = summary_index\naction.summary_index._name = summary_compliance\naction.summary_index.marker = uc=22.11.33,reg=PCI_DSS\n```\n\n## Step 3 — Validate deployment\n\n```spl\nindex=vm sourcetype=tenable:sc:vuln earliest=-1h\n| head 100\n| table host_fqdn, open_plugins, sample_plugins\n```\n\n```spl\n| inputlookup pci_app_tier.csv\n| eval _lookup_row=1\n| stats count as rows\n```",
   "grandmaExplanation": "This check takes the last day of scan results for hosts in the payment application tier and keeps those with open critical or high findings, counted by distinct issue.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 4060,
+      "name": "Tenable Add-On for Splunk",
+      "url": "https://splunkbase.splunk.com/app/4060",
+      "role": "optional",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

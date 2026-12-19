@@ -69,5 +69,14 @@
   "detailedImplementation": "## Prerequisites\n\n• **Technology Add-on**: Splunk Add-on for Microsoft Windows (Splunkbase app ID 742) must be installed on search heads and indexers.\n\n## Step 1 — Configure data collection\n\nData collection is performed by the Splunk Add-on for Microsoft Windows (Splunkbase app ID 742), landing events in `windows` under `WinEventLog:Security`. Security channel alone produces 2000-8000 events per domain-joined host per day depending on audit policy (~2-8 GB/host/month). Domain controllers generate 10x more.\n\nConfigure the input through Splunk_TA_windows/local/inputs.conf on each Universal Forwarder.\n\n```ini\n[WinEventLog://Security]\ndisabled = 0\nindex = windows\nrenderXml = true\ncurrent_only = 0\nevt_resolve_ad_obj = 1\ncheckpointInterval = 5\n```\n\n• **Hint 1:** Maintain `pci_cde_ad_groups.csv` for Domain Admins subset used in CDE.\n\n• **Hint 2:** Correlate `SubjectUserName` with privileged account inventory.\n\n• **Hint 3:** Immediate alert to IAM.\n\n• **Hint 4:** Snapshot daily to summary index for reviews.\n\n## Step 2 — Implement the search\n\nFor \"Role-Based Group Membership Drift for Active Directory CDE OU,\" the aggregation produces the result shape required by the PCI DSS control — each row is a summary record the regulation expects to be presentable at audit time.\n\nThis search enriches raw events with context from the lookup `pci_cde_ad_groups.csv` — the authoritative Cardholder Data Environment (CDE) scope register.\n\n```spl\n| tstats summariesonly=t count from datamodel=Authentication.Authentication by Authentication.user, Authentication.action, Authentication.src | sort - count\n```\n\n```ini\n[UC-22.11.40: Role-Based Group Membership Drift for Active Directory CDE O]\ncron_schedule = 0 1 * * *\ndispatch.earliest_time = -24h\ndispatch.latest_time = now\nactions = summary_index\naction.summary_index._name = summary_compliance\naction.summary_index.marker = uc=22.11.40,reg=PCI_DSS\n```\n\n## Step 3 — Validate deployment\n\n```spl\nindex=windows sourcetype=WinEventLog:Security earliest=-1h\n| head 100\n| table GroupName, SubjectUserName, added_time, members\n```\n\n```spl\n| inputlookup pci_cde_ad_groups.csv\n| eval _lookup_row=1\n| stats count as rows\n```",
   "grandmaExplanation": "We detect additions to privileged groups tied to the CDE organizational unit so access restrictions remain aligned with documented roles and least privilege between quarterly access reviews. Over the last day, it lists additions to groups marked as part of the card environment, with who made the change and who was added.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "role": "data-source",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

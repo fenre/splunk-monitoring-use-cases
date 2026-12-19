@@ -45,5 +45,14 @@
   "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk Universal Forwarder inventory, AD, vCenter.\n• Ensure the following data sources are available: `sourcetype=inventory` or `vmware:inv:vm`, `sourcetype=snow:cmdb_ci`.\n\nStep 1 — Configure data collection\nCompare monitored/VM inventory hostnames (lowercased, short name) to CMDB server CIs. Tune for naming conventions (strip domain). Feed gaps to CMDB onboarding queue.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=inventory sourcetype=\"vmware:inv:vm\" earliest=-4h\n| eval host_key=lower(mvindex(split(name,\".\"),0))\n| stats latest(_time) as seen by host_key\n| join type=left max=1 host_key [ search index=itsm sourcetype=\"snow:cmdb_ci\" ci_class=\"cmdb_ci_server\" | eval host_key=lower(mvindex(split(name,\".\"),0)) | table host_key, sys_id ]\n| where isnull(sys_id)\n| table host_key, seen\n```\n\nUnderstanding this SPL\n\n**Undocumented Server Detection** — Finds servers visible to monitoring or AD but missing from CMDB — classic gap for incident routing and security scope.\n\nDocumented **Data sources**: `sourcetype=inventory` or `vmware:inv:vm`, `sourcetype=snow:cmdb_ci`. **App/TA** (typical add-on context): Splunk Universal Forwarder inventory, AD, vCenter.\n\nThe first pipeline stage scopes events using **index**: inventory; **sourcetype**: vmware:inv:vm.\n\n**Pipeline walkthrough**\n\n• Joins to a subsearch with `join` — set `max=` to match cardinality and avoid silent truncation.\n• Pipeline stage (see **Undocumented Server Detection**): table host_key, seen\n\nStep 3 — Validate\nCompare with the ServiceNow configuration item or related CMDB view. Spot-check a few CIs, owners, and relationship fields, then confirm discovery dates if we measure freshness.\n\nStep 4 — Operationalize\nConsider visualizations: Table (undocumented hosts), Single value (gap count), Line chart (gap trend).",
   "grandmaExplanation": "We find systems that are live but not in the book, so we add them, own them, and protect them on purpose.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 3215,
+      "name": "Splunk Add-on for VMware",
+      "url": "https://splunkbase.splunk.com/app/3215",
+      "role": "optional",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }

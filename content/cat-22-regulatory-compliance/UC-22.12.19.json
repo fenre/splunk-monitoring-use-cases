@@ -75,5 +75,14 @@
   "detailedImplementation": "## Step 1 — Configure data collection\n\nRoute data into `os` under `perfmon:cpu`, `perfmon:mem`, and document the ingestion path in the UC runbook so future engineers know where each field originates.\n\n## Step 2 — Implement the search\n\nFor \"Close-processing cluster CPU saturation during peak windows,\" the aggregation produces the result shape required by the SOX ITGC control — each row is a summary record the regulation expects to be presentable at audit time.\n\n```spl\n<base search> earliest=-30d\n| stats count by p95\n| stats avg(p95) as mean, perc50(p95) as p50, perc90(p95) as p90, perc99(p95) as p99, max(p95) as hi\n```\n\n```spl\n| tstats summariesonly=t count from datamodel=Change.All_Changes by All_Changes.user, All_Changes.action, All_Changes.object | sort - count\n```\n\n## Step 3 — Validate deployment\n\n```spl\nindex=os sourcetype=perfmon:cpu earliest=-1h\n| head 100\n| table host, p95, sourcetype, uc_tag, util\n```\n\n```spl\n<base search> earliest=-30d\n| stats perc50(p95) as p50 perc90(p95) as p90 perc99(p95) as p99 max(p95) as hi\n```\n\n**SOX ITGC-specific failure modes:**\n\n• Scope is financial-reporting systems: SOX ITGC covers systems that feed the general ledger. Detections on HR, research, or operational systems that do not touch GL are out of scope. Maintain `sox_in_scope_systems.csv`; suppress alerts on out-of-scope hosts.\n\n• Change management evidence: PCAOB AS 5 requires 'adequate' evidence of change controls. 'Adequate' is interpreted by the external auditor — typically this means the ticket exists, ticket was approved before change, approver != implementer, and change can be tied to a specific deployment record. Missing any one of these loses SOX compliance.\n\n• Segregation of duties (SoD): the famous 'one person cannot both create AND approve a payment' rule. SoD detections must use the HR authoritative role register, not AD groups, which accumulate historical access and drift.\n\n• Key reports (key reports classification): the external auditor designates 'key reports' — reports used in the financial-close process. Detections on report access only need to fire for key reports; non-key report access is noise.",
   "grandmaExplanation": "Lists month-end processing servers whose busiest-period processor or memory use went above 92 percent over two weeks.",
   "prerequisiteUseCases": [],
+  "splunkbaseApps": [
+    {
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "role": "optional",
+      "requiresSmeReview": true
+    }
+  ],
   "wave": "crawl"
 }
