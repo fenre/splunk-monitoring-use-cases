@@ -46,7 +46,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 38 | Snowflake | 35 | [snowflake](snowflake/snowflake.md) | done |
 | 39 | Qualys | 31 | [vulnerability-management](qualys/vulnerability-management.md) | done |
 | 40 | Akamai | 26 | [siem-integration](akamai/siem-integration.md) | done |
-| 41 | Cloudflare | 26 | — | not started |
+| 41 | Cloudflare | 26 | [logpush](cloudflare/logpush.md) | done |
 | 42 | Nutanix | 26 | — | not started |
 | 43 | MongoDB | 25 | — | not started |
 | 44 | Proofpoint | 25 | — | not started |
