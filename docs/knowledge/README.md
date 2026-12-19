@@ -7,7 +7,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | Rank | Vendor | UC matches | Products covered | Status |
 |------|--------|------------|------------------|--------|
 | 1 | Microsoft | 3132 | [windows-security-log](microsoft/windows-security-log.md) | done |
-| 2 | Cisco | 2848 | [asa-vpn](cisco/asa-vpn.md) | partial |
+| 2 | Cisco | 2848 | [asa-vpn](cisco/asa-vpn.md), [meraki-mx](cisco/meraki-mx.md) | partial |
 | 3 | Splunk (platform/apps) | 2261 | — | not started |
 | 4 | AWS | 1139 | — | not started |
 | 5 | CrowdStrike | 557 | — | not started |
