@@ -8,7 +8,7 @@
   "icon": "nodeNetwork",
   "description": "Cisco ACI, NSX-T, and software-defined networking — fabric health, policy compliance, and endpoint tracking.",
   "plainLanguage": "See the health of your data center network fabric — ACI, NSX, or SDN. Know when network policies aren't being enforced or segments aren't properly isolated. Track fabric faults and controller health.",
-  "quickTip": "Install Splunk Add-on for Cisco ACI and connect to APIC for fault, event, and audit data.",
+  "quickTip": "Install Cisco DC Networking (Splunkbase 7777) and add an APIC account. Its ACI inputs collect faults, audit records, endpoints and health scores from the APIC REST API.",
   "quickStart": [
     {
       "id": "18.2.5",
@@ -47,32 +47,32 @@
       "name": "Cisco ACI",
       "description": "Application Centric Infrastructure — fabric health, policy enforcement, and controller (APIC) status.",
       "guide": "docs/guides/datacenter-fabric-sdn.md",
-      "primaryAppTa": "Splunk_TA_cisco-aci (Splunkbase 4022) for APIC syslog, fault, event, audit, and health-score ingest. cisco_dc_networking_app_for_splunk (Splunkbase 7777) for cross-fabric dashboards. SC4S 3.40+ for syslog routing.",
-      "dataSources": "APIC syslog (`cisco:aci:syslog`), fault stream (`cisco:aci:fault`), event stream (`cisco:aci:event`), audit log (`cisco:aci:audit`), health scores (`cisco:aci:health`), contract hits (`cisco:aci:contract`), endpoint table (`cisco:aci:endpoint`), endpoint mobility (`cisco:aci:ep_mobility`), tenant inventory (`cisco:aci:tenant`). REST polling against APIC `/api/node/class/{faultInst,eventRecord,aaaSessionLR,fvCEp,fvIp,fabricNode}` and `/api/node/mo/topology/health.json` for health-score deltas. Lookups `aci_tenant_owner.csv`, `aci_endpoint_pci_scope.csv`, `aci_contract_business_intent.csv`."
+      "primaryAppTa": "Cisco DC Networking (cisco_dc_networking_app_for_splunk, Splunkbase 7777) polls the APIC REST API and receives APIC and ACI switch syslog. It replaces the deprecated Cisco ACI Add-on for Splunk Enterprise (TA_cisco-ACI, Splunkbase 1897).",
+      "dataSources": "Cisco DC Networking writes each APIC object as one event in `cisco:dc:aci:class` with the class name in `component` (the shipped inputs include faultInst, faultRecord, eventRecord, aaaModLR and fvCEp), health scores in `cisco:dc:aci:health`, statistics in `cisco:dc:aci:stats`, login records in `cisco:dc:aci:authentication`, single objects in `cisco:dc:aci:managed_object`, and syslog in `cisco:dc:aci:syslog`. Add a custom classInfo input for any other APIC class a search needs. The app's default index is `cisco_aci`."
     },
     {
       "id": "18.2",
       "name": "VMware NSX",
       "description": "NSX distributed firewall, micro-segmentation, and overlay network health.",
       "guide": "docs/guides/datacenter-fabric-sdn.md",
-      "primaryAppTa": "Splunk_TA_vmware-nsxt (Splunkbase 4856) for NSX 4.x / NSX-T 3.x DFW, IDFW, transport node, and Edge telemetry. Splunk_TA_vmware (Splunkbase 1810) for vCenter cross-correlation. SC4S 3.40+ for NSX syslog routing.",
-      "dataSources": "NSX Manager syslog (`vmware:nsxt:syslog`), Distributed Firewall logs (`vmware:nsxt:firewall`), Identity Firewall events (`vmware:nsxt:idfw`), DFW policy / sections / rules (`vmware:nsxt:dfw_policy`), DFW security groups (`vmware:nsxt:dfw_groups`), transport-node health (`vmware:nsxt:transport_node`), Edge appliances (`vmware:nsxt:edge`), load balancer telemetry (`vmware:nsxt:lb`). REST polling against NSX Policy API `/policy/api/v1/{infra,domains,services,groups}` for policy inventory and microsegmentation effectiveness analytics. Lookups `nsxt_security_group_owner.csv`, `nsxt_pci_scope.csv`, `nsxt_change_window.csv`."
+      "primaryAppTa": "No Splunk-supported NSX add-on exists. Splunk Connect for Syslog receives NSX Manager, Edge and host syslog. The community VMware NSX add-on (TA-nsx, Splunkbase 6805, not supported by Splunk) adds CIM field mappings for that syslog. The Splunk Add-on for VMware (Splunk_TA_vmware, Splunkbase 3215) collects vCenter inventory, tasks and events.",
+      "dataSources": "Splunk Connect for Syslog assigns NSX syslog the sourcetype `vmware:nsxlog:${PROGRAM}` and distributed firewall packet logs `vmware:nsxlog:dfwpktlogs`. Transport-node, Edge, gateway, load balancer and firewall-rule status that only the NSX Manager and Policy REST APIs expose needs your own poller, such as the REST API Modular Input (Splunkbase 1546); the sourcetype names the searches use for that data are local conventions."
     },
     {
       "id": "18.3",
       "name": "Other SDN",
       "description": "VXLAN tunnels, EVPN routing, and SDN controllers. We watch the virtual plumbing of your network.",
       "guide": "docs/guides/datacenter-fabric-sdn.md",
-      "primaryAppTa": "Splunk Connect for Kubernetes (Helm 1.5+) for Cilium / Calico CNI flow logs and audit. Splunk OpenTelemetry Collector for gNMI streaming telemetry. Splunk Add-on for Arista (community), Splunk Add-on for Juniper (Splunkbase 2847). Custom HEC for Big Switch BCF, Arista CloudVision Portal (CVP), Juniper Apstra, Aruba CX Fabric Composer, OVS / OVN telemetry.",
-      "dataSources": "Cilium Hubble flow logs (`cilium:hubble:flow`), Cilium agent logs (`cilium:agent:log`), Calico Felix flow logs (`calico:felix:flow`) and Felix system log (`calico:felix:log`), Kubernetes audit (`kube:audit`), OVS flow telemetry (`ovs:flow`), Arista EOS syslog (`arista:eos:syslog`) and CloudVision events (`arista:cvp:event`), Juniper Junos syslog (`juniper:junos:syslog`) and Apstra fabric events (`juniper:apstra:event`), Aruba CX syslog (`aruba:cx:syslog`), gNMI streaming telemetry (`gnmi:telemetry`). Lookups `k8s_namespace_owner.csv`, `cni_policy_intent.csv`, `sdn_fabric_inventory.csv`."
+      "primaryAppTa": "Most fabrics in this subcategory have no Splunk add-on. Collectors and add-ons that do apply: Splunk OpenTelemetry Collector for Kubernetes for Cilium and Calico logs (Splunk Connect for Kubernetes is no longer supported), Add On for Cilium (Splunkbase 7349), Arista Networks Telemetry For Splunk (Splunkbase 1918), Splunk Add-on for Juniper (Splunkbase 2847). OpenStack, OVS, SONiC and SDN-controller data arrive through your own syslog, scripted input or HEC pipeline.",
+      "dataSources": "Switch syslog (NX-OS syslog as `cisco:ios`), Juniper and Arista syslog, Kubernetes CNI flow and agent logs, OpenStack Neutron logs and notifications, and command or API output (BGP EVPN, NVE peers, TCAM and interface counters) collected by scripts or gNMI. Unless an add-on is named in the use case, the sourcetype names are local conventions set by your collection pipeline."
     },
     {
       "id": "18.4",
       "name": "Cisco Nexus Dashboard & NX-OS Fabric",
       "description": "Cisco's management platform for data center switches. We monitor anomalies, compliance, and network health.",
       "guide": "docs/guides/datacenter-fabric-sdn.md",
-      "primaryAppTa": "Splunk_TA_cisco-nexus (Splunkbase 6876) for Nexus 9K NX-OS / NX-API / NETCONF and Nexus Dashboard Insights (NDI) telemetry. cisco_dc_networking_app_for_splunk (Splunkbase 7777) for fabric-wide dashboards.",
-      "dataSources": "Nexus 9K syslog (`cisco:nexus:syslog`), NX-API JSON-RPC responses (`cisco:nexus:nxapi`), NETCONF policy verification responses (`cisco:nexus:netconf`), Nexus Dashboard Insights anomaly stream (`cisco:ndi:anomaly`), NDI syslog (`cisco:ndi:syslog`), NDI bug / PSIRT advisories (`cisco:ndi:bug`, `cisco:ndi:psirt`), NDFC fabric events (`cisco:ndfc:event`), NDO multi-site audit (`cisco:ndo:audit`). REST polling against NDI `/sedgeapi/v1/anomalies` and NDFC `/appcenter/cisco/ndfc/api/v1/lan-fabric/rest/control`. Lookups `nexus_fabric_inventory.csv`, `evpn_vxlan_segment_owner.csv`."
+      "primaryAppTa": "Cisco DC Networking (cisco_dc_networking_app_for_splunk, Splunkbase 7777) for Nexus Dashboard and Nexus 9000 switches. It replaces the deprecated Cisco Nexus 9k Add-on for Splunk Enterprise (TA_cisco-Nexus-9k, Splunkbase 1917).",
+      "dataSources": "Nexus Dashboard: `cisco:dc:nd:anomalies`, `cisco:dc:nd:advisories`, `cisco:dc:nd:congestion`, `cisco:dc:nd:endpoints`, `cisco:dc:nd:flows`, `cisco:dc:nd:protocols`, `cisco:dc:nd:mso` (Orchestrator tenants, sites, schemas, policies and audit records), `cisco:dc:nd:syslog` and `cisco:dc:mso:syslog`. Nexus 9000: `cisco:dc:nexus9k` (NX-API CLI output, one command per `component`, for example nxversion, nxinterface and nxresource), `cisco:dc:nexus9k:dme` and `cisco:dc:nexus9k:syslog`. Other Nexus Dashboard API data, such as fabric-controller events, needs a custom Nexus Dashboard input, whose sourcetype starts with `cisco:dc:nd:`."
     }
   ]
 }
