@@ -18,7 +18,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 10 | Kubernetes | 222 | — | not started |
 | 11 | VMware | 186 | — | not started |
 | 12 | Oracle | 183 | — | not started |
-| 13 | Citrix | 136 | — | not started |
+| 13 | Citrix | 136 | [virtual-apps-desktops](citrix/virtual-apps-desktops.md) | done |
 | 14 | CyberArk | 131 | — | not started |
 | 15 | HashiCorp | 127 | — | not started |
 | 16 | GitHub | 124 | — | not started |
