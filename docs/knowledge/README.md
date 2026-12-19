@@ -35,7 +35,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 27 | nginx | 61 | [nginx](nginx/nginx.md) | done |
 | 28 | PostgreSQL | 54 | [postgresql](postgresql/postgresql.md) | done |
 | 29 | Arista | 50 | [eos](arista/eos.md) | done |
-| 30 | Symantec / Broadcom | 46 | — | not started |
+| 30 | Symantec / Broadcom | 46 | [endpoint-protection](symantec-broadcom/endpoint-protection.md) | partial |
 | 31 | Infoblox | 46 | — | not started |
 | 32 | Red Hat | 45 | — | not started |
 | 33 | Apache httpd | 44 | — | not started |
