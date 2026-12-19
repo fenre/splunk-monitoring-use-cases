@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Security Scan Finding Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_security_scan_finding_trending` (UC-12.6.2), SOC dashboard panel \"Operations — Security Scan Finding Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-12.6.2 positive (Security, Scan, Finding, Trending): ingest synthetic events into `index=devops` sourcetype='target_sourcetype' where `open_findings`, `baseline_open` grouped by `entity` satisfies -90d for 'Security Scan Finding Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-12.6.2 negative (Finding Trending): ingest benign `devops` / `target_sourcetype` events where `entity` stays below -90d, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Security Scan Finding Trending'."
-  },
   "dataSources": "`index=devops` `sourcetype IN (\"github:dependabot_alert\",\"github:code_scanning\",\"gitlab:vulnerability\",\"jenkins:security_scan\")` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "GitHub Advanced Security (Dependabot, code scanning), GitLab SAST/DAST, Jenkins security stage plugins — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=devops sourcetype IN (\"github:dependabot_alert\",\"gitlab:vulnerability\") earliest=-90d@d\n| eval is_open=if(lower(coalesce(state,status,\"open\"))=\"open\",1,0)\n| timechart span=7d sum(is_open) as open_findings count as total_alerts\n| eval open_pct=round(100*open_findings/nullif(total_alerts,0),1)\n| trendline sma2(open_pct) as open_trend\n| eventstats avg(open_pct) as baseline_open",
-  "description": "Monitors UC-12.6.2 — Security, Scan, Finding, Trending — using `index=devops` sourcetype `configured sourcetype`, grouped by `entity`. Outputs `open_findings`, `baseline_open` each `7d`; alert when -90d. Primary focus: Finding Trending. Purpose-built for 'Security Scan Finding Trending' in Operations workflows.",
   "implementation": "Ingest Dependabot and SARIF or code-scanning webhooks with stable `alert_id`. For GitLab, map `state` transitions over time or snapshot daily open counts via API. Tag by `repository` and `severity`. Exclude informational severities if policy dictates. Review sprints where `open_findings` rises while merges are flat—often a supply-chain or license scan change.",
   "visualization": "Stacked bar (new versus closed per sprint), Line chart (open backlog trend), Treemap (findings by repo).",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Audit"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.11 positive (Business, Associate, Agreements, Expiry, Auto): ingest synthetic events into `index=target_index` sourcetype='target_sourcetype' where `count` grouped by `entity` satisfies `days_to_end` < 0, `days_to_end` <= 30, or `days_to_end` <= 90 for 'Business Associate Agreements — Expiry & Auto-Renewal Monitoring'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.11 negative (Renewal Monitoring): ingest benign `target_index` / `target_sourcetype` events where `entity` stays below `days_to_end` < 0, `days_to_end` <= 30, or `days_to_end` <= 90, or exclude the test entity via `compliance_exception_register.csv`. Variant 1 confirms zero alert rows for 'Business Associate Agreements — Expiry & Auto-Renewal Monitoring'."
-  },
   "dataSources": "`index=legal` `sourcetype=ironclad:contract` or scheduled CSV `baa_master.csv` (`vendor_id`, `baa_end`, `auto_renew`)",
   "app": "Splunk Enterprise / Splunk Cloud (CSV/HEC) (Splunkbase)",
   "spl": "| inputlookup baa_master.csv\n| eval days_to_end=round((strptime(baa_end,\"%Y-%m-%d\")-now())/86400,0)\n| eval alert_tier=case(days_to_end<0,\"EXPIRED\",days_to_end<=30,\"CRITICAL\",days_to_end<=90,\"WARN\",1=1,\"OK\")\n| where alert_tier!=\"OK\"\n| table vendor_id, vendor_name, baa_end, auto_renew, alert_tier, data_categories\n| sort days_to_end",
-  "description": "Alerts on Renewal Monitoring activity in UC-22.10.11 ('Business Associate Agreements — Expiry & Auto-Renewal Monitoring') from `index=target_index` sourcetype `configured sourcetype`. Rolls up `count` by `entity` across `the scheduled window` and pages when `days_to_end` < 0, `days_to_end` <= 30, or `days_to_end` <= 90. Covers Business, Associate, Agreements, Expiry, Auto. Compliance operators treat UC-22.10.11 as the canonical signal.",
   "implementation": "(1) Nightly refresh from CLM API; (2) route CRITICAL to legal ops; (3) map vendor_id to technical assets for coverage attestation. Indexes required: `index=legal`; Sourcetypes: `sourcetype=ironclad:contract``; Lookups: `baa_master`, `baa_master.csv`.",
   "visualization": "Single value (expired count), Table (upcoming renewals), Timeline (signature dates). Key fields: `alert_tier`, `auto_renew`, `baa_end`, `data_categories`, `days_to_end`, `vendor_id`.",
   "cimModels": [],

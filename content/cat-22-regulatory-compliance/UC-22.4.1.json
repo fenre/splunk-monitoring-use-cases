@@ -9,8 +9,6 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the CCPA/CPRA programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with CCPA/CPRA control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "CCPA/CPRA",
@@ -39,14 +37,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.4.1 positive (CCPA, Consumer, Data, Access, and): ingest synthetic events into `index=itsm` sourcetype='snow:sc_req_item' where `count` grouped by `entity` satisfies detection threshold for 'CCPA Consumer Data Access and Deletion Request Tracking'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.4.1 negative (Request Tracking): ingest benign `itsm` / `snow:sc_req_item` events where `entity` stays below detection threshold, or exclude the test entity via `compliance_exception_register.csv`. Variant 12 confirms zero alert rows for 'CCPA Consumer Data Access and Deletion Request Tracking'."
-  },
   "dataSources": "`index=itsm` `sourcetype=\"snow:sc_req_item\"` (number, opened_at, closed_at, state, cat_item, short_description) or `sourcetype=\"snow:incident\"` (number, opened_at, closed_at, state, short_description)",
   "app": "Splunk Add-on for ServiceNow (Splunkbase 1928)",
   "spl": "index=itsm (sourcetype=\"snow:sc_req_item\" OR sourcetype=\"snow:incident\")\n    (cat_item=\"*CCPA*\" OR cat_item=\"*Privacy*\" OR short_description=\"*CCPA*\" OR short_description=\"*Consumer Privacy*\")\n| eval opened_epoch=strptime(opened_at, \"%Y-%m-%d %H:%M:%S\")\n| eval closed_epoch=if(isnotnull(closed_at), strptime(closed_at, \"%Y-%m-%d %H:%M:%S\"), null())\n| eval age_days=round((now()-opened_epoch)/86400, 1)\n| eval sla_days=45\n| eval breach=if(isnull(closed_epoch) AND age_days>sla_days, 1, 0)\n| eval days_remaining=if(isnull(closed_epoch), sla_days-age_days, null())\n| table _time, number, state, age_days, days_remaining, breach, short_description\n| sort - breach, days_remaining",
-  "description": "Detects UC-22.4.1 — CCPA, Consumer, Data, Access, and — using `index=itsm` sourcetype `snow:sc_req_item`, grouped by `entity`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Request Tracking. Purpose-built for 'CCPA Consumer Data Access and Deletion Request Tracking' in Compliance workflows.",
   "implementation": "(1) Configure ServiceNow inputs for sc_req_item and/or incidents; (2) normalize catalog item names to match the filter (adjust `cat_item` strings); (3) if CCPA allows extensions, add fields for `extension_days` and update `sla_days` logic; (4) schedule daily with alert on `breach=1`. Indexes required: `index=itsm`; Sourcetypes: `sourcetype=snow:incident`, `sourcetype=snow:sc_req_item`.",
   "visualization": "Table (open requests with SLA countdown), Histogram (age distribution), Single value (% within 45 days). Key fields: `age_days`, `breach`, `closed_epoch`, `days_remaining`, `number`, `opened_epoch`.",
   "cimModels": [],

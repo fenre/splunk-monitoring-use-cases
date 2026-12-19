@@ -9,16 +9,9 @@
     "Resilience"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Ceph RBD mirror image replay lag and split-brain flags' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_ceph_rbd_mirror_image_replay_lag_and_split_brain` (UC-6.2.27), SOC dashboard panel \"Operations — Ceph RBD mirror image replay lag and split-brain flags\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-6.2.27 positive (Ceph, RBD, mirror, image, replay): ingest synthetic events into `index=storage` sourcetype='ceph:pool' where `max_lag` grouped by `image_name`, `cluster_name` satisfies `lag_sec` > 300 for 'Ceph RBD mirror image replay lag and split-brain flags'. Validate filter `rbd OR mirror`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.2.27 negative (brain flags): ingest benign `storage` / `ceph:pool` events where `image_name`, `cluster_name` stays below `lag_sec` > 300, or exclude the test entity via `ops_exception_register.csv`. Variant 0 confirms zero alert rows for 'Ceph RBD mirror image replay lag and split-brain flags'."
-  },
   "dataSources": "`rbd mirror pool status` JSON indexed as `ceph:pool` or custom `ceph:rbd` sourcetype Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Scripted input from mirror admin socket or `rbd mirror image status` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=storage (sourcetype=\"ceph:pool\" OR sourcetype=\"ceph:status\")\n| search rbd OR mirror\n| eval lag_sec=coalesce(replay_lag_seconds, bytes_behind, lag_seconds)\n| eval state=coalesce(mirror_state, state)\n| where match(state, \"(?i)error|split|stuck\") OR lag_sec > 300\n| stats max(lag_sec) as max_lag latest(state) as mirror_state by image_name, cluster_name\n| sort - max_lag",
-  "description": "Monitors 'Ceph RBD mirror image replay lag and split-brain flags' (UC-6.2.27) using `index=storage` sourcetype `ceph:pool` via filter `rbd OR mirror` by aggregating `max_lag` grouped by `image_name`, `cluster_name` over `the scheduled window` and alerting when `lag_sec` > 300. Keywords: Ceph, RBD, mirror, image, replay. Focuses on brain flags behaviour so operations teams can triage UC-6.2.27 without ad-hoc log review.",
   "implementation": "Run mirror status commands under least-privilege keyring. Redact image names with PHI via `SED` in transforms if needed.",
   "visualization": "Table (image, lag, state), timeline.",
   "cimModels": [],

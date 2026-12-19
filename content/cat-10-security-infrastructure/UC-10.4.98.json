@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 OAuth App Mailbox Access via EWS' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_oauth_app_mailbox_access_via_ews` (UC-10.4.98), SOC dashboard panel \"Security Infra — O365 OAuth App Mailbox Access via EWS\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.98 positive (O365, OAuth, App, Mailbox, Access): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 OAuth App Mailbox Access via EWS'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.98 negative (via EWS): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'O365 OAuth App Mailbox Access via EWS'."
-  },
   "dataSources": "O365 MailItemsAccessed Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=Exchange Operation=MailItemsAccessed AppId=* ClientAppId=*\n  | regex ClientInfoString=\"^Client=WebServices;ExchangeWebServices\"\n  | fillnull\n  | stats count earliest(_time) as firstTime latest(_time) as lastTime values(ClientIPAddress) as src\n    BY user ClientAppId OperationCount\n       AppId vendor_account vendor_product\n       dest signature ClientInfoString\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_oauth_app_mailbox_access_via_ews_filter`",
-  "description": "Detects via EWS activity in UC-10.4.98 ('O365 OAuth App Mailbox Access via EWS') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Security Infra operators treat UC-10.4.98 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires O365 MailItemsAccessed ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

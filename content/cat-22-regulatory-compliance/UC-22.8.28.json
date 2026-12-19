@@ -9,8 +9,6 @@
     "Resilience"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.28 positive (SOC, Disaster, Recovery, Test, Execution): ingest synthetic events into `index=resilience` sourcetype='dr:test_result' where `passes` grouped by `quarter`, `region_pair` satisfies `passes` < 4 for 'SOC 2 A1 — Disaster Recovery Test Execution and Evidence Timestamps'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.28 negative (Evidence Timestamps): ingest benign `resilience` / `dr:test_result` events where `quarter`, `region_pair` stays below `passes` < 4, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'SOC 2 A1 — Disaster Recovery Test Execution and Evidence Timestamps'."
-  },
   "dataSources": "`index=resilience` `sourcetype=\"dr:test_result\"` (test_id, region_pair, rto_min, rpo_min, pass_fail, executed_by, _time); optional `snow:cmdb_ci` for scope",
   "app": "HTTP Event Collector, Splunk Add-on for ServiceNow (Splunkbase 1928)",
   "spl": "index=resilience sourcetype=\"dr:test_result\" earliest=-400d\n| bin _time span=90d as quarter\n| stats latest(pass_fail) as outcome, latest(rto_min) as rto, latest(rpo_min) as rpo by quarter, region_pair\n| eval ok=if(outcome=\"pass\",1,0)\n| eventstats sum(ok) as passes, count as quarters by region_pair\n| where passes<4\n| table region_pair, quarter, outcome, rto, rpo",
-  "description": "Monitors UC-22.8.28 for SOC, Disaster, Recovery, Test, Execution over `index=resilience` sourcetype `dr:test_result` with thresholds `passes` < 4. Groups `passes` by `quarter`, `region_pair` each `90d`. Centered on Evidence Timestamps indicators. Supports repeatable compliance triage for 'SOC 2 A1 — Disaster Recovery Test Execution and Evidence Timestamps'.",
   "implementation": "(1) Require one test per in-scope region_pair per quarter minimum—tune to policy; (2) integrate orchestration tool webhooks; (3) store raw logs in WORM; (4) failed `pass_fail` opens severity-2 problem; (5) map to customer SLA annex. Indexes required: `index=resilience`; Sourcetypes: `sourcetype=dr:test_result`.",
   "visualization": "Timeline (tests), Table (gaps), Single value (region_pairs behind).",
   "cimModels": [],

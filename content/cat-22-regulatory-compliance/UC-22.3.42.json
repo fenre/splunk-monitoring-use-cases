@@ -56,14 +56,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.3.42 positive (DORA, Art.7, ICT, systems, inventory): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `count` grouped by `Authentication.dest` satisfies detection threshold for 'DORA Art.7 — ICT systems inventory completeness: unmanaged endpoints attached to financial services'. Validate lookup `financial_services_servers.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.3.42 negative (financial services): ingest benign `authentication` / `target_sourcetype` events where `Authentication.dest` stays below detection threshold, or exclude the test entity via `compliance_exception_register.csv`. Variant 9 confirms zero alert rows for 'DORA Art.7 — ICT systems inventory completeness: unmanaged endpoints attached to financial services'."
-  },
   "dataSources": "`index=endpoint` sourcetype=WinEventLog:Security / sourcetype=linux:audit; `index=cmdb` sourcetype=cmdb:ci_server; authoritative financial-service CMDB view `financial_services_servers.csv`. (Splunkbase 1621 — Splunk CIM Add-on)",
   "app": "Splunk Enterprise Security, Splunk Add-on for Microsoft Windows, Splunk Add-on for Unix and Linux",
   "spl": "| tstats summariesonly=t count FROM datamodel=Authentication WHERE Authentication.app IN (\"payments\",\"trading\",\"settlement\") BY Authentication.dest\n| rename Authentication.dest AS hostname\n| lookup financial_services_servers.csv hostname OUTPUT asset_id owner team\n| where isnull(asset_id)\n| eval inventory_gap_reason=\"not in ICT asset inventory\"\n| table hostname inventory_gap_reason count",
-  "description": "Identifies UC-22.3.42 — DORA, Art.7, ICT, systems, inventory — using datamodel `Authentication`, grouped by `Authentication.dest`. Outputs `count` each `the scheduled window`; alert when configured threshold. Filter chain includes lookup `financial_services_servers.csv`. Purpose-built for 'DORA Art.7 — ICT systems inventory completeness: unmanaged endpoints attached to financial services' in Compliance workflows.",
   "implementation": "(1) Onboard auth data to CIM Authentication DM; (2) maintain financial_services_servers.csv from the ICT asset register nightly; (3) schedule UC hourly; (4) hit opens a ServiceNow CMDB task to register the host; (5) SLA: resolve within 72h or isolate; (6) exclude build/imaging windows with an effective-from allowlist. Indexes required: `index=cmdb`, `index=endpoint`; Sourcetypes: `sourcetype=WinEventLog:Security`, `sourcetype=cmdb:ci_server;`, `sourcetype=linux:audit;`.",
   "visualization": "Bar chart of inventory gaps by financial service, table of hosts with count, single value 'hosts in gap'.",
   "cimModels": [],

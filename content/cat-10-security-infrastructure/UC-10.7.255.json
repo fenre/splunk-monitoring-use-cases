@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco Isovalent - Late Process Execution' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_isovalent_late_process_execution` (UC-10.7.255), SOC dashboard panel \"Security Infra — Cisco Isovalent - Late Process Execution\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.255 positive (Cisco, Isovalent, Late, Process, Execution): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco Isovalent - Late Process Execution'. Validate filter `normalized_risk_object IN (\"$pod_name$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.255 negative (Process Execution): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'Cisco Isovalent - Late Process Execution'."
-  },
   "dataSources": "Cisco Isovalent Process Exec Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_isovalent_process_exec` process_name=\"sh\"\n| rename process_exec.process.start_time as ProcessStartTime\n| rename process_exec.process.pod.container.start_time as ContainerStartTime\n| eval ProcessStartTime=strptime(ProcessStartTime, \"%Y-%m-%dT%H:%M:%S.%3Q\")\n| eval ContainerStartTime=strptime(ContainerStartTime, \"%Y-%m-%dT%H:%M:%S.%9Q\")\n| eval ContainerTime5min=relative_time(ContainerStartTime, \"+5m\")\n| where ProcessStartTime > ContainerTime5min\n| table node_name cluster_name, pod_name, container_id, process_name, process_exec, process, ProcessStartTime, ContainerTime5min | `security_content_ctime(ProcessStartTime)`\n| `security_content_ctime(ContainerTime5min)`\n| `cisco_isovalent___late_process_execution_filter`",
-  "description": "Alerts on when Process Execution criteria fire for 'Cisco Isovalent - Late Process Execution' (UC-10.7.255) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$pod_name$\") starthoursago=168`. Eliminates manual hunting for UC-10.7.255 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco Isovalent Process Exec ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

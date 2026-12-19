@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Elasticsearch Fielddata and Cache Evictions' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_elasticsearch_fielddata_and_cache_evictions` (UC-7.5.18), SOC dashboard panel \"Operations — Elasticsearch Fielddata and Cache Evictions\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.5.18 positive (Elasticsearch, Fielddata, and, Cache, Evictions): ingest synthetic events into `index=database` sourcetype='elasticsearch:cache_stats' where `fielddata_evictions`, `query_cache_evictions` grouped by `node_name` satisfies `fd_evict_delta` > 0, or `qc_evict_delta` > 100 for 'Elasticsearch Fielddata and Cache Evictions'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.5.18 negative (Cache Evictions): ingest benign `database` / `elasticsearch:cache_stats` events where `node_name` stays below `fd_evict_delta` > 0, or `qc_evict_delta` > 100, or exclude the test entity via `ops_exception_register.csv`. Variant 10 confirms zero alert rows for 'Elasticsearch Fielddata and Cache Evictions'."
-  },
   "dataSources": "`sourcetype=elasticsearch:cache_stats` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Custom REST scripted input (`_nodes/stats/indices/fielddata,query_cache,request_cache`) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=database sourcetype=\"elasticsearch:cache_stats\"\n| eval fd_evict_delta=fielddata.evictions-prev_fd_evictions, qc_evict_delta=query_cache.evictions-prev_qc_evictions\n| where fd_evict_delta > 0 OR qc_evict_delta > 100\n| timechart span=5m sum(fd_evict_delta) as fielddata_evictions, sum(qc_evict_delta) as query_cache_evictions by node_name",
-  "description": "Detects UC-7.5.18 — Elasticsearch, Fielddata, and, Cache, Evictions — using `index=database` sourcetype `elasticsearch:cache_stats`, grouped by `node_name`. Outputs `fielddata_evictions`, `query_cache_evictions` each `5m`; alert when `fd_evict_delta` > 0, or `qc_evict_delta` > 100. Primary focus: Cache Evictions. Purpose-built for 'Elasticsearch Fielddata and Cache Evictions' in Operations workflows.",
   "implementation": "Poll `GET _nodes/stats/indices/fielddata,query_cache,request_cache` and compute deltas for `evictions` counters. Any fielddata eviction is significant — alert immediately and investigate which fields use fielddata (should be using doc_values instead). For query cache, alert when eviction rate exceeds a percentage of total cache entries. Correlate with heap usage.",
   "visualization": "Line chart (eviction rate by cache type), Bar chart (evictions by node), Single value (fielddata memory size).",
   "cimModels": [],

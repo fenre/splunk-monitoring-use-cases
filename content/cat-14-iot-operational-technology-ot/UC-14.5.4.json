@@ -9,16 +9,9 @@
     "Anomaly"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'OPC-UA Node Value Change Rate and Anomaly' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_opc_ua_node_value_change_rate_and_anomaly` (UC-14.5.4), SOC dashboard panel \"Operations — OPC-UA Node Value Change Rate and Anomaly\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.5.4 positive (OPC, Node, Value, Change, Rate): ingest synthetic events into `index=edge_hub_opcua` sourcetype='_json' where `nodes_seen`, `avg_count`, `std_count` grouped by `host`, `_time` satisfies `std_count` > 0 for 'OPC-UA Node Value Change Rate and Anomaly'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.5.4 negative (and Anomaly): ingest benign `edge_hub_opcua` / `_json` events where `host`, `_time` stays below `std_count` > 0, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'OPC-UA Node Value Change Rate and Anomaly'."
-  },
   "dataSources": "`index=edge_hub_opcua` (OPC UA node values: hub_name, nodeId, displayName, value, statusCode, serverTimestamp, sourceTimestamp). Sent to HEC by a Splunk Edge Hub OS Datastreamer configured in Splunk OT Intelligence (Edge Hub OS does not support a universal forwarder)",
   "app": "Splunk Edge Hub (OPC-UA connector), Splunk OT Intelligence",
   "spl": "index=edge_hub_opcua\n| bin _time span=5m\n| stats count as sample_count, dc(nodeId) as nodes_seen by host, _time\n| eventstats avg(sample_count) as avg_count, stdev(sample_count) as std_count by host\n| eval z = if(std_count>0, (sample_count-avg_count)/std_count, 0)\n| where abs(z) > 3\n| table host _time sample_count avg_count z",
-  "description": "Identifies UC-14.5.4 — OPC, Node, Value, Change, Rate — using `index=edge_hub_opcua` sourcetype `_json`, grouped by `host`, `_time`. Outputs `nodes_seen`, `avg_count`, `std_count` each `5m`; alert when `std_count` > 0. Primary focus: and Anomaly. Purpose-built for 'OPC-UA Node Value Change Rate and Anomaly' in Operations workflows.",
   "implementation": "Ingest OPC-UA node samples from Edge Hub. Compute per-host message rate (samples per 5 min). Baseline mean and stdev; alert when rate exceeds 3 standard deviations. Optionally run MLTK anomaly detection on critical tags.",
   "visualization": "Line chart (sample rate by host), Table (anomalous intervals), Single value (current rate vs baseline).",
   "cimModels": [],

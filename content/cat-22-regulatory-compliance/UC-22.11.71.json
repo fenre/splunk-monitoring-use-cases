@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.71 positive (Security, Event, Correlation, Payment, API): ingest synthetic events into `index=app` sourcetype='payment:api:json' EventCode=4624 where `priv_logons` grouped by `_time`, `host`, `]` satisfies `status` >= 500, or `err5xx` > 100 for 'Security Event Correlation — Payment API Errors with Concurrent Admin Logons'. Validate lookup `pci_privileged_users.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.71 negative (Admin Logons): ingest benign `app` / `payment:api:json` events where `_time`, `host`, `]` stays below `status` >= 500, or `err5xx` > 100, or exclude the test entity via `compliance_exception_register.csv`. Variant 9 confirms zero alert rows for 'Security Event Correlation — Payment API Errors with Concurrent Admin Logons'."
-  },
   "dataSources": "`index=app` `payment:api:json`; `index=windows` EventCode 4624 LogonType 10 — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Enterprise Security (263), Splunk Add-on for Microsoft Windows (742) (Splunkbase)",
   "spl": "index=app sourcetype=\"payment:api:json\" status>=500 earliest=-4h\n| bin _time span=5m\n| stats count as err5xx by _time, host\n| where err5xx>100\n| join type=inner _time [\n    search index=windows sourcetype=\"WinEventLog:Security\" EventCode=4624 LogonType=10 earliest=-4h\n    | lookup pci_privileged_users.csv TargetUserName OUTPUT priv\n    | where priv=\"true\"\n    | bin _time span=5m\n    | stats dc(TargetUserName) as priv_logons by _time\n  ]\n| table _time, host, err5xx, priv_logons\n| sort _time",
-  "description": "Alerts on UC-22.11.71 — Security, Event, Correlation, Payment, API — using `index=app` sourcetype `payment:api:json`, grouped by `_time`, `host`, `]`. Outputs `priv_logons` each `5m`; alert when `status` >= 500, or `err5xx` > 100. Filter chain includes lookup `pci_privileged_users.csv`. Purpose-built for 'Security Event Correlation — Payment API Errors with Concurrent Admin Logons' in Compliance workflows.",
   "implementation": "(1) Align `span` to traffic profile. (2) Maintain privileged user list from IAM. (3) Tune err5xx threshold per service. (4) Store notable-worthy rows in summary index. Indexes required: `index=app`, `index=windows`; Sourcetypes: `sourcetype=WinEventLog:Security`, `sourcetype=payment:api:json`; Lookups: `pci_privileged_users`, `pci_privileged_users.csv`.",
   "visualization": "Timeline (err5xx vs priv_logons), dual-axis line, table.",
   "cimModels": [

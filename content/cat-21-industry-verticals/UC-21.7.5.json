@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Aviation",
-  "exclusions": "Covers the detection logic documented for 'Flight Information Display System (FIDS) Health' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_flight_information_display_system_fids_health` (UC-21.7.5), SOC dashboard panel \"Operations — Flight Information Display System (FIDS) Health\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.7.5 positive (Flight, Information, Display, System, (FIDS)): ingest synthetic events into `index=airport` sourcetype='fids:status' where `ok_frac`, `max_lag` grouped by `terminal_id`, `display_id` satisfies `sync_lag_sec` < 120, `uptime_pct` < 99, or `max_lag` > 300 for 'Flight Information Display System (FIDS) Health'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.7.5 negative ((FIDS) Health): ingest benign `airport` / `fids:status` events where `terminal_id`, `display_id` stays below `sync_lag_sec` < 120, `uptime_pct` < 99, or `max_lag` > 300, or exclude the test entity via `ops_exception_register.csv`. Variant 14 confirms zero alert rows for 'Flight Information Display System (FIDS) Health'."
-  },
   "dataSources": "`index=airport` `sourcetype=\"fids:status\"` (display_id, terminal_id, sync_lag_sec, content_version, online_flag) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "FIDS CMS / player health via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=airport sourcetype=\"fids:status\"\n| eval healthy=if(online_flag=1 AND sync_lag_sec < 120, 1, 0)\n| stats avg(healthy) as ok_frac, max(sync_lag_sec) as max_lag by terminal_id, display_id\n| eval uptime_pct=round(ok_frac*100,2)\n| where uptime_pct < 99 OR max_lag > 300\n| table terminal_id, display_id, uptime_pct, max_lag",
-  "description": "Alerts on UC-21.7.5 — Flight, Information, Display, System, (FIDS) — using `index=airport` sourcetype `fids:status`, grouped by `terminal_id`, `display_id`. Outputs `ok_frac`, `max_lag` each `the scheduled window`; alert when `sync_lag_sec` < 120, `uptime_pct` < 99, or `max_lag` > 300. Primary focus: (FIDS) Health. Purpose-built for 'Flight Information Display System (FIDS) Health' in Operations workflows.",
-  "value": "Operations and risk leaders in Aviation use signals from Flight Information Display System (FIDS) Health to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Ingest per-display polls every minute; join `content_version` to the master feed version from a KV store or lookup. Page duty manager when entire banks of displays degrade together (network path issue). **Domain context:** AIDX/BIX messages often back FIDS—stale sync can desynchronize gate info from airline systems—correlate with AODB when troubleshooting. **Splunk:** `online_flag` may be string—normalize with `tonumber` or `case`.",
   "visualization": "Status grid (display × terminal), Time chart (sync lag), Single value (offline count).",
   "cimModels": [],

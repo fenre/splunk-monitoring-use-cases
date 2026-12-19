@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -39,14 +37,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.40 positive (Research, Access, Chart, Views, Without): ingest synthetic events into `index=epic` sourcetype='epic:audit' where `patients` grouped by `USER_ID` satisfies -30d for 'Research Access — Chart Views Without Active IRB Consent Flag'. Validate lookup `irb_active_subjects.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.40 negative (Consent Flag): ingest benign `epic` / `epic:audit` events where `USER_ID` stays below -30d, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'Research Access — Chart Views Without Active IRB Consent Flag'."
-  },
   "dataSources": "`index=epic` `sourcetype=epic:audit`, `lookup irb_active_subjects.csv` (`STUDY_ID`, `PAT_ID`, `consent_status`, `window_end`)",
   "app": "Splunk DB Connect (2686), Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=epic sourcetype=\"epic:audit\" Activity=\"*Research*\" OR Context=\"*Study*\" earliest=-30d\n| rex field=Context \"STUDY:(?<STUDY_ID>[^|]+)\"\n| lookup irb_active_subjects.csv STUDY_ID PAT_ID OUTPUT consent_status, window_end\n| eval in_window=if(_time<strptime(window_end,\"%Y-%m-%d\"),1,0)\n| where consent_status!=\"Active\" OR in_window=0 OR isnull(consent_status)\n| stats values(STUDY_ID) as studies dc(PAT_ID) as patients by USER_ID\n| sort - patients",
-  "description": "Identifies UC-22.10.40 — Research, Access, Chart, Views, Without — using `index=epic` sourcetype `epic:audit`, grouped by `USER_ID`. Outputs `patients` each `the scheduled window`; alert when -30d. Filter chain includes lookup `irb_active_subjects.csv`. Purpose-built for 'Research Access — Chart Views Without Active IRB Consent Flag' in Compliance workflows.",
   "implementation": "(1) Standardize study context logging in Hyperspace build; (2) IRB office owns roster refresh; (3) integrate with Office for Human Research Protections policies. Indexes required: `index=epic`; Sourcetypes: `sourcetype=epic:audit`, `sourcetype=epic:audit``; Lookups: `irb_active_subjects`, `irb_active_subjects.csv`.",
   "visualization": "Table (user, studies, patients), Bar chart (violations by study).",
   "cimModels": [],

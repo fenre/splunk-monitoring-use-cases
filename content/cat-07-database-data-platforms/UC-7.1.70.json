@@ -9,16 +9,9 @@
     "Change"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Cassandra Gossip and Ring Membership State Changes' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_cassandra_gossip_and_ring_membership_state_chang` (UC-7.1.70), SOC dashboard panel \"Operations — Cassandra Gossip and Ring Membership State Changes\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.70 positive (Cassandra, Gossip, and, Ring, Membership): ingest synthetic events into `index=database` sourcetype='cassandra:system' where `peers_affected` grouped by `host`, `_time` satisfies `state_events` > 20 for 'Cassandra Gossip and Ring Membership State Changes'. Validate filter `(\"GossipStage\" OR \"InetAddress\" OR \"Node.*state\" OR \"Failure`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.70 negative (State Changes): ingest benign `database` / `cassandra:system` events where `host`, `_time` stays below `state_events` > 20, or exclude the test entity via `ops_exception_register.csv`. Variant 15 confirms zero alert rows for 'Cassandra Gossip and Ring Membership State Changes'."
-  },
   "dataSources": "`cassandra:system` logs for gossip, endpoint state, and failure detector Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "UF on Cassandra nodes; optional audit of `nodetool status` as `cassandra:nodetool_status` for corroboration — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=database sourcetype=\"cassandra:system\"\n| search (\"GossipStage\" OR \"InetAddress\" OR \"Node.*state\" OR \"FailureDetector\") AND (\"removed\" OR \"down\" OR \"UP\" OR \"LEFT\" OR \"shutdown\")\n| rex field=_raw \"(?<peer_ip>\\d+\\.\\d+\\.\\d+\\.\\d+)\"\n| bin _time span=1m\n| stats count as state_events dc(peer_ip) as peers_affected by host, _time\n| where state_events > 20",
-  "description": "Identifies UC-7.1.70 — Cassandra, Gossip, and, Ring, Membership — using `index=database` sourcetype `cassandra:system`, grouped by `host`, `_time`. Outputs `peers_affected` each `1m`; alert when `state_events` > 20. Filter chain includes filter `(\"GossipStage\" OR \"InetAddress\" OR \"Node.*state\" OR \"Failure`. Purpose-built for 'Cassandra Gossip and Ring Membership State Changes' in Operations workflows.",
   "implementation": "Ingest `system.log` with correct timezone; tag `cluster_name` via `inputs.conf` `_meta`. Create allowlist for expected rolling restart patterns. Join with CMDB for rack awareness. Escalate when events spike outside change windows.",
   "visualization": "Timeline (state_events), Table (host, peers_affected), Node diagram optional with enrichment.",
   "cimModels": [],

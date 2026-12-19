@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the NERC CIP programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with NERC CIP control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "nerc-cip",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.13.3 positive (ESP, Boundary, Change, Detection, via): ingest synthetic events into `index=network` sourcetype='pan:config' where `count` grouped by `firewall_object` satisfies -7d for 'ESP Boundary Change Detection via Firewall Configuration Events'. Validate lookup `esp_object_inventory`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.13.3 negative (Configuration Events): ingest benign `network` / `pan:config` events where `firewall_object` stays below -7d, or exclude the test entity via `compliance_exception_register.csv`. Variant 3 confirms zero alert rows for 'ESP Boundary Change Detection via Firewall Configuration Events'."
-  },
   "dataSources": "`index=network` `sourcetype=pan:config` OR `sourcetype=pan:system`, `index=itsm` `sourcetype=chg:firewall`",
   "app": "Splunk Add-on for Palo Alto Networks (2757), Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=network (sourcetype=pan:config OR sourcetype=pan:system) earliest=-7d\n| where match(object,\"(?i)security|zone|interface\") OR match(cmd,\"(?i)commit\")\n| lookup esp_object_inventory object OUTPUT esp_segment_id\n| join type=left max=0 object [\n    search index=itsm sourcetype=chg:firewall earliest=-30d\n    | stats latest(approved) as approved latest(change_id) as change_id by firewall_object\n    | rename firewall_object as object\n  ]\n| where approved!=\"true\" OR isnull(change_id)\n| table _time, admin, object, esp_segment_id, change_id, approved",
-  "description": "Monitors when Configuration Events criteria fire for 'ESP Boundary Change Detection via Firewall Configuration Events' (UC-22.13.3) in `index=network` sourcetype `pan:config`. Pipeline aggregates `count` by `firewall_object` over `the scheduled window`. Alert logic enforces -7d. SPL signature: lookup `esp_object_inventory`. Eliminates manual hunting for UC-22.13.3 conditions.",
   "implementation": "(1) Forward Panorama or device config logs. (2) Map changed objects to ESP segments in `esp_object_inventory`. (3) Require ITSM linkage for production commits. (4) Weekly compliance dashboard export. Indexes required: `index=itsm`, `index=network`; Sourcetypes: `sourcetype=chg:firewall`, `sourcetype=chg:firewall``, `sourcetype=pan:config`, `sourcetype=pan:config``; Lookups: `esp_object_inventory`.",
   "visualization": "Timeline (changes), Table (unauthorized edits), Bar chart (by ESP segment). Key fields: `admin`, `approved`, `change_id`, `esp_segment_id`, `object`.",
   "cimModels": [],

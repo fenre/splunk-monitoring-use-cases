@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Ansible Playbook Execution Duration Trending by Play and Role' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_ansible_playbook_execution_duration_trending_by_` (UC-12.7.5), SOC dashboard panel \"Operations — Ansible Playbook Execution Duration Trending by Play and Role\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-12.7.5 positive (Ansible, Playbook, Execution, Duration, Trending): ingest synthetic events into `index=iac` sourcetype='ansible:result' where `p50`, `baseline` grouped by `_time`, `playbook`, `play`, `role` satisfies `duration` > 0, or `runs` >= 5 for 'Ansible Playbook Execution Duration Trending by Play and Role'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-12.7.5 negative (and Role): ingest benign `iac` / `ansible:result` events where `_time`, `playbook`, `play`, `role` stays below `duration` > 0, or `runs` >= 5, or exclude the test entity via `ops_exception_register.csv`. Variant 0 confirms zero alert rows for 'Ansible Playbook Execution Duration Trending by Play and Role'."
-  },
   "dataSources": "`index=iac` `sourcetype=ansible:result` with per-play `duration` (seconds) and `play`, `role` from callback JSON Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Ansible Splunk HTTP Event Collector callback, ARA export, or AWX job event normalizer — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=iac sourcetype=\"ansible:result\"\n| where isnotnull(duration) AND duration > 0\n| bin _time span=1d\n| stats median(duration) as p50, perc95(duration) as p95, count as runs by _time, playbook, play, role\n| eventstats median(p95) as baseline by playbook, play, role\n| where p95 > baseline * 1.5 AND runs >= 5\n| sort -p95",
-  "description": "Identifies 'Ansible Playbook Execution Duration Trending by Play and Role' (UC-12.7.5) using `index=iac` sourcetype `ansible:result` by aggregating `p50`, `baseline` grouped by `_time`, `playbook`, `play`, `role` over `1d` and alerting when `duration` > 0, or `runs` >= 5. Keywords: Ansible, Playbook, Execution, Duration, Trending. Focuses on and Role behaviour so operations teams can triage UC-12.7.5 without ad-hoc log review.",
   "implementation": "Ensure callback payloads include hierarchical fields (playbook, play, role) and duration in seconds. Exclude ad-hoc `-m shell` runs if needed via `job_type`. Use 30-day baseline; tune multiplier per environment.",
   "visualization": "Line chart (p95 duration by play over time), treemap (time spent by role), table of worst regressions.",
   "cimModels": [],

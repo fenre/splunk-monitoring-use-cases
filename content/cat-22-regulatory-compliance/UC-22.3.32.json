@@ -26,14 +26,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.3.32 positive (DORA, Outsourcing, Registers, Sub, Processor): ingest synthetic events into `index=vendor` sourcetype='vendor:subproc_notice' where `count` grouped by `entity` satisfies `lag_days` > 14 for 'DORA Outsourcing Registers — Sub-Processor Notification Lag vs Contractual Notice Period'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.3.32 negative (Notice Period): ingest benign `vendor` / `vendor:subproc_notice` events where `entity` stays below `lag_days` > 14, or exclude the test entity via `compliance_exception_register.csv`. Variant 11 confirms zero alert rows for 'DORA Outsourcing Registers — Sub-Processor Notification Lag vs Contractual Notice Period'."
-  },
   "dataSources": "`index=vendor` `sourcetype=\"vendor:subproc_notice\"` (provider_id, subprocessor_name, effective_date, notice_received_at); `roi_subprocessor.csv` (provider_id, subprocessor_name, registered_at) (Splunkbase 1621 — Splunk CIM Add-on)",
   "app": "Splunk DB Connect, email ingestion (careful PII controls)",
   "spl": "index=vendor sourcetype=\"vendor:subproc_notice\" earliest=-400d\n| eval notice=strptime(notice_received_at,\"%Y-%m-%d\"), eff=strptime(effective_date,\"%Y-%m-%d\")\n| join type=left provider_id, subprocessor_name [\n    | inputlookup roi_subprocessor.csv\n    | eval reg=strptime(registered_at,\"%Y-%m-%d\")\n    | fields provider_id, subprocessor_name, reg\n  ]\n| eval lag_days=round((reg-notice)/86400,1)\n| where lag_days>14 OR isnull(reg)\n| table provider_id, subprocessor_name, notice_received_at, registered_at, lag_days",
-  "description": "Detects UC-22.3.32 — DORA, Outsourcing, Registers, Sub, Processor — using `index=vendor` sourcetype `vendor:subproc_notice`, grouped by `entity`. Outputs `count` each `the scheduled window`; alert when `lag_days` > 14. Primary focus: Notice Period. Purpose-built for 'DORA Outsourcing Registers — Sub-Processor Notification Lag vs Contractual Notice Period' in Compliance workflows.",
   "implementation": "(1) Set `14` to your contractual days; (2) legal owns register updates—Splunk flags drift; (3) exclude immaterial vendors via lookup; (4) integrate CLM tool when available; (5) export for RoI reconciliation. Indexes required: `index=vendor`; Sourcetypes: `sourcetype=vendor:subproc_notice`.",
   "visualization": "Table (lags), Single value (breach count), Timeline. Key fields: `lag_days`, `notice`, `notice_received_at`, `provider_id`, `reg`, `registered_at`.",
   "cimModels": [],

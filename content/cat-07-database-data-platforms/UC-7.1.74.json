@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Snowflake Warehouse Auto-Suspend and Auto-Resume Event Frequency' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_snowflake_warehouse_auto_suspend_and_auto_resume` (UC-7.1.74), SOC dashboard panel \"Operations — Snowflake Warehouse Auto-Suspend and Auto-Resume Event Frequency\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.74 positive (Snowflake, Warehouse, Auto, Suspend, and): ingest synthetic events into `index=datawarehouse` sourcetype='snowflake:warehouse_events' where `event_types`, `med_events` grouped by `WAREHOUSE_NAME`, `_time` satisfies `events` > 20 for 'Snowflake Warehouse Auto-Suspend and Auto-Resume Event Frequency'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.74 negative (Event Frequency): ingest benign `datawarehouse` / `snowflake:warehouse_events` events where `WAREHOUSE_NAME`, `_time` stays below `events` > 20, or exclude the test entity via `ops_exception_register.csv`. Variant 0 confirms zero alert rows for 'Snowflake Warehouse Auto-Suspend and Auto-Resume Event Frequency'."
-  },
   "dataSources": "`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_EVENTS_HISTORY` ingested as `snowflake:warehouse_events`",
   "app": "Splunk Add-on for Snowflake (Splunkbase 5390) with `WAREHOUSE_EVENTS_HISTORY` input, or DB Connect scheduled query",
   "spl": "index=datawarehouse sourcetype=\"snowflake:warehouse_events\"\n| eval ev=upper(coalesce(EVENT_NAME, event_name))\n| where match(ev,\"SUSPEND\") OR match(ev,\"RESUME\")\n| bin _time span=1h\n| stats count as events dc(ev) as event_types by WAREHOUSE_NAME, _time\n| eventstats median(events) as med_events by WAREHOUSE_NAME\n| where events > med_events*3 AND events > 20",
-  "description": "Alerts on 'Snowflake Warehouse Auto-Suspend and Auto-Resume Event Frequency' (UC-7.1.74) using `index=datawarehouse` sourcetype `snowflake:warehouse_events` by aggregating `event_types`, `med_events` grouped by `WAREHOUSE_NAME`, `_time` over `1h` and alerting when `events` > 20. Keywords: Snowflake, Warehouse, Auto, Suspend, and. Focuses on Event Frequency behaviour so operations teams can triage UC-7.1.74 without ad-hoc log review.",
   "implementation": "Enable the warehouse events input in the add-on’s `inputs.conf` (respect ACCOUNT_USAGE latency). Normalize `EVENT_NAME` casing. Build a 30-day median baseline per warehouse. Exclude dev sandboxes via lookup. Alert on thrash (high count) and on zero events for 24h on warehouses expected to idle.",
   "visualization": "Line chart (events by warehouse), Histogram (hour-of-day thrash).",
   "cimModels": [],

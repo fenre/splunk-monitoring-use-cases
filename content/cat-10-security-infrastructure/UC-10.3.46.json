@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Common Ransomware Notes' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_common_ransomware_notes` (UC-10.3.46), SOC dashboard panel \"Security Infra — Common Ransomware Notes\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.46 positive (Common, Ransomware, Notes): ingest synthetic events into `index=endpoint` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `entity` satisfies detection threshold for 'Common Ransomware Notes'. Validate macro `common_ransomware_notes_filter`, filter `status=true`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.46 negative (Ransomware Notes): ingest benign `endpoint` / `target_sourcetype` events where `entity` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'Common Ransomware Notes'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n      count\n      min(_time) as firstTime\n      max(_time) as lastTime\n      values(Filesystem.user) as user\n      values(Filesystem.dest) as dest\n      values(Filesystem.file_path) as file_path\n    from datamodel=Endpoint.Filesystem\n    where [\n      | inputlookup ransomware_notes_lookup\n      | search status=true\n      | fields ransomware_notes\n      | dedup ransomware_notes\n      | rename ransomware_notes as Filesystem.file_name\n    ]\n    by Filesystem.action Filesystem.dest Filesystem.file_access_time\n       Filesystem.file_create_time Filesystem.file_hash\n       Filesystem.file_modify_time Filesystem.file_name\n       Filesystem.file_path Filesystem.file_acl Filesystem.file_size\n       Filesystem.process_guid Filesystem.process_id Filesystem.user\n       Filesystem.vendor_product\n    | `drop_dm_object_name(Filesystem)`\n    | `security_content_ctime(lastTime)`\n    | `security_content_ctime(firstTime)`\n    | `common_ransomware_notes_filter`",
-  "description": "Monitors UC-10.3.46 — Common, Ransomware, Notes — using datamodel `Endpoint.Filesystem`, grouped by `entity`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `common_ransomware_notes_filter`, filter `status=true`. Purpose-built for 'Common Ransomware Notes' in Security Infra workflows.",
   "implementation": "ESCU Hunting detection — not designed for automated alerting. Run ad-hoc or on a low-frequency schedule from Splunk Enterprise Security for analyst-driven investigation. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [

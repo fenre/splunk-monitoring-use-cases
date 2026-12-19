@@ -8,16 +8,9 @@
     "Availability"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Identity Provider Availability Trending' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_identity_provider_availability_trending` (UC-9.7.7), SOC dashboard panel \"IAM — Identity Provider Availability Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.7.7 positive (Identity, Provider, Availability, Trending): ingest synthetic events into `index=synthetics` sourcetype='synthetics:url_probe' where `weekly_uptime_pct` grouped by `_time`, `url` satisfies `http_status` < 500 for 'Identity Provider Availability Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.7.7 negative (Availability Trending): ingest benign `synthetics` / `synthetics:url_probe` events where `_time`, `url` stays below `http_status` < 500, or exclude the test entity via `iam_exception_register.csv`. Variant 12 confirms zero alert rows for 'Identity Provider Availability Trending'."
-  },
   "dataSources": "`sourcetype=synthetics:url_probe` or `http:response` (fields `http_status`, `url`, `target_name`); map probes to IdP login URLs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Synthetic Monitoring, Splunk Observability Cloud Synthetics, or custom `curl`-based scripted input; vendor status is optional enrichment only — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=synthetics sourcetype=synthetics:url_probe earliest=-90d@d url IN (\"https://login.microsoftonline.com/\",\"https://*.okta.com/oauth2/\",\"https://accounts.google.com/\")\n| bin _time span=1d\n| stats count(eval(http_status<500)) as successes, count as probes by _time, url\n| eval daily_uptime_pct=round(100*successes/probes,3)\n| bin _time span=7d aligntime=@w0\n| stats avg(daily_uptime_pct) as weekly_uptime_pct by _time, url\n| sort _time\n| trendline sma4(weekly_uptime_pct) as uptime_sma\n| predict weekly_uptime_pct as uptime_forecast algorithm=LLP future_timespan=4",
-  "description": "Monitors UC-9.7.7 — Identity, Provider, Availability, Trending — using `index=synthetics` sourcetype `synthetics:url_probe`, grouped by `_time`, `url`. Outputs `weekly_uptime_pct` each `1d`; alert when `http_status` < 500. Primary focus: Availability Trending. Purpose-built for 'Identity Provider Availability Trending' in IAM workflows.",
   "implementation": "Point synthetic checks at the same endpoints your users hit for interactive login; run probes at least every few minutes from locations that match your user base. Tag each series with IdP name for clarity. Treat `weekly_uptime_pct` drops below your internal SLO as incidents even if vendor status pages are green. Combine with IdP `system` / `health` API logs if ingested for root-cause context.",
   "visualization": "Line chart of weekly_uptime_pct by IdP; SLA threshold band; optional forecast.",
   "cimModels": [],

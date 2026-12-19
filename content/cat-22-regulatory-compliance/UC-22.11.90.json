@@ -8,8 +8,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -25,14 +23,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.90 positive (Annual, Information, Security, Policy, Review): ingest synthetic events into `index=grc` sourcetype='grc:policy_review' where `od` grouped by `policy_id` satisfies -730d for 'Annual Information Security Policy Review and Approval Workflow'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.90 negative (Approval Workflow): ingest benign `grc` / `grc:policy_review` events where `policy_id` stays below -730d, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'Annual Information Security Policy Review and Approval Workflow'."
-  },
   "dataSources": "`index=grc` `sourcetype=\"grc:policy_review\"` — `policy_id`, `version`, `next_review_date`, `approver`, `status`",
   "app": "Splunk Add-on for ServiceNow (1928) or `sourcetype=\"grc:policy_review\"` (Splunkbase)",
   "spl": "index=grc sourcetype=\"grc:policy_review\" earliest=-730d\n| where match(policy_id,\"(?i)PCI|INFOSEC|ACCESS|NETWORK)\")\n| eval due_epoch=strptime(next_review_date,\"%Y-%m-%d\")\n| eval overdue=if(now()>due_epoch AND NOT match(status,\"(?i)approved|published\"),1,0)\n| stats latest(version) as ver, latest(status) as st, max(overdue) as od by policy_id\n| where od=1\n| table policy_id, ver, st, next_review_date\n| sort policy_id",
-  "description": "Detects UC-22.11.90 — Annual, Information, Security, Policy, Review — using `index=grc` sourcetype `grc:policy_review`, grouped by `policy_id`. Outputs `od` each `the scheduled window`; alert when -730d. Primary focus: Approval Workflow. Purpose-built for 'Annual Information Security Policy Review and Approval Workflow' in Compliance workflows.",
   "implementation": "(1) Push policy metadata whenever GRC workflow updates. (2) Link to document repository deep links. (3) Alert compliance manager 60 days before `next_review_date`. (4) Archive approved PDF hash in same event. Indexes required: `index=grc`; Sourcetypes: `sourcetype=grc:policy_review`.",
   "visualization": "Table (overdue policies), timeline (next_review_date), gauge (% policies current).",
   "cimModels": [

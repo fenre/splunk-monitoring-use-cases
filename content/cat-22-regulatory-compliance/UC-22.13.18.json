@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the NERC CIP programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with NERC CIP control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "nerc-cip",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.13.18 positive (Interactive, Remote, Access, Session, Duration): ingest synthetic events into `index=wineventlog` sourcetype='WinEventLog:Security' EventCode=4624 where `count` grouped by `entity` satisfies -24h for 'Interactive Remote Access Session Duration on Jump Hosts'. Validate lookup `bes_jump_hosts.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.13.18 negative (Jump Hosts): ingest benign `wineventlog` / `WinEventLog:Security` events where `entity` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'Interactive Remote Access Session Duration on Jump Hosts'."
-  },
   "dataSources": "`index=wineventlog` `EventCode` 4624/4634, `bes_jump_hosts.csv` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Add-on for Microsoft Windows (742), Splunk Add-on for CyberArk (4295) (Splunkbase)",
   "spl": "index=wineventlog sourcetype=\"WinEventLog:Security\" EventCode IN (4624,4634) LogonType=10 earliest=-24h\n| lookup bes_jump_hosts.csv ComputerName OUTPUT jump_id esp_segment\n| where isnotnull(jump_id)\n| transaction Account_Name maxspan=7200 startswith=(EventCode=4624) endswith=(EventCode=4634)\n| eval duration_min=round(duration/60,2)\n| table _time, Account_Name, ComputerName, esp_segment, duration_min",
-  "description": "Surfaces 'Interactive Remote Access Session Duration on Jump Hosts' (UC-22.13.18) using `index=wineventlog` sourcetype `WinEventLog:Security` via lookup `bes_jump_hosts.csv` by aggregating `count` grouped by `entity` over `the scheduled window` and alerting when -24h. Keywords: Interactive, Remote, Access, Session, Duration. Focuses on Jump Hosts behaviour so compliance teams can triage UC-22.13.18 without ad-hoc log review.",
   "implementation": "(1) Maintain jump host list aligned with CIP-005 EAP documentation. (2) Ensure logoff events are audited. (3) Cross-check CyberArk session metadata. (4) Alert on sessions exceeding policy without active work order. Indexes required: `index=wineventlog`; Sourcetypes: `sourcetype=WinEventLog:Security`; Lookups: `bes_jump_hosts`, `bes_jump_hosts.csv`.",
   "visualization": "Histogram (duration), Table (sessions), Single value (sessions over threshold). Key fields: `Account_Name`, `ComputerName`, `duration_min`, `esp_segment`.",
   "cimModels": [

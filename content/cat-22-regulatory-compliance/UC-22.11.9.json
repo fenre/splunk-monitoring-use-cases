@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.9 positive (Configuration, Drift, CIS, Hardening, Benchmark): ingest synthetic events into `index=vm` sourcetype='target_sourcetype' where `failed_checks` grouped by `host_fqdn` satisfies `total_checks` > 0, or `fail_pct` > 5 for 'Configuration Drift vs CIS Hardening Benchmark on Windows CDE Members'. Validate lookup `pci_windows_cde_assets.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.9 negative (CDE Members): ingest benign `vm` / `target_sourcetype` events where `host_fqdn` stays below `total_checks` > 0, or `fail_pct` > 5, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'Configuration Drift vs CIS Hardening Benchmark on Windows CDE Members'."
-  },
   "dataSources": "`index=vm` `sourcetype IN (\"tenable:sc:compliance\",\"qualys:policy\")` — `plugin_name`, `host_fqdn`, `compliance_status`",
   "app": "Splunk Add-on for Tenable (4060), Splunk Add-on for Qualys (2964) (Splunkbase)",
   "spl": "index=vm sourcetype IN (\"tenable:sc:compliance\",\"qualys:policy\") earliest=-7d\n| lookup pci_windows_cde_assets.csv fqdn AS host_fqdn OUTPUT cde_member\n| where cde_member=\"true\"\n| eval fail=if(match(compliance_status,\"(?i)failed|error|critical\"),1,0)\n| stats sum(fail) as failed_checks, count as total_checks by host_fqdn\n| eval fail_pct=if(total_checks>0, round(100*failed_checks/total_checks,2), null())\n| where fail_pct>5\n| sort - fail_pct",
-  "description": "Surfaces 'Configuration Drift vs CIS Hardening Benchmark on Windows CDE Members' (UC-22.11.9) using `index=vm` sourcetype `configured sourcetype` via lookup `pci_windows_cde_assets.csv` by aggregating `failed_checks` grouped by `host_fqdn` over `the scheduled window` and alerting when `total_checks` > 0, or `fail_pct` > 5. Keywords: Configuration, Drift, CIS, Hardening, Benchmark. Focuses on CDE Members behaviour so compliance teams can triage UC-22.11.9 without ad-hoc log review.",
   "implementation": "(1) Map scanner asset names to PCI inventory FQDNs. (2) Scope policies to CIS Windows Server benchmarks used in your standard. (3) Track `fail_pct` trend weekly. (4) Attach exports to secure configuration evidence repository. Indexes required: `index=vm`; Sourcetypes: `sourcetype=qualys:policy`, `sourcetype=tenable:sc:compliance`; Lookups: `pci_windows_cde_assets`, `pci_windows_cde_assets.csv`.",
   "visualization": "Bar chart (fail_pct by host), heatmap (plugin families), single value (mean fail_pct across CDE).",
   "cimModels": [

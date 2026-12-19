@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the IEC 62443 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with IEC 62443 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "iec-62443",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.15.46 positive (Zone, Boundary, Traffic, Monitoring, Anomalous): ingest synthetic events into `index=fw` sourcetype='pan:traffic' where `b`, `ports`, `med` grouped by `_time`, `zone_pair`, `app` satisfies `med` > 0, or `ratio` > 8 for 'Zone Boundary Traffic Monitoring — Anomalous Inter-Zone Volume'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.15.46 negative (Zone Volume): ingest benign `fw` / `pan:traffic` events where `_time`, `zone_pair`, `app` stays below `med` > 0, or `ratio` > 8, or exclude the test entity via `compliance_exception_register.csv`. Variant 8 confirms zero alert rows for 'Zone Boundary Traffic Monitoring — Anomalous Inter-Zone Volume'."
-  },
   "dataSources": "`index=fw` `sourcetype=\"pan:traffic\"` with `src_zone`, `dest_zone`, `bytes` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Add-on for Palo Alto Networks (2757) (Splunkbase)",
   "spl": "index=fw sourcetype=\"pan:traffic\" earliest=-14d\n| eval zone_pair=src_zone.\"->\".dest_zone\n| bin _time span=1h\n| stats sum(bytes) as b, dc(dest_port) as ports by _time, zone_pair, app\n| eventstats median(b) as med by zone_pair, app\n| eval ratio=if(med>0, round(b/med,2), null())\n| where ratio>8 AND b>10485760\n| sort - b",
-  "description": "Alerts on UC-22.15.46 — Zone, Boundary, Traffic, Monitoring, Anomalous — using `index=fw` sourcetype `pan:traffic`, grouped by `_time`, `zone_pair`, `app`. Outputs `b`, `ports`, `med` each `1h`; alert when `med` > 0, or `ratio` > 8. Primary focus: Zone Volume. Purpose-built for 'Zone Boundary Traffic Monitoring — Anomalous Inter-Zone Volume' in Compliance workflows.",
   "implementation": "(1) Build `ot_zone_pairs_expected.csv` for pairs that should exist; (2) exclude known maintenance windows; (3) alert on new `app` on sensitive pairs; (4) correlate with change records. Indexes required: `index=fw`; Sourcetypes: `sourcetype=pan:traffic`.",
   "visualization": "Time chart (bytes by zone_pair), Heatmap (zone_pair × hour), Table (top spikes).",
   "cimModels": [

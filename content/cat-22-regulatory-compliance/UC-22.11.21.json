@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.21 positive (Cryptographic, Key, Rotation, and, Custodian): ingest synthetic events into `index=aws` sourcetype='aws:cloudtrail' where `count` grouped by `_time`, `key_id` satisfies `rotations` < 1 for 'Cryptographic Key Rotation and Custodian Acknowledgement Trail'. Validate lookup `pci_key_rotation_policy.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.21 negative (Acknowledgement Trail): ingest benign `aws` / `aws:cloudtrail` events where `_time`, `key_id` stays below `rotations` < 1, or exclude the test entity via `compliance_exception_register.csv`. Variant 15 confirms zero alert rows for 'Cryptographic Key Rotation and Custodian Acknowledgement Trail'."
-  },
   "dataSources": "`index=aws` `sourcetype=\"aws:cloudtrail\"` KMS `RotateKey`; `index=sec` `sourcetype=\"vault:audit\"`; `index=itsm` CAB tasks",
   "app": "Splunk Add-on for AWS (1876), Splunk Add-on for Unix and Linux (833) (Splunkbase)",
   "spl": "(index=aws sourcetype=\"aws:cloudtrail\" eventName=\"RotateKey\" earliest=-365d)\n OR (index=sec sourcetype=\"vault:audit\" operation=\"rotate\" earliest=-365d)\n| eval key_id=coalesce(requestParameters.keyId, key_id)\n| bin _time span=90d\n| stats count as rotations by _time, key_id\n| lookup pci_key_rotation_policy.csv key_id OUTPUT expected_days\n| eval expected_rotations=365/expected_days\n| where rotations<1\n| table _time, key_id, rotations, expected_rotations",
-  "description": "Identifies UC-22.11.21 — Cryptographic, Key, Rotation, and, Custodian — using `index=aws` sourcetype `aws:cloudtrail`, grouped by `_time`, `key_id`. Outputs `count` each `90d`; alert when `rotations` < 1. Filter chain includes lookup `pci_key_rotation_policy.csv`. Purpose-built for 'Cryptographic Key Rotation and Custodian Acknowledgement Trail' in Compliance workflows.",
   "implementation": "(1) Populate `expected_days` per key from the cryptographic procedures. (2) Align `span` to rotation policy (annual vs quarterly). (3) Append manual HSM rotation logs via HEC with same `key_id`. (4) Archive quarterly attestation PDFs externally. Indexes required: `index=aws`, `index=itsm`, `index=sec`; Sourcetypes: `sourcetype=aws:cloudtrail`, `sourcetype=vault:audit`; Lookups: `pci_key_rotation_policy`, `pci_key_rotation_policy.csv`.",
   "visualization": "Line chart (rotations per bucket), table (keys under-rotated), single value (count of keys needing action).",
   "cimModels": [

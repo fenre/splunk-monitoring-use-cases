@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AppLocker Block Events' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_applocker_block_events` (UC-10.7.472), SOC dashboard panel \"Security Infra — Windows AppLocker Block Events\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.472 positive (Windows, AppLocker, Block, Events): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AppLocker Block Events'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.472 negative (Block Events): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Windows AppLocker Block Events'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`applocker`  EventCode IN (8007, 8004, 8022, 8025, 8029, 8040)\n  | spath input=UserData_Xml\n  | rename RuleAndFileData.* as *, TargetUser as user, Computer as dest\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest, PolicyName, RuleId,\n       user, TargetProcessId, FilePath,\n       FullFilePath, EventCode\n  | lookup local=t applockereventcodes EventCode OUTPUT Description\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `windows_applocker_block_events_filter`",
-  "description": "Monitors UC-10.7.472 — Windows, AppLocker, Block, Events — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows AppLocker Block Events' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

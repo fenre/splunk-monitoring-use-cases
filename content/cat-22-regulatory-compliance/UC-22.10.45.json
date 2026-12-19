@@ -9,8 +9,6 @@
     "Audit"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.45 positive (Individual, Notification, Letter, Generation, Mailing): ingest synthetic events into `index=privacy` sourcetype='hipaa:breach_notice' where `count` grouped by `incident_id`, `letter_status` satisfies `days_to_mail` > 60 for 'Individual Notification — Letter Generation & Mailing Evidence'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.45 negative (Mailing Evidence): ingest benign `privacy` / `hipaa:breach_notice` events where `incident_id`, `letter_status` stays below `days_to_mail` > 60, or exclude the test entity via `compliance_exception_register.csv`. Variant 1 confirms zero alert rows for 'Individual Notification — Letter Generation & Mailing Evidence'."
-  },
   "dataSources": "`index=privacy` `sourcetype=hipaa:breach_notice` (`incident_id`, `patient_token`, `letter_status`, `mail_tracking_id`, `mailed_dttm`)",
   "app": "HTTP Event Collector (HEC), Splunk Add-on for ServiceNow (Splunkbase 1928) if tickets drive mailhouse",
   "spl": "index=privacy sourcetype=\"hipaa:breach_notice\" earliest=-120d\n| eval mailed_epoch=strptime(mailed_dttm,\"%Y-%m-%d %H:%M:%S\")\n| eval breach_discovered=strptime(breach_discovered_dttm,\"%Y-%m-%d %H:%M:%S\")\n| eval days_to_mail=round((mailed_epoch-breach_discovered)/86400,1)\n| where letter_status!=\"Mailed\" OR days_to_mail>60 OR isnull(mail_tracking_id)\n| stats count by incident_id, letter_status\n| sort - count",
-  "description": "Detects Mailing Evidence activity in UC-22.10.45 ('Individual Notification — Letter Generation & Mailing Evidence') from `index=privacy` sourcetype `hipaa:breach_notice`. Rolls up `count` by `incident_id`, `letter_status` across `the scheduled window` and pages when `days_to_mail` > 60. Covers Individual, Notification, Letter, Generation, Mailing. Compliance operators treat UC-22.10.45 as the canonical signal.",
   "implementation": "(1) Integrate print vendor webhooks; (2) never index full SSN—use tokenized IDs; (3) legal sign-off field in same event. Indexes required: `index=privacy`; Sourcetypes: `sourcetype=hipaa:breach_notice`, `sourcetype=hipaa:breach_notice``.",
   "visualization": "Gantt-style timeline (discovered → mailed), Table (exceptions). Key fields: `breach_discovered`, `days_to_mail`, `incident_id`, `letter_status`, `mailed_epoch`.",
   "cimModels": [],

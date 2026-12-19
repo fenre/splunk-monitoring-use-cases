@@ -10,16 +10,9 @@
   ],
   "splunkPillar": "Security",
   "controlFamily": "privileged-session-recording",
-  "exclusions": "Covers the detection logic documented for 'BeyondTrust Privileged Session Recording and Playback Audit' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_beyondtrust_privileged_session_recording_and_pla` (UC-9.8.1), SOC dashboard panel \"IAM — BeyondTrust Privileged Session Recording and Playback Audit\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.8.1 positive (BeyondTrust, Privileged, Session, Recording, and): ingest synthetic events into `index=pam` sourcetype='beyondtrust:session' where `values` grouped by `user`, `target` satisfies -7d for 'BeyondTrust Privileged Session Recording and Playback Audit'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.8.1 negative (Playback Audit): ingest benign `pam` / `beyondtrust:session` events where `user`, `target` stays below -7d, or exclude the test entity via `iam_exception_register.csv`. Variant 15 confirms zero alert rows for 'BeyondTrust Privileged Session Recording and Playback Audit'."
-  },
   "dataSources": "`sourcetype=beyondtrust:session` Privileged Remote Access / PRA session start-stop events with recording identifiers Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for BeyondTrust (Password Safe / PRA) or vendor JSON mapped to `beyondtrust:session` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=pam sourcetype=\"beyondtrust:session\" earliest=-7d\n| eval rec=coalesce(recording_id, RecordingId, session_recording, \"\")\n| eval user=coalesce(user, UserName, admin_user, \"\")\n| eval target=coalesce(target_host, TargetHost, dest, \"\")\n| eval outcome=coalesce(session_status, outcome, \"\")\n| where isnull(rec) OR rec=\"\" OR match(lower(outcome), \"(?i)no.record|recording.failed|missing\")\n| stats count values(outcome) as status_samples by user target\n| sort -count",
-  "description": "Identifies UC-9.8.1 — BeyondTrust, Privileged, Session, Recording, and — using `index=pam` sourcetype `beyondtrust:session`, grouped by `user`, `target`. Outputs `values` each `the scheduled window`; alert when -7d. Primary focus: Playback Audit. Purpose-built for 'BeyondTrust Privileged Session Recording and Playback Audit' in IAM workflows.",
   "implementation": "(1) Confirm recording IDs populate for all PRA session types in scope. (2) Allow-list break-glass jump boxes via lookup if policy permits no recording. (3) Alert SecOps on missing recordings within 15 minutes of session end. (4) Correlate with storage quotas on recording servers.",
   "visualization": "Table (user, target, missing count), pie (sessions with vs without recording), timeline.",
   "cimModels": [],

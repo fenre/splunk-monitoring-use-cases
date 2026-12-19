@@ -8,8 +8,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the CCPA/CPRA programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with CCPA/CPRA control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "CCPA/CPRA",
@@ -25,14 +23,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.4.25 positive (CCPA, CPRA, Correction, Deletion, Verification): ingest synthetic events into `index=crm` sourcetype='crm:profile_update' where `count` grouped by `entity` satisfies `lag_h` > 24 for 'CCPA/CPRA — Correction/Deletion Verification — Search Index and Cache Purge Lag After Correction Request'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.4.25 negative (Correction Request): ingest benign `crm` / `crm:profile_update` events where `entity` stays below `lag_h` > 24, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'CCPA/CPRA — Correction/Deletion Verification — Search Index and Cache Purge Lag After Correction Request'."
-  },
   "dataSources": "`index=crm` `sourcetype=\"crm:profile_update\"` (consumer_id, corrected_field, corrected_ts); `index=search` `sourcetype=\"search:indexer_audit\"` (consumer_id, index_operation, _time)",
   "app": "Algolia/Elastic/OpenSearch audit logs, CRM HEC (Splunkbase)",
   "spl": "index=crm sourcetype=\"crm:profile_update\" corrected_field=\"mailing_address\" earliest=-30d\n| eval ct=strptime(corrected_ts,\"%Y-%m-%dT%H:%M:%SZ\")\n| join type=left consumer_id [\n    search index=search sourcetype=\"search:indexer_audit\" index_operation IN (\"UPSERT\",\"REINDEX_DOC\") earliest=-30d\n    | rename _time as index_time\n    | fields consumer_id, index_time\n  ]\n| eval lag_h=(index_time-ct)/3600\n| where lag_h>24 OR isnull(index_time)\n| table consumer_id, ct, index_time, lag_h",
-  "description": "Surfaces 'CCPA/CPRA — Correction/Deletion Verification — Search Index and Cache Purge Lag After Correction Request' (UC-22.4.25) using `index=crm` sourcetype `crm:profile_update` by aggregating `count` grouped by `entity` over `the scheduled window` and alerting when `lag_h` > 24. Keywords: CCPA, CPRA, Correction, Deletion, Verification. Focuses on Correction Request behaviour so compliance teams can triage UC-22.4.25 without ad-hoc log review.",
   "implementation": "(1) Align `consumer_id` to search document keys; (2) tune `24` hours to product SLA; (3) include CDN purge events in union if indexed separately; (4) customer support notified on breach; (5) quarterly control testing evidence. Indexes required: `index=crm`, `index=search`; Sourcetypes: `sourcetype=crm:profile_update`, `sourcetype=search:indexer_audit`.",
   "visualization": "Table (slow updates), Histogram (lag_h), Single value (count).",
   "cimModels": [],

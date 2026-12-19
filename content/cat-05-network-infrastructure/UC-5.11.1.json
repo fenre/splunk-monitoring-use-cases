@@ -9,16 +9,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Interface Utilization via gNMI Streaming Counters' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_interface_utilization_via_gnmi_streaming_counter` (UC-5.11.1), SOC dashboard panel \"Operations — Interface Utilization via gNMI Streaming Counters\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.11.1 positive (Interface, Utilization, via, gNMI, Streaming): ingest synthetic events into `index=gnmi_metrics` sourcetype='target_sourcetype' where `count` grouped by `host`, `name` satisfies `in_mbps` > 800, or `out_mbps` > 800 for 'Interface Utilization via gNMI Streaming Counters'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.11.1 negative (Streaming Counters): ingest benign `gnmi_metrics` / `target_sourcetype` events where `host`, `name` stays below `in_mbps` > 800, or `out_mbps` > 800, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'Interface Utilization via gNMI Streaming Counters'."
-  },
   "dataSources": "gNMI path: `/interfaces/interface/state/counters` (OpenConfig), Telegraf metric: `openconfig_interfaces` — sourcetype context: `telegraf:gnmi` / HEC to metrics index, or `telegraf:cisco_telemetry_mdt` on Cisco MDT; align with your TA props. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Telegraf (`inputs.gnmi` plugin) → Splunk HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| mstats rate_avg(\"openconfig_interfaces.in_octets\") AS in_bps, rate_avg(\"openconfig_interfaces.out_octets\") AS out_bps WHERE index=gnmi_metrics BY host, name span=1m\n| eval in_mbps=round(in_bps*8/1000000, 1), out_mbps=round(out_bps*8/1000000, 1)\n| where in_mbps > 800 OR out_mbps > 800\n| table _time, host, name, in_mbps, out_mbps\n| sort -in_mbps",
-  "description": "Detects UC-5.11.1 — Interface, Utilization, via, gNMI, Streaming — using `index=gnmi_metrics` sourcetype `configured sourcetype`, grouped by `host`, `name`. Outputs `count` each `1m`; alert when `in_mbps` > 800, or `out_mbps` > 800. Primary focus: Streaming Counters. Purpose-built for 'Interface Utilization via gNMI Streaming Counters' in Operations workflows.",
   "implementation": "Deploy Telegraf on a dedicated collector. Configure `inputs.gnmi` with device addresses (port 57400 for IOS XR, 6030 for Arista EOS, 32767 for Junos). Subscribe to `/interfaces/interface/state/counters` at `sample_interval = \"30s\"`. Output to Splunk HEC using `splunkmetric` format into a metrics index. Use `mstats` with `rate_avg()` to compute per-second rates from cumulative counters.",
   "visualization": "Line chart (Mbps in/out per interface), Heatmap (utilization % across fabric), Single value (peak utilization).",
   "cimModels": [

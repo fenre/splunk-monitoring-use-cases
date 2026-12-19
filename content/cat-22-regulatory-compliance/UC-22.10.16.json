@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.16 positive (Encryption, ePHI, Rest, TDE, BitLocker): ingest synthetic events into `index=database` sourcetype='sqlserver:tde_status' where `count` grouped by `instance_name`, `database_name`, `owner_team` satisfies -1d for 'Encryption of ePHI at Rest — TDE / BitLocker Status for Clinical Datastores'. Validate lookup `ephi_sql_instances.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.16 negative (Clinical Datastores): ingest benign `database` / `sqlserver:tde_status` events where `instance_name`, `database_name`, `owner_team` stays below -1d, or exclude the test entity via `compliance_exception_register.csv`. Variant 13 confirms zero alert rows for 'Encryption of ePHI at Rest — TDE / BitLocker Status for Clinical Datastores'."
-  },
   "dataSources": "`mssql:audit` or scripted input `sqlserver:tde_status`, `WinEventLog:Microsoft-Windows-BitLocker/Operational`",
   "app": "Splunk Add-on for Microsoft SQL Server (Splunkbase 2648), Splunk Add-on for Microsoft Windows (742)",
   "spl": "index=database sourcetype=\"sqlserver:tde_status\" earliest=-1d\n| eval encrypted=if(match(lower(encryption_state),\"encrypted|on\"),1,0)\n| lookup ephi_sql_instances.csv instance_name OUTPUT contains_phi, owner_team\n| where contains_phi=\"true\" AND encrypted=0\n| stats latest(_time) as last_check by instance_name, database_name, owner_team",
-  "description": "Detects UC-22.10.16 — Encryption, ePHI, Rest, TDE, BitLocker — using `index=database` sourcetype `sqlserver:tde_status`, grouped by `instance_name`, `database_name`, `owner_team`. Outputs `count` each `the scheduled window`; alert when -1d. Filter chain includes lookup `ephi_sql_instances.csv`. Purpose-built for 'Encryption of ePHI at Rest — TDE / BitLocker Status for Clinical Datastores' in Compliance workflows.",
   "implementation": "(1) Collect TDE via DB Connect scheduled statement against `sys.databases`; (2) ingest BitLocker compliance from SCCM/Intune if available; (3) track exceptions with approved risk acceptance IDs. Indexes required: `index=database`; Sourcetypes: `sourcetype=sqlserver:tde_status`; Lookups: `ephi_sql_instances`, `ephi_sql_instances.csv`.",
   "visualization": "Table (instance, DB, encryption state), Single value (non-compliant count). Key fields: `database_name`, `encrypted`, `instance_name`, `last_check`, `owner_team`.",
   "cimModels": [],

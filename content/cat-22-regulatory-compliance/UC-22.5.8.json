@@ -10,8 +10,6 @@
   ],
   "splunkPillar": "Security",
   "industry": "Financial Services",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the MiFID II programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with MiFID II control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "mifid-ii",
@@ -27,14 +25,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.5.8 positive (MiFID, Algorithmic, Trading, Strategy, Limits): ingest synthetic events into `index=trading` sourcetype='_json' where `breaches`, `strategies_affected` grouped by `event_type`, `kill_switch_actor` satisfies -30d for 'MiFID II Algorithmic Trading Strategy Limits and Kill-Switch Audit'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.5.8 negative (Switch Audit): ingest benign `trading` / `_json` events where `event_type`, `kill_switch_actor` stays below -30d, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'MiFID II Algorithmic Trading Strategy Limits and Kill-Switch Audit'."
-  },
   "dataSources": "`index=trading` `sourcetype=\"_json\"` `source=\"http:algo_controls\"` (strategy_id, event_type, notional_limit_usd, notional_observed_usd, kill_switch_actor, _time)",
   "app": "Splunk HTTP Event Collector (core platform) (Splunkbase)",
   "spl": "index=trading sourcetype=\"_json\" source=\"http:algo_controls\" earliest=-30d\n| where event_type IN (\"limit_breach\",\"kill_switch_activated\",\"kill_switch_reset\",\"parameter_change\")\n| eval breach=if(event_type=\"limit_breach\" OR (isnotnull(notional_observed_usd) AND notional_observed_usd>notional_limit_usd), 1, 0)\n| stats count as events, sum(breach) as breaches, dc(strategy_id) as strategies_affected by event_type, kill_switch_actor\n| sort - breaches",
-  "description": "Monitors UC-22.5.8 — MiFID, Algorithmic, Trading, Strategy, Limits — using `index=trading` sourcetype `_json`, grouped by `event_type`, `kill_switch_actor`. Outputs `breaches`, `strategies_affected` each `the scheduled window`; alert when -30d. Primary focus: Switch Audit. Purpose-built for 'MiFID II Algorithmic Trading Strategy Limits and Kill-Switch Audit' in Compliance workflows.",
   "implementation": "(1) Emit structured events from risk gateways when limits are approached, breached, or when kill switches fire; (2) require `kill_switch_actor` for manual actions; (3) correlate with market data halts optional; (4) retain immutable copy to WORM storage per policy; (5) quarterly tabletop review of top `strategies_affected`. Indexes required: `index=trading`; Sourcetypes: `sourcetype=_json`.",
   "visualization": "Timeline (events by strategy_id), Table (event_type totals), Bar chart (breaches by strategy).",
   "cimModels": [],

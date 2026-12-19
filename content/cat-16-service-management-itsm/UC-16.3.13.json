@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Service Request Item Fulfillment Cycle Time' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_service_request_item_fulfillment_cycle_time` (UC-16.3.13), SOC dashboard panel \"Operations — Service Request Item Fulfillment Cycle Time\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-16.3.13 positive (Service, Request, Item, Fulfillment, Cycle): ingest synthetic events into `index=itsm` sourcetype='snow:sc_req_item' where `med_hrs` grouped by `cat_item` satisfies `cycle_hrs` >= 0, or `cycle_hrs` < 720 for 'Service Request Item Fulfillment Cycle Time'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-16.3.13 negative (Cycle Time): ingest benign `itsm` / `snow:sc_req_item` events where `cat_item` stays below `cycle_hrs` >= 0, or `cycle_hrs` < 720, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Service Request Item Fulfillment Cycle Time'."
-  },
   "dataSources": "`index=itsm` `sourcetype=\"snow:sc_req_item\"` (`sys_created_on`, `closed_at`, `cat_item`, `state`) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk_TA_snow` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=itsm sourcetype=\"snow:sc_req_item\" earliest=-30d\n| where match(lower(state),\"(?i)closed|complete|fulfilled\")\n| eval cycle_hrs=round((closed_at-sys_created_on)/3600,2)\n| where cycle_hrs>=0 AND cycle_hrs<720\n| stats median(cycle_hrs) as med_hrs, perc90(cycle_hrs) as p90_hrs, count as fulfilled by cat_item\n| sort -p90_hrs\n| head 40",
-  "description": "Monitors 'Service Request Item Fulfillment Cycle Time' patterns (UC-16.3.13) sourced from `index=itsm` sourcetype `snow:sc_req_item`. Threshold bundle: `cycle_hrs` >= 0, or `cycle_hrs` < 720; aggregation grain: `cat_item`; metrics: `med_hrs`. Watch terms: Service, Request, Item, Fulfillment, Cycle.",
   "implementation": "(1) Map `closed_at`/`sys_updated_on` per your TA field extractions; (2) Filter cancelled rows via `close_code` if present; (3) Pair slow `cat_item` values with fulfillment runbooks and automation backlog reviews.",
   "visualization": "Bar chart (p90 cycle hours by catalog item), Table (top slow items), Line chart (weekly median cycle time).",
   "cimModels": [],

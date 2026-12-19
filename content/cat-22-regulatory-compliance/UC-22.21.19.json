@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the EU AI Act programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with EU AI Act control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "eu-ai-act",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.21.19 positive (Marking, Evidence, Test, Report, Coverage): ingest synthetic events into `index=plm` sourcetype='plm:sku' where `ok` grouped by `product_sku`, `]` satisfies -1d for 'CE Marking Evidence — Test Report Coverage (Art. 48)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.21.19 negative ((Art. 48)): ingest benign `plm` / `plm:sku` events where `product_sku`, `]` stays below -1d, or exclude the test entity via `compliance_exception_register.csv`. Variant 13 confirms zero alert rows for 'CE Marking Evidence — Test Report Coverage (Art. 48)'."
-  },
   "dataSources": "`index=product` `sourcetype=plm:sku` joined with `index=testlab` `sourcetype=lab:report`",
   "app": "Splunk DB Connect (2686), Splunk ITSI (1841) (Splunkbase)",
   "spl": "index=plm sourcetype=\"plm:sku\" earliest=-1d\n| fields product_sku, model_family, hw_rev\n| join type=left product_sku [\n    search index=testlab sourcetype=\"lab:report\" earliest=-400d\n    | stats latest(report_id) as test_report_id by product_sku\n  ]\n| eval covered=if(isnotnull(test_report_id),1,0)\n| stats sum(covered) as ok, count as total\n| eval coverage_pct=round(100*ok/total,2)",
-  "description": "Detects UC-22.21.19 — Marking, Evidence, Test, Report, Coverage — using `index=plm` sourcetype `plm:sku`, grouped by `product_sku`, `]`. Outputs `ok` each `the scheduled window`; alert when -1d. Primary focus: (Art. 48). Purpose-built for 'CE Marking Evidence — Test Report Coverage (Art. 48)' in Compliance workflows.",
   "implementation": "(1) Normalize SKU keys; (2) nightly DB Connect sync; (3) alert coverage_pct < 100 for EU SKUs; (4) map to notified body references outside Splunk. Indexes required: `index=plm`, `index=product`, `index=testlab`; Sourcetypes: `sourcetype=lab:report`, `sourcetype=lab:report``, `sourcetype=plm:sku`, `sourcetype=plm:sku``.",
   "visualization": "Single value (coverage_pct), Table (uncovered SKU), Pie chart (covered vs not)",
   "cimModels": [],

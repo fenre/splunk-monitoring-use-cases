@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Crowdstrike Privilege Escalation For Non-Admin User' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_crowdstrike_privilege_escalation_for_non_admin_u` (UC-10.7.280), SOC dashboard panel \"Security Infra — Crowdstrike Privilege Escalation For Non-Admin User\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.280 positive (Crowdstrike, Privilege, Escalation, For, Non): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Crowdstrike Privilege Escalation For Non-Admin User'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.280 negative (Admin User): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Crowdstrike Privilege Escalation For Non-Admin User'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`crowdstrike_stream` tag=alert\n  | rename event.EndpointIp as src_ip, event.EndpointName as src_host, event.UserName as user, event.IncidentDescription as description, event.IncidentType as type, event.NumbersOfAlerts as count_alerts, event.SeverityName as severity\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY src_ip, src_host, user,\n       description, type, count_alerts,\n       severity\n  | where LIKE(type,\"%Privilege escalation%\") AND NOT LIKE(user, \"%adm%\") AND NOT LIKE(user, \"%svc%\") AND NOT LIKE(user, \"%admin%\")\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `crowdstrike_privilege_escalation_for_non_admin_user_filter`",
-  "description": "Surfaces UC-10.7.280 — Crowdstrike, Privilege, Escalation, For, Non — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Crowdstrike Privilege Escalation For Non-Admin User' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

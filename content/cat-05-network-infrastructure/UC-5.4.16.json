@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'WiFi Channel Utilization and Interference Detection (Meraki MR)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_wifi_channel_utilization_and_interference_detect` (UC-5.4.16), SOC dashboard panel \"Operations — WiFi Channel Utilization and Interference Detection (Meraki MR)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.4.16 positive (WiFi, Channel, Utilization, and, Interference): ingest synthetic events into `index=meraki` sourcetype='target_sourcetype' where `values` grouped by `deviceSerial`, `deviceName`, `band`, `networkName` satisfies -24h for 'WiFi Channel Utilization and Interference Detection (Meraki MR)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.4.16 negative ((Meraki MR)): ingest benign `meraki` / `target_sourcetype` events where `deviceSerial`, `deviceName`, `band`, `networkName` stays below -24h, or exclude the test entity via `ops_exception_register.csv`. Variant 1 confirms zero alert rows for 'WiFi Channel Utilization and Interference Detection (Meraki MR)'."
-  },
   "dataSources": "Splunk_TA_cisco_meraki (Splunkbase #5580): Webhook receiver (sourcetype=meraki:webhook) with alert profiles for 'high channel utilization', 'rogue AP detected', and 'radar detected (DFS)'. The polled Dashboard API does NOT return real-time per-channel utilization counters.",
   "app": "`Cisco Meraki Add-on for Splunk` (Splunkbase 5580)",
   "spl": "index=meraki sourcetype IN (\"meraki:webhook\",\"meraki:webhooklogs:api\")\n    (alertType=\"utilization\" OR alertTypeId=\"ap_radar_detected\"\n     OR alertType=\"rogue_ap_detected\" OR alertType=\"rf_spectrum\")\n    earliest=-24h\n| spath\n| eval channel = coalesce('alertData.channel', 'alertData.rf.channel')\n| eval band = coalesce('alertData.band', 'alertData.rf.band')\n| stats count as event_count, values(channel) as channels\n         by deviceSerial, deviceName, band, networkName\n| sort - event_count",
-  "description": "Monitors (Meraki MR) activity in UC-5.4.16 ('WiFi Channel Utilization and Interference Detection (Meraki MR)') from `index=meraki` sourcetype `configured sourcetype`. Rolls up `values` by `deviceSerial`, `deviceName`, `band`, `networkName` across `the scheduled window` and pages when -24h. Covers WiFi, Channel, Utilization, and, Interference. Operations operators treat UC-5.4.16 as the canonical signal.",
   "implementation": "1. Configure the HEC token and Webhook Logs (HEC) input in Splunk_TA_cisco_meraki. 2. In Meraki Dashboard enable the relevant wireless alert profiles. 3. Each event carries alertData.channel, alertData.band, and deviceSerial. 4. For continuous real-time RF spectrum analysis, supplement with a dedicated WiFi analyzer (Ekahau, NetSpot, AirMagnet) and forward its output to Splunk.",
   "visualization": "Stacked bar chart of channel utilization by band; channel heatmap over time; interference event timeline.",
   "cimModels": [],

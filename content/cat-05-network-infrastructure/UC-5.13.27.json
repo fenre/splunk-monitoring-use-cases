@@ -8,14 +8,9 @@
     "Anomaly"
   ],
   "splunkPillar": "Observability",
-  "controlTest": {
-    "positiveScenario": "UC-5.13.27 positive (Issue, Volume, Anomaly, Detection): ingest synthetic events into `index=catalyst` sourcetype='cisco:dnac:issue' where `issue_count`, `baseline`, `stdev_issues` grouped by `_time` satisfies `stdev_issues` > 0 for 'Issue Volume Anomaly Detection'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.13.27 negative (Anomaly Detection): ingest benign `catalyst` / `cisco:dnac:issue` events where `_time` stays below `stdev_issues` > 0, or exclude the test entity via `ops_exception_register.csv`. Variant 15 confirms zero alert rows for 'Issue Volume Anomaly Detection'."
-  },
   "dataSources": "`index=catalyst sourcetype=cisco:dnac:issue` from the `issue` modular input in `TA_cisco_catalyst` (Splunkbase 7538). Same data feed as UC-5.13.21. Requires **7–30 days of historical data** for the `eventstats` baseline to be meaningful. Uses `dc(issueId)` per time bucket for unique issue volume — not raw event count which inflates with poll frequency.",
   "app": "`TA_cisco_catalyst` ([Splunkbase 7538](https://splunkbase.splunk.com/app/7538)), Cisco Supported, 1.x+.",
   "spl": "index=catalyst sourcetype=\"cisco:dnac:issue\" status!=\"RESOLVED\"\n| bin _time span=4h\n| stats dc(issueId) as issue_count by _time\n| eventstats avg(issue_count) as baseline stdev(issue_count) as stdev_issues\n| where issue_count > (baseline + 2*stdev_issues) AND stdev_issues > 0\n| eval deviation=round((issue_count-baseline)/stdev_issues,1)\n| sort -deviation",
-  "description": "Detects UC-5.13.27 — Issue, Volume, Anomaly, Detection — using `index=catalyst` sourcetype `cisco:dnac:issue`, grouped by `_time`. Outputs `issue_count`, `baseline`, `stdev_issues` each `4h`; alert when `stdev_issues` > 0. Primary focus: Anomaly Detection. Purpose-built for 'Issue Volume Anomaly Detection' in Operations workflows.",
   "implementation": "Same `issue` input as UC-5.13.21. Schedule as twice-daily report (not real-time alert — the baseline shifts with each search window). Use 14-day lookback for stable baselines. Focus on upward anomalies (`issue_count > baseline + 2σ`) — unlike health scores, higher issue counts are always bad.",
   "visualization": "(1) Table: anomalous time buckets with issue_count, baseline, deviation — sorted by deviation descending. (2) Line chart: issue_count over the search window with shaded band for baseline ± 2σ. Points above the upper band are anomalies. (3) Single value: count of anomalous time periods in the last 7 days. (4) Drilldown: click an anomalous bucket → filter UC-5.13.21 to that time range to see which specific issues caused the spike.",
   "cimModels": [],

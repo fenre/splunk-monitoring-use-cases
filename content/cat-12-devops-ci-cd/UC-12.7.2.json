@@ -9,17 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Argo CD Notification Service Delivery Failure Rate' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_argo_cd_notification_service_delivery_failure_ra` (UC-12.7.2), SOC dashboard panel \"Operations — Argo CD Notification Service Delivery Failure Rate\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-12.7.2 positive (Argo, Notification, Service, Delivery, Failure): ingest synthetic events into `index=devops` sourcetype='argocd:server' where `failures` grouped by `_time`, `destination_service`, `trigger` satisfies `fail_rate` > 5, or `attempts` >= 10 for 'Argo CD Notification Service Delivery Failure Rate'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-12.7.2 negative (Failure Rate): ingest benign `devops` / `argocd:server` events where `_time`, `destination_service`, `trigger` stays below `fail_rate` > 5, or `attempts` >= 10, or exclude the test entity via `ops_exception_register.csv`. Variant 6 confirms zero alert rows for 'Argo CD Notification Service Delivery Failure Rate'."
-  },
   "dataSources": "`index=devops` `sourcetype=argocd:server` lines from `argocd-notifications-controller` (delivery attempts, webhooks, Slack/email errors) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for Argo CD, HEC from notifications controller stdout — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=devops sourcetype=\"argocd:server\" (component=notifications OR logger=\"*notifications*\")\n| eval failed=if(match(_raw,\"(?i)failed to send|delivery failed|non-ok status|error sending|retry exhausted\"),1,0)\n| bin _time span=15m\n| stats count as attempts, sum(failed) as failures by _time, destination_service, trigger\n| eval fail_rate=round(100*failures/nullif(attempts,0),2)\n| where fail_rate > 5 AND attempts >= 10\n| sort -fail_rate",
-  "description": "Surfaces Failure Rate anomalies for UC-12.7.2 with window `15m` on `index=devops` sourcetype `argocd:server`. Combines `failures` by `_time`, `destination_service`, `trigger` and compares against `fail_rate` > 5, or `attempts` >= 10. Mapped to keywords Argo, Notification, Service, Delivery, Failure for dashboard routing.",
-  "value": "Alerting on Argo, Notification, Service, Delivery, Failure through UC-12.7.2 reduces operational risk and delayed incident response by surfacing `failures` early.",
   "implementation": "Ship notifications controller logs with component tags to Splunk. Extract destination_service (slack, teams, webhook URL host) and trigger (on-sync-failed, on-health-degraded). Tune thresholds per integration; exclude planned maintenance windows using a lookup.",
   "visualization": "Line chart (fail_rate over time by destination), stacked bar (attempts vs failures), table of sample error messages.",
   "cimModels": [],

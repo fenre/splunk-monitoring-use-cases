@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Standard Change Volume and Mix Guardrail' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_standard_change_volume_and_mix_guardrail` (UC-16.4.12), SOC dashboard panel \"Operations — Standard Change Volume and Mix Guardrail\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-16.4.12 positive (Standard, Change, Volume, and, Mix): ingest synthetic events into `index=itsm` sourcetype='snow:change_request' where `std_total`, `med_mix` grouped by `_time`, `assignment_group` satisfies `chg_total` >= 10 for 'Standard Change Volume and Mix Guardrail'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-16.4.12 negative (Mix Guardrail): ingest benign `itsm` / `snow:change_request` events where `_time`, `assignment_group` stays below `chg_total` >= 10, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Standard Change Volume and Mix Guardrail'."
-  },
   "dataSources": "`index=itsm` `sourcetype=\"snow:change_request\"` (`type`, `category`, `assignment_group`, `opened_at`) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk_TA_snow` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=itsm sourcetype=\"snow:change_request\" earliest=-90d\n| eval is_standard=if(match(lower(type),\"(?i)standard\"),1,0)\n| eval _time=coalesce(opened_at, sys_created_on, _time)\n| bin _time span=1w\n| stats count as chg_total, sum(is_standard) as std_total by _time, assignment_group\n| eval std_mix_pct=round(100*std_total/nullif(chg_total,0),1)\n| eventstats median(std_mix_pct) as med_mix by assignment_group\n| where std_mix_pct > med_mix*1.4 AND chg_total>=10\n| sort -std_mix_pct",
-  "description": "Monitors 'Standard Change Volume and Mix Guardrail' patterns (UC-16.4.12) sourced from `index=itsm` sourcetype `snow:change_request`. Threshold bundle: `chg_total` >= 10; aggregation grain: `_time`, `assignment_group`; metrics: `std_total`, `med_mix`. Watch terms: Standard, Change, Volume, and, Mix.",
   "implementation": "(1) Align `type` values with your change models; (2) Tune the 1.4 multiplier to your risk appetite; (3) Pair with UC-16.4.5 emergency trends to distinguish healthy pre-approval uptake from policy drift.",
   "visualization": "Line chart (standard % by week), Table (groups exceeding mix guardrail), Stacked bar (change type mix).",
   "cimModels": [],

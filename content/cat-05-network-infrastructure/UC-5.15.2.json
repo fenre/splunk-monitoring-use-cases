@@ -9,16 +9,9 @@
     "Availability"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'Infoblox DHCP Scope Utilization Trending Toward Exhaustion (Infoblox)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_infoblox_dhcp_scope_utilization_trending_toward_` (UC-5.15.2), SOC dashboard panel \"Operations — Infoblox DHCP Scope Utilization Trending Toward Exhaustion (Infoblox)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.15.2 positive (Infoblox, DHCP, Scope, Utilization, Trending): ingest synthetic events into `index=dhcp` sourcetype='infoblox:dhcp' where `active_leases` grouped by `scope_id`, `host` satisfies `pool_size` > 0, `util_pct` >= 85, or `active_leases` >= 500 for 'Infoblox DHCP Scope Utilization Trending Toward Exhaustion (Infoblox)'. Validate lookup `infoblox_scopes.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.15.2 negative (Exhaustion (Infoblox)): ingest benign `dhcp` / `infoblox:dhcp` events where `scope_id`, `host` stays below `pool_size` > 0, `util_pct` >= 85, or `active_leases` >= 500, or exclude the test entity via `ops_exception_register.csv`. Variant 10 confirms zero alert rows for 'Infoblox DHCP Scope Utilization Trending Toward Exhaustion (Infoblox)'."
-  },
   "dataSources": "`sourcetype=infoblox:dhcp` DHCPACK/lease events; scope metadata from Grid or lookup `infoblox_scopes.csv` with columns scope_name, network_cidr, total_leases",
   "app": "Splunk Add-on for Infoblox (`Splunk_TA_infoblox`, Splunkbase 2934)",
   "spl": "index=dhcp sourcetype=\"infoblox:dhcp\" earliest=-7d@d latest=now\n| where match(_raw,\"(?i)DHCPACK|lease.*granted\")\n| rex field=_raw \"(?i)scope[\\s:=]+(?<scope_id>[^,\\s]+)\"\n| stats dc(mac) as active_leases by scope_id, host\n| lookup infoblox_scopes.csv scope_id OUTPUT pool_size network\n| eval util_pct=if(isnotnull(pool_size) AND pool_size>0, round(100*active_leases/pool_size,1), null())\n| where util_pct>=85 OR active_leases>=500\n| sort - util_pct",
-  "description": "Surfaces UC-5.15.2 — Infoblox, DHCP, Scope, Utilization, Trending — using `index=dhcp` sourcetype `infoblox:dhcp`, grouped by `scope_id`, `host`. Outputs `active_leases` each `the scheduled window`; alert when `pool_size` > 0, `util_pct` >= 85, or `active_leases` >= 500. Filter chain includes lookup `infoblox_scopes.csv`. Purpose-built for 'Infoblox DHCP Scope Utilization Trending Toward Exhaustion (Infoblox)' in Operations workflows.",
   "implementation": "Ensure DHCP service logs include scope/network identifiers. Build a daily summary of distinct active leases per scope; join scope size from a CMDB-exported lookup. Alert when trailing-seven-day max utilization exceeds 85% or week-over-week growth exceeds 20%.",
   "visualization": "Timechart (utilization % per scope), single-value (worst scope), table (scope, leases in use, free, trend).",
   "cimModels": [

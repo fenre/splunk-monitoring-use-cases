@@ -8,8 +8,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -25,14 +23,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.83 positive (Security, Awareness, Training, Completion, for): ingest synthetic events into `index=hr` sourcetype='knowbe4:training' where `done` grouped by `user` satisfies `assigned` > 0, or `pct` < 100 for 'Security Awareness Training Completion for Personnel with CDE Access'. Validate lookup `pci_cde_users.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.83 negative (CDE Access): ingest benign `hr` / `knowbe4:training` events where `user` stays below `assigned` > 0, or `pct` < 100, or exclude the test entity via `compliance_exception_register.csv`. Variant 12 confirms zero alert rows for 'Security Awareness Training Completion for Personnel with CDE Access'."
-  },
   "dataSources": "`index=hr` `sourcetype=\"knowbe4:training\"` — `user`, `course`, `completed_date`, `status`",
   "app": "LMS HEC `sourcetype=\"knowbe4:training\"` or Workday `workday:learning` (Splunkbase)",
   "spl": "index=hr sourcetype=\"knowbe4:training\" earliest=-400d\n| lookup pci_cde_users.csv email AS user OUTPUT has_cde_access\n| where has_cde_access=\"true\"\n| where match(course,\"(?i)PCI|security\\\\s*awareness|phishing)\")\n| eval completed=if(isnotnull(completed_date) OR match(status,\"(?i)completed\"),1,0)\n| stats sum(completed) as done, count as assigned by user\n| eval pct=if(assigned>0, round(100*done/assigned,2), null())\n| where pct<100\n| sort pct, user",
-  "description": "Identifies UC-22.11.83 — Security, Awareness, Training, Completion, for — using `index=hr` sourcetype `knowbe4:training`, grouped by `user`. Outputs `done` each `the scheduled window`; alert when `assigned` > 0, or `pct` < 100. Filter chain includes lookup `pci_cde_users.csv`. Purpose-built for 'Security Awareness Training Completion for Personnel with CDE Access' in Compliance workflows.",
   "implementation": "(1) Sync HR email with IAM quarterly. (2) Auto-remind via SOAR when `pct<100`. (3) Store annual completion CSV for PCI. (4) Exclude contractors with separate policy if applicable via lookup flag. Indexes required: `index=hr`; Sourcetypes: `sourcetype=knowbe4:training`.",
   "visualization": "Table (incomplete users), gauge (org completion %), bar (by department from lookup join).",
   "cimModels": [

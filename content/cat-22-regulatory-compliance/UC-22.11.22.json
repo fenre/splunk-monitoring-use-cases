@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.22 positive (TLS, 1.2, Minimum, Version, Violations): ingest synthetic events into `index=stream` sourcetype='stream:tls' where `count` grouped by `tls_ver`, `dest_ip`, `src_ip`, `server_name` satisfies -24h for 'TLS 1.2 Minimum Version Violations on Payment APIs'. Validate lookup `pci_payment_endpoints.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.22 negative (Payment APIs): ingest benign `stream` / `stream:tls` events where `tls_ver`, `dest_ip`, `src_ip`, `server_name` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'TLS 1.2 Minimum Version Violations on Payment APIs'."
-  },
   "dataSources": "`index=stream` `sourcetype=\"stream:tls\"`; `index=aws` `sourcetype=\"aws:elb:accesslogs\"` with `ssl_protocol`",
   "app": "Splunk Stream (1809), Splunk Add-on for AWS (1876) (Splunkbase)",
   "spl": "(index=stream sourcetype=\"stream:tls\" earliest=-24h)\n OR (index=aws sourcetype=\"aws:elb:accesslogs\" earliest=-24h)\n| eval tls_ver=coalesce(tls_version, ssl_protocol)\n| lookup pci_payment_endpoints.csv dest_ip OUTPUT in_scope\n| where in_scope=\"true\"\n| where tls_ver IN (\"TLSv1\",\"TLSv1.0\",\"TLSv1.1\",\"SSLv3\") OR match(tls_ver,\"(?i)^ssl\")\n| stats count by tls_ver, dest_ip, src_ip, server_name\n| sort - count",
-  "description": "Detects 'TLS 1.2 Minimum Version Violations on Payment APIs' (UC-22.11.22) using `index=stream` sourcetype `stream:tls` via lookup `pci_payment_endpoints.csv` by aggregating `count` grouped by `tls_ver`, `dest_ip`, `src_ip`, `server_name` over `the scheduled window` and alerting when -24h. Keywords: TLS, 1.2, Minimum, Version, Violations. Focuses on Payment APIs behaviour so compliance teams can triage UC-22.11.22 without ad-hoc log review.",
   "implementation": "(1) Normalize TLS version strings per data source. (2) Map `dest_ip` to payment VLANs. (3) Exclude lab subnets via lookup. (4) Feed to vulnerability management for ASV correlation. Indexes required: `index=aws`, `index=stream`; Sourcetypes: `sourcetype=aws:elb:accesslogs`, `sourcetype=stream:tls`.",
   "visualization": "Bar chart (by tls_ver), table (top client IPs), geomap optional.",
   "cimModels": [

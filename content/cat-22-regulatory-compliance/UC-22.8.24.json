@@ -9,8 +9,6 @@
     "Change"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.24 positive (SOC, CC8, Infrastructure, Code, Drift): ingest synthetic events into `index=cloud` sourcetype='aws:config_snapshot' where `count` grouped by `module_tag`, `resourceType`, `awsAccountId` satisfies -1d for 'SOC 2 CC8 — Infrastructure-as-Code Drift vs Approved Terraform Modules'. Validate lookup `approved_modules.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.24 negative (Terraform Modules): ingest benign `cloud` / `aws:config_snapshot` events where `module_tag`, `resourceType`, `awsAccountId` stays below -1d, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'SOC 2 CC8 — Infrastructure-as-Code Drift vs Approved Terraform Modules'."
-  },
   "dataSources": "`index=cloud` `sourcetype=\"aws:config_snapshot\"` (resourceId, resourceType, configuration, tags); `approved_modules.csv` (resourceType, required_tag_module, golden_hash)",
   "app": "Splunk Add-on for AWS (Splunkbase 1876), AWS Config events via EventBridge HEC",
   "spl": "index=cloud sourcetype=\"aws:config_snapshot\" resourceType=\"AWS::EC2::Instance\" earliest=-1d\n| spath path=configuration path=output\n| eval module_tag=mvindex('tags{}.value', mvfind('tags{}.key', \"TerraformModule\"))\n| lookup approved_modules.csv resourceType OUTPUT required_tag_module\n| where isnull(module_tag) OR module_tag!=required_tag_module\n| stats count by module_tag, resourceType, awsAccountId\n| sort - count",
-  "description": "Detects UC-22.8.24 — SOC, CC8, Infrastructure, Code, Drift — using `index=cloud` sourcetype `aws:config_snapshot`, grouped by `module_tag`, `resourceType`, `awsAccountId`. Outputs `count` each `the scheduled window`; alert when -1d. Filter chain includes lookup `approved_modules.csv`. Purpose-built for 'SOC 2 CC8 — Infrastructure-as-Code Drift vs Approved Terraform Modules' in Compliance workflows.",
   "implementation": "(1) Adjust `spath` to your Config JSON shape; (2) maintain golden baseline per account; (3) integrate with Terraform Cloud audit API for module version; (4) route to cloud governance; (5) document exceptions in change register only. Indexes required: `index=cloud`; Sourcetypes: `sourcetype=aws:config_snapshot`; Lookups: `approved_modules`, `approved_modules.csv`.",
   "visualization": "Table (drift), Bar by account, Single value (instances noncompliant). Key fields: `awsAccountId`, `module_tag`, `resourceType`.",
   "cimModels": [

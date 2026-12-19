@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Pure Storage protection group replication schedule adherence' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_pure_storage_protection_group_replication_schedu` (UC-6.1.73), SOC dashboard panel \"Operations — Pure Storage protection group replication schedule adherence\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-6.1.73 positive (Pure, Storage, protection, group, replication): ingest synthetic events into `index=storage` sourcetype='purestorage:array' where `count` grouped by `pg`, `array_name` satisfies `skew_sec` > 3600 for 'Pure Storage protection group replication schedule adherence'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.1.73 negative (schedule adherence): ingest benign `storage` / `purestorage:array` events where `pg`, `array_name` stays below `skew_sec` > 3600, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Pure Storage protection group replication schedule adherence'."
-  },
   "dataSources": "Protection group / pod replication metrics in `purestorage:array` or `purestorage:volume` with schedule timestamps Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Pure Storage Unified Add-on for Splunk (5513) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=storage (sourcetype=\"purestorage:array\" OR sourcetype=\"purestorage:volume\")\n| eval pg=coalesce(protection_group_name, pod_name, pg_name)\n| eval last_sync=coalesce(last_replicated_time, last_sync_epoch, last_snapshot_time)\n| eval skew_sec=_time-strptime(last_sync, \"%Y-%m-%dT%H:%M:%SZ\")\n| where isnotnull(pg) AND (isnull(last_sync) OR skew_sec > 3600)\n| stats latest(last_sync) as last_sync latest(skew_sec) as skew by pg, array_name\n| sort - skew",
-  "description": "Monitors 'Pure Storage protection group replication schedule adherence' patterns (UC-6.1.73) sourced from `index=storage` sourcetype `purestorage:array`. Threshold bundle: `skew_sec` > 3600; aggregation grain: `pg`, `array_name`; metrics: `count`. Watch terms: Pure, Storage, protection, group, replication.",
   "implementation": "Normalize ISO timestamps with `strptime` and timezone. Join expected `cron` schedule from a lookup for precise skew; start with simple 1-hour skew alert.",
   "visualization": "Timeline of skew, table (PG, last_sync, skew_sec).",
   "cimModels": [],

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Crowdstrike Admin With Duplicate Password' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_crowdstrike_admin_with_duplicate_password` (UC-10.7.276), SOC dashboard panel \"Security Infra — Crowdstrike Admin With Duplicate Password\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.276 positive (Crowdstrike, Admin, With, Duplicate, Password): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Crowdstrike Admin With Duplicate Password'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.276 negative (Duplicate Password): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Crowdstrike Admin With Duplicate Password'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`crowdstrike_identities` primaryDisplayName = \"*admin*\"\n  | rename riskFactors{}.severity as severity, riskFactors{}.type as risk_type, roles{}.type as role_type, accounts{}.domain as domain, accounts{}.dn as dn, accounts{}.samAccountName as user\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY domain dn primaryDisplayName\n       risk_type severity riskScore\n       riskScoreSeverity user role_type\n  | where risk_type = \"DUPLICATE_PASSWORD\"\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `crowdstrike_admin_with_duplicate_password_filter`",
-  "description": "Detects UC-10.7.276 — Crowdstrike, Admin, With, Duplicate, Password — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Crowdstrike Admin With Duplicate Password' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

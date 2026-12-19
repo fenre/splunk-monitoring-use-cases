@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'BeyondTrust Privileged Session Duration Beyond Policy Threshold' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_beyondtrust_privileged_session_duration_beyond_p` (UC-9.4.25), SOC dashboard panel \"IAM — BeyondTrust Privileged Session Duration Beyond Policy Threshold\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.4.25 positive (BeyondTrust, Privileged, Session, Duration, Beyond): ingest synthetic events into `index=pam` sourcetype='beyondtrust:session' where `max_min`, `avg_min` grouped by `user`, `target` satisfies `dur_min` > 120 for 'BeyondTrust Privileged Session Duration Beyond Policy Threshold'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.4.25 negative (Policy Threshold): ingest benign `pam` / `beyondtrust:session` events where `user`, `target` stays below `dur_min` > 120, or exclude the test entity via `iam_exception_register.csv`. Variant 3 confirms zero alert rows for 'BeyondTrust Privileged Session Duration Beyond Policy Threshold'."
-  },
   "dataSources": "`sourcetype=beyondtrust:session` with duration or start/end timestamps Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "BeyondTrust integrations feeding Splunk PAM index — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=pam sourcetype=\"beyondtrust:session\" earliest=-24h\n| eval dur_min=coalesce(duration_min, round(duration_sec/60,1), round((SessionDurationSeconds)/60,1))\n| eval user=coalesce(user, UserName, admin_user, \"\")\n| eval target=coalesce(target_host, TargetHost, dest, \"\")\n| where isnotnull(dur_min) AND dur_min>120\n| stats max(dur_min) as max_min avg(dur_min) as avg_min by user, target\n| sort -max_min",
-  "description": "Surfaces when Policy Threshold criteria fire for 'BeyondTrust Privileged Session Duration Beyond Policy Threshold' (UC-9.4.25) in `index=pam` sourcetype `beyondtrust:session`. Pipeline aggregates `max_min`, `avg_min` by `user`, `target` over `the scheduled window`. Alert logic enforces `dur_min` > 120. Title terms: BeyondTrust, Privileged, Session, Duration, Beyond. Eliminates manual hunting for UC-9.4.25 conditions.",
   "implementation": "Confirm which duration field your BeyondTrust parser provides; some feeds require computing `strptime` deltas between session start and end events. Set thresholds per asset class (120 minutes default). Join with change tickets for expected long maintenance.",
   "visualization": "Table (user × target × max duration), histogram of session lengths, timeline.",
   "cimModels": [],

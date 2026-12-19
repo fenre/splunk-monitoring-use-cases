@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Citrix Session Hijack Detection (Impossible Travel)' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_citrix_session_hijack_detection_impossible_trave` (UC-10.6.196), SOC dashboard panel \"Security Infra — Citrix Session Hijack Detection (Impossible Travel)\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.196 positive (Citrix, Session, Hijack, Detection, (Impossible): ingest synthetic events into `index=xd` sourcetype='citrix:broker:session' where `count` grouped by `user` satisfies -24h for 'Citrix Session Hijack Detection (Impossible Travel)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.196 negative ((Impossible Travel)): ingest benign `xd` / `citrix:broker:session` events where `user` stays below -24h, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Citrix Session Hijack Detection (Impossible Travel)'."
-  },
   "dataSources": "`index=xd` `sourcetype=\"citrix:broker:session\"` or `sourcetype=\"citrix:netscaler:aaalog\"` with `user`, `client_ip`, `session_id`, `geo_country` (from lookup), `logon_time` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Citrix broker and gateway logs, MaxMind or internal geo lookup in Splunk, optional Splunk User Behavior Analytics — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=xd (sourcetype=\"citrix:broker:session\" OR sourcetype=\"citrix:netscaler:aaalog\") earliest=-24h\n| iplocation client_ip\n| eval country=coalesce(Country, geo_country, \"unknown\")\n| sort 0 user, _time\n| streamstats window=2 global=f current=f first(_time) as prev_t first(client_ip) as prev_ip first(country) as prev_c by user\n| eval km_s=if(isnotnull(prev_t) and (_time-prev_t)<3600 and prev_c!=country and country!=\"unknown\" and prev_c!=\"unknown\",1,0)\n| where km_s=1\n| table _time, user, prev_ip, client_ip, prev_c, country",
-  "description": "Monitors UC-10.6.196 — Citrix, Session, Hijack, Detection, (Impossible — using `index=xd` sourcetype `citrix:broker:session`, grouped by `user`. Outputs `count` each `the scheduled window`; alert when -24h. Primary focus: (Impossible Travel). Purpose-built for 'Citrix Session Hijack Detection (Impossible Travel)' in Security Infra workflows.",
   "implementation": "Keep the geo lookup current. Use `streamstats` only as a starting point; refine with distance or travel-time models for fewer false positives from VPN exit changes. Pair with identity provider sign-in history. Auto-isolate high-value accounts. Document corporate VPN that shows a single country even when users are mobile.",
   "visualization": "Notable list: user, previous vs new country; map: client IP points; timeline: session events per user.",
   "cimModels": [

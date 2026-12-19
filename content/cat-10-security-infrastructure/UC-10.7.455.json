@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD Privileged Account SID History Addition' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_privileged_account_sid_history_additi` (UC-10.7.455), SOC dashboard panel \"Security Infra — Windows AD Privileged Account SID History Addition\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.455 positive (Windows, Privileged, Account, SID, History): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD Privileged Account SID History Addition'. Validate filter `normalized_risk_object IN (\"$src_user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.455 negative (History Addition): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'Windows AD Privileged Account SID History Addition'."
-  },
   "dataSources": "Windows Event Log Security 4742, Windows Event Log Security 4738 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security`\nEventCode IN (4742, 4738)\nNOT SidHistory IN (\"%%1793\", -)\n| rex field=SidHistory \"(^%{|^)(?P<SidHistory>.*?)(}$|$)\"\n| eval category=\"privileged\"\n| lookup local=t identity_lookup_expanded category, identity as SidHistory OUTPUT identity_tag as match\n| where isnotnull(match)\n| rename TargetSid as userSid\n| table _time action status host user userSid SidHistory Logon_ID src_user dest\n| `windows_ad_privileged_account_sid_history_addition_filter`",
-  "description": "Monitors risk tied to Windows, Privileged, Account, SID, History through UC-10.7.455 on datamodel `Risk.All_Risk`. Summarises `firstTime`, `lastTime` grouped by `normalized_risk_object` across `the scheduled window` before applying 168h lookback. Operators tune 'Windows AD Privileged Account SID History Addition' using UC-10.7.455 runbook steps.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4742, Windows Event Log Security 4738 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

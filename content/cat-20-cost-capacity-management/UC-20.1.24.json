@@ -9,16 +9,9 @@
     "Capacity"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Savings Plan Coverage of Eligible Compute Spend' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_savings_plan_coverage_of_eligible_compute_spend` (UC-20.1.24), SOC dashboard panel \"Operations — Savings Plan Coverage of Eligible Compute Spend\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.1.24 positive (Savings, Plan, Coverage, Eligible, Compute): ingest synthetic events into `index=cloud_billing` sourcetype='aws:billing:cur' where `sp_sum`, `elig_sum` grouped by `lineItem_UsageAccountId` satisfies `coverage_pct` < 60, or `elig_sum` > 500 for 'Savings Plan Coverage of Eligible Compute Spend'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.1.24 negative (Compute Spend): ingest benign `cloud_billing` / `aws:billing:cur` events where `lineItem_UsageAccountId` stays below `coverage_pct` < 60, or `elig_sum` > 500, or exclude the test entity via `ops_exception_register.csv`. Variant 10 confirms zero alert rows for 'Savings Plan Coverage of Eligible Compute Spend'."
-  },
   "dataSources": "`index=cloud_billing` `sourcetype=\"aws:billing:cur\"` Collected via Splunk Add-on for Amazon Web Services (Splunkbase 1876) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk Add-on for AWS`, CUR with `savingsPlan_*` fields — Splunk Add-on for Amazon Web Services (Splunkbase 1876)",
   "spl": "index=cloud_billing sourcetype=\"aws:billing:cur\" earliest=-30d\n| eval cost=tonumber(lineItem_UnblendedCost)\n| eval sp_covered=if(isnotnull(savingsPlan_SavingsPlanARN) AND savingsPlan_SavingsPlanARN!=\"\", cost, 0)\n| eval eligible=if(lineItem_ProductCode IN (\"AmazonEC2\",\"AmazonECS\",\"AWSLambda\") AND match(lineItem_UsageType,\"(BoxUsage|SpotUsage|Fargate)\"), cost, 0)\n| stats sum(sp_covered) as sp_sum sum(eligible) as elig_sum by lineItem_UsageAccountId\n| eval coverage_pct=round(100*sp_sum/nullif(elig_sum,0),1)\n| where coverage_pct<60 AND elig_sum>500\n| sort elig_sum",
-  "description": "Monitors UC-20.1.24 — Savings, Plan, Coverage, Eligible, Compute — using `index=cloud_billing` sourcetype `aws:billing:cur`, grouped by `lineItem_UsageAccountId`. Outputs `sp_sum`, `elig_sum` each `the scheduled window`; alert when `coverage_pct` < 60, or `elig_sum` > 500. Primary focus: Compute Spend. Purpose-built for 'Savings Plan Coverage of Eligible Compute Spend' in Operations workflows.",
   "implementation": "(1) Ensure CUR includes Savings Plan ARN fields. (2) Tune the `eligible` filter to your contract (exclude Marketplace line items). (3) Target accounts below 60% coverage for rightsizing plus incremental SP buys.",
   "visualization": "Gauge (fleet-wide coverage), Table (accounts under target), Bar chart (eligible on-demand still uncovered).",
   "cimModels": [],

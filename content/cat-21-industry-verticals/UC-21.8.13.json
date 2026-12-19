@@ -10,17 +10,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Telecommunications",
-  "exclusions": "Covers the detection logic documented for 'Asterisk Queue Log Abandon Rate and Service Level Breach' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_asterisk_queue_log_abandon_rate_and_service_leve` (UC-21.8.13), SOC dashboard panel \"Operations — Asterisk Queue Log Abandon Rate and Service Level Breach\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.8.13 positive (Asterisk, Queue, Log, Abandon, Rate): ingest synthetic events into `index=voip` sourcetype='asterisk:queue_log' where `enters`, `abandons`, `answers` grouped by `_time`, `host`, `q` satisfies `enters` > 30, `abandon_rate` > 15, or `sla_met` < 75 for 'Asterisk Queue Log Abandon Rate and Service Level Breach'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.8.13 negative (Level Breach): ingest benign `voip` / `asterisk:queue_log` events where `_time`, `host`, `q` stays below `enters` > 30, `abandon_rate` > 15, or `sla_met` < 75, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Asterisk Queue Log Abandon Rate and Service Level Breach'."
-  },
   "dataSources": "`index=voip` `sourcetype=scada:alarm`",
   "app": "Asterisk `queue_log` file monitoring via Universal Forwarder — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=voip sourcetype=asterisk:queue_log\n| eval q=coalesce(queue, qname)\n| eval is_abandon=if(event=\"ABANDON\",1,0), is_enter=if(event=\"ENTERQUEUE\",1,0), is_answer=if(event=\"CONNECT\",1,0)\n| bin _time span=1h\n| stats sum(is_enter) as enters, sum(is_abandon) as abandons, sum(is_answer) as answers by _time, host, q\n| eval abandon_rate=round(100*abandons/nullif(enters,0),2)\n| eval sla_met=round(100*answers/nullif(enters,0),2)\n| where enters>30 AND (abandon_rate>15 OR sla_met<75)",
-  "description": "Surfaces 'Asterisk Queue Log Abandon Rate and Service Level Breach' patterns (UC-21.8.13) sourced from `index=voip` sourcetype `asterisk:queue_log`. Threshold bundle: `enters` > 30, `abandon_rate` > 15, or `sla_met` < 75; aggregation grain: `_time`, `host`, `q`; metrics: `enters`, `abandons`, `answers`. Watch terms: Asterisk, Queue, Log, Abandon, Rate.",
-  "value": "Operations and risk leaders in Telecommunications use signals from Asterisk Queue Log Abandon Rate and Service Level Breach to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Monitor `/var/log/asterisk/queue_log` with correct line breaking (each line is one event). Extract `event`, `qname`/`queue`, and hold time fields if present on ABANDON. Tune thresholds: retail often tolerates higher abandons than emergency services. Join with workforce management schedules via lookup on `q`.",
   "visualization": "Line chart (abandon_rate, sla_met), Bar chart (worst queues), Heatmap (hour × queue).",
   "cimModels": [],

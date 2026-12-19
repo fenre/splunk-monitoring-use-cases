@@ -52,14 +52,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.46.1 positive (Mandatory, security, training, completion, SLA): ingest synthetic events into `index=lms` sourcetype='completion' where `last_completion` grouped by `employee_id` satisfies -365d for 'Mandatory security training — completion SLA by role'. Validate lookup `hr_roster.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.46.1 negative (by role): ingest benign `lms` / `completion` events where `employee_id` stays below -365d, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'Mandatory security training — completion SLA by role'."
-  },
   "dataSources": "See subcategory preamble. — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Enterprise / Splunk Cloud Platform (Splunkbase)",
   "spl": "| inputlookup hr_roster.csv\n| where status=\"active\"\n| join type=left employee_id [\n    search index=lms sourcetype=completion course_id=security_awareness earliest=-730d\n    | stats max(_time) as last_completion by employee_id\n  ]\n| eval days_since = if(isnotnull(last_completion), round((now()-last_completion)/86400, 0), null())\n| where isnull(last_completion) OR days_since > 365\n| eval overdue_reason = if(isnull(last_completion), \"never_completed\", \"stale_gt_365d\")\n| table employee_id role last_completion days_since overdue_reason\n| sort employee_id",
-  "description": "Identifies UC-22.46.1 for Mandatory, security, training, completion, SLA over `index=lms` sourcetype `completion` with thresholds -365d. Groups `last_completion` by `employee_id` each `the scheduled window`. Differentiated by lookup `hr_roster.csv`. Supports repeatable compliance triage for 'Mandatory security training — completion SLA by role'.",
   "implementation": "(1) Ingest LMS events; (2) refresh hr_roster.csv nightly; (3) run weekly; (4) on finding, auto-enrol via HR integration. Indexes required: `index=lms`; Sourcetypes: `sourcetype=completion`.",
   "visualization": "Bar chart of completion by department, table of overdue, single-value '% completion in cycle'. Key fields: `employee_id`, `last_completion`, `role`.",
   "cimModels": [],

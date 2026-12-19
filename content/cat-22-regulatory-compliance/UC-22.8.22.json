@@ -9,8 +9,6 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.22 positive (SOC, CC7, Operational, Anomaly, Detection): ingest synthetic events into `index=app` sourcetype='api:gateway' where `med_vol`, `sd_vol` grouped by `entity` satisfies `status` >= 500, or `sd_vol` > 0 for 'SOC 2 CC7 — Operational Anomaly Detection on Critical Batch and API SLOs'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.22 negative (API SLOs): ingest benign `app` / `api:gateway` events where `entity` stays below `status` >= 500, or `sd_vol` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 13 confirms zero alert rows for 'SOC 2 CC7 — Operational Anomaly Detection on Critical Batch and API SLOs'."
-  },
   "dataSources": "`index=app` `sourcetype=\"api:gateway\"` (service, status, latency_ms, _time); or `sourcetype=\"batch:summary\"` (job_name, duration_sec, records_out)",
   "app": "Splunk IT Service Intelligence (Splunkbase 1841) or MLTK",
   "spl": "index=app sourcetype=\"api:gateway\" service=\"payments_api\" earliest=-60d\n| timechart span=1h perc95(latency_ms) as p95_lat, sum(eval(if(status>=500,1,0))) as err, count as vol\n| eventstats median(vol) as med_vol, stdev(vol) as sd_vol\n| eval z=if(sd_vol>0, (vol-med_vol)/sd_vol, 0)\n| where abs(z)>4\n| table _time, vol, med_vol, z, p95_lat, err",
-  "description": "Monitors UC-22.8.22 — SOC, CC7, Operational, Anomaly, Detection — using `index=app` sourcetype `api:gateway`, grouped by `entity`. Outputs `med_vol`, `sd_vol` each `1h`; alert when `status` >= 500, or `sd_vol` > 0. Primary focus: API SLOs. Purpose-built for 'SOC 2 CC7 — Operational Anomaly Detection on Critical Batch and API SLOs' in Compliance workflows.",
   "implementation": "(1) Scope `service` to in-scope subsystems; (2) tune z-score window; (3) suppress known marketing events via lookup; (4) feed notable to on-call; (5) document model refresh cadence for auditors. Indexes required: `index=app`; Sourcetypes: `sourcetype=api:gateway`, `sourcetype=batch:summary`.",
   "visualization": "Line chart (vol with bands), Table (anomaly hours), Single value (count last 7d).",
   "cimModels": [

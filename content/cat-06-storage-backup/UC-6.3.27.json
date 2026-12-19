@@ -8,16 +8,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'TrueNAS Dataset Quota and Refquota Threshold Breach' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_truenas_dataset_quota_and_refquota_threshold_bre` (UC-6.3.27), SOC dashboard panel \"Operations — TrueNAS Dataset Quota and Refquota Threshold Breach\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-6.3.27 positive (TrueNAS, Dataset, Quota, and, Refquota): ingest synthetic events into `index=storage` sourcetype='truenas:dataset' where `count` grouped by `hostname`, `dataset_name` satisfies `quota` > 0, or `pct_used` > 90 for 'TrueNAS Dataset Quota and Refquota Threshold Breach'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.3.27 negative (Threshold Breach): ingest benign `storage` / `truenas:dataset` events where `hostname`, `dataset_name` stays below `quota` > 0, or `pct_used` > 90, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'TrueNAS Dataset Quota and Refquota Threshold Breach'."
-  },
   "dataSources": "TrueNAS REST `/api/v2.0/pool/dataset` snapshots indexed as `sourcetype=truenas:dataset` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Custom REST poller (API key) — pattern compatible with legacy FreeNAS/TrueNAS Splunk community apps — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=storage sourcetype=\"truenas:dataset\" earliest=-1h\n| eval used=coalesce(used_bytes, used.bytes, used)\n| eval quota=coalesce(quota_bytes, quota, refquota_bytes, refquota)\n| eval pct_used=if(quota>0, round(used/quota*100,2), null())\n| where isnotnull(pct_used) AND pct_used > 90\n| stats latest(pct_used) as pct_used latest(used) as used_b latest(quota) as quota_b by hostname dataset_name\n| sort - pct_used",
-  "description": "Detects UC-6.3.27 — TrueNAS, Dataset, Quota, and, Refquota — using `index=storage` sourcetype `truenas:dataset`, grouped by `hostname`, `dataset_name`. Outputs `count` each `the scheduled window`; alert when `quota` > 0, or `pct_used` > 90. Primary focus: Threshold Breach. Purpose-built for 'TrueNAS Dataset Quota and Refquota Threshold Breach' in Operations workflows.",
   "implementation": "Poll dataset inventory every 15 minutes. Flatten nested `used` objects from TrueNAS SCALE JSON. Treat `refquota` separately if you enforce it without a parent `quota`. Feed results to ITSM with owner mapping from a lookup keyed by `dataset_name`.",
   "visualization": "Bar chart (dataset vs %), table (dataset, used, quota), forecast line using `predict` on used bytes.",
   "cimModels": [

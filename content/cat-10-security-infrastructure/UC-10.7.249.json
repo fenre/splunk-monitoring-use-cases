@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Access LSASS Memory for Dump Creation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_access_lsass_memory_for_dump_creation` (UC-10.7.249), SOC dashboard panel \"Security Infra — Access LSASS Memory for Dump Creation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.249 positive (Access, LSASS, Memory, for, Dump): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Access LSASS Memory for Dump Creation'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.249 negative (Dump Creation): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Access LSASS Memory for Dump Creation'."
-  },
   "dataSources": "Sysmon EventID 10 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon` EventCode=10 TargetImage=*lsass.exe CallTrace=*dbgcore.dll* OR CallTrace=*dbghelp.dll*\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY CallTrace EventID GrantedAccess\n       Guid Opcode ProcessID\n       SecurityID SourceImage SourceProcessGUID\n       SourceProcessId TargetImage TargetProcessGUID\n       TargetProcessId UserID dest\n       granted_access parent_process_exec parent_process_guid\n       parent_process_id parent_process_name parent_process_path\n       process_exec process_guid process_id\n       process_name process_path signature\n       signature_id user_id vendor_product\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `access_lsass_memory_for_dump_creation_filter`",
-  "description": "Identifies Dump Creation activity in UC-10.7.249 ('Access LSASS Memory for Dump Creation') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Security Infra operators treat UC-10.7.249 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 10 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

@@ -10,17 +10,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Manufacturing",
-  "exclusions": "Covers the detection logic documented for 'Warehouse Pick-Pack-Ship Cycle Time' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_warehouse_pick_pack_ship_cycle_time` (UC-21.2.10), SOC dashboard panel \"Operations — Warehouse Pick-Pack-Ship Cycle Time\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.2.10 positive (Warehouse, Pick, Pack, Ship, Cycle): ingest synthetic events into `index=wms` sourcetype='wms:order' where `avg_cycle` grouped by `order_id` satisfies detection threshold for 'Warehouse Pick-Pack-Ship Cycle Time'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.2.10 negative (Cycle Time): ingest benign `wms` / `wms:order` events where `order_id` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 0 confirms zero alert rows for 'Warehouse Pick-Pack-Ship Cycle Time'."
-  },
   "dataSources": "`index=wms` `sourcetype=\"wms:order\"` (order_id, pick_start, pack_end, ship_confirm, sla_minutes) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Custom HEC (WMS) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=wms sourcetype=\"wms:order\"\n| eval pick_epoch=strptime(pick_start,\"%Y-%m-%d %H:%M:%S\"), ship_epoch=strptime(ship_confirm,\"%Y-%m-%d %H:%M:%S\")\n| eval cycle_min=(ship_epoch-pick_epoch)/60\n| where cycle_min > sla_minutes OR isnull(ship_confirm)\n| stats avg(cycle_min) as avg_cycle, perc95(cycle_min) as p95_cycle, count as breach_count by order_id\n| sort - breach_count\n| table order_id, avg_cycle, p95_cycle, sla_minutes, breach_count",
-  "description": "Alerts on 'Warehouse Pick-Pack-Ship Cycle Time' (UC-21.2.10) using `index=wms` sourcetype `wms:order` by aggregating `avg_cycle` grouped by `order_id` over `the scheduled window` and alerting when configured threshold. Keywords: Warehouse, Pick, Pack, Ship, Cycle. Focuses on Cycle Time behaviour so operations teams can triage UC-21.2.10 without ad-hoc log review.",
-  "value": "Operations and risk leaders in Manufacturing use signals from Warehouse Pick-Pack-Ship Cycle Time to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "WMS event stream to HEC with timestamps at pick, pack, and ship scan. Define SLA per customer tier in lookup. Real-time panel for operations; weekly review of p95 versus staffing model. **Domain context:** OTIF and carrier cutoffs (e.g. parcel pickup windows) drive SLA design—`sla_minutes` should reflect channel (retail vs e-commerce). **Splunk:** Validate `strptime` against actual WMS timestamp format and timezone; null `ship_confirm` rows indicate in-flight orders—exclude or bucket separately in KPIs.",
   "visualization": "Histogram (cycle time distribution), Line chart (p95 trend), Table (orders breaching SLA), Bar chart (breaches by dock).",
   "cimModels": [],

@@ -8,17 +8,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Budget Threshold Alerting' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_budget_threshold_alerting` (UC-20.1.5), SOC dashboard panel \"Operations — Budget Threshold Alerting\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.1.5 positive (Budget, Threshold, Alerting): ingest synthetic events into `index=cloud_billing` sourcetype='aws:billing:cur' where `mtd_spend` grouped by `lineItem_UsageAccountId` satisfies `budget_pct` >= 100, `budget_pct` >= 90, `budget_pct` >= 75, or `budget_pct` >= 50 for 'Budget Threshold Alerting'. Validate lookup `cloud_budgets`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.1.5 negative (Threshold Alerting): ingest benign `cloud_billing` / `aws:billing:cur` events where `lineItem_UsageAccountId` stays below `budget_pct` >= 100, `budget_pct` >= 90, `budget_pct` >= 75, or `budget_pct` >= 50, or exclude the test entity via `ops_exception_register.csv`. Variant 14 confirms zero alert rows for 'Budget Threshold Alerting'."
-  },
   "dataSources": "Billing data, budget definitions (lookup) Collected via Splunk Add-on for Amazon Web Services (Splunkbase 1876) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk Add-on for AWS`, cloud billing TAs — Splunk Add-on for Amazon Web Services (Splunkbase 1876)",
   "spl": "index=cloud_billing sourcetype=\"aws:billing:cur\"\n| eval cost=tonumber(lineItem_UnblendedCost)\n| stats sum(cost) as mtd_spend by lineItem_UsageAccountId\n| lookup cloud_budgets account_id as lineItem_UsageAccountId OUTPUT budget_amount, owner_email\n| eval budget_pct=round((mtd_spend/budget_amount)*100, 1)\n| eval status=case(budget_pct>=100, \"Exceeded\", budget_pct>=90, \"Critical\", budget_pct>=75, \"Warning\", budget_pct>=50, \"On Track\", 1==1, \"Under Budget\")\n| sort -budget_pct\n| table lineItem_UsageAccountId, owner_email, budget_amount, mtd_spend, budget_pct, status",
-  "description": "Monitors UC-20.1.5 — Budget, Threshold, Alerting — using `index=cloud_billing` sourcetype `aws:billing:cur`, grouped by `lineItem_UsageAccountId`. Outputs `mtd_spend` each `the scheduled window`; alert when `budget_pct` >= 100, `budget_pct` >= 90, `budget_pct` >= 75, or `budget_pct` >= 50. Filter chain includes lookup `cloud_budgets`. Purpose-built for 'Budget Threshold Alerting' in Operations workflows.",
-  "value": "Alerting on Budget, Threshold, Alerting through UC-20.1.5 reduces operational risk and delayed incident response by surfacing `mtd_spend` early.",
   "implementation": "Define budgets per account/team in a Splunk lookup table. Calculate MTD spend against budgets daily. Alert at 50%, 75%, 90%, and 100% thresholds. Include forecast-based alerts (projected to exceed budget). Escalate to management when budgets are exceeded.",
   "visualization": "Gauge (budget consumption), Table (budget status by account), Timechart (MTD spend vs budget line), Single value (accounts over budget).",
   "cimModels": [],

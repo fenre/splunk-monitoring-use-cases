@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'GSuite Email Suspicious Attachment' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_gsuite_email_suspicious_attachment` (UC-10.4.30), SOC dashboard panel \"Security Infra — GSuite Email Suspicious Attachment\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.30 positive (GSuite, Email, Suspicious, Attachment): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'GSuite Email Suspicious Attachment'. Validate filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.30 negative (Suspicious Attachment): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'GSuite Email Suspicious Attachment'."
-  },
   "dataSources": "G Suite Gmail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`gsuite_gmail` \"attachment{}.file_extension_type\" IN (\"pl\", \"py\", \"rb\", \"sh\", \"bat\", \"exe\", \"dll\", \"cpl\", \"com\", \"js\", \"vbs\", \"ps1\", \"reg\",\"swf\", \"cmd\", \"go\")\n  | eval phase=\"plan\"\n  | eval severity=\"medium\"\n  | stats count min(_time) as firstTime max(_time) as lastTime values(attachment{}.file_extension_type) as email_attachments, values(attachment{}.sha256) as attachment_sha256, values(payload_size) as payload_size\n    BY destination{}.service num_message_attachments subject\n       destination{}.address source.address phase\n       severity\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `gsuite_email_suspicious_attachment_filter`",
-  "description": "Alerts on UC-10.4.30 — GSuite, Email, Suspicious, Attachment — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Purpose-built for 'GSuite Email Suspicious Attachment' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to email address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires G Suite Gmail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [

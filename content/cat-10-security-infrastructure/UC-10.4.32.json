@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Gsuite Email With Known Abuse Web Service Link' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_gsuite_email_with_known_abuse_web_service_link` (UC-10.4.32), SOC dashboard panel \"Security Infra — Gsuite Email With Known Abuse Web Service Link\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.32 positive (Gsuite, Email, With, Known, Abuse): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Gsuite Email With Known Abuse Web Service Link'. Validate filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.32 negative (Service Link): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Gsuite Email With Known Abuse Web Service Link'."
-  },
   "dataSources": "G Suite Gmail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`gsuite_gmail` \"link_domain{}\" IN (\"*pastebin.com*\", \"*discord*\", \"*telegram*\",\"t.me\")\n  | rex field=source.from_header_address \"[^@]+@(?<source_domain>[^@]+)\"\n  | rex field=destination{}.address \"[^@]+@(?<dest_domain>[^@]+)\"\n  | where not source_domain=\"internal_test_email.com\" and dest_domain=\"internal_test_email.com\"\n  | eval phase=\"plan\"\n  | eval severity=\"low\"\n  | stats values(link_domain{}) as link_domains min(_time) as firstTime max(_time) as lastTime count\n    BY is_spam source.address source.from_header_address\n       subject destination{}.address phase\n       severity\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `gsuite_email_with_known_abuse_web_service_link_filter`",
-  "description": "Alerts on UC-10.4.32 — Gsuite, Email, With, Known, Abuse — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Purpose-built for 'Gsuite Email With Known Abuse Web Service Link' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to email address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires G Suite Gmail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [

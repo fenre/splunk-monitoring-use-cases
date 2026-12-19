@@ -9,16 +9,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'ActiveMQ JDBC Message Store Lock Contention and Slow Persistence' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_activemq_jdbc_message_store_lock_contention_and_` (UC-8.5.38), SOC dashboard panel \"Operations — ActiveMQ JDBC Message Store Lock Contention and Slow Persistence\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-8.5.38 positive (ActiveMQ, JDBC, Message, Store, Lock): ingest synthetic events into `index=messaging` sourcetype='activemq:log' where `values` grouped by `_time`, `host` satisfies `jdbc_faults` >= 5 for 'ActiveMQ JDBC Message Store Lock Contention and Slow Persistence'. Validate filter `(\"JdbcPersistenceAdapter\" OR \"JDBC\" OR \"SQLException\" OR \"Lo`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-8.5.38 negative (Slow Persistence): ingest benign `messaging` / `activemq:log` events where `_time`, `host` stays below `jdbc_faults` >= 5, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'ActiveMQ JDBC Message Store Lock Contention and Slow Persistence'."
-  },
   "dataSources": "`index=messaging` `sourcetype=activemq:log` JDBC persistence exceptions, `sourcetype=activemq:audit` optional JDBC adapter audit, database wait events correlated by `host`/`broker_name` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Universal Forwarder on `activemq.log`; enable `activemq:audit` if using audited JDBC adapters — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=messaging (sourcetype=\"activemq:log\" OR sourcetype=\"activemq:audit\") earliest=-24h\n| search (\"JdbcPersistenceAdapter\" OR \"JDBC\" OR \"SQLException\" OR \"Lock wait timeout\" OR \"deadlock\" OR \"could not insert\" OR \"could not update\" OR \"Communications link failure\")\n| rex field=_raw \"(?<sql_state>SQLSTATE\\s+\\w+)?\"\n| bucket _time span=5m\n| stats count as jdbc_faults values(sql_state) as states latest(_raw) as sample by _time, host\n| where jdbc_faults >= 5\n| sort -jdbc_faults",
-  "description": "Monitors UC-8.5.38 — ActiveMQ, JDBC, Message, Store, Lock — using `index=messaging` sourcetype `activemq:log`, grouped by `_time`, `host`. Outputs `values` each `5m`; alert when `jdbc_faults` >= 5. Filter chain includes filter `(\"JdbcPersistenceAdapter\" OR \"JDBC\" OR \"SQLException\" OR \"Lo`. Purpose-built for 'ActiveMQ JDBC Message Store Lock Contention and Slow Persistence' in Operations workflows.",
   "implementation": "Redact SQL parameters if logs include literals. Join to DB AWR or Splunk DB Connect slow-query index by timestamp + host. Separate Artemis vs Classic log formats if both exist.",
   "visualization": "Timeline of JDBC error counts, table (host, states), link-out to DBA dashboards.",
   "cimModels": [],

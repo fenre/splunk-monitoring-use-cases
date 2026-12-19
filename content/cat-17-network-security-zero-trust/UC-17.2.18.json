@@ -9,8 +9,6 @@
     "Availability"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Site-to-Site Tunnel Flapping' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_site_to_site_tunnel_flapping` (UC-17.2.18), SOC dashboard panel \"Network — Site-to-Site Tunnel Flapping\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "controlTest": {
     "positiveScenario": "UC-17.2.18 positive: ingest 12 alternating `%ASA-5-750006` / `%ASA-5-750007` messages for one `Remote:` peer within 24 hours into `index=vpn` sourcetype='cisco:asa'. Run the saved search and confirm one row for that peer with count above 10.",
     "negativeScenario": "UC-17.2.18 negative: ingest one 750006 and one 750007 message per peer, or exclude the test peer via `network_exception_register.csv`. Confirm zero rows."
@@ -18,7 +16,6 @@
   "dataSources": "Cisco ASA syslog `index=vpn sourcetype=cisco:asa` (Splunk Add-on for Cisco ASA, Splunkbase 1620). Tunnel state messages from the Cisco Secure Firewall ASA syslog reference: `%ASA-5-750006` (IKEv2 SA UP, `Local: <ip>:<port> Remote: <ip>:<port> Username: <user> SA UP. Reason: <reason>`), `%ASA-5-750007` (IKEv2 SA DOWN, same layout) and `%ASA-5-713050` (IPsec tunnel terminated, `Group = <group>, Username = <user>, IP = <peer> Connection terminated for peer <peer>. Reason: <reason>`). The peer address is taken from `Remote:` (750006/750007) or `IP =` (713050).",
   "app": "`Splunk_TA_cisco-asa`, `Splunk_TA_paloalto`, `TA-fortinet_fortigate`, `Splunk_TA_juniper` — Splunk Add-on for Cisco ASA (Splunkbase 1620)",
   "spl": "index=vpn sourcetype=\"cisco:asa\" (750006 OR 750007 OR 713050) earliest=-24h\n| rex \"(?:Remote:\\s*|IP = )(?<peer>[^:,\\s]+)\"\n| stats count by peer\n| where count>10\n| sort -count",
-  "description": "Alerts on UC-17.2.18 for Site, Site, Tunnel, Flapping over `index=vpn` sourcetype `cisco:asa` with thresholds `count` > 10. Groups `count` by `peer` each `the scheduled window`. Differentiated by filter `\"Tunnel is UP\" OR \"Tunnel is DOWN\" OR \"IPSEC.*DOWN\"`. Supports repeatable network triage for 'Site-to-Site Tunnel Flapping'.",
   "implementation": "Enable `logging class vpnc` at level 5 or higher on the ASA so 750006, 750007 and 713050 are sent. The search counts tunnel up and down messages per peer; alert when a peer exceeds the threshold in 24 hours.",
   "visualization": "Line chart (transitions over time), Table (worst peers), Single value (flapping peers).",
   "cimModels": [],

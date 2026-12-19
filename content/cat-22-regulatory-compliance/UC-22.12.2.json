@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOX ITGC programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOX ITGC control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "sox-itgc",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.12.2 positive (Privileged, access, review, completion, and): ingest synthetic events into `index=itsm` sourcetype='snow:sc_req_item' where `max_age` grouped by `assignment_group`, `opened_by` satisfies `age_days` > 45 for 'Privileged access review completion and aging for financial systems'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.12.2 negative (financial systems): ingest benign `itsm` / `snow:sc_req_item` events where `assignment_group`, `opened_by` stays below `age_days` > 45, or exclude the test entity via `compliance_exception_register.csv`. Variant 4 confirms zero alert rows for 'Privileged access review completion and aging for financial systems'."
-  },
   "dataSources": "`WinEventLog:Security`, Active Directory replication/audit, `snow:*`, SAP/Oracle audit, `mssql:audit`, PAM, backup jobs",
   "app": "Splunk Enterprise Security (263), Splunk Add-on for Microsoft Windows (742), Splunk Add-on for Microsoft Active Directory (3207), Splunk DB Connect (2686), Splunk Add-on for ServiceNow (1928), Splunk ITSI (1841), Splunk Common Information Model Add-on (1621). (Splunkbase)",
   "spl": "index=itsm sourcetype=snow:sc_req_item earliest=-120d (short_description=\"*access review*\" OR cat_item=\"*certification*\")\n| eval uc_tag=\"22.12.2\"\n| eval opened=strptime(opened_at,\"%Y-%m-%d %H:%M:%S\")\n| eval closed=if(isnotnull(closed_at),strptime(closed_at,\"%Y-%m-%d %H:%M:%S\"),null())\n| eval age_days=round((now()-opened)/86400,1)\n| where isnull(closed) AND age_days>45\n| stats max(age_days) as max_age, values(number) as tickets by assignment_group, opened_by\n| sort - max_age",
-  "description": "Detects risk tied to Privileged, access, review, completion, and through UC-22.12.2 on `index=itsm` sourcetype `snow:sc_req_item`. Summarises `max_age` grouped by `assignment_group`, `opened_by` across `the scheduled window` before applying `age_days` > 45. Operators tune 'Privileged access review completion and aging for financial systems' using UC-22.12.2 runbook steps.",
   "implementation": "(1) Confirm field extractions and CIM tags for the sourcetypes in scope; (2) Load or maintain the referenced lookups/KVStore collections with owner attestation dates; (3) Schedule the search at an interval aligned to the control’s materiality; (4) Route positive findings to the compliance ticketing queue with required evidence fields; (5) Retain scheduled search exports per records management and legal hold procedures. Indexes required: `index=itsm`.",
   "visualization": "Time chart, Table, Single value, Bar chart. Key fields: `age_days`, `assignment_group`, `closed`, `max_age`, `opened`, `opened_by`.",
   "cimModels": [

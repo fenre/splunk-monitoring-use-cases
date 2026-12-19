@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.27 positive (Integrity, Caboodle, Clarity, ETL, Job): ingest synthetic events into `index=etl` sourcetype='sqlserver:agent_job' where `ok_runs` grouped by `job_name`, `server_name` satisfies -48h for 'Integrity — Caboodle / Clarity ETL Job Failures & Partial Loads'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.27 negative (Partial Loads): ingest benign `etl` / `sqlserver:agent_job` events where `job_name`, `server_name` stays below -48h, or exclude the test entity via `compliance_exception_register.csv`. Variant 3 confirms zero alert rows for 'Integrity — Caboodle / Clarity ETL Job Failures & Partial Loads'."
-  },
   "dataSources": "`index=etl` `sourcetype=sqlserver:agent_job` or Informatica/SSIS logs, `index=epic` Caboodle job status HEC",
   "app": "Splunk DB Connect (2686), Splunk ITSI (1841) (Splunkbase)",
   "spl": "index=etl sourcetype=\"sqlserver:agent_job\" earliest=-48h (job_name=\"*CABOODLE*\" OR job_name=\"*CLARITY*\")\n| eval ok=if(match(lower(run_status),\"succeeded|success\"),1,0)\n| stats latest(run_status) as last_status latest(_time) as last_run sum(ok) as ok_runs count as runs by job_name, server_name\n| eval health=if(ok_runs=runs,\"OK\",\"DEGRADED\")\n| where health!=\"OK\"\n| sort last_run",
-  "description": "Surfaces when Partial Loads criteria fire for 'Integrity — Caboodle / Clarity ETL Job Failures & Partial Loads' (UC-22.10.27) in `index=etl` sourcetype `sqlserver:agent_job`. Pipeline aggregates `ok_runs` by `job_name`, `server_name` over `the scheduled window`. Alert logic enforces -48h. Title terms: Integrity, Caboodle, Clarity, ETL, Job. Eliminates manual hunting for UC-22.10.27 conditions.",
   "implementation": "(1) Map job names per environment; (2) create ITSI KPI for critical ETL health; (3) correlate with downstream dashboard freshness checks. Indexes required: `index=epic`, `index=etl`; Sourcetypes: `sourcetype=sqlserver:agent_job`, `sourcetype=sqlserver:agent_job``.",
   "visualization": "Single value (failed jobs), Table (job, server, status), Timeline (duration). Key fields: `health`, `job_name`, `last_run`, `last_status`, `ok`, `ok_runs`.",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.24 positive (Medical, Device, Integration, Unapproved, HL7): ingest synthetic events into `index=hl7` sourcetype='hl7:receive' where `patients` grouped by `sending_ip`, `sending_facility`, `sending_app` satisfies -7d for 'Medical Device Integration — Unapproved HL7 Feeds to EMPI'. Validate lookup `approved_hl7_senders.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.24 negative (to EMPI): ingest benign `hl7` / `hl7:receive` events where `sending_ip`, `sending_facility`, `sending_app` stays below -7d, or exclude the test entity via `compliance_exception_register.csv`. Variant 4 confirms zero alert rows for 'Medical Device Integration — Unapproved HL7 Feeds to EMPI'."
-  },
   "dataSources": "`index=hl7` `sourcetype=hl7:receive` (`MSH-4`, `MSH-3`, `sending_ip`), `lookup approved_hl7_senders.csv`",
   "app": "Splunk Add-on for Stream (1809) or `Splunk_TA_f5` / load balancer logs, Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=hl7 sourcetype=\"hl7:receive\" earliest=-7d\n| rex field=_raw \"^MSH\\\\|[^|]*\\\\|[^|]*\\\\|(?<sending_app>[^|]*)\\\\|(?<sending_facility>[^|]*)\"\n| stats earliest(_time) as first_seen latest(_time) as last_seen dc(PID) as patients by sending_ip, sending_facility, sending_app\n| lookup approved_hl7_senders.csv sending_ip sending_facility OUTPUT approved\n| where isnull(approved) OR approved=\"false\"\n| sort - patients",
-  "description": "Detects risk tied to Medical, Device, Integration, Unapproved, HL7 through UC-22.10.24 on `index=hl7` sourcetype `hl7:receive`. Summarises `patients` grouped by `sending_ip`, `sending_facility`, `sending_app` across `the scheduled window` before applying -7d. Operators tune 'Medical Device Integration — Unapproved HL7 Feeds to EMPI' using UC-22.10.24 runbook steps.",
   "implementation": "(1) Normalize HL7 with TA or `rex` consistently; (2) integrate Mirth/Interface engine connection table; (3) auto-ticket network security for rogue feeds. Indexes required: `index=hl7`; Sourcetypes: `sourcetype=hl7:receive`, `sourcetype=hl7:receive``; Lookups: `approved_hl7_senders`, `approved_hl7_senders.csv`.",
   "visualization": "Table (IP, facility, patients), Node graph (sender → engine).",
   "cimModels": [],

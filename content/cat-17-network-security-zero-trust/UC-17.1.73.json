@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'Cisco WLC + ISE Wireless Authentication Funnel — Association → Auth → DHCP → Posture' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_cisco_wlc_ise_wireless_authentication_funnel_ass` (UC-17.1.73), SOC dashboard panel \"Network — Cisco WLC + ISE Wireless Authentication Funnel — Association → Auth → DHCP → Posture\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "iso-27001",
@@ -38,15 +36,9 @@
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.73 positive (Cisco, WLC, ISE, Wireless, Authentication): ingest synthetic events into `index=network` sourcetype='cisco:ios' where `count` grouped by `phase` satisfies detection threshold for 'Cisco WLC + ISE Wireless Authentication Funnel — Association → Auth → DHCP → Posture'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.73 negative (→ Posture): ingest benign `network` / `cisco:ios` events where `phase` stays below detection threshold, or exclude the test entity via `network_exception_register.csv`. Variant 6 confirms zero alert rows for 'Cisco WLC + ISE Wireless Authentication Funnel — Association → Auth → DHCP → Posture'."
-  },
   "dataSources": "Combined: ISE syslog `index=nac sourcetype=cisco:ise:syslog` (codes 5200/5400 — auth pass/fail; 5417 — accounting; posture 80001-80003) + Cisco WLC syslog `index=network sourcetype=cisco:ios` (association events) + DHCP `index=network sourcetype=dhcp` lease events. Field common: `client_mac`, `ssid`, `ap_name`, `bssid`. Time-series correlation across the four phases. Collected via Splunk Add-on for Cisco Identity Services (Splunkbase 1915) into the index named in the SPL.",
   "app": "`Splunk Add-on for Cisco Identity Services` + `Splunk Add-on for Cisco Wireless`. — Splunk Add-on for Cisco Identity Services (Splunkbase 1915)",
   "spl": "index=network sourcetype=\"cisco:ios\" \"associated\" \n| eval phase=\"associated\"\n| append [search index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (5200, 5400) | eval phase=\"auth\"]\n| append [search index=network sourcetype=\"dhcp\" \"DHCPACK\" | eval phase=\"dhcp\"]\n| append [search index=nac sourcetype=\"cisco:ise:syslog\" MessageCode=80003 | eval phase=\"posture\"]\n| transaction client_mac maxspan=10m\n| stats count by phase\n| eval funnel_drop=phase",
-  "description": "Surfaces → Posture anomalies for UC-17.1.73 with window `10m` on `index=network` sourcetype `cisco:ios`. Combines `count` by `phase` and compares against configured threshold. Mapped to keywords Cisco, WLC, ISE, Wireless, Authentication for dashboard routing.",
-  "value": "Alerting on Cisco, WLC, ISE, Wireless, Authentication through UC-17.1.73 reduces unauthorized access, segmentation drift, and NAC policy failures by surfacing `activity` early.",
   "implementation": "Schedule every 30 min. Requires WLC and DHCP logs in Splunk.",
   "visualization": "Sankey diagram of funnel; per-SSID drop-off heatmap; per-AP phase failure breakdown.",
   "cimModels": [

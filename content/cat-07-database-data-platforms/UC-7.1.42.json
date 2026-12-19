@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'MySQL and MariaDB Temp Table Disk Spill Rate' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_mysql_and_mariadb_temp_table_disk_spill_rate` (UC-7.1.42), SOC dashboard panel \"Operations — MySQL and MariaDB Temp Table Disk Spill Rate\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.42 positive (MySQL, and, MariaDB, Temp, Table): ingest synthetic events into `index=database` sourcetype='mysql:status' where `tmp_disk_tables`, `tmp_tables` grouped by `instance` satisfies `Created_tmp_tables` > 0, `Created_tmp_disk_tables` > 100, or `disk_spill_ratio` > 0.05 for 'MySQL and MariaDB Temp Table Disk Spill Rate'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.42 negative (Spill Rate): ingest benign `database` / `mysql:status` events where `instance` stays below `Created_tmp_tables` > 0, `Created_tmp_disk_tables` > 100, or `disk_spill_ratio` > 0.05, or exclude the test entity via `ops_exception_register.csv`. Variant 2 confirms zero alert rows for 'MySQL and MariaDB Temp Table Disk Spill Rate'."
-  },
   "dataSources": "`SHOW GLOBAL STATUS` metrics `Created_tmp_disk_tables`, `Created_tmp_tables` (ingested from `mysql:status` or DB Connect export)",
   "app": "Splunk DB Connect (Splunkbase 2686), MySQL Enterprise Audit / status collectors",
   "spl": "index=database sourcetype=\"mysql:status\"\n| eval disk_spill_ratio=if(Created_tmp_tables>0, round(Created_tmp_disk_tables/Created_tmp_tables,4), null())\n| where Created_tmp_disk_tables > 100 OR disk_spill_ratio > 0.05\n| timechart span=1h sum(Created_tmp_disk_tables) as tmp_disk_tables, sum(Created_tmp_tables) as tmp_tables by instance",
-  "description": "Detects UC-7.1.42 for MySQL, and, MariaDB, Temp, Table over `index=database` sourcetype `mysql:status` with thresholds `Created_tmp_tables` > 0, `Created_tmp_disk_tables` > 100, or `disk_spill_ratio` > 0.05. Groups `tmp_disk_tables`, `tmp_tables` by `instance` each `1h`. Centered on Spill Rate indicators. Supports repeatable operations triage for 'MySQL and MariaDB Temp Table Disk Spill Rate'.",
   "implementation": "Poll global status on a fixed interval and emit both counters on the same event for ratio math. Tag instance (host:port). Alert on absolute spikes or when disk temp tables exceed a small fraction of all internal temp tables. Correlate with slow query log and explain plans.",
   "visualization": "Line chart (Created_tmp_disk_tables rate), Area chart (spill ratio), Table (top instances).",
   "cimModels": [],

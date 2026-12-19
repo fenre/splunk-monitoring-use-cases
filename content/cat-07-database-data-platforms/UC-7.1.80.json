@@ -9,16 +9,9 @@
     "Cost"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Snowflake Query Spill to Remote Storage Ratio' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_snowflake_query_spill_to_remote_storage_ratio` (UC-7.1.80), SOC dashboard panel \"Operations — Snowflake Query Spill to Remote Storage Ratio\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.80 positive (Snowflake, Query, Spill, Remote, Storage): ingest synthetic events into `index=datawarehouse` sourcetype='snowflake:query_history' where `total_remote`, `total_scanned` grouped by `USER_NAME`, `WAREHOUSE_NAME` satisfies `scanned` > 0, `remote_spill` > 1073741824, or `spill_ratio` > 5 for 'Snowflake Query Spill to Remote Storage Ratio'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.80 negative (Storage Ratio): ingest benign `datawarehouse` / `snowflake:query_history` events where `USER_NAME`, `WAREHOUSE_NAME` stays below `scanned` > 0, `remote_spill` > 1073741824, or `spill_ratio` > 5, or exclude the test entity via `ops_exception_register.csv`. Variant 4 confirms zero alert rows for 'Snowflake Query Spill to Remote Storage Ratio'."
-  },
   "dataSources": "`SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY` spill bytes fields on `snowflake:query_history`",
   "app": "Splunk Add-on for Snowflake (Splunkbase 5390)",
   "spl": "index=datawarehouse sourcetype=\"snowflake:query_history\"\n| eval remote_spill=tonumber(BYTES_SPILLED_TO_REMOTE_STORAGE)\n| eval local_spill=tonumber(BYTES_SPILLED_TO_LOCAL_STORAGE)\n| eval scanned=tonumber(BYTES_SCANNED)\n| eval spill_ratio=if(scanned>0, round((remote_spill+local_spill)/scanned*100,2), null())\n| where remote_spill > 1073741824 AND spill_ratio > 5\n| stats sum(remote_spill) as total_remote sum(scanned) as total_scanned values(QUERY_TEXT) as sample_sql by USER_NAME, WAREHOUSE_NAME\n| sort -total_remote",
-  "description": "Identifies risk tied to Snowflake, Query, Spill, Remote, Storage through UC-7.1.80 on `index=datawarehouse` sourcetype `snowflake:query_history`. Summarises `total_remote`, `total_scanned` grouped by `USER_NAME`, `WAREHOUSE_NAME` across `the scheduled window` before applying `scanned` > 0, `remote_spill` > 1073741824, or `spill_ratio` > 5. Operators tune 'Snowflake Query Spill to Remote Storage Ratio' using UC-7.1.80 runbook steps.",
   "implementation": "Verify spill columns exist in your Snowflake edition export. Null-safe `tonumber()` in SPL. Exclude ETL service accounts with known wide aggregates via lookup. Dashboard top 20 queries weekly; alert when any single execution exceeds 1GB remote spill and 5% ratio.",
   "visualization": "Bar chart (total_remote by user), Table (sample_sql truncated).",
   "cimModels": [],

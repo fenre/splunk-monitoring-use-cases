@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Grafana Loki Log Query Cardinality Explosion Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_grafana_loki_log_query_cardinality_explosion_det` (UC-13.6.15), SOC dashboard panel \"Operations — Grafana Loki Log Query Cardinality Explosion Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-13.6.15 positive (Grafana, Loki, Log, Query, Cardinality): ingest synthetic events into `index=observability` sourcetype='grafana:log' where `heavy_hits`, `med_streams` grouped by `_time`, `org_id` satisfies `heavy_hits` > 0, or `med_streams` > 5000 for 'Grafana Loki Log Query Cardinality Explosion Detection'. Validate filter `\"lines processed\" OR \"total entries\" OR \"post-filter\" OR \"ch`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-13.6.15 negative (Explosion Detection): ingest benign `observability` / `grafana:log` events where `_time`, `org_id` stays below `heavy_hits` > 0, or `med_streams` > 5000, or exclude the test entity via `ops_exception_register.csv`. Variant 1 confirms zero alert rows for 'Grafana Loki Log Query Cardinality Explosion Detection'."
-  },
   "dataSources": "`index=observability` `sourcetype=grafana:log` Loki querier `stats` lines, `component=loki` or `logger=tsdb.loki` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Grafana + Loki, metrics from `loki_discarded_samples_total` mirrored to Splunk optional — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=observability sourcetype=\"grafana:log\" loki\n| search \"lines processed\" OR \"total entries\" OR \"post-filter\" OR \"chunk fetch\"\n| eval heavy=if(match(lower(_raw),\"(?i)high cardinality|large query|max chunks|too many entries\"),1,0)\n| rex field=_raw \"(?i)streams[=:](?<streams>\\d+)\"\n| bin _time span=5m\n| stats sum(heavy) as heavy_hits, median(streams) as med_streams, count as log_lines by _time, org_id\n| where heavy_hits > 0 OR med_streams > 5000\n| sort -heavy_hits",
-  "description": "Identifies Explosion Detection activity in UC-13.6.15 ('Grafana Loki Log Query Cardinality Explosion Detection') from `index=observability` sourcetype `grafana:log`. Rolls up `heavy_hits`, `med_streams` by `_time`, `org_id` across `5m` and pages when `heavy_hits` > 0, or `med_streams` > 5000. Uses filter `\"lines processed\" OR \"total entries\" OR \"post-filter\" OR \"ch`. Operations operators treat UC-13.6.15 as the canonical signal.",
   "implementation": "Prefer shipping Loki `query_stats` JSON if available; map `streams`, `chunks_downloaded`, `queue_time_seconds`. Coach teams to use bounded time ranges and recording rules for high-fanout filters.",
   "visualization": "Timechart of heavy_hits, table of offending org_id, histogram of streams.",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the MiFID II programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with MiFID II control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "mifid-ii",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.5.19 positive (MiFID, Market, Abuse, Insider, List): ingest synthetic events into `index=corporate` sourcetype='deal:milestone' where `count` grouped by `user_id`, `ObjectId`, `]` satisfies -180d for 'MiFID II Market Abuse — Insider List Access Log Correlation Before Price-Sensitive Events'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.5.19 negative (Sensitive Events): ingest benign `corporate` / `deal:milestone` events where `user_id`, `ObjectId`, `]` stays below -180d, or exclude the test entity via `compliance_exception_register.csv`. Variant 1 confirms zero alert rows for 'MiFID II Market Abuse — Insider List Access Log Correlation Before Price-Sensitive Events'."
-  },
   "dataSources": "`index=o365` `sourcetype=\"o365:management:activity\"` (UserId, ObjectId, Operation); `index=corporate` `sourcetype=\"deal:insider_list\"` (project_id, user_id, added_date); `index=corporate` `sourcetype=\"deal:milestone\"` (project_id, milestone_type, milestone_date)",
   "app": "Splunk Add-on for Microsoft Cloud Services (Splunkbase 3110), DLP",
   "spl": "index=corporate sourcetype=\"deal:milestone\" milestone_type=\"earnings_release\" earliest=-180d\n| eval ms=strptime(milestone_date,\"%Y-%m-%d\")\n| join type=left project_id [\n    search index=o365 sourcetype=\"o365:management:activity\" Operation=\"FileDownloaded\" earliest=-180d\n    | rename UserId as user_id\n    | stats earliest(_time) as first_dl by user_id, ObjectId\n  ]\n| where first_dl<relative_time(ms,\"-14d@d\") AND first_dl>relative_time(ms,\"-60d@d\")\n| table project_id, milestone_date, user_id, first_dl",
-  "description": "Surfaces Sensitive Events activity in UC-22.5.19 ('MiFID II Market Abuse — Insider List Access Log Correlation Before Price-Sensitive Events') from `index=corporate` sourcetype `deal:milestone`. Rolls up `count` by `user_id`, `ObjectId`, `]` across `the scheduled window` and pages when -180d. Covers MiFID, Market, Abuse, Insider, List. Compliance operators treat UC-22.5.19 as the canonical signal.",
   "implementation": "(1) Heuristic only—human investigation required; (2) align ObjectId to deal dataroom IDs; (3) legal privilege workflow; (4) integrate insider list membership via `lookup`; (5) document SMF16 review cadence. Indexes required: `index=corporate`, `index=o365`; Sourcetypes: `sourcetype=deal:insider_list`, `sourcetype=deal:milestone`, `sourcetype=o365:management:activity`.",
   "visualization": "Table (correlations), Timeline, Single value (count). Key fields: `first_dl`, `milestone_date`, `ms`, `project_id`, `user_id`.",
   "cimModels": [],

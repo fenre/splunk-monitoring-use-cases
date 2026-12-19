@@ -10,16 +10,9 @@
   ],
   "splunkPillar": "Security",
   "industry": "Telecommunications",
-  "exclusions": "Covers the detection logic documented for 'Emergency Call (E911/E112) Tracking' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_emergency_call_e911_e112_tracking` (UC-11.3.33), SOC dashboard panel \"Operations — Emergency Call (E911/E112) Tracking\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-11.3.33 positive (Emergency, Call, (E911, E112), Tracking): ingest synthetic events into `index=target_index` sourcetype='cucm_cdr' where `avg_answer_sec`, `avg_duration_sec` grouped by `calledPartyNumber` satisfies detection threshold for 'Emergency Call (E911/E112) Tracking'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-11.3.33 negative ((E911/E112) Tracking): ingest benign `target_index` / `cucm_cdr` events where `calledPartyNumber` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 15 confirms zero alert rows for 'Emergency Call (E911/E112) Tracking'."
-  },
   "dataSources": "`sourcetype=cucm_cdr` or `sourcetype=stream:sip`",
   "app": "`TA for Cisco CDR Reporting and Analytics` (Splunkbase #4434), or `Splunk App for Stream` (Splunkbase #1809)",
   "spl": "sourcetype=\"cucm_cdr\"\n| where match(calledPartyNumber, \"^(911|933|112)$\")\n| eval answer_time=dateTimeConnect-dateTimeOrigination\n| eval completed=if(destCause_value==16, \"Yes\", \"No\")\n| stats count as total_calls, sum(eval(if(completed==\"Yes\", 1, 0))) as answered, avg(answer_time) as avg_answer_sec, avg(duration) as avg_duration_sec by calledPartyNumber\n| eval answer_rate=round(answered*100/total_calls, 1)\n| table calledPartyNumber, total_calls, answered, answer_rate, avg_answer_sec, avg_duration_sec",
-  "description": "Alerts on UC-11.3.33 — Emergency, Call, (E911, E112), Tracking — using `index=target_index` sourcetype `cucm_cdr`, grouped by `calledPartyNumber`. Outputs `avg_answer_sec`, `avg_duration_sec` each `the scheduled window`; alert when configured threshold. Primary focus: (E911/E112) Tracking. Purpose-built for 'Emergency Call (E911/E112) Tracking' in Operations workflows.",
   "implementation": "Ingest Cisco UCM CDR data using the TA for Cisco CDR Reporting and Analytics. Emergency numbers are identified by `calledPartyNumber` matching 911 (US), 933 (US test), or 112 (EU). The `destCause_value=16` indicates normal call clearing (answered and completed). Calculate answer rate as the percentage of calls that were connected. For SIP-based tracking via Stream, filter `sourcetype=\"stream:sip\"` where `callee_e164` matches emergency numbers and check `reply_code=200`. Create real-time alerts for ANY failed emergency call (non-16 cause value). Generate compliance reports monthly.",
   "visualization": "Single value (emergency call answer rate — target: 100%, red if <99%), Table (calledPartyNumber, total_calls, answered, answer_rate, avg_answer_sec), Timeline (emergency calls over 30 days), Bar chart (emergency calls by hour of day).",
   "cimModels": [],

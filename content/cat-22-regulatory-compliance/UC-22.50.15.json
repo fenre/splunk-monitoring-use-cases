@@ -29,14 +29,9 @@
       "smeCaveat": "Phase-C draft: SME review required before uplifting assurance from 'contributing' to 'partial' or 'full'. Confirm that the SPL captures the specific regulator expectation and that the telemetry exists in the deployment."
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.50.15 positive (SYSC, 4.1, organisational, requirements, role): ingest synthetic events into `index=iam` sourcetype='iam:grant' where `count` grouped by `role_id`, `]` satisfies -1d for 'SYSC 4.1 organisational requirements — role-population and responsibilities map'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.50.15 negative (responsibilities map): ingest benign `iam` / `iam:grant` events where `role_id`, `]` stays below -1d, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'SYSC 4.1 organisational requirements — role-population and responsibilities map'."
-  },
   "dataSources": "HR system, SMCR responsibilities map, IAM role assignments. — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Enterprise / Splunk Cloud Platform (Splunkbase)",
   "spl": "| inputlookup smcr_responsibilities_map.csv\n| join type=left role_id [ search index=iam earliest=-1d sourcetype=iam:grant | stats latest(principal_id) AS principal_id BY role_id ]\n| eval assignment_status=if(isnull(principal_id), \"vacant\", \"assigned\")\n| where assignment_status=\"vacant\" OR (last_review_date!=\"\" AND strptime(last_review_date, \"%Y-%m-%d\") < relative_time(now(), \"-180d\"))",
-  "description": "Detects 'SYSC 4.1 organisational requirements — role-population and responsibilities map' (UC-22.50.15) using `index=iam` sourcetype `iam:grant` by aggregating `count` grouped by `role_id`, `]` over `the scheduled window` and alerting when -1d. Keywords: SYSC, 4.1, organisational, requirements, role. Focuses on responsibilities map behaviour so compliance teams can triage UC-22.50.15 without ad-hoc log review.",
   "implementation": "(1) Publish smcr_responsibilities_map.csv with role_id, responsibility, last_review_date; (2) join IAM data; (3) schedule monthly. Indexes required: `index=iam`; Sourcetypes: `sourcetype=iam:grant`.",
   "visualization": "Table of flagged records for investigation; single-value KPI of coverage / compliance percentage; time chart of trend over the last 90 days; drill-down per responsible owner. Key fields: `]`, `assignment_status`, `principal_id`, `role_id`.",
   "cimModels": [

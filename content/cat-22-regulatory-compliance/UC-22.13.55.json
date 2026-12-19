@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the NERC CIP programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with NERC CIP control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "nerc-cip",
@@ -26,15 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.13.55 positive (TCA, Scan, Before, Connect, Compliance): ingest synthetic events into `index=network` sourcetype='cisco:ise:radius' where `count` grouped by `calling_station_id`, `]` satisfies -24h for 'TCA Scan-Before-Connect Compliance from NAC or Agent Logs'. Validate lookup `tca_device_registry.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.13.55 negative (Agent Logs): ingest benign `network` / `cisco:ise:radius` events where `calling_station_id`, `]` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 6 confirms zero alert rows for 'TCA Scan-Before-Connect Compliance from NAC or Agent Logs'."
-  },
   "dataSources": "`index=network` `sourcetype=cisco:ise:radius` or `sourcetype=pan:globalprotect` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=network sourcetype=cisco:ise:radius earliest=-24h Acct-Status-Type=Start\n| lookup tca_device_registry.csv calling_station_id OUTPUT asset_tag\n| where isnotnull(asset_tag)\n| join type=left calling_station_id [\n    search index=endpoint sourcetype=defender:scan earliest=-24h\n    | rename device_id as calling_station_id\n    | stats latest(scan_result) as scan by calling_station_id\n  ]\n| where scan!=\"clean\" OR isnull(scan)\n| table _time, calling_station_id, user, scan, asset_tag",
-  "description": "Identifies Agent Logs anomalies for UC-22.13.55 with window `the scheduled window` on `index=network` sourcetype `cisco:ise:radius`. Combines `count` by `calling_station_id`, `]` and compares against -24h. Mapped to keywords TCA, Scan, Before, Connect, Compliance for dashboard routing.",
-  "value": "Alerting on TCA, Scan, Before, Connect, Compliance through UC-22.13.55 reduces audit findings, regulatory gaps, and attestation delays by surfacing `activity` early.",
   "implementation": "(1) Align RADIUS calling-station IDs with endpoint inventory keys. (2) Tune for your NAC vendor sourcetype. (3) Block or quarantine integration outside Splunk. (4) Retain pass/fail for audits. Indexes required: `index=endpoint`, `index=network`; Lookups: `tca_device_registry`, `tca_device_registry.csv`.",
   "visualization": "Table (non-compliant TCA), Single value (count), Timeline. Key fields: `asset_tag`, `calling_station_id`, `scan`, `user`.",
   "cimModels": [],

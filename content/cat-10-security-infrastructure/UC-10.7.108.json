@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'AWS EC2 Snapshot Shared Externally' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_aws_ec2_snapshot_shared_externally` (UC-10.7.108), SOC dashboard panel \"Security Infra — AWS EC2 Snapshot Shared Externally\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.108 positive (AWS, EC2, Snapshot, Shared, Externally): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'AWS EC2 Snapshot Shared Externally'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.108 negative (Shared Externally): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'AWS EC2 Snapshot Shared Externally'."
-  },
   "dataSources": "AWS CloudTrail ModifySnapshotAttribute Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cloudtrail` eventName=ModifySnapshotAttribute\n  | rename requestParameters.createVolumePermission.add.items{}.userId as requested_account_id\n  | search requested_account_id != NULL\n  | eval match=if(requested_account_id==aws_account_id,\"Match\",\"No Match\")\n  | where match = \"No Match\"\n  | rename user_name as user\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY signature dest user\n       user_agent src vendor_account\n       vendor_region vendor_product requested_account_id\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `aws_ec2_snapshot_shared_externally_filter`",
-  "description": "Detects UC-10.7.108 — AWS, EC2, Snapshot, Shared, Externally — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'AWS EC2 Snapshot Shared Externally' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ModifySnapshotAttribute ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

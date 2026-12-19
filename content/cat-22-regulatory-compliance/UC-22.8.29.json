@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.29 positive (SOC, Confidential, Information, Disposal, and): ingest synthetic events into `index=compliance` sourcetype='disposal:cert' where `count` grouped by `entity` satisfies -365d for 'SOC 2 C1 — Confidential Information Disposal and Secure Destruction Evidence'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.29 negative (Destruction Evidence): ingest benign `compliance` / `disposal:cert` events where `entity` stays below -365d, or exclude the test entity via `compliance_exception_register.csv`. Variant 7 confirms zero alert rows for 'SOC 2 C1 — Confidential Information Disposal and Secure Destruction Evidence'."
-  },
   "dataSources": "`index=compliance` `sourcetype=\"disposal:cert\"` (asset_id, method, cert_number, destroyed_ts, witness); `index=endpoint` BitLocker or secure erase tool logs",
   "app": "Splunk DB Connect, vendor APIs (Iron Mountain, secure erase tools) via HEC (Splunkbase)",
   "spl": "index=compliance sourcetype=\"disposal:cert\" earliest=-365d\n| eval destroyed=strptime(destroyed_ts,\"%Y-%m-%dT%H:%M:%SZ\")\n| join type=left asset_id [\n    search index=cmdb sourcetype=\"cmdb:asset\" earliest=-400d\n    | fields asset_id, retired_date, classification\n    | eval retired=strptime(retired_date,\"%Y-%m-%d\")\n  ]\n| where retired>relative_time(destroyed,\"+30d@d\")\n| table asset_id, classification, retired, destroyed, cert_number",
-  "description": "Surfaces UC-22.8.29 — SOC, Confidential, Information, Disposal, and — using `index=compliance` sourcetype `disposal:cert`, grouped by `entity`. Outputs `count` each `the scheduled window`; alert when -365d. Primary focus: Destruction Evidence. Purpose-built for 'SOC 2 C1 — Confidential Information Disposal and Secure Destruction Evidence' in Compliance workflows.",
   "implementation": "(1) Flip logic per policy: flag retirements without cert within 30 days; (2) restrict `classification=confidential` scope; (3) integrate ITAD vendor feed; (4) legal hold exceptions via `legal_hold_assets.csv`; (5) annual sample for auditors with cert PDF links (out of band). Indexes required: `index=cmdb`, `index=compliance`, `index=endpoint`; Sourcetypes: `sourcetype=cmdb:asset`, `sourcetype=disposal:cert`.",
   "visualization": "Table (late disposal), Single value (assets past SLA), Bar by classification.",
   "cimModels": [],

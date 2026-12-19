@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Impossible Travel Detection (Okta)' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_impossible_travel_detection_okta` (UC-9.5.11), SOC dashboard panel \"IAM — Impossible Travel Detection (Okta)\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.5.11 positive (Impossible, Travel, Detection, (Okta)): ingest synthetic events into `index=okta` sourcetype='OktaIM2:log' where `count` grouped by `actor.alternateId` satisfies `delta_sec` > 0, or `delta_sec` < 3600 for 'Impossible Travel Detection (Okta)'. Validate eventType `user.authentication.sso`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.5.11 negative (Detection (Okta)): ingest benign `okta` / `OktaIM2:log` events where `actor.alternateId` stays below `delta_sec` > 0, or `delta_sec` < 3600, or exclude the test entity via `iam_exception_register.csv`. Variant 10 confirms zero alert rows for 'Impossible Travel Detection (Okta)'."
-  },
   "dataSources": "`sourcetype=OktaIM2:log` (`user.session.start`, `user.authentication.sso`) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk_TA_okta` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=okta sourcetype=\"OktaIM2:log\" outcome.result=\"SUCCESS\" eventType=\"user.authentication.sso\"\n| sort 0 actor.alternateId _time\n| streamstats window=1 last(client.geographicalContext.country) as prev_country last(_time) as prev_time last(client.ipAddress) as prev_ip current(client.geographicalContext.country) as country by actor.alternateId\n| eval delta_sec=_time-prev_time\n| where delta_sec > 0 AND delta_sec < 3600 AND country!=prev_country AND isnotnull(prev_country)\n| table _time, actor.alternateId, prev_country, country, delta_sec, prev_ip, client.ipAddress",
-  "description": "Detects UC-9.5.11 — Impossible, Travel, Detection, (Okta) — using `index=okta` sourcetype `OktaIM2:log`, grouped by `actor.alternateId`. Outputs `count` each `the scheduled window`; alert when `delta_sec` > 0, or `delta_sec` < 3600. Filter chain includes eventType `user.authentication.sso`. Purpose-built for 'Impossible Travel Detection (Okta)' in IAM workflows.",
   "implementation": "Use Okta geo fields (or enrich IP with `iplocation`). Tune minimum distance and maximum time windows. Exclude VPN and satellite egress via ASN lookups. Combine with Okta’s built-in impossible travel if licensed.",
   "visualization": "Table (user, country A → B, delta), Map (sequential points), Single value (impossible travel count per day).",
   "cimModels": [

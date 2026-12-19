@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -39,14 +37,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.7 positive (SOC, Privacy, Consent, Log, Integrity): ingest synthetic events into `index=marketing` sourcetype='_json' where `count` grouped by `profile_id`, `]`, `campaign_id`, `channel` satisfies -7d for 'SOC 2 Privacy — Consent Log Integrity and Downstream Propagation Checks'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.7 negative (Propagation Checks): ingest benign `marketing` / `_json` events where `profile_id`, `]`, `campaign_id`, `channel` stays below -7d, or exclude the test entity via `compliance_exception_register.csv`. Variant 11 confirms zero alert rows for 'SOC 2 Privacy — Consent Log Integrity and Downstream Propagation Checks'."
-  },
   "dataSources": "`index=privacy` `sourcetype=\"_json\"` `source=\"http:consent_store\"` (profile_id, consent_email_marketing, updated_epoch_ms); `index=marketing` `sourcetype=\"_json\"` `source=\"http:campaign_send\"` (profile_id, channel, send_epoch_ms, campaign_id)",
   "app": "Splunk HTTP Event Collector (core platform) (Splunkbase)",
   "spl": "index=marketing sourcetype=\"_json\" source=\"http:campaign_send\" earliest=-7d channel IN (\"email\",\"sms\")\n| join type=left profile_id [\n    search index=privacy sourcetype=\"_json\" source=\"http:consent_store\" earliest=-30d\n    | eval withdraw=if(consent_email_marketing=\"false\", updated_epoch_ms, null())\n    | stats latest(withdraw) as last_withdraw_ms by profile_id\n  ]\n| eval send_ms=send_epoch_ms\n| where isnotnull(last_withdraw_ms) AND send_ms>last_withdraw_ms\n| stats count as sends_after_withdrawal by campaign_id, channel\n| sort - sends_after_withdrawal",
-  "description": "Identifies UC-22.8.7 — SOC, Privacy, Consent, Log, Integrity — using `index=marketing` sourcetype `_json`, grouped by `profile_id`, `]`, `campaign_id`, `channel`. Outputs `count` each `the scheduled window`; alert when -7d. Primary focus: Propagation Checks. Purpose-built for 'SOC 2 Privacy — Consent Log Integrity and Downstream Propagation Checks' in Compliance workflows.",
   "implementation": "(1) Ensure epoch fields share UTC basis; (2) use `profile_id` as stable key; (3) alert on any `sends_after_withdrawal>0`; (4) cap join window for performance using `subsearch` time range; (5) document corrective action in privacy incident register. Indexes required: `index=marketing`, `index=privacy`; Sourcetypes: `sourcetype=_json`.",
   "visualization": "Table (violating campaigns), Bar chart (sends_after_withdrawal), Single value (distinct profiles affected).",
   "cimModels": [],

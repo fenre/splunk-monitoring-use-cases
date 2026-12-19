@@ -9,16 +9,9 @@
     "Security"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'BeyondTrust Jump Client Offline Status and Connectivity Loss' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_beyondtrust_jump_client_offline_status_and_conne` (UC-9.8.3), SOC dashboard panel \"IAM — BeyondTrust Jump Client Offline Status and Connectivity Loss\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.8.3 positive (BeyondTrust, Jump, Client, Offline, Status): ingest synthetic events into `index=pam` sourcetype='beyondtrust:audit' where `count` grouped by `jc`, `site` satisfies -24h for 'BeyondTrust Jump Client Offline Status and Connectivity Loss'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.8.3 negative (Connectivity Loss): ingest benign `pam` / `beyondtrust:audit` events where `jc`, `site` stays below -24h, or exclude the test entity via `iam_exception_register.csv`. Variant 12 confirms zero alert rows for 'BeyondTrust Jump Client Offline Status and Connectivity Loss'."
-  },
   "dataSources": "`sourcetype=beyondtrust:audit` Jump Client health, disconnect, or tunnel audit events Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for BeyondTrust PRA or API export to `beyondtrust:audit` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=pam sourcetype=\"beyondtrust:audit\" earliest=-24h\n| eval jc=coalesce(jump_client, JumpClient, client_name, host, \"\")\n| eval msg=coalesce(message, Message, event, Event, _raw)\n| where match(lower(msg), \"(?i)offline|unreachable|disconnect|tunnel.*down|heartbeat.*miss|agent.*stop\")\n| eval site=coalesce(site_name, Site, location, \"\")\n| stats latest(_time) as last_event count by jc site\n| eval mins_ago=round((now()-last_event)/60,1)\n| sort -count",
-  "description": "Alerts on UC-9.8.3 — BeyondTrust, Jump, Client, Offline, Status — using `index=pam` sourcetype `beyondtrust:audit`, grouped by `jc`, `site`. Outputs `count` each `the scheduled window`; alert when -24h. Primary focus: Connectivity Loss. Purpose-built for 'BeyondTrust Jump Client Offline Status and Connectivity Loss' in IAM workflows.",
   "implementation": "(1) Classify Jump Clients by criticality in a lookup. (2) Correlate with network change windows. (3) Alert when more than N clients in a site drop within minutes. (4) Integrate with NMS ICMP where available. (5) Track MTTR for reconnect.",
   "visualization": "Map or site-based status panel, table (Jump Client, last event age), single-value (offline count).",
   "cimModels": [],

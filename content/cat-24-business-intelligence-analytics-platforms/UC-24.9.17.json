@@ -8,16 +8,9 @@
     "Data Quality"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'dbt Test Failures by Test Type' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_dbt_test_failures_by_test_type` (UC-24.9.17), SOC dashboard panel \"Operations — dbt Test Failures by Test Type\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-24.9.17 positive (dbt, Test, Failures, Test, Type): ingest synthetic events into `index=bi` sourcetype='dbt:run_results' where `count` grouped by `test_type` satisfies detection threshold for 'dbt Test Failures by Test Type'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-24.9.17 negative (Test Type): ingest benign `bi` / `dbt:run_results` events where `test_type` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'dbt Test Failures by Test Type'."
-  },
   "dataSources": "dbt test results (`dbt:run_results`), warehouse metadata (`snowflake:query_history`, `bigquery:jobs`), and pipeline event logs. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "dbt test results (`run_results.json`) and cross-platform freshness signals from warehouse INFORMATION_SCHEMA via DB Connect and HEC. — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=bi sourcetype=dbt:run_results\n| spath path=results{} output=results\n| mvexpand results\n| eval node=spath(results,\"unique_id\"), status=spath(results,\"status\")\n| where match(node,\"^test\\.\") AND status=\"fail\"\n| rex field=node \"test\\.[^.]+\\.(?<test_type>not_null|unique|accepted_values|relationships|[a-z_]+)_\"\n| stats count as failures by test_type\n| sort - failures",
-  "description": "Alerts on UC-24.9.17 — dbt, Test, Failures, Test, Type — using `index=bi` sourcetype `dbt:run_results`, grouped by `test_type`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Test Type. Purpose-built for 'dbt Test Failures by Test Type' in Operations workflows.",
   "implementation": "Forward run_results.json; schedule after each dbt build and alert when failures for a test type spike.",
   "visualization": "Table of test type by failures, timechart, breakdown pie.",
   "cimModels": [],

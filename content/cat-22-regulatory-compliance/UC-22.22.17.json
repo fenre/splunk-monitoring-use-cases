@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PSD2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PSD2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "psd2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.22.17 positive (Sandbox, Production, Traffic, Separation, and): ingest synthetic events into `index=openbanking` sourcetype='ob:api:access' where `sm`, `tpp` grouped by `aspsp_id`, `api_tag`, `is_prod` satisfies `http_status` >= 400, `err_rate` > 2, `sm` > 0, or `tpp` > 50 for 'Sandbox vs Production Traffic Separation and Leakage'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.22.17 negative (and Leakage): ingest benign `openbanking` / `ob:api:access` events where `aspsp_id`, `api_tag`, `is_prod` stays below `http_status` >= 400, `err_rate` > 2, `sm` > 0, or `tpp` > 50, or exclude the test entity via `compliance_exception_register.csv`. Variant 11 confirms zero alert rows for 'Sandbox vs Production Traffic Separation and Leakage'."
-  },
   "dataSources": "`index=openbanking` — tpp_id, consent_id, consent_scope, accessed_scope, http_status, environment, bytes_out",
   "app": "Splunk Enterprise Security (263), Splunk Add-on for AWS (1876) (Splunkbase)",
   "spl": "index=openbanking sourcetype=\"ob:api:access\" earliest=-24h\n| eval api_tag=\"env\"\n| eval is_prod=if(match(environment,\"(?i)prod\"),1,0)\n| eval scope_mismatch=if(isnotnull(consent_scope) AND isnotnull(accessed_scope) AND consent_scope!=accessed_scope,1,0)\n| stats count as calls, sum(eval(http_status>=400)) as err, sum(scope_mismatch) as sm, dc(tpp_id) as tpp by aspsp_id, api_tag, is_prod\n| eval uc_id=\"22.22.17\"\n| eval err_rate=round(100*err/calls,2)\n| where err_rate>2 OR sm>0 OR (api_tag=\"env\" AND is_prod=0 AND tpp>50)\n| sort - err_rate",
-  "description": "Surfaces UC-22.22.17 — Sandbox, Production, Traffic, Separation, and — using `index=openbanking` sourcetype `ob:api:access`, grouped by `aspsp_id`, `api_tag`, `is_prod`. Outputs `sm`, `tpp` each `the scheduled window`; alert when `http_status` >= 400, `err_rate` > 2, `sm` > 0, or `tpp` > 50. Primary focus: and Leakage. Purpose-built for 'Sandbox vs Production Traffic Separation and Leakage' in Compliance workflows.",
   "implementation": "(1) Normalize field extractions and CIM tags; (2) schedule hourly or near-real-time; (3) route alerts to SOC/compliance queues; (4) export evidence packs for supervisory review. Indexes required: `index=openbanking`; Sourcetypes: `sourcetype=ob:api:access`.",
   "visualization": "Time chart (err_rate), Bar chart (calls by tpp_id), Table (scope_mismatch samples)",
   "cimModels": [],

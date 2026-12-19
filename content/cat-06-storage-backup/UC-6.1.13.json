@@ -9,16 +9,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'TrueNAS / FreeNAS Pool Health' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_truenas_freenas_pool_health` (UC-6.1.13), SOC dashboard panel \"Operations — TrueNAS / FreeNAS Pool Health\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-6.1.13 positive (TrueNAS, FreeNAS, Pool, Health): ingest synthetic events into `index=storage` sourcetype='truenas:pool' where `count` grouped by `entity` satisfies detection threshold for 'TrueNAS / FreeNAS Pool Health'. Validate filter `status!=\"ONLINE\" OR health!=\"HEALTHY\" OR \"resilver\" OR \"scru`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.1.13 negative (Pool Health): ingest benign `storage` / `truenas:pool` events where `entity` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Confirm zero alert rows for 'TrueNAS / FreeNAS Pool Health'."
-  },
   "dataSources": "TrueNAS API (/api/v2.0/pool, /api/v2.0/pool/id/X)",
   "app": "Custom (TrueNAS REST API)",
   "spl": "index=storage sourcetype=\"truenas:pool\"\n| search status!=\"ONLINE\" OR health!=\"HEALTHY\" OR \"resilver\" OR \"scrub\"\n| eval health_status=coalesce(health, status)\n| table _time, pool_name, health_status, status, size, used_pct, resilver_progress, scrub_status\n| sort -_time",
-  "description": "Monitors Pool Health activity in UC-6.1.13 ('TrueNAS / FreeNAS Pool Health') from `index=storage` sourcetype `truenas:pool`. Rolls up `count` by `entity` across `the scheduled window` and pages when configured threshold. Uses filter `status!=\"ONLINE\" OR health!=\"HEALTHY\" OR \"resilver\" OR \"scru`. Operations operators treat UC-6.1.13 as the canonical signal.",
   "implementation": "Create scripted input or HTTP Event Collector (HEC) input that polls TrueNAS every 5–15 minutes. Through the 25.x REST API, `/api/v2.0/pool` lists pools and `/api/v2.0/pool/id/{id}` returns scrub and resilver detail. On 25.04 and later, use the JSON-RPC WebSocket method `pool.query` (for example `midclt call pool.query`). Authenticate with API key. Parse JSON response and index to Splunk with sourcetype `truenas:pool`. Alert when `healthy` is false, `warning` is true, or `status` is not ONLINE. A resilver in progress is `scan.function=RESILVER` and `scan.state=SCANNING`, with `scan.percentage` and `scan.total_secs_left`. Track resilver progress and ETA during rebuilds.",
   "visualization": "Single value (pools not healthy), Table (pool name, health, resilver %), Timeline (health change events), Gauge (resilver progress during rebuild).",
   "cimModels": [],

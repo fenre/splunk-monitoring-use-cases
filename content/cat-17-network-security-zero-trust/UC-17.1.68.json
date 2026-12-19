@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.  MessageCode meanings are version-specific; validate 80001/5400 against Cisco ISE docs for this deployment.",
-  "evidence": "Saved search `network_ise_iot_ot_device_onboarding_profile_match_and_s` (UC-17.1.68), SOC dashboard panel \"Network — ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "nist-800-53",
@@ -50,14 +48,9 @@
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.68 positive (ISE, IoT, Device, Onboarding, Profile): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `count` grouped by `endpoint_type`, `assigned_sgt` satisfies detection threshold for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.68 negative (Assignment Validation): ingest benign `nac` / `cisco:ise:syslog` events where `endpoint_type`, `assigned_sgt` stays below detection threshold, or exclude the test entity via `network_exception_register.csv`. Variant 15 confirms zero alert rows for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation'."
-  },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Profiler* + *Authorization* — combination tracking: a new endpoint MAC seen for the first time, profiled into a category, then assigned an SGT. Cross-reference against `iot_device_inventory.csv` lookup for known IoT/OT classes. Collected via Splunk Add-on for Cisco Identity Services (Splunkbase 1915) into the index named in the SPL.",
   "app": "`Splunk Add-on for Cisco Identity Services`. — Splunk Add-on for Cisco Identity Services (Splunkbase 1915)",
   "spl": "index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (80001, 5400)\n| eval endpoint_mac = coalesce(endpoint_mac, Calling_Station_ID, src_mac)\n| eval assigned_sgt = coalesce(assigned_sgt, SGT, sgt_name)\n| where isnotnull(endpoint_mac)\n| stats latest(endpoint_type) as endpoint_type, latest(assigned_sgt) as assigned_sgt, count as events by endpoint_mac\n| where isnull(assigned_sgt) OR assigned_sgt==\"unknown\" OR assigned_sgt==\"\"\n| table endpoint_mac, endpoint_type, assigned_sgt, events",
-  "description": "Detects UC-17.1.68 — ISE, IoT, Device, Onboarding, Profile — using `index=nac` sourcetype `cisco:ise:syslog`, grouped by `endpoint_type`, `assigned_sgt`. Outputs `count` each `10m`; alert when configured threshold. Primary focus: Assignment Validation. Purpose-built for 'ISE IoT/OT Device Onboarding — Profile Match and SGT Assignment Validation' in Network workflows.",
   "implementation": "Schedule the search every 1 hour over the last 24 hours; alert when an unauthorised IoT endpoint is observed; throttle by MAC for 24 hours.",
   "visualization": "(1) Profile-to-SGT matrix; cells without SGT highlighted. (2) Trend of unassigned-SGT endpoints.",
   "cimModels": [],

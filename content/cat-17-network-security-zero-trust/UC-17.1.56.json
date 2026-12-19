@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'ISE RADIUS Change-of-Authorization (CoA) Failure Detection' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_ise_radius_change_of_authorization_coa_failure_d` (UC-17.1.56), SOC dashboard panel \"Network — ISE RADIUS Change-of-Authorization (CoA) Failure Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "nis2",
@@ -50,14 +48,10 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.56 positive (ISE, RADIUS, Change, Authorization, (CoA)): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `count` grouped by `NAS-IP-Address`, `action`, `coa_action` satisfies `count` > 5 for 'ISE RADIUS Change-of-Authorization (CoA) Failure Detection'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.56 negative (Failure Detection): ingest benign `nac` / `cisco:ise:syslog` events where `NAS-IP-Address`, `action`, `coa_action` stays below `count` > 5, or exclude the test entity via `network_exception_register.csv`. Variant 13 confirms zero alert rows for 'ISE RADIUS Change-of-Authorization (CoA) Failure Detection'."
-  },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Authentication* category — CoA codes `5417` (CoA initiated), `5418` (CoA succeeded), `5419` (CoA failed), `5420` (CoA timeout), `5421` (CoA NAS not responding). Fields: `coa_action` (port-bounce|port-shutdown|reauth|disconnect), `NAS-IP-Address`, `endpoint_mac`, `error_code`. NAD-side: `index=network sourcetype=cisco:ios` `%RADIUS-3-COA_NACK`. CIM mapping: `Change.action`.",
   "app": "`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)) + Cisco network TA.",
   "spl": "(index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (5417, 5419, 5420, 5421))\n  OR (index=network sourcetype=\"cisco:ios\" \"%RADIUS-3-COA\")\n| eval action = case(MessageCode==\"5417\", \"initiated\", MessageCode==\"5419\", \"failed\", MessageCode==\"5420\", \"timeout\", MessageCode==\"5421\", \"nas_no_response\", like(_raw, \"%COA_NACK%\"), \"nas_nack\")\n| stats count by NAS-IP-Address, action, coa_action\n| where action != \"initiated\" AND count > 5",
-  "description": "Detects UC-17.1.56 — ISE, RADIUS, Change, Authorization, (CoA) — using `index=nac` sourcetype `cisco:ise:syslog`, grouped by `NAS-IP-Address`, `action`, `coa_action`. Outputs `count` each `the scheduled window`; alert when `count` > 5. Primary focus: Failure Detection. Purpose-built for 'ISE RADIUS Change-of-Authorization (CoA) Failure Detection' in Network workflows.",
+  "description": "Finds RADIUS change-of-authorization events in Cisco ISE syslog and Cisco IOS logs, and lists NAS addresses and outcomes (failed, timeout, no response, NACK) that occurred more than five times.",
   "implementation": "Confirm *Authentication* category at INFO. Schedule every 5 min, search window `-15m@m to @m`, throttle suppression on `NAS-IP-Address` for 30 min.",
   "visualization": "(1) Single value: CoA failures last 1h. (2) Top-N NADs by failure count. (3) Failure-class breakdown.",
   "cimModels": [

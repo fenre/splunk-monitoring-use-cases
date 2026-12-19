@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.78 positive (Segmentation, Control, Validation, Scanner, Blocked): ingest synthetic events into `index=netfw` sourcetype='pan:traffic' where `deny_hits` grouped by `action`, `rule`, `src`, `dest` satisfies `total` > 0, or `deny_ratio` < 95 for 'Segmentation Control Validation — Scanner IP Blocked at CDE Border as Expected'. Validate lookup `pci_segmentation_scanner_ips.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.78 negative (as Expected): ingest benign `netfw` / `pan:traffic` events where `action`, `rule`, `src`, `dest` stays below `total` > 0, or `deny_ratio` < 95, or exclude the test entity via `compliance_exception_register.csv`. Variant 13 confirms zero alert rows for 'Segmentation Control Validation — Scanner IP Blocked at CDE Border as Expected'."
-  },
   "dataSources": "`index=netfw` `pan:traffic` with `src` in `pci_segmentation_scanner_ips.csv` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Add-on for Palo Alto Networks (2757) (Splunkbase)",
   "spl": "index=netfw sourcetype=\"pan:traffic\" earliest=-24h\n| lookup pci_segmentation_scanner_ips.csv ip AS src OUTPUT is_scanner\n| lookup pci_cde_subnets.csv subnet AS dest OUTPUT in_cde\n| where is_scanner=\"true\" AND in_cde=\"true\"\n| stats count by action, rule, src, dest\n| eval expected_deny=if(action IN (\"deny\",\"drop\",\"reset-client\"),1,0)\n| stats sum(expected_deny) as deny_hits, count as total by src\n| eval deny_ratio=if(total>0, round(100*deny_hits/total,2), null())\n| where deny_ratio<95\n| sort src",
-  "description": "Identifies UC-22.11.78 — Segmentation, Control, Validation, Scanner, Blocked — using `index=netfw` sourcetype `pan:traffic`, grouped by `action`, `rule`, `src`, `dest`. Outputs `deny_hits` each `the scheduled window`; alert when `total` > 0, or `deny_ratio` < 95. Filter chain includes lookup `pci_segmentation_scanner_ips.csv`. Purpose-built for 'Segmentation Control Validation — Scanner IP Blocked at CDE Border as Expected' in Compliance workflows.",
   "implementation": "(1) Coordinate scanner IP list with annual segmentation test vendor. (2) Alert if `deny_ratio` drops (misconfiguration). (3) Attach results to PCI evidence library. (4) Run after major firewall pushes. Indexes required: `index=netfw`; Sourcetypes: `sourcetype=pan:traffic`; Lookups: `pci_cde_subnets`, `pci_cde_subnets.csv`, `pci_segmentation_scanner_ips`, `pci_segmentation_scanner_ips.csv`.",
   "visualization": "Table (src, deny_ratio), bar (action mix), single value (unexpected allows).",
   "cimModels": [

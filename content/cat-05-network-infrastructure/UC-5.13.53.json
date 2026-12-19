@@ -9,16 +9,9 @@
     "Configuration"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Unmanaged or Orphaned Device Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_unmanaged_or_orphaned_device_detection` (UC-5.13.53), SOC dashboard panel \"Operations — Unmanaged or Orphaned Device Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.13.53 positive (Unmanaged, Orphaned, Device, Detection): ingest synthetic events into `index=catalyst` sourcetype='cisco:dnac:devicehealth' where `count` grouped by `deviceName` satisfies detection threshold for 'Unmanaged or Orphaned Device Detection'. Validate lookup `catalyst_site_lookup`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.13.53 negative (Device Detection): ingest benign `catalyst` / `cisco:dnac:devicehealth` events where `deviceName` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 3 confirms zero alert rows for 'Unmanaged or Orphaned Device Detection'."
-  },
   "dataSources": "`index=catalyst sourcetype=cisco:dnac:devicehealth` from the `devicehealth` modular input in `TA_cisco_catalyst` (Splunkbase 7538). Identifies devices whose `siteId` is null or matches the root/Global site — indicating they haven't been assigned to a proper location in the site hierarchy. Cross-references with UC-5.13.51 site topology data.",
   "app": "`TA_cisco_catalyst` ([Splunkbase 7538](https://splunkbase.splunk.com/app/7538)), Cisco Supported, 1.x+.",
   "spl": "index=catalyst sourcetype=\"cisco:dnac:devicehealth\"\n| stats latest(overallHealth) as health latest(siteId) as site latest(deviceType) as type latest(managementIpAddress) as ip by deviceName\n| where isnull(site) OR site=\"\" OR match(site, \"^[0-9a-f-]{36}$\")\n| lookup catalyst_site_lookup siteId as site OUTPUT siteName\n| where isnull(siteName) OR siteName=\"Global\"\n| table deviceName, ip, type, health, site",
-  "description": "Surfaces when Device Detection criteria fire for 'Unmanaged or Orphaned Device Detection' (UC-5.13.53) in `index=catalyst` sourcetype `cisco:dnac:devicehealth`. Pipeline aggregates `count` by `deviceName` over `the scheduled window`. Alert logic enforces configured threshold. SPL signature: lookup `catalyst_site_lookup`. Eliminates manual hunting for UC-5.13.53 conditions.",
   "implementation": "Same `devicehealth` input as UC-5.13.1. Cross-references with `catalyst_site_lookup` (UC-5.13.51) to identify devices whose siteId resolves to Global or null. Schedule weekly for inventory review.",
   "visualization": "(1) Table: orphaned devices with deviceName, IP, type, health — these need site assignment. (2) Single value: count of unassigned devices (yellow ≥ 1, red ≥ 10). (3) Pie: orphaned devices by deviceType to see which families are most commonly unassigned.",
   "cimModels": [],

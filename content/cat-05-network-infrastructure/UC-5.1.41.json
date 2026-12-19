@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'VLAN Configuration Mismatches and Tagging Violations (Meraki MS)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_vlan_configuration_mismatches_and_tagging_violat` (UC-5.1.41), SOC dashboard panel \"Operations — VLAN Configuration Mismatches and Tagging Violations (Meraki MS)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.1.41 positive (VLAN, Configuration, Mismatches, and, Tagging): ingest synthetic events into `index=meraki` sourcetype='meraki' where `values` grouped by `host`, `port_id` satisfies `vlan_event_count` > 5 for 'VLAN Configuration Mismatches and Tagging Violations (Meraki MS)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.1.41 negative ((Meraki MS)): ingest benign `meraki` / `meraki` events where `host`, `port_id` stays below `vlan_event_count` > 5, or exclude the test entity via `ops_exception_register.csv`. Variant 7 confirms zero alert rows for 'VLAN Configuration Mismatches and Tagging Violations (Meraki MS)'."
-  },
   "dataSources": "SC4S Meraki vendor pack (sourcetype=meraki) receiving Meraki MS switch syslog. VLAN-related messages appear as type=events. The 'Blocked DHCP server response from <mac> on VLAN <id>' message is one of the few VLAN-tagged events Meraki MS emits to syslog. NOTE: trunk/access mismatch detection is not natively logged; use Meraki Dashboard -> Switch -> Switch ports for static config inspection.",
   "app": "`Cisco Meraki Add-on for Splunk` (Splunkbase 5580) | Optional alternate path: Splunk Connect for Syslog (SC4S) with the Meraki vendor pack ingests Meraki MX/MS/MR appliance syslog as sourcetype=\"meraki\" (does not require the API TA).",
   "spl": "index=meraki sourcetype=\"meraki\" type=events\n    (\"VLAN\" OR \"vlan tag\" OR \"incompatible\" OR \"trunk\")\n    earliest=-24h\n| rex \"VLAN (?<vlan_id>\\d+)\"\n| rex \"port (?<port_id>\\d+)\"\n| stats count as vlan_event_count,\n        values(vlan_id) as vlan_ids\n         by host, port_id\n| where vlan_event_count > 5\n| sort - vlan_event_count",
-  "description": "Surfaces UC-5.1.41 — VLAN, Configuration, Mismatches, and, Tagging — using `index=meraki` sourcetype `meraki`, grouped by `host`, `port_id`. Outputs `values` each `the scheduled window`; alert when `vlan_event_count` > 5. Primary focus: (Meraki MS). Purpose-built for 'VLAN Configuration Mismatches and Tagging Violations (Meraki MS)' in Operations workflows.",
   "implementation": "1. Configure SC4S for MS syslog. 2. Use rex to extract VLAN id and port id from the message body. 3. For comprehensive VLAN-config-drift detection use the Audit input (sourcetype=meraki:audit) and filter on page='Switch ports' or page='VLANs' to track admin changes. 4. Tune the threshold to your topology — high VLAN event counts on the same port are a signal of misconfigured trunk or rogue device.",
   "visualization": "Table of VLAN issues; timeline of configuration changes; network diagram with VLAN details.",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,15 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.6 positive (SOC, Processing, Integrity, Financial, Batch): ingest synthetic events into `index=finance` sourcetype='_json' where `rows`, `failed_rows`, `peak_fail_rate` grouped by `pipeline`, `batch_id` satisfies `amount_total` > 0, `failed_rows` > 0, or `peak_fail_rate` > 0.01 for 'SOC 2 Processing Integrity — Financial Batch Job Reconciliation Exceptions'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.6 negative (Reconciliation Exceptions): ingest benign `finance` / `_json` events where `pipeline`, `batch_id` stays below `amount_total` > 0, `failed_rows` > 0, or `peak_fail_rate` > 0.01, or exclude the test entity via `compliance_exception_register.csv`. Variant 14 confirms zero alert rows for 'SOC 2 Processing Integrity — Financial Batch Job Reconciliation Exceptions'."
-  },
   "dataSources": "`index=finance` `sourcetype=\"_json\"` `source=\"http:batch_recon\"` (batch_id, records_total, records_failed, amount_total, amount_exception, pipeline, _time)",
   "app": "Splunk HTTP Event Collector (core platform), Splunk DB Connect (Splunkbase 2686) optional",
   "spl": "index=finance sourcetype=\"_json\" source=\"http:batch_recon\" earliest=-7d\n| eval fail_rate=round(100*records_failed/records_total,4)\n| eval amt_exc_rate=if(amount_total>0, round(100*amount_exception/amount_total,4), 0)\n| stats sum(records_total) as rows, sum(records_failed) as failed_rows, max(fail_rate) as peak_fail_rate by pipeline, batch_id\n| where failed_rows>0 OR peak_fail_rate>0.01\n| sort - failed_rows",
-  "description": "Monitors UC-22.8.6 — SOC, Processing, Integrity, Financial, Batch — using `index=finance` sourcetype `_json`, grouped by `pipeline`, `batch_id`. Outputs `rows`, `failed_rows`, `peak_fail_rate` each `the scheduled window`; alert when `amount_total` > 0, `failed_rows` > 0, or `peak_fail_rate` > 0.01. Primary focus: Reconciliation Exceptions. Purpose-built for 'SOC 2 Processing Integrity — Financial Batch Job Reconciliation Exceptions' in Compliance workflows.",
-  "value": "Alerting on SOC, Processing, Integrity, Financial, Batch through UC-22.8.6 reduces audit findings, regulatory gaps, and attestation delays by surfacing `rows`, `failed_rows`, `peak_fail_rate` early.",
   "implementation": "(1) Publish one JSON event per batch completion from orchestration (Airflow, Control-M, mainframe bridge); (2) define materiality thresholds per `pipeline`; (3) alert on `peak_fail_rate` breaches; (4) retain hash of source file name for audit trail; (5) map `pipeline` to SOC subservice description in the system description. Indexes required: `index=finance`; Sourcetypes: `sourcetype=_json`.",
   "visualization": "Table (batch exceptions), Line chart (fail_rate over time by pipeline), Single value (failed_rows).",
   "cimModels": [

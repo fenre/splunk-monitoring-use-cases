@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Site-to-Site VPN Tunnel Bandwidth Headroom' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_site_to_site_vpn_tunnel_bandwidth_headroom` (UC-20.2.29), SOC dashboard panel \"Operations — Site-to-Site VPN Tunnel Bandwidth Headroom\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.2.29 positive (Site, Site, VPN, Tunnel, Bandwidth): ingest synthetic events into `index=network` sourcetype='vpn:tunnel' where `count` grouped by `tunnel_id`, `site_name` satisfies `headroom_pct` < 20 for 'Site-to-Site VPN Tunnel Bandwidth Headroom'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.2.29 negative (Bandwidth Headroom): ingest benign `network` / `vpn:tunnel` events where `tunnel_id`, `site_name` stays below `headroom_pct` < 20, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Site-to-Site VPN Tunnel Bandwidth Headroom'."
-  },
   "dataSources": "`index=network` `sourcetype=\"vpn:tunnel\"` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "SNMP, `Splunk Add-on for AWS` (VPN metrics), SD-WAN TA — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=network sourcetype=\"vpn:tunnel\" earliest=-7d\n| eval bps=tonumber(coalesce(ingress_bps, in_bps))+tonumber(coalesce(egress_bps, out_bps))\n| eval cap=tonumber(coalesce(negotiated_bandwidth_bps, tunnel_capacity_bps))\n| eval util_pct=round(100*bps/nullif(cap,0),2)\n| bin _time span=5m\n| stats perc95(util_pct) as p95_util by tunnel_id, site_name\n| eval headroom_pct=round(100-p95_util,1)\n| where headroom_pct < 20\n| sort headroom_pct",
-  "description": "Alerts on UC-20.2.29 — Site, Site, VPN, Tunnel, Bandwidth — using `index=network` sourcetype `vpn:tunnel`, grouped by `tunnel_id`, `site_name`. Outputs `count` each `5m`; alert when `headroom_pct` < 20. Primary focus: Bandwidth Headroom. Purpose-built for 'Site-to-Site VPN Tunnel Bandwidth Headroom' in Operations workflows.",
   "implementation": "(1) Ingest per-tunnel throughput from SD-WAN or cloud VPN metrics. (2) Store negotiated capacity per tunnel in a lookup. (3) Alert when seven-day P95 utilization leaves less than twenty percent headroom.",
   "visualization": "Gauge (headroom percent), Line chart (utilization trend), Table (tunnels sorted by risk).",
   "cimModels": [],

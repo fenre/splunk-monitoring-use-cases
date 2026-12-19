@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.31 positive (Facility, Logical, Access, Badge, Without): ingest synthetic events into `index=physical` sourcetype='genetec:access' where `count` grouped by `src_user`, `day`, `samaccountname`, `reader` satisfies -1d for 'Facility vs Logical Access — Badge-In Without VPN/SSO for Remote Roles'. Validate lookup `badge_to_user.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.31 negative (Remote Roles): ingest benign `physical` / `genetec:access` events where `src_user`, `day`, `samaccountname`, `reader` stays below -1d, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'Facility vs Logical Access — Badge-In Without VPN/SSO for Remote Roles'."
-  },
   "dataSources": "`index=pacs` or `index=physical` `sourcetype=genetec:access` (`badge_id`, `reader`, `result`), `index=vpn` GlobalProtect, `lookup badge_to_user.csv`",
   "app": "Splunk Enterprise Security (263), HTTP Event Collector (HEC) (Splunkbase)",
   "spl": "index=physical sourcetype=\"genetec:access\" result=\"Granted\" earliest=-1d\n| lookup badge_to_user.csv badge_id OUTPUT samaccountname, work_mode\n| where work_mode=\"OnsiteOnly\"\n| eval day=strftime(_time,\"%Y-%m-%d\")\n| join type=left samaccountname, day [\n    search index=vpn sourcetype=\"pan:globalprotect\" earliest=-1d\n    | eval day=strftime(_time,\"%Y-%m-%d\")\n    | stats earliest(_time) as vpn_first by src_user, day\n    | rename src_user as samaccountname ]\n| where isnull(vpn_first)\n| stats count by samaccountname, reader, day",
-  "description": "Monitors UC-22.10.31 for Facility, Logical, Access, Badge, Without over `index=physical` sourcetype `genetec:access` with thresholds -1d. Groups `count` by `src_user`, `day`, `samaccountname`, `reader` each `the scheduled window`. Differentiated by lookup `badge_to_user.csv`. Supports repeatable compliance triage for 'Facility vs Logical Access — Badge-In Without VPN/SSO for Remote Roles'.",
   "implementation": "(1) Normalize time zones for multi-campus; (2) tune for vendor remote workers; (3) integrate HR work location attribute. Indexes required: `index=pacs`, `index=physical`, `index=vpn`; Sourcetypes: `sourcetype=genetec:access`, `sourcetype=genetec:access``, `sourcetype=pan:globalprotect`; Lookups: `badge_to_user`, `badge_to_user.csv`.",
   "visualization": "Table (user, reader, days), Map (reader sites).",
   "cimModels": [],

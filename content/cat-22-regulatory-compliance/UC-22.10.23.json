@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the HIPAA Security programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with HIPAA Security control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "HIPAA Security",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.10.23 positive (FHIR, SMART, FHIR, App, Access): ingest synthetic events into `index=interop` sourcetype='epic:fhir_audit' where `count` grouped by `client_id`, `scopes`, `user_id`, `patient_id` satisfies -24h for 'FHIR / SMART on FHIR App Access to ePHI Scopes'. Validate lookup `fhir_app_register.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.10.23 negative (ePHI Scopes): ingest benign `interop` / `epic:fhir_audit` events where `client_id`, `scopes`, `user_id`, `patient_id` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 11 confirms zero alert rows for 'FHIR / SMART on FHIR App Access to ePHI Scopes'."
-  },
   "dataSources": "`index=interop` `sourcetype=epic:fhir_audit` or Azure API Management / Apigee logs (`client_id`, `scope`, `patient`, `status_code`)",
   "app": "Splunk Add-on for Microsoft Windows (742), HTTP Event Collector (HEC) (Splunkbase)",
   "spl": "index=interop sourcetype=\"epic:fhir_audit\" earliest=-24h\n| eval scopes=split(scope,\" \")\n| mvexpand scopes\n| lookup fhir_app_register.csv client_id OUTPUT approved_scopes_mv\n| eval approved=if(isnotnull(mvfind(approved_scopes_mv,scopes)),1,0)\n| where approved=0 AND status_code IN (\"200\",\"201\")\n| stats count by client_id, scopes, user_id, patient_id\n| sort - count",
-  "description": "Monitors UC-22.10.23 — FHIR, SMART, FHIR, App, Access — using `index=interop` sourcetype `epic:fhir_audit`, grouped by `client_id`, `scopes`, `user_id`, `patient_id`. Outputs `count` each `the scheduled window`; alert when -24h. Filter chain includes lookup `fhir_app_register.csv`. Purpose-built for 'FHIR / SMART on FHIR App Access to ePHI Scopes' in Compliance workflows.",
   "implementation": "(1) Ingest authorization server logs with scope strings; (2) maintain app registry with approved scopes; (3) block or revoke tokens via IAM integration for critical hits. Indexes required: `index=interop`; Sourcetypes: `sourcetype=epic:fhir_audit`, `sourcetype=epic:fhir_audit``; Lookups: `fhir_app_register`, `fhir_app_register.csv`.",
   "visualization": "Table (client, scope, hits), Sankey (client → resource type). Key fields: `approved`, `client_id`, `patient_id`, `scopes`, `user_id`.",
   "cimModels": [],

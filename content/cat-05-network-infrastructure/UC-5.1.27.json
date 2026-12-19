@@ -9,16 +9,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Interface Error Rate Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_interface_error_rate_trending` (UC-5.1.27), SOC dashboard panel \"Operations — Interface Error Rate Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.1.27 positive (Interface, Error, Rate, Trending): ingest synthetic events into `index=network` sourcetype='snmp:interface' where `in_errors_per_min`, `out_errors_per_min` grouped by `host`, `ifDescr` satisfies `interval_sec` > 0, `interval_sec` < 900, `in_err_rate` > 0, or `out_err_rate` > 0 for 'Interface Error Rate Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.1.27 negative (Rate Trending): ingest benign `network` / `snmp:interface` events where `host`, `ifDescr` stays below `interval_sec` > 0, `interval_sec` < 900, `in_err_rate` > 0, or `out_err_rate` > 0, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Interface Error Rate Trending'."
-  },
   "dataSources": "IF-MIB (ifInErrors, ifOutErrors), EtherLike-MIB Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "SNMP modular input, `TA-cisco_ios`, `Splunk_TA_juniper`, `arista:eos` via SC4S, HPE Aruba CX syslog — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=network sourcetype=snmp:interface\n| streamstats current=f last(ifInErrors) as prev_in, last(ifOutErrors) as prev_out, last(_time) as prev_time by host, ifDescr\n| eval delta_in=ifInErrors-coalesce(prev_in,0), delta_out=ifOutErrors-coalesce(prev_out,0)\n| eval interval_sec=_time-prev_time | where interval_sec>0 AND interval_sec<900\n| eval in_err_rate=round(delta_in/interval_sec*60,2), out_err_rate=round(delta_out/interval_sec*60,2)\n| where in_err_rate>0 OR out_err_rate>0\n| timechart span=5m avg(in_err_rate) as in_errors_per_min, avg(out_err_rate) as out_errors_per_min by host",
-  "description": "Detects UC-5.1.27 — Interface, Error, Rate, Trending — using `index=network` sourcetype `snmp:interface`, grouped by `host`, `ifDescr`. Outputs `in_errors_per_min`, `out_errors_per_min` each `5m`; alert when `interval_sec` > 0, `interval_sec` < 900, `in_err_rate` > 0, or `out_err_rate` > 0. Primary focus: Rate Trending. Purpose-built for 'Interface Error Rate Trending' in Operations workflows.",
   "implementation": "Poll IF-MIB (ifInErrors, ifOutErrors) and EtherLike-MIB (dot3StatsFCSErrors) every 300s. Use streamstats for delta calculation. Alert when error rate exceeds threshold (e.g., >1/min on uplinks). Exclude admin-down interfaces.",
   "visualization": "Line chart (error rate over time), Table (host, interface, rate), Heatmap.",
   "cimModels": [],

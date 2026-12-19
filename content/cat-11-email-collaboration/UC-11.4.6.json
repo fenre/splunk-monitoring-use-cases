@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Outbound Mail Volume and Recipient Anomaly' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_outbound_mail_volume_and_recipient_anomaly` (UC-11.4.6), SOC dashboard panel \"Operations — Outbound Mail Volume and Recipient Anomaly\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-11.4.6 positive (Outbound, Mail, Volume, and, Recipient): ingest synthetic events into `index=mail` sourcetype='mail_send' where `recipients`, `avg_count`, `std_count` grouped by `sender`, `_time` satisfies `std_count` > 0, `z_score` > 3, or `recipients` > 100 for 'Outbound Mail Volume and Recipient Anomaly'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-11.4.6 negative (Recipient Anomaly): ingest benign `mail` / `mail_send` events where `sender`, `_time` stays below `std_count` > 0, `z_score` > 3, or `recipients` > 100, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'Outbound Mail Volume and Recipient Anomaly'."
-  },
   "dataSources": "Postfix/Sendmail/Exchange outbound logs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Mail server logs — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=mail sourcetype=mail_send\n| bin _time span=1h\n| stats dc(recipient) as recipients, count as msg_count by sender, _time\n| eventstats avg(msg_count) as avg_count, stdev(msg_count) as std_count by sender\n| eval z_score=if(std_count>0, (msg_count-avg_count)/std_count, 0)\n| where z_score > 3 OR recipients > 100\n| table _time sender msg_count recipients z_score",
-  "description": "Alerts on UC-11.4.6 — Outbound, Mail, Volume, and, Recipient — using `index=mail` sourcetype `mail_send`, grouped by `sender`, `_time`. Outputs `recipients`, `avg_count`, `std_count` each `1h`; alert when `std_count` > 0, `z_score` > 3, or `recipients` > 100. Primary focus: Recipient Anomaly. Purpose-built for 'Outbound Mail Volume and Recipient Anomaly' in Operations workflows.",
   "implementation": "Ingest outbound send events. Baseline message count and unique recipients per sender (hourly). Alert when volume or recipient count exceeds 3 standard deviations or recipient count >100 in one hour.",
   "visualization": "Table (sender, count, recipients, z-score), Line chart (volume by sender), Bar chart (top senders).",
   "cimModels": [],

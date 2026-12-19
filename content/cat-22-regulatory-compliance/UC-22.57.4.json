@@ -30,14 +30,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.57.4 positive (Cyber, Act, annual, cybersecurity, risk): ingest synthetic events into `index=target_index` sourcetype='target_sourcetype' where `count` grouped by `entity` satisfies `days_to_due` > 30, `days_to_due` > 0, `days_to_due` <= 30, or `days_to_due` <= 0 for 'SG Cyber Act annual cybersecurity risk assessment evidence + Commissioner submission tracker'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.57.4 negative (submission tracker): ingest benign `target_index` / `target_sourcetype` events where `entity` stays below `days_to_due` > 30, `days_to_due` > 0, `days_to_due` <= 30, or `days_to_due` <= 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 9 confirms zero alert rows for 'SG Cyber Act annual cybersecurity risk assessment evidence + Commissioner submission tracker'."
-  },
   "dataSources": "KV Store `csa_ra_lookup` (cii_id, ra_year, due_date, submitted_at, assessment_doc_url, attestation_signer, attestation_date, commissioner_acknowledgement_id).",
   "app": "Splunk Enterprise Security (Splunkbase 263), Splunk Common Information Model Add-on (Splunkbase 1621).",
   "spl": "| inputlookup csa_ra_lookup\n| eval days_to_due = round((due_date - now())/86400, 0)\n| eval submission_status = case(\n    isnotnull(submitted_at) AND submitted_at <= due_date AND isnotnull(attestation_signer), \"on_time\",\n    isnotnull(submitted_at) AND submitted_at > due_date, \"late\",\n    isnull(submitted_at) AND days_to_due > 30, \"in_window\",\n    isnull(submitted_at) AND days_to_due > 0 AND days_to_due <= 30, \"due_soon\",\n    isnull(submitted_at) AND days_to_due <= 0, \"overdue\",\n    1=1, \"unknown\")\n| where submission_status IN (\"overdue\",\"due_soon\",\"late\")\n| table cii_id ra_year due_date submitted_at submission_status assessment_doc_url attestation_signer commissioner_acknowledgement_id",
-  "description": "Monitors UC-22.57.4 — Cyber, Act, annual, cybersecurity, risk — using `index=target_index` sourcetype `configured sourcetype`, grouped by `entity`. Outputs `count` each `the scheduled window`; alert when `days_to_due` > 30, `days_to_due` > 0, `days_to_due` <= 30, or `days_to_due` <= 0. Primary focus: submission tracker. Purpose-built for 'SG Cyber Act annual cybersecurity risk assessment evidence + Commissioner submission tracker' in Compliance workflows.",
   "implementation": "(1) Populate `csa_ra_lookup` annually. (2) Schedule UC-22.57.4 daily. (3) Build the `CSA Annual RA Tracker` dashboard.",
   "visualization": "(Panel 1) Status by CII. (Panel 2) Days-to-due. (Panel 3) Attestation chain. (Panel 4) 5-year history.",
   "cimModels": [

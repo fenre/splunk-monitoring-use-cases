@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.15 positive (Key, Management, Operations, from, HSM): ingest synthetic events into `index=aws` sourcetype='aws:cloudtrail' where `count` grouped by `user`, `op`, `src_ip`, `host` satisfies -24h for 'Key Management Operations from HSM and KMS Audit Trails'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.15 negative (Audit Trails): ingest benign `aws` / `aws:cloudtrail` events where `user`, `op`, `src_ip`, `host` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'Key Management Operations from HSM and KMS Audit Trails'."
-  },
   "dataSources": "`index=aws` `sourcetype=\"aws:cloudtrail\"` (`eventName` CreateKey, DisableKey, ScheduleKeyDeletion); `index=hsm` `sourcetype=\"thales:luna:audit\"`",
   "app": "Splunk Add-on for AWS (1876), custom HSM syslog parser (Splunkbase)",
   "spl": "(index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"kms.amazonaws.com\" earliest=-24h)\n OR (index=hsm sourcetype=\"thales:luna:audit\" earliest=-24h)\n| eval op=coalesce(eventName, hsm_command, operation)\n| where match(op,\"(?i)delete|disable|import|unwrap|clone|partition\")\n| stats count by user, op, src_ip, host\n| sort - count",
-  "description": "Identifies UC-22.11.15 for Key, Management, Operations, from, HSM over `index=aws` sourcetype `aws:cloudtrail` with thresholds -24h. Groups `count` by `user`, `op`, `src_ip`, `host` each `the scheduled window`. Centered on Audit Trails indicators. Supports repeatable compliance triage for 'Key Management Operations from HSM and KMS Audit Trails'.",
   "implementation": "(1) Map IAM user/role to human custodian IDs. (2) Require ticket ID in CloudTrail session context where possible. (3) Alert on `ScheduleKeyDeletion` without CAB record. (4) Retain 12+ months in compliant storage tier. Indexes required: `index=aws`, `index=hsm`; Sourcetypes: `sourcetype=aws:cloudtrail`, `sourcetype=thales:luna:audit`.",
   "visualization": "Timeline (operations), table (custodian, op), pie (op mix).",
   "cimModels": [

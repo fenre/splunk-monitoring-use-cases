@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the NIST CSF programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with NIST CSF control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "nist-csf",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.7.7 positive (NIST, CSF, Recover, Backup, Job): ingest synthetic events into `index=backup` sourcetype='netbackup:job' where `failed_jobs` grouped by `client_name`, `policy_name`, `rto_hours` satisfies `fail_pct` > 0, or `failed_jobs` > 0 for 'NIST CSF Recover — Backup Job Success and RTO Readiness for Critical Databases'. Validate lookup `rto_tier_lookup.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.7.7 negative (Critical Databases): ingest benign `backup` / `netbackup:job` events where `client_name`, `policy_name`, `rto_hours` stays below `fail_pct` > 0, or `failed_jobs` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 3 confirms zero alert rows for 'NIST CSF Recover — Backup Job Success and RTO Readiness for Critical Databases'."
-  },
   "dataSources": "`index=backup` `sourcetype=\"netbackup:job\"` (client_name, policy_name, status, kb_written, _time); `rto_tier_lookup.csv` (client_name, rto_hours)",
   "app": "Veritas Data Protection Add-On (Splunkbase 7593) or Commvault/Cohesity TA, Splunk DB Connect (Splunkbase 2686) optional",
   "spl": "index=backup sourcetype=\"netbackup:job\" earliest=-7d\n| lookup rto_tier_lookup.csv client_name OUTPUT rto_hours\n| where isnotnull(rto_hours)\n| eval failed=if(match(status,\"(?i)fail|error|partial\"),1,0)\n| stats count as jobs, sum(failed) as failed_jobs by client_name, policy_name, rto_hours\n| eval fail_pct=round(100*failed_jobs/jobs,2)\n| where fail_pct>0 OR failed_jobs>0\n| sort - failed_jobs",
-  "description": "Detects when Critical Databases criteria fire for 'NIST CSF Recover — Backup Job Success and RTO Readiness for Critical Databases' (UC-22.7.7) in `index=backup` sourcetype `netbackup:job`. Pipeline aggregates `failed_jobs` by `client_name`, `policy_name`, `rto_hours` over `the scheduled window`. Alert logic enforces `fail_pct` > 0, or `failed_jobs` > 0. SPL signature: lookup `rto_tier_lookup.csv`. Eliminates manual hunting for UC-22.7.7 conditions.",
   "implementation": "(1) Ingest backup product logs with stable `status` vocabulary; (2) align `client_name` to database hostnames; (3) alert on any failed job for tier-0; (4) validate against storage dedupe errors in secondary sourcetype; (5) tie to BC/DR test calendar for RC.IM improvements. Indexes required: `index=backup`; Lookups: `rto_tier_lookup`, `rto_tier_lookup.csv`.",
   "visualization": "Table (client, fail_pct), Single value (failed_jobs), Timechart (daily success rate by tier).",
   "cimModels": [],

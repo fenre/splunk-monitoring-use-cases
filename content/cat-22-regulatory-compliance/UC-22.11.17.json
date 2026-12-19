@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.17 positive (Cryptographic, Erasure, Verification, After, Decommission): ingest synthetic events into `index=itsm` sourcetype='snow:cmdb_ci' where `wipe_ok` grouped by `asset_id`, `]` satisfies -30d for 'Cryptographic Erasure Verification After Decommission'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.17 negative (After Decommission): ingest benign `itsm` / `snow:cmdb_ci` events where `asset_id`, `]` stays below -30d, or exclude the test entity via `compliance_exception_register.csv`. Variant 8 confirms zero alert rows for 'Cryptographic Erasure Verification After Decommission'."
-  },
   "dataSources": "`index=sec` `sourcetype=\"disk:wipe:log\"`; `index=aws` `eventName` DeleteVolume; `index=itsm` retirement tickets",
   "app": "Splunk Add-on for AWS (1876), Splunk Add-on for Windows (742) (Splunkbase)",
   "spl": "index=itsm sourcetype=\"snow:cmdb_ci\" earliest=-30d\n| where match(short_description,\"(?i)decommission|retire\") AND match(short_description,\"(?i)CDE|PCI|payment\")\n| rename sys_id as asset_id, number as chg_ticket\n| join type=left max=0 asset_id [\n    search index=sec sourcetype=\"disk:wipe:log\" earliest=-30d\n    | stats max(wipe_status) as wipe_ok by asset_id\n  ]\n| where isnull(wipe_ok) OR wipe_ok!=\"VERIFIED\"\n| table chg_ticket, asset_id, short_description, wipe_ok",
-  "description": "Surfaces UC-22.11.17 — Cryptographic, Erasure, Verification, After, Decommission — using `index=itsm` sourcetype `snow:cmdb_ci`, grouped by `asset_id`, `]`. Outputs `wipe_ok` each `the scheduled window`; alert when -30d. Primary focus: After Decommission. Purpose-built for 'Cryptographic Erasure Verification After Decommission' in Compliance workflows.",
   "implementation": "(1) Ensure wipe tooling emits `asset_id` matching CMDB. (2) Define `wipe_status` enumeration with `VERIFIED`. (3) Escalate open rows weekly. (4) Store closure export for PCI media controls. Indexes required: `index=aws`, `index=itsm`, `index=sec`; Sourcetypes: `sourcetype=disk:wipe:log`, `sourcetype=snow:cmdb_ci`.",
   "visualization": "Table (exceptions), gauge (% verified), timeline (ticket opened vs wipe event). Key fields: `asset_id`, `chg_ticket`, `short_description`, `wipe_ok`.",
   "cimModels": [

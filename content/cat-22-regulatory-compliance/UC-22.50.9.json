@@ -29,14 +29,9 @@
       "smeCaveat": "Phase-C draft: SME review required before uplifting assurance from 'contributing' to 'partial' or 'full'. Confirm that the SPL captures the specific regulator expectation and that the telemetry exists in the deployment."
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.50.9 positive (NZISM, §16.1.32, user, authentication, strength): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `app_total` grouped by `Authentication.app`, `Authentication.authentication_method`, `app` satisfies `mfa_coverage_pct` < 100 for 'NZISM §16.1.32 — user authentication strength & MFA coverage'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.50.9 negative (MFA coverage): ingest benign `authentication` / `target_sourcetype` events where `Authentication.app`, `Authentication.authentication_method`, `app` stays below `mfa_coverage_pct` < 100, or exclude the test entity via `compliance_exception_register.csv`. Variant 8 confirms zero alert rows for 'NZISM §16.1.32 — user authentication strength & MFA coverage'."
-  },
   "dataSources": "Authentication CIM-tagged logs; SSO / IdP logs for government systems. — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Enterprise / Splunk Cloud Platform (Splunkbase)",
   "spl": "| tstats summariesonly=t count FROM datamodel=Authentication.Authentication WHERE Authentication.app!=\"\" BY Authentication.app, Authentication.authentication_method\n| rename \"Authentication.*\" AS \"*\"\n| eval is_mfa=if(authentication_method IN (\"mfa\",\"fido2\",\"webauthn\",\"push\",\"totp\",\"smart_card\"),1,0)\n| eventstats sum(count) AS app_total sum(eval(count*is_mfa)) AS app_mfa BY app\n| eval mfa_coverage_pct=round(100*app_mfa/app_total,1)\n| stats first(mfa_coverage_pct) AS mfa_coverage_pct values(authentication_method) AS methods BY app\n| where mfa_coverage_pct < 100",
-  "description": "Alerts on UC-22.50.9 — NZISM, §16.1.32, user, authentication, strength — using datamodel `Authentication.Authentication`, grouped by `Authentication.app`, `Authentication.authentication_method`, `app`. Outputs `app_total` each `the scheduled window`; alert when `mfa_coverage_pct` < 100. Primary focus: MFA coverage. Purpose-built for 'NZISM §16.1.32 — user authentication strength & MFA coverage' in Compliance workflows.",
   "implementation": "(1) Ensure IdP events are CIM-tagged; (2) schedule this tstats hourly; (3) feed non-100% apps to an 'MFA coverage' glass table.",
   "visualization": "Table of flagged records for investigation; single-value KPI of coverage / compliance percentage; time chart of trend over the last 90 days; drill-down per responsible owner. Key fields: `app`, `is_mfa`, `methods`, `mfa_coverage_pct`.",
   "cimModels": [

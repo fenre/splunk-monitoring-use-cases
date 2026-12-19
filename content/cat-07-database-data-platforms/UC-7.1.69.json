@@ -9,16 +9,9 @@
     "Data Quality"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Cassandra Tombstone Warnings on Read Path' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_cassandra_tombstone_warnings_on_read_path` (UC-7.1.69), SOC dashboard panel \"Operations — Cassandra Tombstone Warnings on Read Path\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.69 positive (Cassandra, Tombstone, Warnings, Read, Path): ingest synthetic events into `index=database` sourcetype='cassandra:system' where `max_tombstones` grouped by `keyspace`, `table`, `host` satisfies `warn_events` >= 5, or `max_tombstones` > 10000 for 'Cassandra Tombstone Warnings on Read Path'. Validate filter `\"tombstone\" AND (\"WARN\" OR \"ERROR\" OR \"ReadCommand\")`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.69 negative (Read Path): ingest benign `database` / `cassandra:system` events where `keyspace`, `table`, `host` stays below `warn_events` >= 5, or `max_tombstones` > 10000, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Cassandra Tombstone Warnings on Read Path'."
-  },
   "dataSources": "Cassandra `system.log` lines for tombstone thresholds, sourcetype `cassandra:system` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Universal Forwarder on Cassandra nodes with `monitor://` on `cassandra/logs/system.log` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=database sourcetype=\"cassandra:system\"\n| search \"tombstone\" AND (\"WARN\" OR \"ERROR\" OR \"ReadCommand\")\n| rex field=_raw \"Read (?<read_type>\\w+) query.* scanned (?<scanned>\\d+) tombstones.* limit (?<limit>\\d+)\"\n| eval over_limit=if(scanned>limit,1,0)\n| stats count as warn_events max(scanned) as max_tombstones by keyspace, table, host\n| where warn_events >= 5 OR max_tombstones > 10000",
-  "description": "Surfaces 'Cassandra Tombstone Warnings on Read Path' patterns (UC-7.1.69) sourced from `index=database` sourcetype `cassandra:system`. Threshold bundle: `warn_events` >= 5, or `max_tombstones` > 10000; aggregation grain: `keyspace`, `table`, `host`; metrics: `max_tombstones`. Enrichment path: filter `\"tombstone\" AND (\"WARN\" OR \"ERROR\" OR \"ReadCommand\")`.",
   "implementation": "Set `props.conf` `LINE_BREAKER` for multiline stack traces; extract `keyspace` and `table` via `EXTRACT-cassandra_table`. Tune `tombstone_warn_threshold` awareness—alerts should fire below catastrophic defaults. Pair with `cassandra:nodetool_cfstats` `Droppable tombstone` metrics.",
   "visualization": "Timeline (warn_events), Table (keyspace, table, max_tombstones).",
   "cimModels": [],

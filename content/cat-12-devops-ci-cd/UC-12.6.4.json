@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Container Image Build Time Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_container_image_build_time_trending` (UC-12.6.4), SOC dashboard panel \"Operations — Container Image Build Time Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-12.6.4 positive (Container, Image, Build, Time, Trending): ingest synthetic events into `index=devops` sourcetype='target_sourcetype' where `avg_build_min`, `med_build_min`, `fleet_med` grouped by `sprint`, `project` satisfies -90d for 'Container Image Build Time Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-12.6.4 negative (Time Trending): ingest benign `devops` / `target_sourcetype` events where `sprint`, `project` stays below -90d, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Container Image Build Time Trending'."
-  },
   "dataSources": "`index=devops` `sourcetype IN (\"gitlab:job\",\"github:workflow_job\",\"jenkins:build\")` filtered to `image`/`container`/`docker` job or stage names Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "GitLab CI, GitHub Actions, Jenkins Pipelines with Kaniko/buildkit logging — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=devops sourcetype IN (\"gitlab:job\",\"github:workflow_job\") earliest=-90d@d\n| eval job_lower=lower(coalesce(name,job_name,workflow_name))\n| where match(job_lower,\"(?i)image|container|docker|build.*push|kaniko|buildkit\")\n| eval dur_min=round(coalesce(duration_sec,duration)/60,2)\n| eval sprint=strftime(_time,\"%Y-W%V\")\n| stats avg(dur_min) as avg_build_min median(dur_min) as med_build_min by sprint, project\n| eventstats median(avg_build_min) as fleet_med by sprint\n| eval regression=if(avg_build_min > fleet_med*1.35,1,0)\n| sort sprint project",
-  "description": "Alerts on UC-12.6.4 — Container, Image, Build, Time, Trending — using `index=devops` sourcetype `configured sourcetype`, grouped by `sprint`, `project`. Outputs `avg_build_min`, `med_build_min`, `fleet_med` each `the scheduled window`; alert when -90d. Primary focus: Time Trending. Purpose-built for 'Container Image Build Time Trending' in Operations workflows.",
   "implementation": "Standardize job naming so filters stay reliable; alternatively maintain a lookup of pipeline IDs that produce images. Strip cache-hit jobs if duration is near-zero noise. Compare medians per repo against its own 8-sprint baseline to reduce cross-team skew. Pair with container registry pull latency dashboards when build times spike only in certain regions.",
   "visualization": "Line chart (average image build minutes by sprint), Bar chart (top regressing projects), Table (sprint, project, avg, median).",
   "cimModels": [],

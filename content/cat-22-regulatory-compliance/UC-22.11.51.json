@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.51 positive (Inactive, Human, Accounts, Still, Entitled): ingest synthetic events into `index=windows` sourcetype='ad:user_snapshot' where `count` grouped by `entity` satisfies `idle_days` > 90 for 'Inactive Human Accounts Still Entitled to CDE Groups'. Validate lookup `pci_cde_ad_groups.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.51 negative (CDE Groups): ingest benign `windows` / `ad:user_snapshot` events where `entity` stays below `idle_days` > 90, or exclude the test entity via `compliance_exception_register.csv`. Variant 4 confirms zero alert rows for 'Inactive Human Accounts Still Entitled to CDE Groups'."
-  },
   "dataSources": "Daily `sourcetype=\"ad:user_snapshot\"` HEC; `lookup pci_cde_ad_groups.csv` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Add-on for Microsoft Windows (742) (Splunkbase)",
   "spl": "index=windows sourcetype=\"ad:user_snapshot\" earliest=-2d\n| lookup pci_cde_ad_groups.csv memberOf OUTPUT in_cde_group\n| where in_cde_group=\"true\"\n| eval idle_days=round((now()-lastLogonTimestamp)/86400,1)\n| where idle_days>90 AND NOT match(samAccountName,\"(?i)^svc-\")\n| table samAccountName, idle_days, lastLogonTimestamp, department, manager\n| sort - idle_days",
-  "description": "Monitors risk tied to Inactive, Human, Accounts, Still, Entitled through UC-22.11.51 on `index=windows` sourcetype `ad:user_snapshot`. Summarises `count` grouped by `entity` across `the scheduled window` before applying `idle_days` > 90. Operators tune 'Inactive Human Accounts Still Entitled to CDE Groups' using UC-22.11.51 runbook steps.",
   "implementation": "(1) Build LDAP snapshot forwarder with `lastLogonTimestamp`. (2) Align 90-day threshold to corporate policy. (3) Auto-disable workflow in IAM integration. (4) Monthly PCI access review attachment. Indexes required: `index=windows`; Sourcetypes: `sourcetype=ad:user_snapshot`; Lookups: `pci_cde_ad_groups`, `pci_cde_ad_groups.csv`.",
   "visualization": "Table (idle users), bar (idle_days), single value (count stale CDE users).",
   "cimModels": [

@@ -9,17 +9,9 @@
     "Cost"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Splunk Enterprise License Pool Usage and Stack Warnings' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_splunk_enterprise_license_pool_usage_and_stack_w` (UC-20.3.12), SOC dashboard panel \"Operations — Splunk Enterprise License Pool Usage and Stack Warnings\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.3.12 positive (Splunk, Enterprise, License, Pool, Usage): ingest synthetic events into `index=_internal` sourcetype='target_sourcetype' where `idx_gb`, `daily_total` grouped by `_time`, `pool`, `stack` satisfies `util_pct` > 85 for 'Splunk Enterprise License Pool Usage and Stack Warnings'. Validate lookup `splunk_license_quota`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.3.12 negative (Stack Warnings): ingest benign `_internal` / `target_sourcetype` events where `_time`, `pool`, `stack` stays below `util_pct` > 85, or exclude the test entity via `ops_exception_register.csv`. Confirm zero alert rows for 'Splunk Enterprise License Pool Usage and Stack Warnings'."
-  },
   "dataSources": "`index=_internal` `source=*license_usage.log*` `type=Usage`",
   "app": "Splunk internal telemetry (no TA), Monitoring Console (optional)",
   "spl": "index=_internal source=*license_usage.log* type=Usage earliest=-30d\n| eval gb=round(b/1024/1024/1024,4)\n| bin _time span=1d\n| stats sum(gb) as idx_gb by _time, pool, stack\n| eventstats sum(idx_gb) as daily_total by _time\n| lookup splunk_license_quota pool stack OUTPUT quota_gb_per_day\n| eval util_pct=round(100*idx_gb/nullif(quota_gb_per_day,0),1)\n| where util_pct>85\n| sort -util_pct",
-  "description": "Identifies UC-20.3.12 — Splunk, Enterprise, License, Pool, Usage — using `index=_internal` sourcetype `configured sourcetype`, grouped by `_time`, `pool`, `stack`. Outputs `idx_gb`, `daily_total` each `1d`; alert when `util_pct` > 85. Filter chain includes lookup `splunk_license_quota`.",
-  "value": "Alerting on Splunk, Enterprise, License, Pool, Usage through UC-20.3.12 reduces operational risk and delayed incident response by surfacing `idx_gb`, `daily_total` early.",
   "implementation": "(1) Build `splunk_license_quota` from your entitlement and stacking plan (GB per day per pool). (2) Alert at eighty-five percent for two consecutive days. (3) Pair with `data model` acceleration and sourcetype-level volume reports to find noisy sources.",
   "visualization": "Line chart (indexed GB versus quota by pool), Table (pools over threshold), Single value (total daily utilization percent).",
   "cimModels": [],

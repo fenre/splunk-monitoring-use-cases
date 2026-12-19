@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.26 positive (Wireless, Link, Encryption, Downgrade, for): ingest synthetic events into `index=wireless` sourcetype='wlan:controller' where `count` grouped by `ap_name`, `ssid`, `security_mode` satisfies -24h for 'Wireless Link Encryption Downgrade for Store WLAN Carrying Payment Terminals'. Validate lookup `pci_store_ssid.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.26 negative (Payment Terminals): ingest benign `wireless` / `wlan:controller` events where `ap_name`, `ssid`, `security_mode` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 12 confirms zero alert rows for 'Wireless Link Encryption Downgrade for Store WLAN Carrying Payment Terminals'."
-  },
   "dataSources": "`index=wireless` `sourcetype=\"wlan:controller\"` — SSID, security mode, AP name — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "`Splunk Add-on for Cisco WLC` for AireOS/Catalyst 9800 WLAN syslog, OR `Cisco Meraki Add-on for Splunk` (Splunkbase 5580) Audit input if running Meraki MR (see implementation note).",
   "spl": "index=wireless sourcetype=\"wlan:controller\" earliest=-24h\n| lookup pci_store_ssid.csv ssid OUTPUT carries_pos\n| where carries_pos=\"true\"\n| where match(_raw,\"(?i)open|OWE|WEP|WPA[^2]|TKIP\")\n| stats count by ap_name, ssid, security_mode\n| sort - count",
-  "description": "Monitors UC-22.11.26 — Wireless, Link, Encryption, Downgrade, for — using `index=wireless` sourcetype `wlan:controller`, grouped by `ap_name`, `ssid`, `security_mode`. Outputs `count` each `the scheduled window`; alert when -24h. Filter chain includes lookup `pci_store_ssid.csv`. Purpose-built for 'Wireless Link Encryption Downgrade for Store WLAN Carrying Payment Terminals' in Compliance workflows.",
   "implementation": "1. Classify SSIDs that can see payment devices via pci_store_ssid.csv (carries_pos=true). 2. The query matches legacy / weak encryption strings (open, OWE, WEP, WPA without 2/3, TKIP) in WLC controller syslog. 3. Exclude guest SSIDs with captive portal if physically isolated. 4. Integrate with store opening checklist; weekly store ops digest. 5. If you are running Meraki MR instead of WLC: SSID encryption configuration is NOT in Meraki syslog — pull it via the Splunk_TA_cisco_meraki Audit input (sourcetype=meraki:audit) filtered to page='SSID' and inspect the newValue JSON for the encryptionMode field, OR scrape GET /networks/{networkId}/wireless/ssids with a custom modular input. Indexes required: index=wireless; Sourcetypes: sourcetype=wlan:controller; Lookups: pci_store_ssid, pci_store_ssid.csv.",
   "visualization": "Table (SSID, security_mode), map of APs if geo available, bar chart (by store region).",
   "cimModels": [

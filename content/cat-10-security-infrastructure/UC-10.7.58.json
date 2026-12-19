@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Ollama Abnormal Network Connectivity' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_ollama_abnormal_network_connectivity` (UC-10.7.58), SOC dashboard panel \"Security Infra — Ollama Abnormal Network Connectivity\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.58 positive (Ollama, Abnormal, Network, Connectivity): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Ollama Abnormal Network Connectivity'. Validate filter `normalized_risk_object IN (\"$src$\",) starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.58 negative (Network Connectivity): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Ollama Abnormal Network Connectivity'."
-  },
   "dataSources": "Ollama Server Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`ollama_server`\nlevel=WARN\nmsg IN (\n    \"*connection*\",\n    \"*dial tcp*\",\n    \"*failed*\",\n    \"*lookup*\",\n    \"*network*\",\n    \"*no such host*\",\n    \"*refused*\",\n    \"*timeout*\",\n    \"*unreachable*\"\n)\n\n| eval dest=coalesce(dest, host)\n| bin _time span=5m\n| stats count as incidents\n        values(msg) as warning_messages\n        latest(_time) as last_incident\n  by _time dest\n\n| where incidents > 3\n\n| eval last_incident=strftime(last_incident, \"%Y-%m-%d %H:%M:%S\")\n\n| eval severity=\"medium\"\n\n| eval attack_type=\"Abnormal Network Connectivity\"\n\n| table last_incident dest incidents warning_messages severity attack_type\n\n| `ollama_abnormal_network_connectivity_filter`",
-  "description": "Monitors UC-10.7.58 — Ollama, Abnormal, Network, Connectivity — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\",) starthoursago=168`. Purpose-built for 'Ollama Abnormal Network Connectivity' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Ollama Server ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

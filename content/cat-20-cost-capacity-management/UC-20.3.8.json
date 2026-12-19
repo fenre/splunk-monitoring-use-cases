@@ -9,16 +9,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Microsoft 365 Inactive License Harvest Candidates' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_microsoft_365_inactive_license_harvest_candidate` (UC-20.3.8), SOC dashboard panel \"Operations — Microsoft 365 Inactive License Harvest Candidates\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.3.8 positive (Microsoft, 365, Inactive, License, Harvest): ingest synthetic events into `index=saas` sourcetype='o365:license_assignment' where `harvest_candidates`, `monthly_at_risk` grouped by `assigned_license_sku`, `department` satisfies `inactive_days` > 90 for 'Microsoft 365 Inactive License Harvest Candidates'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.3.8 negative (Harvest Candidates): ingest benign `saas` / `o365:license_assignment` events where `assigned_license_sku`, `department` stays below `inactive_days` > 90, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'Microsoft 365 Inactive License Harvest Candidates'."
-  },
   "dataSources": "`index=saas` `sourcetype=\"o365:license_assignment\"` Collected via Splunk Add-on for Microsoft Office 365 (Splunkbase 4055) modular input or scripted poll into the index named in the SPL.",
   "app": "Microsoft Entra ID Add-on, `o365:reporting` HEC export, Graph API scripted input — Splunk Add-on for Microsoft Office 365 (Splunkbase 4055)",
   "spl": "index=saas sourcetype=\"o365:license_assignment\" earliest=-1d\n| eval last_signin=if(isnotnull(last_signin_epoch), last_signin_epoch, strptime(last_signin,\"%Y-%m-%dT%H:%M:%SZ\"))\n| eval inactive_days=round((now()-last_signin)/86400,0)\n| where isnotnull(assigned_license_sku) AND assigned_license_sku!=\"\" AND (inactive_days>90 OR isnull(last_signin))\n| stats dc(user_upn) as harvest_candidates sum(monthly_seat_cost_usd) as monthly_at_risk by assigned_license_sku, department\n| sort -monthly_at_risk",
-  "description": "Detects UC-20.3.8 — Microsoft, 365, Inactive, License, Harvest — using `index=saas` sourcetype `o365:license_assignment`, grouped by `assigned_license_sku`, `department`. Outputs `harvest_candidates`, `monthly_at_risk` each `the scheduled window`; alert when `inactive_days` > 90. Primary focus: Harvest Candidates. Purpose-built for 'Microsoft 365 Inactive License Harvest Candidates' in Operations workflows.",
   "implementation": "(1) Ingest daily license assignment with last interactive sign-in from Graph `reports/getOffice365ActivationsUserDetail` or equivalent. (2) Join `monthly_seat_cost_usd` from a procurement lookup by SKU. (3) Open harvest tickets only after manager approval workflow in ITSM.",
   "visualization": "Table (SKU and department reclaim value), Bar chart (inactive seats by workload), Single value (total monthly at-risk dollars).",
   "cimModels": [],

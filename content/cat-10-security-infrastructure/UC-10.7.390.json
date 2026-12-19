@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'LLM Model File Creation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_llm_model_file_creation` (UC-10.7.390), SOC dashboard panel \"Security Infra — LLM Model File Creation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.390 positive (LLM, Model, File, Creation): ingest synthetic events into `index=endpoint` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time` satisfies detection threshold for 'LLM Model File Creation'. Validate macro `llm_model_file_creation_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.390 negative (File Creation): ingest benign `endpoint` / `target_sourcetype` events where `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'LLM Model File Creation'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count\n        min(_time) as firstTime\n        max(_time) as lastTime\n    from datamodel=Endpoint.Filesystem\n    where Filesystem.file_name IN (\n        \"*.gguf*\",\n        \"*ggml*\",\n        \"*Modelfile*\",\n        \"*safetensors*\"\n    )\n    by Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time\n       Filesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path\n       Filesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id\n       Filesystem.user Filesystem.vendor_product\n    | `drop_dm_object_name(Filesystem)`\n    | `security_content_ctime(firstTime)`\n    | `security_content_ctime(lastTime)`\n    | `llm_model_file_creation_filter`",
-  "description": "Detects UC-10.7.390 — LLM, Model, File, Creation — using datamodel `Endpoint.Filesystem`, grouped by `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `llm_model_file_creation_filter`. Purpose-built for 'LLM Model File Creation' in Security Infra workflows.",
   "implementation": "ESCU Hunting detection — not designed for automated alerting. Run ad-hoc or on a low-frequency schedule from Splunk Enterprise Security for analyst-driven investigation. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [

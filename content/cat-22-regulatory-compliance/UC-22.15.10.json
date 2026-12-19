@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the IEC 62443 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with IEC 62443 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "iec-62443",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.15.10 positive (Vendor, Remote, Maintenance, Window, and): ingest synthetic events into `index=vpn` sourcetype='pan:globalprotect' where `count` grouped by `user`, `]`, `vendor`, `off_window` satisfies `hod` < 7, or `hod` > 18 for 'Vendor Remote Maintenance Window and Dual-Control Evidence'. Validate lookup `vendor_access.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.15.10 negative (Control Evidence): ingest benign `vpn` / `pan:globalprotect` events where `user`, `]`, `vendor`, `off_window` stays below `hod` < 7, or `hod` > 18, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'Vendor Remote Maintenance Window and Dual-Control Evidence'."
-  },
   "dataSources": "`pan:globalprotect` or `pan:sslvpn`; `cyberark:psm` — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk Add-on for Palo Alto Networks (2757), Splunk Add-on for CyberArk (4295) (Splunkbase)",
   "spl": "index=vpn sourcetype=\"pan:globalprotect\" earliest=-14d\n| lookup vendor_access.csv user OUTPUT vendor, window\n| eval hod=strftime(_time,\"%H\")\n| eval off_window=case(window=\"business\" AND (hod<7 OR hod>18),1, window=\"24x7\",0, true(),0)\n| join type=left user [ search index=cyberark sourcetype=\"cyberark:psm\" earliest=-14d | stats count as psm_hits by user ]\n| where vendor!=\"Internal\" AND (off_window=1 OR psm_hits=0)\n| stats count by vendor, user, off_window",
-  "description": "Monitors 'Vendor Remote Maintenance Window and Dual-Control Evidence' (UC-22.15.10) using `index=vpn` sourcetype `pan:globalprotect` via lookup `vendor_access.csv` by aggregating `count` grouped by `user`, `]`, `vendor`, `off_window` over `the scheduled window` and alerting when `hod` < 7, or `hod` > 18. Keywords: Vendor, Remote, Maintenance, Window, and. Focuses on Control Evidence behaviour so compliance teams can triage UC-22.15.10 without ad-hoc log review.",
   "implementation": "(1) Populate vendor contract lookup; (2) force vendor IDs through PSM; (3) alert security + procurement on violations; (4) quarterly supplier review export. Indexes required: `index=cyberark`, `index=vpn`; Sourcetypes: `sourcetype=cyberark:psm`, `sourcetype=pan:globalprotect`.",
   "visualization": "Bar (by vendor), Table, Single value (weekly violations).",
   "cimModels": [

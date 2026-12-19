@@ -8,16 +8,9 @@
     "Change"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Litmus Edge Device Inventory Drift' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_litmus_edge_device_inventory_drift` (UC-14.7.5), SOC dashboard panel \"Operations — Litmus Edge Device Inventory Drift\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.7.5 positive (Litmus, Edge, Device, Inventory, Drift): ingest synthetic events into `index=ot` sourcetype='litmus:health' where `count` grouped by `gateway_id`, `device_key` satisfies detection threshold for 'Litmus Edge Device Inventory Drift'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.7.5 negative (Inventory Drift): ingest benign `ot` / `litmus:health` events where `gateway_id`, `device_key` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'Litmus Edge Device Inventory Drift'."
-  },
   "dataSources": "`index=ot` `sourcetype=\"litmus:health\"` OR `sourcetype=\"litmus:edge\"` with `gateway_id`, `device_id` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Litmus Edge (Splunk HEC connector) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=ot (sourcetype=\"litmus:health\" OR sourcetype=\"litmus:edge\")\n| eval device_key=coalesce(device_id, asset_id)\n| where isnotnull(device_key)\n| stats earliest(_time) as first_seen, latest(_time) as last_seen by gateway_id, device_key\n| eval is_new=if(first_seen >= relative_time(now(),\"-24h@h\"), 1, 0)\n| eval is_missing=if(last_seen < relative_time(now(),\"-7d@d\"), 1, 0)\n| where is_new=1 OR is_missing=1\n| eval drift_type=if(is_new=1, \"new_device\", \"missing_device\")\n| table gateway_id, device_key, first_seen, last_seen, drift_type",
-  "description": "Identifies UC-14.7.5 — Litmus, Edge, Device, Inventory, Drift — using `index=ot` sourcetype `litmus:health`, grouped by `gateway_id`, `device_key`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Inventory Drift. Purpose-built for 'Litmus Edge Device Inventory Drift' in Operations workflows.",
   "implementation": "Ensure device identifiers are stable in Litmus. Adjust the new/missing windows to match your change-management cadence. For baselines, use inputlookup and compare sets.",
   "visualization": "Table (new vs missing devices), Bar chart (drift events by gateway), Timeline (first seen for new devices).",
   "cimModels": [],

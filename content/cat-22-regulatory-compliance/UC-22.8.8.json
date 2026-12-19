@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.8 positive (SOC, Fraud, Risk, and, Anomalous): ingest synthetic events into `index=windows` sourcetype='WinEventLog:Security' EventCode=4624 where `count` grouped by `TargetUserName`, `user` satisfies `hour` < 6, or `hour` > 22 for 'SOC 2 Fraud Risk and Anomalous Privileged Activity Correlation'. Validate lookup `domain_admins.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.8 negative (Activity Correlation): ingest benign `windows` / `WinEventLog:Security` events where `TargetUserName`, `user` stays below `hour` < 6, or `hour` > 22, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'SOC 2 Fraud Risk and Anomalous Privileged Activity Correlation'."
-  },
   "dataSources": "`index=windows` `sourcetype=\"WinEventLog:Security\"` (EventCode, TargetUserName, _time, LogonType); `index=_audit` `action=search` (user, search, _time)",
   "app": "Splunk Add-on for Microsoft Windows (Splunkbase 742), Splunk Enterprise core auditing (`_audit` index)",
   "spl": "index=windows sourcetype=\"WinEventLog:Security\" EventCode=4624 LogonType=10 earliest=-7d\n| eval hour=strftime(_time,\"%H\")\n| where hour<6 OR hour>22\n| lookup domain_admins.csv TargetUserName OUTPUT is_privileged\n| where is_privileged=\"true\"\n| stats earliest(_time) as first_priv, latest(_time) as last_priv by TargetUserName\n| join type=left max=0 TargetUserName [\n    search index=_audit action=search info=completed earliest=-7d\n    | where match(search, \"(?i)index\\\\s*=\\\\s*(pci|hr|finance)\")\n    | stats earliest(_time) as first_search by user\n    | rename user as TargetUserName\n  ]\n| eval suspicious=if(isnotnull(first_search) AND first_search>=first_priv AND first_search<=relative_time(last_priv,\"+2h\"), 1, 0)\n| where suspicious=1\n| table TargetUserName, first_priv, first_search, suspicious",
-  "description": "Identifies UC-22.8.8 — SOC, Fraud, Risk, and, Anomalous — using `index=windows` sourcetype `WinEventLog:Security`, grouped by `TargetUserName`, `user`. Outputs `count` each `the scheduled window`; alert when `hour` < 6, or `hour` > 22. Filter chain includes lookup `domain_admins.csv`. Purpose-built for 'SOC 2 Fraud Risk and Anomalous Privileged Activity Correlation' in Compliance workflows.",
   "implementation": "(1) Tune RDP (`LogonType=10`) vs your jump host patterns; (2) maintain `domain_admins.csv`; (3) adjust sensitive index regex to your taxonomy; (4) route hits to SOC insider-threat queue; (5) document investigation outcomes for CC4 monitoring activities. Indexes required: `index=_audit`, `index=windows`; Sourcetypes: `sourcetype=WinEventLog:Security`.",
   "visualization": "Table (correlated events), Timeline (first_priv vs first_search), Single value (suspicious sessions).",
   "cimModels": [

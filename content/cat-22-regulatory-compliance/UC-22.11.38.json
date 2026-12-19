@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.38 positive (DAST, and, SAST, Finding, Density): ingest synthetic events into `index=devsecops` sourcetype='target_sourcetype' where `count` grouped by `app_name`, `build_id`, `scan_type` satisfies `count` > 0 for 'DAST and SAST Finding Density Before Payment Service Releases'. Validate lookup `pci_payment_apps.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.38 negative (Service Releases): ingest benign `devsecops` / `target_sourcetype` events where `app_name`, `build_id`, `scan_type` stays below `count` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 5 confirms zero alert rows for 'DAST and SAST Finding Density Before Payment Service Releases'."
-  },
   "dataSources": "`index=devsecops` `sourcetype IN (\"veracode:scan\",\"checkmarx:scan\")` — `app_name`, `build_id`, `severity`, `status`",
   "app": "Custom `sourcetype=\"veracode:scan\"` / `checkmarx:scan\"` HEC normalizers (Splunkbase)",
   "spl": "index=devsecops sourcetype IN (\"veracode:scan\",\"checkmarx:scan\") earliest=-30d\n| lookup pci_payment_apps.csv app_name OUTPUT pci_app\n| where pci_app=\"true\"\n| where severity IN (\"High\",\"Very High\",\"Critical\")\n| where match(status,\"(?i)open|new)\")\n| stats count by app_name, build_id, scan_type\n| where count>0\n| sort - count",
-  "description": "Surfaces 'DAST and SAST Finding Density Before Payment Service Releases' patterns (UC-22.11.38) sourced from `index=devsecops` sourcetype `configured sourcetype`. Threshold bundle: `count` > 0; aggregation grain: `app_name`, `build_id`, `scan_type`; metrics: `count`. Enrichment path: lookup `pci_payment_apps.csv`.",
   "implementation": "(1) Map scanner project names to internal `app_name`. (2) Gate release on `count=0` for Critical if policy mandates. (3) Correlate with UC-22.11.37 for same `build_id`. (4) Quarterly trending for PCI interview. Indexes required: `index=devsecops`; Sourcetypes: `sourcetype=checkmarx:scan`, `sourcetype=veracode:scan`; Lookups: `pci_payment_apps`, `pci_payment_apps.csv`.",
   "visualization": "Stacked bar (open highs by app), table (build_id), line (count over time).",
   "cimModels": [

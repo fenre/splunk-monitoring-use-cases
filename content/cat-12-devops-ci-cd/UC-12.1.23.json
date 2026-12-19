@@ -9,16 +9,9 @@
     "Operations"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'GitLab Merge Request Pipeline Success Rate Drop' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_gitlab_merge_request_pipeline_success_rate_drop` (UC-12.1.23), SOC dashboard panel \"Operations — GitLab Merge Request Pipeline Success Rate Drop\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-12.1.23 positive (GitLab, Merge, Request, Pipeline, Success): ingest synthetic events into `index=devops` sourcetype='gitlab:pipeline' where `ok` grouped by `project_path`, `_time` satisfies `total` >= 20, or `success_pct` < 85 for 'GitLab Merge Request Pipeline Success Rate Drop'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-12.1.23 negative (Rate Drop): ingest benign `devops` / `gitlab:pipeline` events where `project_path`, `_time` stays below `total` >= 20, or `success_pct` < 85, or exclude the test entity via `ops_exception_register.csv`. Variant 1 confirms zero alert rows for 'GitLab Merge Request Pipeline Success Rate Drop'."
-  },
   "dataSources": "`sourcetype=gitlab:pipeline` merge-request pipeline events with `status`, `project_path`",
   "app": "GitLab Add-on for Splunk (Splunkbase 6848) or GitLab webhook HEC",
   "spl": "index=devops sourcetype=\"gitlab:pipeline\" object_kind=merge_request_event OR source=merge_request\n| bin _time span=1d\n| eval ok=if(status=\"success\",1,0)\n| stats sum(ok) as ok count as total by project_path, _time\n| eval success_pct=round(100*ok/total,1)\n| where total>=20 AND success_pct < 85\n| sort 0 project_path _time\n| streamstats current=f last(success_pct) as prev_pct by project_path\n| where isnotnull(prev_pct) AND success_pct < prev_pct - 10",
-  "description": "Surfaces Rate Drop activity in UC-12.1.23 ('GitLab Merge Request Pipeline Success Rate Drop') from `index=devops` sourcetype `gitlab:pipeline`. Rolls up `ok` by `project_path`, `_time` across `1d` and pages when `total` >= 20, or `success_pct` < 85. Covers GitLab, Merge, Request, Pipeline, Success. Operations operators treat UC-12.1.23 as the canonical signal.",
   "implementation": "Ingest MR pipeline payloads; tune minimum daily volume. Compare 1d success rate to prior day; alert on >10pt drop.",
   "visualization": "Line chart (success_pct by project), Single value (worst project).",
   "cimModels": [],

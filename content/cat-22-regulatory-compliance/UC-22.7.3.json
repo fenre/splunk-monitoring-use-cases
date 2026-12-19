@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the NIST CSF programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with NIST CSF control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "nist-csf",
@@ -52,14 +50,9 @@
       "requires_sme_review": true
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.7.3 positive (NIST, CSF, Identify, Asset, Inventory): ingest synthetic events into `index=azure` sourcetype='mscs:azure:auditlog' where `unapproved_app_hits` grouped by `app`, `approved_tier` satisfies -30d for 'NIST CSF Identify — Asset Inventory Coverage and Shadow SaaS Signals'. Validate lookup `approved_saas_apps.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.7.3 negative (SaaS Signals): ingest benign `azure` / `mscs:azure:auditlog` events where `app`, `approved_tier` stays below -30d, or exclude the test entity via `compliance_exception_register.csv`. Variant 9 confirms zero alert rows for 'NIST CSF Identify — Asset Inventory Coverage and Shadow SaaS Signals'."
-  },
   "dataSources": "`index=azure` `sourcetype=\"mscs:azure:auditlog\"` (activityDisplayName, targetResources, initiatedBy, _time); `approved_saas_apps.csv` lookup (app_display_name, approved_tier)",
   "app": "Splunk Add-on for Microsoft Cloud Services (Splunkbase 3110)",
   "spl": "index=azure sourcetype=\"mscs:azure:auditlog\" earliest=-30d activityDisplayName=\"Add OAuth2PermissionGrant\"\n| eval app=mvindex(targetResources{}.displayName,0)\n| lookup approved_saas_apps.csv app AS app_display_name OUTPUT approved_tier\n| eval shadow=if(isnull(approved_tier), 1, 0)\n| stats count as grants, sum(shadow) as unapproved_app_hits by app, approved_tier\n| sort - unapproved_app_hits",
-  "description": "Surfaces UC-22.7.3 — NIST, CSF, Identify, Asset, Inventory — using `index=azure` sourcetype `mscs:azure:auditlog`, grouped by `app`, `approved_tier`. Outputs `unapproved_app_hits` each `the scheduled window`; alert when -30d. Filter chain includes lookup `approved_saas_apps.csv`. Purpose-built for 'NIST CSF Identify — Asset Inventory Coverage and Shadow SaaS Signals' in Compliance workflows.",
   "implementation": "(1) Build `approved_saas_apps.csv` from enterprise architecture; (2) tune `activityDisplayName` for your IdP (Google Workspace equivalent sourcetype optional); (3) alert when `unapproved_app_hits>0` for production tenants; (4) feed discoveries into asset intake workflow; (5) refresh catalog monthly. Indexes required: `index=azure`.",
   "visualization": "Table (app, grants, approved_tier), Bar chart (shadow vs approved), Pie chart (grant volume).",
   "cimModels": [

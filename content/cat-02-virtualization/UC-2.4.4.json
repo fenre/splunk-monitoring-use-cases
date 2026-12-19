@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'VM Provisioning Time Tracking' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_vm_provisioning_time_tracking` (UC-2.4.4), SOC dashboard panel \"Linux — VM Provisioning Time Tracking\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.4.4 positive (Provisioning, Time, Tracking): ingest synthetic events into `index=vmware` sourcetype='vmware:events' where `avg_min`, `median_min`, `max_min` grouped by `datacenter` satisfies `provision_minutes` > 0 for 'VM Provisioning Time Tracking'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.4.4 negative (Time Tracking): ingest benign `vmware` / `vmware:events` events where `datacenter` stays below `provision_minutes` > 0, or exclude the test entity via `linux_capacity_exceptions.csv`. Confirm zero alert rows for 'VM Provisioning Time Tracking'."
-  },
   "dataSources": "vCenter events are collected as `sourcetype=vmware:events` by Splunk Add-on for VMware (`Splunk_TA_vmware`, Splunkbase 3215) on a DCN heavy forwarder.",
   "app": "`Splunk_TA_vmware` (Splunk Add-on for VMware, Splunkbase 3215). Request-time joins use the site's ITSM add-on and its incident sourcetype.",
   "spl": "index=vmware sourcetype=\"vmware:events\" event_type=\"VmCreatedEvent\"\n| eval create_time=_time\n| join max=1 vm_name [search index=vmware sourcetype=\"vmware:events\" event_type=\"VmPoweredOnEvent\" | eval poweron_time=_time | table vm_name, poweron_time]\n| eval provision_minutes=round((poweron_time-create_time)/60, 1)\n| where provision_minutes > 0\n| stats avg(provision_minutes) as avg_min, median(provision_minutes) as median_min, max(provision_minutes) as max_min by datacenter\n| table datacenter, avg_min, median_min, max_min",
-  "description": "Surfaces UC-2.4.4 — Provisioning, Time, Tracking — using `index=vmware` sourcetype `vmware:events`, grouped by `datacenter`. Outputs `avg_min`, `median_min`, `max_min` each `the scheduled window`; alert when `provision_minutes` > 0. Primary focus: Time Tracking.",
   "implementation": "Correlate VM creation events with first power-on events from vCenter. For full lifecycle tracking, also correlate with ITSM ticket creation time (when the request was submitted). Calculate time from request → approval → creation → power-on. Set SLA targets and alert when provisioning exceeds them.",
   "visualization": "Bar chart (average provisioning time by DC), Line chart (trend over time), Table (slowest provisions).",
   "cimModels": [],

@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'HVAC Duct Pressure & Velocity Monitoring' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_hvac_duct_pressure_velocity_monitoring` (UC-14.3.21), SOC dashboard panel \"Operations — HVAC Duct Pressure & Velocity Monitoring\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.3.21 positive (HVAC, Duct, Pressure, Velocity, Monitoring): ingest synthetic events into `index=target_index` sourcetype='target_sourcetype' where `static_press`, `predominant_condition`, `avg_press` grouped by `duct_zone`, `_time` satisfies `static_press` > 2.5, or `static_press` > 1.5 for 'HVAC Duct Pressure & Velocity Monitoring'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.3.21 negative (Velocity Monitoring): ingest benign `target_index` / `target_sourcetype` events where `duct_zone`, `_time` stays below `static_press` > 2.5, or `static_press` > 1.5, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'HVAC Duct Pressure & Velocity Monitoring'."
-  },
   "dataSources": "`index=edge-hub-data` metric_name=pressure, `index=edge-hub-logs` sourcetype=edge_hub modbus_register Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Edge Hub (optional pressure sensor), Modbus TCP integration — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| mstats avg(pressure) as static_press by duct_zone, _time span=10m\n| delta static_press as press_delta\n| eval filter_condition=case(static_press > 2.5, \"CLOGGED\", static_press > 1.5, \"RESTRICTED\", 1=1, \"NORMAL\")\n| stats avg(filter_condition) as predominant_condition, avg(static_press) as avg_press by duct_zone\n| where predominant_condition!=\"NORMAL\"",
-  "description": "Detects UC-14.3.21 — HVAC, Duct, Pressure, Velocity, Monitoring — using `index=target_index` sourcetype `configured sourcetype`, grouped by `duct_zone`, `_time`. Outputs `static_press`, `predominant_condition`, `avg_press` each `10m`; alert when `static_press` > 2.5, or `static_press` > 1.5. Primary focus: Velocity Monitoring. Purpose-built for 'HVAC Duct Pressure & Velocity Monitoring' in Operations workflows.",
   "implementation": "Install Edge Hub pressure sensor in return air duct upstream of main filter. Configure 10-minute sampling. Correlate with Modbus TCP fan speed register reads (port 502) from HVAC controller: increasing pressure + constant fan speed = clogged filter. Typical clogged filter threshold: > 2.5 in H2O (84.7 hPa). Store local SQLite data for 7-day history to track pressure rise rate (rate of clogging). Integrate with OPC-UA SCADA (port 4840) for automated filter change alerts.",
   "visualization": "Duct pressure trend, filter condition gauge, maintenance alert timeline.",
   "cimModels": [],

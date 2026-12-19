@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Executable File Written in Administrative SMB Share' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_executable_file_written_in_administrative_smb_sh` (UC-10.2.44), SOC dashboard panel \"Security Infra — Executable File Written in Administrative SMB Share\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.44 positive (Executable, File, Written, Administrative, SMB): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Executable File Written in Administrative SMB Share'. Validate filter `normalized_risk_object IN (\"$src_user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.44 negative (SMB Share): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Executable File Written in Administrative SMB Share'."
-  },
   "dataSources": "Windows Event Log Security 5145 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security`\nEventCode=5145\nRelativeTargetName IN (\n    \"*.cpl\",\n    \"*.dll\",\n    \"*.exe\",\n    \"*.sys\"\n)\nObjectType=File\nShareName IN (\n    \"\\\\\\\\*\\\\Admin$\",\n    \"\\\\\\\\*\\\\C$\",\n    \"\\\\\\\\*\\\\IPC$\"\n)\n\n| eval AccessMask_ = tonumber(AccessMask, 16)\n| where (bit_and(AccessMask_, 2) != 0) OR (bit_and(AccessMask_, 4) != 0)\n\n| stats min(_time) as firstTime\n        max(_time) as lastTime count\n\n  by EventCode ShareName RelativeTargetName ObjectType\n     AccessMask src_user src_port IpAddress dest\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `executable_file_written_in_administrative_smb_share_filter`",
-  "description": "Identifies UC-10.2.44 — Executable, File, Written, Administrative, SMB — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src_user$\") starthoursago=168`. Purpose-built for 'Executable File Written in Administrative SMB Share' in Security Infra workflows.",
   "implementation": "To successfully implement this search, you need to be ingesting Windows Security Event Logs with 5145 EventCode enabled. The Windows TA is also required. Also enable the object Audit access success/failure in your group policy.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

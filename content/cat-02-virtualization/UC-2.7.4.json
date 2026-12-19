@@ -9,16 +9,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Proxmox VE Live Migration Completion Time and Error Rate' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_proxmox_ve_live_migration_completion_time_and_er` (UC-2.7.4), SOC dashboard panel \"Linux — Proxmox VE Live Migration Completion Time and Error Rate\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.7.4 positive (Proxmox, Live, Migration, Completion, Time): ingest synthetic events into `index=pve` sourcetype='proxmox:task' where `med_dur` grouped by `src_node`, `dst_node` satisfies `failed` > 0, or `p95_dur` > 600 for 'Proxmox VE Live Migration Completion Time and Error Rate'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.7.4 negative (Error Rate): ingest benign `pve` / `proxmox:task` events where `src_node`, `dst_node` stays below `failed` > 0, or `p95_dur` > 600, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 10 confirms zero alert rows for 'Proxmox VE Live Migration Completion Time and Error Rate'."
-  },
   "dataSources": "`index=pve` `sourcetype=\"proxmox:task\"` — QEMU migrate UPID tasks: `type`, `vmid`, `src_node`, `dst_node`, `duration_sec`, `status` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "UF shipping `pvedaemon` / `pvestatd` task transcripts; map `qmigrate` operations to fields — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=pve sourcetype=\"proxmox:task\" earliest=-24h\n| eval t=lower(coalesce(type, task_type, operation))\n| where match(t, \"(?i)qmigrate|migrate\")\n| eval dur=tonumber(coalesce(duration_sec, duration))\n| eval ok=if(match(lower(coalesce(status, result)), \"(?i)ok|success\"),1,0)\n| stats count as migrations, median(dur) as med_dur, perc95(dur) as p95_dur,\n    sum(eval(if(ok==0,1,0))) as failed by src_node, dst_node\n| where failed>0 OR p95_dur>600",
-  "description": "Identifies UC-2.7.4 — Proxmox, Live, Migration, Completion, Time — using `index=pve` sourcetype `proxmox:task`, grouped by `src_node`, `dst_node`. Outputs `med_dur` each `the scheduled window`; alert when `failed` > 0, or `p95_dur` > 600. Primary focus: Error Rate. Purpose-built for 'Proxmox VE Live Migration Completion Time and Error Rate' in Linux workflows.",
   "implementation": "Filter only migration task types to reduce noise. Establish per–node-pair baselines. Alert on failures immediately; warn on p95 above your SLO. Compare with `proxmox:pveproxy` latency and `proxmox:storage` latency in the same window.",
   "visualization": "Heat map of p95 duration by node pair; timechart median migration time; table of failed vmid samples.",
   "cimModels": [],

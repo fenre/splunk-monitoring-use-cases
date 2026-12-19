@@ -10,8 +10,6 @@
   ],
   "splunkPillar": "Security",
   "industry": "Financial Services",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the MiFID II programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with MiFID II control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "mifid-ii",
@@ -40,14 +38,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.5.5 positive (MiFID, Product, Governance, and, Target): ingest synthetic events into `index=itsm` sourcetype='snow:sc_req_item' where `sum` grouped by `cat_item` satisfies `open_approvals` > 0, or `closed_without_signoff` > 0 for 'MiFID II Product Governance and Target Market Appropriateness Evidence'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.5.5 negative (Appropriateness Evidence): ingest benign `itsm` / `snow:sc_req_item` events where `cat_item` stays below `open_approvals` > 0, or `closed_without_signoff` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 8 confirms zero alert rows for 'MiFID II Product Governance and Target Market Appropriateness Evidence'."
-  },
   "dataSources": "`index=itsm` `sourcetype=\"snow:sc_req_item\"` (number, cat_item, state, opened_at, closed_at, u_product_isin, u_target_market_signed_off)",
   "app": "Splunk Add-on for ServiceNow (Splunkbase 1928)",
   "spl": "index=itsm sourcetype=\"snow:sc_req_item\" earliest=-365d\n    (cat_item=\"*Product Governance*\" OR cat_item=\"*MiFID Product*\")\n| eval signed_off=coalesce(u_target_market_signed_off, \"false\")\n| eval is_closed=if(match(state,\"(?i)closed|resolved|complete\"),1,0)\n| stats count as launches,\n        sum(eval(is_closed=0)) as open_approvals,\n        sum(eval(signed_off=\"false\" AND is_closed=1)) as closed_without_signoff\n    by cat_item\n| where open_approvals>0 OR closed_without_signoff>0\n| sort - open_approvals",
-  "description": "Monitors UC-22.5.5 — MiFID, Product, Governance, and, Target — using `index=itsm` sourcetype `snow:sc_req_item`, grouped by `cat_item`. Outputs `sum` each `the scheduled window`; alert when `open_approvals` > 0, or `closed_without_signoff` > 0. Primary focus: Appropriateness Evidence. Purpose-built for 'MiFID II Product Governance and Target Market Appropriateness Evidence' in Compliance workflows.",
   "implementation": "(1) Model ServiceNow catalog items for product approval with mandatory `u_target_market_signed_off`; (2) require `u_product_isin` or internal SKU; (3) alert on `closed_without_signoff>0`; (4) join marketing distribution lists optional via lookup; (5) archive closed items quarterly for NCAs. Indexes required: `index=itsm`; Sourcetypes: `sourcetype=snow:sc_req_item`.",
   "visualization": "Table (catalog item health), Bar chart (open_approvals), Single value (closed_without_signoff).",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.20 positive (Hash, and, Truncation, Method, Changes): ingest synthetic events into `index=db` sourcetype='target_sourcetype' where `values` grouped by `object_name`, `db_user` satisfies -7d for 'Hash and Truncation Method Changes on Tokenization Database'. Validate lookup `pci_token_db_objects.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.20 negative (Tokenization Database): ingest benign `db` / `target_sourcetype` events where `object_name`, `db_user` stays below -7d, or exclude the test entity via `compliance_exception_register.csv`. Variant 1 confirms zero alert rows for 'Hash and Truncation Method Changes on Tokenization Database'."
-  },
   "dataSources": "`index=db` `sourcetype=\"mssql:audit\"` or `oracle:audit` — `object_name`, `statement`, `action`",
   "app": "Splunk Add-on for Microsoft Windows (742), Splunk DB Connect (if DB audit ingested) (Splunkbase)",
   "spl": "index=db sourcetype IN (\"mssql:audit\",\"oracle:audit\") earliest=-7d\n| where match(statement,\"(?i)alter\\\\s+table|create\\\\s+index|hashbytes|truncate\\\\s+column|token\")\n| lookup pci_token_db_objects.csv object_name OUTPUT in_token_vault\n| where in_token_vault=\"true\"\n| stats earliest(_time) as first_seen, latest(_time) as last_seen, values(statement) as stmts by object_name, db_user\n| sort last_seen",
-  "description": "Identifies Tokenization Database activity in UC-22.11.20 ('Hash and Truncation Method Changes on Tokenization Database') from `index=db` sourcetype `configured sourcetype`. Rolls up `values` by `object_name`, `db_user` across `the scheduled window` and pages when -7d. Uses lookup `pci_token_db_objects.csv`. Compliance operators treat UC-22.11.20 as the canonical signal.",
   "implementation": "(1) Enable fine-grained audit on token vault schema. (2) Map `db_user` to break-glass accounts only. (3) Require pre-approved DDL ticket in correlation. (4) Retain statements hashed if raw SQL is sensitive. Indexes required: `index=db`; Sourcetypes: `sourcetype=mssql:audit`, `sourcetype=oracle:audit`; Lookups: `pci_token_db_objects`, `pci_token_db_objects.csv`.",
   "visualization": "Timeline (DDL events), table (object_name, db_user), heatmap (hour of day).",
   "cimModels": [

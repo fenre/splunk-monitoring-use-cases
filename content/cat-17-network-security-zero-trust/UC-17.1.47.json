@@ -9,8 +9,6 @@
     "Operations"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'Cisco ISE Backup Job Success and Operational-Data Backup Validation' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_cisco_ise_backup_job_success_and_operational_dat` (UC-17.1.47), SOC dashboard panel \"Network — Cisco ISE Backup Job Success and Operational-Data Backup Validation\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -98,15 +96,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.47 positive (Cisco, ISE, Backup, Job, Success): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `count` grouped by `backup_type`, `backup_repository` satisfies `failures` > 0, or `days_since_success` > 2 for 'Cisco ISE Backup Job Success and Operational-Data Backup Validation'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.47 negative (Backup Validation): ingest benign `nac` / `cisco:ise:syslog` events where `backup_type`, `backup_repository` stays below `failures` > 0, or `days_since_success` > 2, or exclude the test entity via `network_exception_register.csv`. Variant 6 confirms zero alert rows for 'Cisco ISE Backup Job Success and Operational-Data Backup Validation'."
-  },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Administrative and Operational Audit* category — backup codes `51030` (backup operation started), `51031` (backup completed successfully), `51032` (backup failed), `51033` (backup partial — some data could not be backed up), `51034` (backup repository validation failed), `51035` (operational-data backup completed). Fields: `backup_type` (config|operational|standalone), `backup_repository`, `backup_size_mb`, `triggered_by` (admin|scheduled). ISE OpenAPI `/api/v1/backup/status` polled every 1h, written to `index=nac sourcetype=cisco:ise:backup_status`.",
   "app": "`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)).",
   "spl": "(index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (51030, 51031, 51032, 51033, 51034, 51035))\n  OR (index=nac sourcetype=\"cisco:ise:backup_status\")\n| eval status = case(MessageCode==\"51031\" OR MessageCode==\"51035\", \"success\", MessageCode IN (\"51032\",\"51033\",\"51034\"), \"failure\", MessageCode==\"51030\", \"started\", true(), \"snapshot\")\n| stats count latest(_time) as last_run, count(eval(status==\"success\")) as successes count(eval(status==\"failure\")) as failures latest(backup_size_mb) as size_mb by backup_type, backup_repository\n| eval days_since_success = round((now() - last_run) / 86400, 1)\n| where failures > 0 OR (status==\"snapshot\" AND days_since_success > 2) OR successes==0",
-  "description": "Alerts on Backup Validation anomalies for UC-17.1.47 with window `the scheduled window` on `index=nac` sourcetype `cisco:ise:syslog`. Combines `count` by `backup_type`, `backup_repository` and compares against `failures` > 0, or `days_since_success` > 2. Mapped to keywords Cisco, ISE, Backup, Job, Success for dashboard routing.",
-  "value": "Alerting on Cisco, ISE, Backup, Job, Success through UC-17.1.47 reduces unauthorized access, segmentation drift, and NAC policy failures by surfacing `activity` early.",
   "implementation": "Confirm *Administrative and Operational Audit* category at INFO. Deploy OpenAPI poller every 1h. Schedule the search every 4h, search window `-12h@h to @h`, trigger on count > 0, throttle suppression on `backup_type` for 12h.",
   "visualization": "(1) Single value: days since last successful backup per type. (2) Calendar view: 90-day backup success/failure grid. (3) Top-N: most-failed repositories.",
   "cimModels": [

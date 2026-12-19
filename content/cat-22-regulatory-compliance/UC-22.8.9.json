@@ -9,8 +9,6 @@
     "Governance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.9 positive (SOC, CC1, Board, and, Committee): ingest synthetic events into `index=governance` sourcetype='grc:board_evidence' where `max_days_open` grouped by `evidence_id`, `topic`, `owner`, `status` satisfies `days_open` > 90 for 'SOC 2 CC1 — Board and Committee ICT Oversight Evidence Trail'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.9 negative (Evidence Trail): ingest benign `governance` / `grc:board_evidence` events where `evidence_id`, `topic`, `owner`, `status` stays below `days_open` > 90, or exclude the test entity via `compliance_exception_register.csv`. Variant 8 confirms zero alert rows for 'SOC 2 CC1 — Board and Committee ICT Oversight Evidence Trail'."
-  },
   "dataSources": "`index=governance` `sourcetype=\"grc:board_evidence\"` (evidence_id, committee, topic, decision, evidence_date, owner, status); optional `index=itsm` `sourcetype=\"snow:task\"` for remediation tasks linked by `evidence_id`",
   "app": "Splunk DB Connect (Splunkbase 2686), Splunk Add-on for ServiceNow (Splunkbase 1928)",
   "spl": "index=governance sourcetype=\"grc:board_evidence\" topic IN (\"ICT\",\"cyber\",\"resilience\",\"third_party\") earliest=-400d\n| eval evidence_ts=strptime(evidence_date,\"%Y-%m-%d\")\n| eval days_open=if(status!=\"closed\", round((now()-evidence_ts)/86400,0), null())\n| where isnull(days_open) OR days_open>90\n| stats values(committee) as committees, max(days_open) as max_days_open, latest(decision) as last_decision by evidence_id, topic, owner, status\n| sort - max_days_open",
-  "description": "Alerts on UC-22.8.9 — SOC, CC1, Board, and, Committee — using `index=governance` sourcetype `grc:board_evidence`, grouped by `evidence_id`, `topic`, `owner`, `status`. Outputs `max_days_open` each `the scheduled window`; alert when `days_open` > 90. Primary focus: Evidence Trail. Purpose-built for 'SOC 2 CC1 — Board and Committee ICT Oversight Evidence Trail' in Compliance workflows.",
   "implementation": "(1) Map `topic` values to your risk taxonomy; (2) require `evidence_id` on every quarterly pack upload; (3) alert when `status!=closed` and `days_open>90`; (4) restrict index to compliance/GRC roles; (5) export quarterly PDF evidence list from the same search for auditors. Indexes required: `index=governance`, `index=itsm`; Sourcetypes: `sourcetype=grc:board_evidence`, `sourcetype=snow:task`.",
   "visualization": "Table (open evidence), Timeline (evidence_ts by committee), Single value (open items count).",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for '802.1X Authentication Failure Analysis' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_802_1x_authentication_failure_analysis` (UC-17.1.13), SOC dashboard panel \"Network — 802.1X Authentication Failure Analysis\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "controlTest": {
     "positiveScenario": "UC-17.1.13 positive: ingest a synthetic `CISE_Failed_Attempts` 5400 event with `FailureReason=12309 PEAP handshake failed` and `NAS-IP-Address=` into `index=nac` sourcetype='cisco:ise:syslog'. Run the saved search and confirm a row for that reason and NAS.",
     "negativeScenario": "UC-17.1.13 negative: ingest only `CISE_Passed_Authentications` events into `index=nac` sourcetype='cisco:ise:syslog', or exclude the test entity via `network_exception_register.csv`. Confirm zero rows."
@@ -18,7 +16,6 @@
   "dataSources": "`index=nac sourcetype=cisco:ise:syslog`, ISE *Failed Attempts* category (`CISE_Failed_Attempts`). Failed authentications are message codes `5400` and `5401` (\"Authentication failed\"). Each event carries `FailureReason=<code> <text>` (for example `12309 PEAP handshake failed`), `NAS-IP-Address=` and `NetworkDeviceName=`; `AuthenticationMethod=` (for example `x509_PKI`, `PAP_ASCII`) and `EapAuthentication=` appear only when ISE got far enough to select a method. Message formats are taken from the Cisco ISE sample events in the Elastic cisco_ise integration test pipeline. Collected via Splunk Add-on for Cisco Identity Services (Splunkbase 1915).",
   "app": "`Splunk_TA_cisco-ise`, `TA-cisco_ios`, HPE Aruba CX syslog, RADIUS TA — Splunk Add-on for Cisco Identity Services (Splunkbase 1915)",
   "spl": "index=nac sourcetype=\"cisco:ise:syslog\" CISE_Failed_Attempts (5400 OR 5401) earliest=-7d\n| rex \"FailureReason=(?<reason>[^,]+)\"\n| rex \"AuthenticationMethod=(?<auth_method>[^,]+)\"\n| rex \"NAS-IP-Address=(?<nas_ip>[^,]+)\"\n| fillnull value=\"not logged\" auth_method nas_ip\n| stats count by reason, auth_method, nas_ip\n| sort 30 -count",
-  "description": "Detects '802.1X Authentication Failure Analysis' (UC-17.1.13) using `index=nac` sourcetype `cisco:ise:syslog` via filter `\"802.1X\" OR auth_method=\"EAP*\" OR eap_method=*` by aggregating `count` grouped by `eap_method`, `failure_reason`, `nas_ip` over `the scheduled window` and alerting when -7d. Keywords: 802.1X, Authentication, Failure, Analysis. Focuses on Failure Analysis behaviour so network teams can triage UC-17.1.13 without ad-hoc log review.",
   "implementation": "Send the ISE *Failed Attempts* logging category to Splunk. The search extracts `FailureReason`, `AuthenticationMethod` and `NAS-IP-Address` with `rex`; events without a method are kept as \"not logged\". Alert on spikes in a single failure reason (for example TLS certificate errors). Compare before and after certificate updates.",
   "visualization": "Bar chart (failures by EAP method), Table (top NAS + reason), Line chart (daily failure rate).",
   "cimModels": [

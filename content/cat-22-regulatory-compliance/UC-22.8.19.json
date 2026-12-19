@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.19 positive (SOC, CC6, Timeliness, Access, Removal): ingest synthetic events into `index=hr` sourcetype='workday:termination' where `first_deact` grouped by `target_user_id` satisfies `lag_min` > 120 for 'SOC 2 CC6 — Timeliness of Access Removal After HR Termination Events'. Validate eventType `user.lifecycle.deactivate`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.19 negative (Termination Events): ingest benign `hr` / `workday:termination` events where `target_user_id` stays below `lag_min` > 120, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'SOC 2 CC6 — Timeliness of Access Removal After HR Termination Events'."
-  },
   "dataSources": "`index=hr` `sourcetype=\"workday:termination\"` (employee_id, term_effective_ts); `index=identity` `sourcetype=\"okta:system\"` (eventType, target_user_id, published)",
   "app": "Splunk Add-on for Microsoft Windows (Splunkbase 742), Workday/Okta logs via HEC",
   "spl": "index=hr sourcetype=\"workday:termination\" earliest=-30d\n| eval term=strptime(term_effective_ts,\"%Y-%m-%dT%H:%M:%SZ\")\n| join type=left employee_id [\n    search index=identity sourcetype=\"okta:system\" eventType=\"user.lifecycle.deactivate\" earliest=-30d\n    | eval deactivated=strptime(published,\"%Y-%m-%dT%H:%M:%SZ\")\n    | stats min(deactivated) as first_deact by target_user_id\n    | rename target_user_id as employee_id\n  ]\n| eval lag_sec=first_deact-term\n| eval lag_min=round(lag_sec/60,1)\n| where lag_min>120 OR isnull(first_deact)\n| table employee_id, term, first_deact, lag_min",
-  "description": "Identifies 'SOC 2 CC6 — Timeliness of Access Removal After HR Termination Events' (UC-22.8.19) using `index=hr` sourcetype `workday:termination` via eventType `user.lifecycle.deactivate` by aggregating `first_deact` grouped by `target_user_id` over `the scheduled window` and alerting when `lag_min` > 120. Keywords: SOC, CC6, Timeliness, Access, Removal. Focuses on Termination Events behaviour so compliance teams can triage UC-22.8.19 without ad-hoc log review.",
   "implementation": "(1) Align `employee_id` across HR and IdM; (2) tune 120 minutes to contractual SLA; (3) add parallel tracks for AD disable and VPN revoke; (4) page IAM on breach; (5) monthly median lag KPI for management review. Indexes required: `index=hr`, `index=identity`; Sourcetypes: `sourcetype=okta:system`, `sourcetype=workday:termination`.",
   "visualization": "Table (breaches), Histogram (lag_min), Single value (p95 lag).",
   "cimModels": [

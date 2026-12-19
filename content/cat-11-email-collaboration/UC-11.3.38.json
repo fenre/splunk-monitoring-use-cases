@@ -9,17 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'CUCM Gateway and CUBE Utilization' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_cucm_gateway_and_cube_utilization` (UC-11.3.38), SOC dashboard panel \"Operations — CUCM Gateway and CUBE Utilization\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-11.3.38 positive (CUCM, Gateway, and, CUBE, Utilization): ingest synthetic events into `index=voip` sourcetype='cucm_cdr' where `concurrent_calls` grouped by `_time`, `gw` satisfies `utilization_pct` > 80 for 'CUCM Gateway and CUBE Utilization'. Validate lookup `gateway_capacity`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-11.3.38 negative (CUBE Utilization): ingest benign `voip` / `cucm_cdr` events where `_time`, `gw` stays below `utilization_pct` > 80, or exclude the test entity via `ops_exception_register.csv`. Variant 14 confirms zero alert rows for 'CUCM Gateway and CUBE Utilization'."
-  },
   "dataSources": "`sourcetype=cucm_cdr`, `sourcetype=syslog` (gateway voice counters), SNMP (CISCO-VOICE-DIAL-CONTROL-MIB)",
   "app": "`TA for Cisco CDR Reporting and Analytics` (Splunkbase #4434), `Cisco Networks Add-on for Splunk` (Splunkbase #1467)",
   "spl": "index=voip sourcetype=\"cucm_cdr\"\n| eval gw=coalesce(destDeviceName, origDeviceName)\n| where like(gw, \"CUBE%\") OR like(gw, \"GW%\") OR like(gw, \"MGCP%\")\n| bin _time span=15m\n| stats dc(globalCallID_callId) as concurrent_calls by _time, gw\n| lookup gateway_capacity gw OUTPUT max_channels\n| eval utilization_pct=round(concurrent_calls*100/max_channels, 1)\n| where utilization_pct > 80\n| table _time, gw, concurrent_calls, max_channels, utilization_pct\n| sort -utilization_pct",
-  "description": "Surfaces UC-11.3.38 — CUCM, Gateway, and, CUBE, Utilization — using `index=voip` sourcetype `cucm_cdr`, grouped by `_time`, `gw`. Outputs `concurrent_calls` each `15m`; alert when `utilization_pct` > 80. Filter chain includes lookup `gateway_capacity`. Purpose-built for 'CUCM Gateway and CUBE Utilization' in Operations workflows.",
-  "value": "Alerting on CUCM, Gateway, and, CUBE, Utilization through UC-11.3.38 reduces operational risk and delayed incident response by surfacing `concurrent_calls` early.",
   "implementation": "Ingest CDR data and identify gateway devices by naming convention (CUBE*, GW*, MGCP*) or by maintaining a gateway device lookup. Build a `gateway_capacity` lookup mapping gateway names to their maximum channel count (PRI=23 channels per T1, SIP trunk=configured max sessions). Calculate concurrent call count per 15-minute bin as a proxy for channel utilization. Alert at 80% utilization to allow proactive capacity addition. For real-time monitoring, supplement CDR analysis with SNMP polling of CISCO-VOICE-DIAL-CONTROL-MIB for active call legs. Track codec negotiation: G.711 uses 1 channel, G.729 uses 1 channel but lower bandwidth — codec distribution affects WAN planning but not channel capacity.",
   "visualization": "Line chart (utilization % per gateway over 24 hours), Gauge (peak utilization per gateway), Table (gateways above 80%), Bar chart (concurrent calls by gateway at peak hour).",
   "cimModels": [],

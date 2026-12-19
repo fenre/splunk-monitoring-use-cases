@@ -9,16 +9,9 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'SLA Breach Prediction' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_sla_breach_prediction` (UC-16.1.14), SOC dashboard panel \"Operations — SLA Breach Prediction\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-16.1.14 positive (SLA, Breach, Prediction): ingest synthetic events into `index=itsm` sourcetype='snow:task_sla' where `count` grouped by `entity` satisfies `pct_elapsed` >= 80, or `pct_elapsed` < 100 for 'SLA Breach Prediction'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-16.1.14 negative (Breach Prediction): ingest benign `itsm` / `snow:task_sla` events where `entity` stays below `pct_elapsed` >= 80, or `pct_elapsed` < 100, or exclude the test entity via `ops_exception_register.csv`. Confirm zero alert rows for 'SLA Breach Prediction'."
-  },
   "dataSources": "ServiceNow incident + SLA task / task_sla (`sourcetype=snow:task_sla` or equivalent)",
   "app": "`Splunk_TA_snow`",
   "spl": "index=itsm sourcetype=\"snow:task_sla\"\n| where isnull(breach_time) OR breach_time=0\n| eval pct_elapsed=if(isnotnull(planned_end_time) AND planned_end_time>sla_start_time,\n    100*(now()-sla_start_time)/(planned_end_time-sla_start_time), null())\n| where pct_elapsed>=80 AND pct_elapsed<100 AND isnotnull(pct_elapsed)\n| table _time, parent, number, sla_type, pct_elapsed, planned_end_time\n| sort -pct_elapsed",
-  "description": "Surfaces UC-16.1.14 for SLA, Breach, Prediction over `index=itsm` sourcetype `snow:task_sla` with thresholds `pct_elapsed` >= 80, or `pct_elapsed` < 100. Groups `count` by `entity` each `the scheduled window`. Centered on Breach Prediction indicators. Supports repeatable operations triage for 'SLA Breach Prediction'.",
   "implementation": "Ingest SLA task rows with `start_time`, `planned_end_time`, `has_breached`, `stage`, `percentage` or `business_percentage`, `task` (the parent), and `sla` (the SLA definition). Compute percent of SLA window consumed. Alert when elapsed ≥80% and breach has not occurred. Optionally blend with assignment group queue depth. Tune thresholds per priority and SLA definition.",
   "visualization": "Table (at-risk tickets), Single value (at-risk count), Gauge (% SLA time consumed), Timeline (SLA burn-down).",
   "cimModels": [],

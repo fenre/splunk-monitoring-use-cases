@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.1 positive (Scheduled, Firewall, Rule, Review, Evidence): ingest synthetic events into `index=netfw` sourcetype='target_sourcetype' where `change_events` grouped by `_time`, `host` satisfies -185d for 'Scheduled Firewall Rule Review Evidence for CDE NSCs'. Validate lookup `pci_cde_device_groups.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.1 negative (CDE NSCs): ingest benign `netfw` / `target_sourcetype` events where `_time`, `host` stays below -185d, or exclude the test entity via `compliance_exception_register.csv`. Variant 1 confirms zero alert rows for 'Scheduled Firewall Rule Review Evidence for CDE NSCs'."
-  },
   "dataSources": "`index=netfw` `sourcetype IN (\"pan:config\",\"pan:system\")` — commits, admin user, rule object names; optional `sourcetype=\"cisco:asa\"` configuration events",
   "app": "Splunk Add-on for Palo Alto Networks (2757), Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=netfw sourcetype IN (\"pan:config\",\"pan:system\") earliest=-185d\n| where match(_raw,\"(?i)commit|policy|rule|security|nat\")\n| lookup pci_cde_device_groups.csv device_group OUTPUT in_cde\n| where in_cde=\"true\"\n| rex field=_raw \"(?i)admin@?(?<fw_admin>\\\\S+)\"\n| bin _time span=30d\n| stats values(fw_admin) as reviewers, dc(_raw) as change_events by _time, host\n| sort - _time",
-  "description": "Detects CDE NSCs activity in UC-22.11.1 ('Scheduled Firewall Rule Review Evidence for CDE NSCs') from `index=netfw` sourcetype `configured sourcetype`. Rolls up `change_events` by `_time`, `host` across `30d` and pages when -185d. Uses lookup `pci_cde_device_groups.csv`. Compliance operators treat UC-22.11.1 as the canonical signal.",
   "implementation": "(1) Maintain `pci_cde_device_groups.csv` mapping Panorama device groups or firewall hostnames to `in_cde`. (2) Align the search window to your documented six-month review cycle. (3) Export the stats table monthly and attach the export ID to the GRC ticket. (4) Exclude template pushes that do not alter enforced policy using a `commit_id` dedupe if available. Indexes required: `index=netfw`; Sourcetypes: `sourcetype=cisco:asa`, `sourcetype=pan:config`, `sourcetype=pan:system`.",
   "visualization": "Column chart (change_events by month), table (reviewers per device group), single value (distinct review months with activity).",
   "cimModels": [

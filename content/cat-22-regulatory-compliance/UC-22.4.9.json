@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the CCPA/CPRA programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with CCPA/CPRA control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "CCPA/CPRA",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.4.9 positive (CCPA, CPRA, Sensitive, Precise, Geolocation): ingest synthetic events into `index=privacy` sourcetype='consent:state' where `count` grouped by `profile_id`, `accuracy_m` satisfies `accuracy_m` <= 50 for 'CCPA/CPRA — Sensitive PI — Precise Geolocation Collection Stop Signal After User Opt-Out'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.4.9 negative (Opt Out): ingest benign `privacy` / `consent:state` events where `profile_id`, `accuracy_m` stays below `accuracy_m` <= 50, or exclude the test entity via `compliance_exception_register.csv`. Variant 12 confirms zero alert rows for 'CCPA/CPRA — Sensitive PI — Precise Geolocation Collection Stop Signal After User Opt-Out'."
-  },
   "dataSources": "`index=privacy` `sourcetype=\"consent:state\"` (profile_id, geo_collection_allowed, updated_ts); `index=app` `sourcetype=\"mobile:location_event\"` (profile_id, lat, lon, accuracy_m, _time)",
   "app": "Splunk Add-on for AWS (Splunkbase 1876), mobile analytics HEC",
   "spl": "index=privacy sourcetype=\"consent:state\" geo_collection_allowed=false earliest=-30d\n| eval opt=strptime(updated_ts,\"%Y-%m-%dT%H:%M:%SZ\")\n| join type=left profile_id [\n    search index=app sourcetype=\"mobile:location_event\" earliest=-30d\n    | where accuracy_m<=50\n    | fields profile_id, _time, accuracy_m\n  ]\n| where _time>opt\n| stats count by profile_id, accuracy_m\n| sort - count",
-  "description": "Alerts on UC-22.4.9 — CCPA, CPRA, Sensitive, Precise, Geolocation — using `index=privacy` sourcetype `consent:state`, grouped by `profile_id`, `accuracy_m`. Outputs `count` each `the scheduled window`; alert when `accuracy_m` <= 50. Primary focus: Opt Out. Purpose-built for 'CCPA/CPRA — Sensitive PI — Precise Geolocation Collection Stop Signal After User Opt-Out' in Compliance workflows.",
   "implementation": "(1) Align `accuracy_m` threshold with your “precise” definition; (2) hash `profile_id` in shared dashboards if required; (3) route to privacy engineering for pipeline fixes; (4) document lawful exceptions (e.g., emergency services) in a lookup; (5) retain evidence per records schedule. Indexes required: `index=app`, `index=privacy`; Sourcetypes: `sourcetype=consent:state`, `sourcetype=mobile:location_event`.",
   "visualization": "Table (violations), Timeline (`_time` vs opt), Single value (affected profiles).",
   "cimModels": [],

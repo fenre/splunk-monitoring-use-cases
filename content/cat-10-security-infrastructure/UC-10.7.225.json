@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kubernetes Create or Update Privileged Pod' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kubernetes_create_or_update_privileged_pod` (UC-10.7.225), SOC dashboard panel \"Security Infra — Kubernetes Create or Update Privileged Pod\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.225 positive (Kubernetes, Create, Update, Privileged, Pod): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kubernetes Create or Update Privileged Pod'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.225 negative (Privileged Pod): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Kubernetes Create or Update Privileged Pod'."
-  },
   "dataSources": "Kubernetes Audit Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`kube_audit` objectRef.resource=pods verb=create OR verb=update requestObject.metadata.annotations.kubectl.kubernetes.io/last-applied-configuration=*\\\"privileged\\\":true*\n  | fillnull\n  | stats count values(user.groups{}) as user_groups\n    BY kind objectRef.name objectRef.namespace\n       objectRef.resource requestObject.kind responseStatus.code\n       sourceIPs{} stage user.username\n       userAgent verb requestObject.metadata.annotations.kubectl.kubernetes.io/last-applied-configuration\n  | rename sourceIPs{} as src_ip, user.username as user\n  | `kubernetes_create_or_update_privileged_pod_filter`",
-  "description": "Detects UC-10.7.225 — Kubernetes, Create, Update, Privileged, Pod — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Kubernetes Create or Update Privileged Pod' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Kubernetes Audit ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

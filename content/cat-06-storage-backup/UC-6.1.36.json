@@ -9,16 +9,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Ceph Cluster Daemon Log Slow Request and Heartbeat Warnings' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_ceph_cluster_daemon_log_slow_request_and_heartbe` (UC-6.1.36), SOC dashboard panel \"Operations — Ceph Cluster Daemon Log Slow Request and Heartbeat Warnings\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-6.1.36 positive (Ceph, Cluster, Daemon, Log, Slow): ingest synthetic events into `index=os` sourcetype='ceph:log' where `count` grouped by `host`, `osd_id` satisfies `warn_events` > 10 for 'Ceph Cluster Daemon Log Slow Request and Heartbeat Warnings'. Validate filter `\"slow request\" OR \"heartbeat_check\" OR \"blocked op\" OR \"requ`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.1.36 negative (Heartbeat Warnings): ingest benign `os` / `ceph:log` events where `host`, `osd_id` stays below `warn_events` > 10, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Ceph Cluster Daemon Log Slow Request and Heartbeat Warnings'."
-  },
   "dataSources": "Ceph OSD/MON logs forwarded with `sourcetype=ceph:log` (Universal Forwarder on storage nodes) or rsyslog to a Splunk aggregator Collected via Splunk Add-on for Unix and Linux (Splunkbase 833) modular input or scripted poll into the index named in the SPL.",
   "app": "Universal Forwarder + inputs.conf / Splunk Connect for Syslog (custom vendor rule) — Splunk Add-on for Unix and Linux (Splunkbase 833)",
   "spl": "index=os OR index=storage sourcetype=\"ceph:log\" earliest=-4h\n| search \"slow request\" OR \"heartbeat_check\" OR \"blocked op\" OR \"request took\"\n| rex field=_raw max_match=1 \"(?i)osd\\.(?<osd_id>\\d+)\"\n| stats count as warn_events latest(_time) as last_seen by host osd_id\n| where warn_events > 10\n| sort - warn_events",
-  "description": "Detects 'Ceph Cluster Daemon Log Slow Request and Heartbeat Warnings' patterns (UC-6.1.36) sourced from `index=os` sourcetype `ceph:log`. Threshold bundle: `warn_events` > 10; aggregation grain: `host`, `osd_id`; metrics: `count`. Enrichment path: filter `\"slow request\" OR \"heartbeat_check\" OR \"blocked op\" OR \"requ`.",
   "implementation": "Deploy forwarders on Ceph nodes with a `monitor://` stanza on `/var/log/ceph/*.log` (path varies by distro) or ship the same files through SC4S. Set `sourcetype=ceph:log` and `index=os`. Tune the event threshold per cluster size; small clusters may alert at >5 warnings/hour, large clusters use percentiles via summary indexing.",
   "visualization": "Timeline (warning bursts), table (host, OSD, count), top values on `host`.",
   "cimModels": [],

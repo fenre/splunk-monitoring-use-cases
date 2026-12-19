@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Detect AWS Console Login by New User' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_detect_aws_console_login_by_new_user` (UC-10.7.183), SOC dashboard panel \"Security Infra — Detect AWS Console Login by New User\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.183 positive (Detect, AWS, Console, Login, New): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `earliestseen` grouped by `Authentication.user`, `user]` satisfies detection threshold for 'Detect AWS Console Login by New User'. Validate macro `detect_aws_console_login_by_new_user_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.183 negative (New User): ingest benign `authentication` / `target_sourcetype` events where `Authentication.user`, `user]` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'Detect AWS Console Login by New User'."
-  },
   "dataSources": "AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats earliest(_time) as firstTime latest(_time) as lastTime FROM datamodel=Authentication\n      WHERE Authentication.signature=ConsoleLogin\n      BY Authentication.user\n    | `drop_dm_object_name(Authentication)`\n    | join max=1 user type=outer [\n    | inputlookup previously_seen_users_console_logins\n    | stats min(firstTime) as earliestseen\n      BY user]\n    | eval userStatus=if(earliestseen >= relative_time(now(), \"-24h@h\") OR isnull(earliestseen), \"First Time Logging into AWS Console\", \"Previously Seen User\")\n    | where userStatus=\"First Time Logging into AWS Console\"\n    | `security_content_ctime(firstTime)`\n    | `security_content_ctime(lastTime)`\n    | `detect_aws_console_login_by_new_user_filter`",
-  "description": "Identifies UC-10.7.183 — Detect, AWS, Console, Login, New — using datamodel `Authentication`, grouped by `Authentication.user`, `user]`. Outputs `earliestseen` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `detect_aws_console_login_by_new_user_filter`. Purpose-built for 'Detect AWS Console Login by New User' in Security Infra workflows.",
-  "value": "Alerting on Detect, AWS, Console, Login, New through UC-10.7.183 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `earliestseen` early.",
   "implementation": "ESCU Hunting detection — not designed for automated alerting. Run ad-hoc or on a low-frequency schedule from Splunk Enterprise Security for analyst-driven investigation. Requires AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [

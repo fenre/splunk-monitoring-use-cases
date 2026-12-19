@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Retail and E-Commerce",
-  "exclusions": "Covers the detection logic documented for 'Digital Signage Content Delivery Health' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_digital_signage_content_delivery_health` (UC-21.6.9), SOC dashboard panel \"Operations — Digital Signage Content Delivery Health\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.6.9 positive (Digital, Signage, Content, Delivery, Health): ingest synthetic events into `index=retail` sourcetype='signage:health' where `ok_frac` grouped by `store_id`, `player_id` satisfies `sync_age_sec` < 900, or `health_pct` < 95 for 'Digital Signage Content Delivery Health'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.6.9 negative (Delivery Health): ingest benign `retail` / `signage:health` events where `store_id`, `player_id` stays below `sync_age_sec` < 900, or `health_pct` < 95, or exclude the test entity via `ops_exception_register.csv`. Variant 0 confirms zero alert rows for 'Digital Signage Content Delivery Health'."
-  },
   "dataSources": "`index=retail` `sourcetype=\"signage:health\"` (store_id, player_id, content_id, download_status, last_sync_epoch) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Digital signage CMS / player agent via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=retail sourcetype=\"signage:health\"\n| eval sync_age_sec=now()-last_sync_epoch\n| eval healthy=if(lower(download_status)=\"ok\" AND sync_age_sec < 900, 1, 0)\n| stats avg(healthy) as ok_frac by store_id, player_id\n| eval health_pct=round(ok_frac*100,2)\n| where health_pct < 95\n| table store_id, player_id, health_pct",
-  "description": "Surfaces 'Digital Signage Content Delivery Health' (UC-21.6.9) using `index=retail` sourcetype `signage:health` by aggregating `ok_frac` grouped by `store_id`, `player_id` over `the scheduled window` and alerting when `sync_age_sec` < 900, or `health_pct` < 95. Keywords: Digital, Signage, Content, Delivery, Health. Focuses on Delivery Health behaviour so operations teams can triage UC-21.6.9 without ad-hoc log review.",
-  "value": "Operations and risk leaders in Retail and E-Commerce use signals from Digital Signage Content Delivery Health to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Standardize `download_status` across vendors. Alert when players miss sync for longer than the campaign refresh interval. Group by region for NOC-style triage. **Domain context:** Promotional compliance often requires proof-of-play; failed syncs can breach vendor agreements in franchise networks. **Splunk:** `now()-last_sync_epoch` must use the same clock as the player—prefer player-reported epoch to search `now()`.",
   "visualization": "Status grid (player × store), Single value (unhealthy %), Timeline (failed downloads).",
   "cimModels": [],

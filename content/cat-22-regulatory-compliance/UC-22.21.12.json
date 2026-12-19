@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the EU AI Act programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with EU AI Act control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "eu-ai-act",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.21.12 positive (Escalation, Human, Review, Queue, Latency): ingest synthetic events into `index=ai_hil` sourcetype='ai:human:queue' where `t_lc`, `t_ha` grouped by `decision_id` satisfies `sla_sec` > 900, or `sla_sec` > 900 for 'Escalation to Human Review Queue Latency (Art. 14)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.21.12 negative ((Art. 14)): ingest benign `ai_hil` / `ai:human:queue` events where `decision_id` stays below `sla_sec` > 900, or `sla_sec` > 900, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'Escalation to Human Review Queue Latency (Art. 14)'."
-  },
   "dataSources": "`index=ai_hil` — event=low_confidence | event=human_assigned — decision_id — supplemented by authentication logs, system audit trails, and configuration management database (CMDB) asset inventory exports",
   "app": "Splunk ITSI (1841), Splunk Enterprise Security (263) (Splunkbase)",
   "spl": "index=ai_hil sourcetype=\"ai:human:queue\" earliest=-7d (event=\"low_confidence\" OR event=\"human_assigned\")\n| eval t=if(event=\"low_confidence\",_time,null())\n| eval t2=if(event=\"human_assigned\",_time,null())\n| stats min(t) as t_lc, min(t2) as t_ha by decision_id\n| eval sla_sec=t_ha-t_lc\n| where isnotnull(t_lc) AND (isnull(t_ha) OR sla_sec>900)\n| eval breach=if(isnull(t_ha),\"unassigned\",if(sla_sec>900,\"late\",\"ok\"))\n| table decision_id, t_lc, t_ha, sla_sec, breach",
-  "description": "Detects UC-22.21.12 — Escalation, Human, Review, Queue, Latency — using `index=ai_hil` sourcetype `ai:human:queue`, grouped by `decision_id`. Outputs `t_lc`, `t_ha` each `the scheduled window`; alert when `sla_sec` > 900, or `sla_sec` > 900. Primary focus: (Art. 14). Purpose-built for 'Escalation to Human Review Queue Latency (Art. 14)' in Compliance workflows.",
   "implementation": "(1) Unify timestamps to UTC; (2) set SLA based on risk class; (3) ITSI threshold on median sla_sec; (4) playbook for reassignment. Indexes required: `index=ai_hil`; Sourcetypes: `sourcetype=ai:human:queue`.",
   "visualization": "Histogram (sla_sec), Table (breaches), Single value (pct within SLA)",
   "cimModels": [],

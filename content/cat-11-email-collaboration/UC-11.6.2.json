@@ -9,16 +9,9 @@
     "Fraud"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Proofpoint MTA Business Email Compromise and Spoofing Telemetry' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_proofpoint_mta_business_email_compromise_and_spo` (UC-11.6.2), SOC dashboard panel \"Operations — Proofpoint MTA Business Email Compromise and Spoofing Telemetry\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-11.6.2 positive (Proofpoint, MTA, Business, Email, Compromise): ingest synthetic events into `index=email` sourcetype='proofpoint:mta' where `values` grouped by `from_addr`, `auth` satisfies -24h for 'Proofpoint MTA Business Email Compromise and Spoofing Telemetry'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-11.6.2 negative (Spoofing Telemetry): ingest benign `email` / `proofpoint:mta` events where `from_addr`, `auth` stays below -24h, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Proofpoint MTA Business Email Compromise and Spoofing Telemetry'."
-  },
   "dataSources": "`sourcetype=proofpoint:mta` Proofpoint message transport / message logs with SPF, DKIM, DMARC, or fraud disposition fields Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Proofpoint On-Demand Add-on for Splunk (`Splunk_TA_ProofpointOD`) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=email sourcetype=\"proofpoint:mta\" earliest=-24h\n| eval from_addr=coalesce(sender, Sender, mailfrom, \"\")\n| eval auth=coalesce(authentication_results, Authentication_Results, spf_dkim, \"\")\n| eval subj=coalesce(subject, Subject, \"\")\n| where match(lower(auth), \"(?i)fail|softfail|dmarc.fail|spf.fail|compauth.*fail\") OR match(lower(subj), \"(?i)wire|invoice|urgent.*payment|ceo|gift card)\")\n| eval pps=coalesce(pp_message_id, message_id, MessageID, \"\")\n| stats count values(subj) as subjects by from_addr auth\n| sort -count",
-  "description": "Detects UC-11.6.2 — Proofpoint, MTA, Business, Email, Compromise — using `index=email` sourcetype `proofpoint:mta`, grouped by `from_addr`, `auth`. Outputs `values` each `the scheduled window`; alert when -24h. Primary focus: Spoofing Telemetry. Purpose-built for 'Proofpoint MTA Business Email Compromise and Spoofing Telemetry' in Operations workflows.",
   "implementation": "(1) Enable detailed MTA logging to Splunk. (2) Tune subject regex for your industry. (3) Allow-list bulk marketing domains via lookup. (4) Correlate with `proofpoint_tap_siem` on `message_id`. (5) Route high counts to fraud operations.",
   "visualization": "Table (sender, auth summary, count), Sankey to internal recipients if field exists, timeline.",
   "cimModels": [],

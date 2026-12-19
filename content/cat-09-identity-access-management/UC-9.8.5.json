@@ -9,16 +9,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'BeyondTrust Password Safe Credential Rotation Compliance' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_beyondtrust_password_safe_credential_rotation_co` (UC-9.8.5), SOC dashboard panel \"IAM — BeyondTrust Password Safe Credential Rotation Compliance\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.8.5 positive (BeyondTrust, Password, Safe, Credential, Rotation): ingest synthetic events into `index=pam` sourcetype='beyondtrust:vault' where `count` grouped by `acct`, `sys` satisfies -60d for 'BeyondTrust Password Safe Credential Rotation Compliance'. Validate lookup `pam_rotation_sla.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.8.5 negative (Rotation Compliance): ingest benign `pam` / `beyondtrust:vault` events where `acct`, `sys` stays below -60d, or exclude the test entity via `iam_exception_register.csv`. Variant 11 confirms zero alert rows for 'BeyondTrust Password Safe Credential Rotation Compliance'."
-  },
   "dataSources": "`sourcetype=beyondtrust:vault` scheduled password change, rotation, and verification events Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for BeyondTrust Password Safe — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=pam sourcetype=\"beyondtrust:vault\" earliest=-60d\n| eval evt=lower(coalesce(event_type, EventType, action, Action, \"\"))\n| eval acct=coalesce(account_name, AccountName, system_account, \"\")\n| eval sys=coalesce(system_name, SystemName, asset, \"\")\n| where match(evt, \"(?i)rotate|change.password|reconcile|verification\")\n| stats latest(_time) as last_rotation by acct sys\n| eval days_since=round((now()-last_rotation)/86400,1)\n| lookup pam_rotation_sla.csv system_tier OUTPUT max_days\n| eval max_days=coalesce(max_days,90)\n| where days_since>max_days\n| sort -days_since",
-  "description": "Identifies UC-9.8.5 — BeyondTrust, Password, Safe, Credential, Rotation — using `index=pam` sourcetype `beyondtrust:vault`, grouped by `acct`, `sys`. Outputs `count` each `the scheduled window`; alert when -60d. Filter chain includes lookup `pam_rotation_sla.csv`. Purpose-built for 'BeyondTrust Password Safe Credential Rotation Compliance' in IAM workflows.",
   "implementation": "(1) Build `pam_rotation_sla.csv` mapping system groups to max age. (2) Ensure rotation success events are distinct from failed attempts. (3) Exclude break-glass accounts with manual evidence workflow. (4) Auto-ticket owners when overdue. (5) Review quarterly with IAM.",
   "visualization": "Table (account, system, days since rotation, SLA), bar chart (overdue by tier), single-value (percent compliant).",
   "cimModels": [],

@@ -9,8 +9,6 @@
     "Physical"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the SOC 2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with SOC 2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "soc-2",
@@ -26,15 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.8.17 positive (SOC, CC6, Physical, Access, Review): ingest synthetic events into `index=physical` sourcetype='pacs:access' where `last_physical` grouped by `badge_id`, `site_id` satisfies -30d for 'SOC 2 CC6 — Physical Access Review Exception Tracking for Sensitive Facilities'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.8.17 negative (Sensitive Facilities): ingest benign `physical` / `pacs:access` events where `badge_id`, `site_id` stays below -30d, or exclude the test entity via `compliance_exception_register.csv`. Variant 14 confirms zero alert rows for 'SOC 2 CC6 — Physical Access Review Exception Tracking for Sensitive Facilities'."
-  },
   "dataSources": "`index=physical` `sourcetype=\"pacs:access\"` (badge_id, site_id, door_id, granted, _time); `physical_access_cert.csv` (badge_id, review_quarter, decision, reviewer, expires_on)",
   "app": "Custom HEC or CSV from PACS, Splunk DB Connect (Splunkbase)",
   "spl": "index=physical sourcetype=\"pacs:access\" granted=true earliest=-30d site_id IN (\"DC1\",\"DC2\",\"HQ_SEC\")\n| stats latest(_time) as last_physical by badge_id, site_id\n| inputlookup append=t physical_access_cert.csv\n| stats latest(review_quarter) as rq, latest(decision) as dec, latest(expires_on) as exp, max(last_physical) as last_physical by badge_id, site_id\n| eval exp_epoch=strptime(expires_on,\"%Y-%m-%d\")\n| where isnull(exp_epoch) OR exp_epoch<now() OR isnull(dec)\n| table badge_id, site_id, last_physical, rq, dec, exp",
-  "description": "Monitors UC-22.8.17 — SOC, CC6, Physical, Access, Review — using `index=physical` sourcetype `pacs:access`, grouped by `badge_id`, `site_id`. Outputs `last_physical` each `the scheduled window`; alert when -30d. Primary focus: Sensitive Facilities. Purpose-built for 'SOC 2 CC6 — Physical Access Review Exception Tracking for Sensitive Facilities' in Compliance workflows.",
-  "value": "Alerting on SOC, CC6, Physical, Access, Review through UC-22.8.17 reduces audit findings, regulatory gaps, and attestation delays by surfacing `last_physical` early.",
   "implementation": "(1) Map `badge_id` to human identity via secure lookup; (2) restrict site_id list to SOC-relevant facilities; (3) alert when access after `exp` without new cert row; (4) PII-minimize dashboards; (5) retain aligned with physical security policy (often 1 year). Indexes required: `index=physical`; Sourcetypes: `sourcetype=pacs:access`.",
   "visualization": "Table (exceptions), Map or bar by site_id, Single value (uncertified active badges).",
   "cimModels": [

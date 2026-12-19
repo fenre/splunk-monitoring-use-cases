@@ -9,16 +9,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'GCP Billing Export Cost by Project and Service' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_gcp_billing_export_cost_by_project_and_service` (UC-20.1.22), SOC dashboard panel \"Operations — GCP Billing Export Cost by Project and Service\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.1.22 positive (GCP, Billing, Export, Cost, Project): ingest synthetic events into `index=cloud_billing` sourcetype='gcp:billing:export' where `daily_cost` grouped by `_time`, `project`, `svc` satisfies `wow_pct` > 25, or `last7d` > 5000 for 'GCP Billing Export Cost by Project and Service'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.1.22 negative (and Service): ingest benign `cloud_billing` / `gcp:billing:export` events where `_time`, `project`, `svc` stays below `wow_pct` > 25, or `last7d` > 5000, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'GCP Billing Export Cost by Project and Service'."
-  },
   "dataSources": "`index=cloud_billing` `sourcetype=\"gcp:billing:export\"` Collected via Splunk Add-on for Google Cloud Platform (Splunkbase 3084) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk Add-on for Google Cloud Platform`, BigQuery billing export (JSONL to GCS → HEC) — Splunk Add-on for Google Cloud Platform (Splunkbase 3084)",
   "spl": "index=cloud_billing sourcetype=\"gcp:billing:export\" earliest=-30d\n| eval cost=tonumber(coalesce(cost, cost_amount, usage.amount))\n| eval project=coalesce('project.id', project_id)\n| eval svc=coalesce('service.description', service_description, sku.description)\n| bin _time span=1d\n| stats sum(cost) as daily_cost by _time, project, svc\n| stats sum(eval(if(_time>=relative_time(now(),\"-7d@d\"),daily_cost,0))) as last7d\n         sum(eval(if(_time<relative_time(now(),\"-7d@d\") AND _time>=relative_time(now(),\"-14d@d\"),daily_cost,0))) as prev7d by project, svc\n| eval wow_pct=round(100*(last7d-prev7d)/nullif(prev7d,0),1)\n| where wow_pct>25 OR last7d>5000\n| sort -last7d",
-  "description": "Surfaces UC-20.1.22 — GCP, Billing, Export, Cost, Project — using `index=cloud_billing` sourcetype `gcp:billing:export`, grouped by `_time`, `project`, `svc`. Outputs `daily_cost` each `1d`; alert when `wow_pct` > 25, or `last7d` > 5000. Primary focus: and Service. Purpose-built for 'GCP Billing Export Cost by Project and Service' in Operations workflows.",
   "implementation": "(1) Enable detailed billing export with project hierarchy labels. (2) Ingest with stable `project`/`service` field aliases. (3) Route week-over-week spikes to FinOps with drilldown links to BigQuery job IDs when present.",
   "visualization": "Treemap (cost by project), Bar chart (top services), Table (WoW % and 7-day spend).",
   "cimModels": [],

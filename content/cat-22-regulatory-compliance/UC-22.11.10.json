@@ -9,8 +9,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PCI DSS programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PCI DSS control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.11.10 positive (Listening, Services, and, Daemons, Linux): ingest synthetic events into `index=linux` sourcetype='linux:network_listeners' where `values` grouped by `host`, `proto_port` satisfies -24h for 'Listening Services and Daemons on Linux Payment Middleware'. Validate lookup `pci_payment_middleware.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.11.10 negative (Payment Middleware): ingest benign `linux` / `linux:network_listeners` events where `host`, `proto_port` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 0 confirms zero alert rows for 'Listening Services and Daemons on Linux Payment Middleware'."
-  },
   "dataSources": "`index=edr` `sourcetype=\"crowdstrike:hosts\"` Network listening metadata if forwarded; or `index=linux` scripted `netstat`/`ss` HEC sourcetype `linux:network_listeners`",
   "app": "Splunk Add-on for CrowdStrike FDR (5082), Splunk Add-on for Unix and Linux (833) (Splunkbase)",
   "spl": "index=linux sourcetype=\"linux:network_listeners\" earliest=-24h\n| lookup pci_payment_middleware.csv host OUTPUT tier\n| where tier=\"middleware\"\n| lookup pci_allowed_listeners.csv proto_port OUTPUT allowed\n| where isnull(allowed)\n| stats latest(_time) as last_seen, values(process) as processes by host, proto_port\n| sort host, proto_port",
-  "description": "Surfaces 'Listening Services and Daemons on Linux Payment Middleware' (UC-22.11.10) using `index=linux` sourcetype `linux:network_listeners` via lookup `pci_payment_middleware.csv` by aggregating `values` grouped by `host`, `proto_port` over `the scheduled window` and alerting when -24h. Keywords: Listening, Services, and, Daemons, Linux. Focuses on Payment Middleware behaviour so compliance teams can triage UC-22.11.10 without ad-hoc log review.",
   "implementation": "(1) Schedule a scripted input to emit `proto_port` and owning `process` every hour. (2) Maintain allowed listener lookup per role. (3) Auto-open tickets for new tuples. (4) Review quarterly for stale rules. Indexes required: `index=edr`, `index=linux`; Sourcetypes: `sourcetype=crowdstrike:hosts`, `sourcetype=linux:network_listeners`.",
   "visualization": "Table (host, proto_port, processes), mosaic or heatmap (host x port), single value (new listeners per day).",
   "cimModels": [
