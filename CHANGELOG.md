@@ -95,6 +95,26 @@ the release notes block in `index.html` by hand.
   a real system or copied from vendor documentation, and neither the search
   nor the samples changed since. The use case page, its markdown and JSON
   (`testedAgainstSampleData`), the site and the README show it.
+- **First captured samples and the first recorded run: 3 use cases are
+  tested.** Eight starter use cases have samples captured on 2026-12-19:
+  real sudo, segfault and OOM-kill lines from an Ubuntu 24.04 VM
+  (UC-1.1.6, UC-1.1.7, UC-1.1.9) and real `_audit` and `splunkd_access`
+  events from a `splunk/splunk:9.4.1` container (UC-13.1.35 to 13.1.39).
+  `data/sample-test-results.json` records a run of all 102 samples on a fresh
+  container with no add-ons: 16 pass, but only UC-1.1.6, UC-1.1.7 and
+  UC-13.1.38 have sourced samples, so 3 count as tested. The other five
+  captured samples fail because of bugs in their SPL: UC-1.1.9 searches for
+  "incorrect password attempt", which does not match the word "attempts"
+  in real sudo lines; UC-13.1.35 filters on `info=started`, which real search
+  audit events never carry; UC-13.1.36, 13.1.37 and 13.1.39 filter on
+  `file_path`, `object_path` or `object_type`, which real `_audit` events do
+  not have. Their SPL is unchanged.
+- **The sample runner waits for the right events.** It used to start the
+  search as soon as enough events with the sample's source existed, so a
+  second sample with the same source was searched before it was indexed. It
+  now waits for the count to grow by the sample's own events, and an optional
+  `event_age_minutes` manifest key indexes events in the past for SPL that
+  sets its own time window (UC-1.1.7).
 - **NIST CSF 2.0 and SP 800-53 Rev. 5 clauses are checked against the NIST
   catalogs.** `audit-compliance-mappings` now fails when a clause is not a
   control in the OSCAL catalog under `data/crosswalks/oscal/`. It found five
