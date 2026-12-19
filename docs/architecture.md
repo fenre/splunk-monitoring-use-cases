@@ -104,5 +104,5 @@ jobs run the gates listed in `src/splunk_uc/gates.py`; see
 ## Non-goals
 
 * No front-end framework and no Node step in the page pipeline. npm is used only
-  for CI tooling (ajv, axe-core, jsdom).
+  for CI tooling (axe-core, jsdom).
 * No paid hosting, no login, no server-side state: a read-only static site.

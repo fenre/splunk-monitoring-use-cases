@@ -255,7 +255,6 @@ def _copy_project_assets(out: Path) -> None:
         ".vscode",
         "node_modules",
         ".venv",
-        ".venv-feasibility",
         "venv",
         "env",
         "dist",
