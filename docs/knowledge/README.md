@@ -17,7 +17,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 9 | Palo Alto Networks | 239 | [panos](palo-alto/panos.md) | done |
 | 10 | Kubernetes | 222 | [audit-logs](kubernetes/audit-logs.md) | done |
 | 11 | VMware | 186 | [vsphere](vmware/vsphere.md) | done |
-| 12 | Oracle | 183 | [database-audit](oracle/database-audit.md) | done |
+| 12 | Oracle | 183 | — | not started |
 | 13 | Citrix | 136 | [virtual-apps-desktops](citrix/virtual-apps-desktops.md) | done |
 | 14 | CyberArk | 131 | [privileged-access-manager](cyberark/privileged-access-manager.md) | done |
 | 15 | HashiCorp | 127 | [vault](hashicorp/vault.md) | done |
