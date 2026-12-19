@@ -10,9 +10,9 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 2 | Cisco | 2848 | [asa-vpn](cisco/asa-vpn.md), [meraki-mx](cisco/meraki-mx.md) | partial |
 | 3 | Splunk (platform/apps) | 2261 | [enterprise-security](splunk/enterprise-security.md) | done |
 | 4 | AWS | 1139 | [cloudtrail](aws/cloudtrail.md) | done |
-| 5 | CrowdStrike | 557 | — | not started |
+| 5 | CrowdStrike | 557 | [falcon](crowdstrike/falcon.md) | done |
 | 6 | Linux / OpenSSH | 430 | [openssh](linux/openssh.md), [pam](linux/pam-unix.md), [sudo](linux/sudo.md), [journald](linux/systemd-journald-syslog.md) | done |
-| 7 | ServiceNow | 407 | — | not started |
+| 7 | ServiceNow | 407 | [itsm-audit](servicenow/itsm-audit.md) | done |
 | 8 | Google Cloud | 328 | — | not started |
 | 9 | Palo Alto Networks | 239 | — | not started |
 | 10 | Kubernetes | 222 | — | not started |
