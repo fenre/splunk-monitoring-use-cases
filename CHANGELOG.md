@@ -93,6 +93,11 @@ the release notes block in `index.html` by hand.
   `generate-and-upload-sarif` job in `security.yml`. The job's schedule had
   never fired and was skipped on every run in the recent history, so nothing
   reached Code Scanning. CodeQL and gitleaks are unchanged.
+- **`validate-md` is gone** (`tools/validate/`, with its 1,100-line test file).
+  Nothing called it. The build already validates every sidecar against
+  `uc.schema.json`.
+- **The OSCAL feasibility script is gone**, with the `validate-oscal` npm script
+  and the `ajv` and `ajv-formats` devDependencies. Only that script used them.
 
 ## [9.2.0] - 2026-12-19
 
