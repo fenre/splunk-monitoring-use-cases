@@ -1,0 +1,66 @@
+# Infrastructure knowledge catalogue
+
+Plain Markdown references for operators: where logs come from, how they reach Splunk, and pitfalls that make catalogue searches return nothing. **Not** part of the build; no generated indexes.
+
+**Ranking method:** For each use case JSON (excluding category 25), count a vendor when `app`, `dataSources`, `spl`, `implementation`, `title`, or `splunkbaseApps` match that vendor’s keyword set (regex). A UC can match multiple vendors; counts are overlap, not a partition.
+
+| Rank | Vendor | UC matches | Products covered | Status |
+|------|--------|------------|------------------|--------|
+| 1 | Microsoft | 3132 | — | not started |
+| 2 | Cisco | 2848 | — | not started |
+| 3 | Splunk (platform/apps) | 2261 | — | not started |
+| 4 | AWS | 1139 | — | not started |
+| 5 | CrowdStrike | 557 | — | not started |
+| 6 | Linux / OpenSSH | 430 | [openssh](linux/openssh.md) | partial |
+| 7 | ServiceNow | 407 | — | not started |
+| 8 | Google Cloud | 328 | — | not started |
+| 9 | Palo Alto Networks | 239 | — | not started |
+| 10 | Kubernetes | 222 | — | not started |
+| 11 | VMware | 186 | — | not started |
+| 12 | Oracle | 183 | — | not started |
+| 13 | Citrix | 136 | — | not started |
+| 14 | CyberArk | 131 | — | not started |
+| 15 | HashiCorp | 127 | — | not started |
+| 16 | GitHub | 124 | — | not started |
+| 17 | Juniper | 122 | — | not started |
+| 18 | Nozomi | 122 | — | not started |
+| 19 | Tenable | 112 | — | not started |
+| 20 | SAP | 107 | — | not started |
+| 21 | Okta | 87 | — | not started |
+| 22 | Canonical / Ubuntu | 86 | — | not started |
+| 23 | Fortinet | 86 | — | not started |
+| 24 | Ubiquiti | 68 | — | not started |
+| 25 | HPE / Aruba | 65 | — | not started |
+| 26 | Zscaler | 64 | — | not started |
+| 27 | nginx | 61 | — | not started |
+| 28 | PostgreSQL | 54 | — | not started |
+| 29 | Arista | 50 | — | not started |
+| 30 | Symantec / Broadcom | 46 | — | not started |
+| 31 | Infoblox | 46 | — | not started |
+| 32 | Red Hat | 45 | — | not started |
+| 33 | Apache httpd | 44 | — | not started |
+| 34 | Check Point | 43 | — | not started |
+| 35 | BIND / ISC | 40 | — | not started |
+| 36 | Elastic | 37 | — | not started |
+| 37 | Claroty | 36 | — | not started |
+| 38 | Snowflake | 35 | — | not started |
+| 39 | Qualys | 31 | — | not started |
+| 40 | Akamai | 26 | — | not started |
+| 41 | Cloudflare | 26 | — | not started |
+| 42 | Nutanix | 26 | — | not started |
+| 43 | MongoDB | 25 | — | not started |
+| 44 | Proofpoint | 25 | — | not started |
+| 45 | F5 | 24 | — | not started |
+| 46 | Dell | 24 | — | not started |
+| 47 | NetApp | 22 | — | not started |
+| 48 | Alibaba Cloud | 21 | — | not started |
+| 49 | SonicWall | 20 | — | not started |
+| 50 | SUSE | 13 | — | not started |
+| 51 | Datadog | 7 | — | not started |
+| 52 | Rapid7 | 4 | — | not started |
+| 53 | McAfee | 4 | — | not started |
+| 54 | Trend Micro | 2 | — | not started |
+| 55 | Sophos | 2 | — | not started |
+| 56 | Barracuda | 2 | — | not started |
+
+Vendor folders appear under `docs/knowledge/<vendor>/` as files are added. Resume work at the first **not started** or **partial** row.
