@@ -28,7 +28,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 20 | SAP | 107 | [sap-netweaver-audit](sap/sap-netweaver-audit.md) | partial |
 | 21 | Okta | 87 | [identity-cloud](okta/identity-cloud.md) | done |
 | 22 | Canonical / Ubuntu | 86 | [ubuntu-system-audit](canonical-ubuntu/ubuntu-system-audit.md) | done |
-| 23 | Fortinet | 86 | — | not started |
+| 23 | Fortinet | 86 | [fortigate](fortinet/fortigate.md) | done |
 | 24 | Ubiquiti | 68 | — | not started |
 | 25 | HPE / Aruba | 65 | — | not started |
 | 26 | Zscaler | 64 | — | not started |
