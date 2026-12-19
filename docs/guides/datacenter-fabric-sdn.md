@@ -1,94 +1,62 @@
 ---
-title: Data Center Fabric & SDN — Cisco ACI, VMware NSX, Cisco Nexus Dashboard, NX-OS Fabric, Cilium / Calico, EVPN/VXLAN Integration Guide
+title: Data Center Fabric & SDN — Cisco ACI, Cisco Nexus Dashboard, Nexus 9000, VMware NSX, Kubernetes CNI and EVPN/VXLAN Integration Guide
 type: integration-guide
-product: Software-defined networking and data center fabrics — Cisco ACI (APIC + leaf/spine), VMware NSX 4.x (Distributed Firewall, Identity Firewall, Edge), Cisco Nexus Dashboard (NDI / NDFC / NDO), NX-OS standalone EVPN/VXLAN fabric, Cilium / Calico Kubernetes CNI (eBPF + Hubble + Felix), Open vSwitch (OVS), Big Switch BCF / Arista CloudVision Portal (CVP), Juniper Apstra, Aruba CX Fabric Composer, BGP-EVPN underlay, gNMI streaming telemetry, NETCONF policy verification
-product_aliases: [SDN, software-defined networking, data center fabric, Cisco ACI, ACI, APIC, Application Policy Infrastructure Controller, leaf-spine, VXLAN, EVPN, BGP-EVPN, VMware NSX, NSX-T, NSX 4.x, NSX-T 3.x, Distributed Firewall, DFW, Identity Firewall, IDFW, Cisco Nexus Dashboard, ND, NDI, Nexus Dashboard Insights, NDFC, Nexus Dashboard Fabric Controller, NDO, Nexus Dashboard Orchestrator, Nexus 9000, NX-OS, NX-API, Cilium, Cilium Hubble, eBPF, Calico, Felix, Calico Cloud, Calico OSS, K8s CNI, container network interface, OVS, Open vSwitch, Open Virtual Network, OVN, Big Switch, Arista CloudVision, CVP, Juniper Apstra, Aruba CX Fabric, microsegmentation, intent-based networking, IBN, fabric health, contract enforcement, endpoint mobility, gNMI, gRPC, NETCONF, telemetry streaming]
-ta_name: Splunk_TA_cisco-aci (Splunkbase 4022), Splunk_TA_cisco-nexus (Splunkbase 6876), cisco_dc_networking_app_for_splunk (Splunkbase 7777), Splunk_TA_vmware-nsxt (Splunkbase 4856), Splunk_TA_vmware (Splunkbase 1810), Splunk Connect for Syslog (SC4S), Splunk Connect for Kubernetes (Helm chart), Splunk OpenTelemetry Collector (gNMI receiver), Splunk Add-on for Arista (community), Splunk Add-on for Juniper (Splunkbase 2847), Splunk Add-on for OpenTelemetry
+product: Data center fabrics and software-defined networking — Cisco ACI (APIC, leaf and spine switches), Cisco Nexus Dashboard (Insights, Orchestrator, Fabric Controller), Cisco Nexus 9000 NX-OS, VMware NSX (Distributed Firewall, Edge, Manager), Cilium and Calico Kubernetes CNI, and multi-vendor BGP EVPN / VXLAN fabrics
+product_aliases: [SDN, software-defined networking, data center fabric, Cisco ACI, ACI, APIC, Application Policy Infrastructure Controller, leaf-spine, VXLAN, EVPN, BGP-EVPN, Cisco Nexus Dashboard, ND, NDI, Nexus Dashboard Insights, NDFC, Nexus Dashboard Fabric Controller, NDO, Nexus Dashboard Orchestrator, MSO, Nexus 9000, NX-OS, NX-API, VMware NSX, NSX-T, Distributed Firewall, DFW, NSX Edge, Cilium, Hubble, Calico, CNI, Open vSwitch, OVS, Arista EOS, Juniper Junos, gNMI, model-driven telemetry, microsegmentation]
+ta_name: Cisco DC Networking (cisco_dc_networking_app_for_splunk, Splunkbase 7777); Splunk Connect for Syslog (SC4S); VMware NSX add-on (TA-nsx, Splunkbase 6805, community, not supported by Splunk); Splunk Add-on for VMware (Splunk_TA_vmware, Splunkbase 3215); Splunk OpenTelemetry Collector for Kubernetes; Add On for Cilium (Splunkbase 7349); Splunk Add-on for Juniper (Splunk_TA_juniper, Splunkbase 2847); REST API Modular Input (Splunkbase 1546)
 splunkbase_urls:
-  - https://splunkbase.splunk.com/app/4022
-  - https://splunkbase.splunk.com/app/6876
   - https://splunkbase.splunk.com/app/7777
-  - https://splunkbase.splunk.com/app/4856
-  - https://splunkbase.splunk.com/app/1810
+  - https://splunkbase.splunk.com/app/6805
+  - https://splunkbase.splunk.com/app/3215
+  - https://splunkbase.splunk.com/app/7349
   - https://splunkbase.splunk.com/app/2847
-  - https://github.com/splunk/splunk-connect-for-syslog
-  - https://github.com/splunk/splunk-connect-for-kubernetes
+  - https://splunkbase.splunk.com/app/1546
+  - https://splunk.github.io/splunk-connect-for-syslog/latest/
+  - https://github.com/signalfx/splunk-otel-collector-chart
 indexes:
-  - cisco_dc
-  - cisco_aci
-  - cisco_network
-  - cisco_nexus
-  - network_operations
-  - vmware
-  - vmware_nsx
-  - network_sec
-  - k8s_network
-  - kubernetes_ops
-  - container_platform
-  - sdn
+  - cisco_aci        # Cisco DC Networking default for ACI inputs
+  - cisco_nd         # Cisco DC Networking default for Nexus Dashboard inputs
+  - cisco_nexus_9k   # Cisco DC Networking default for Nexus 9000 inputs
+  - netfw            # SC4S default for NSX DFW packet logs
+  - infraops         # SC4S default for other NSX syslog
+  - netops           # SC4S default for cisco:ios (NX-OS and ACI syslog through SC4S)
 sourcetypes:
-  - cisco:aci:syslog
-  - cisco:aci:fault
-  - cisco:aci:health
-  - cisco:aci:event
-  - cisco:aci:audit
-  - cisco:aci:contract
-  - cisco:aci:endpoint
-  - cisco:aci:ep_mobility
-  - cisco:aci:tenant
-  - cisco:nexus:syslog
-  - cisco:nexus:nxapi
-  - cisco:nexus:netconf
-  - cisco:ndi:anomaly
-  - cisco:ndi:syslog
-  - cisco:ndi:bug
-  - cisco:ndi:psirt
-  - cisco:ndfc:event
-  - cisco:ndo:audit
-  - vmware:nsxt:firewall
-  - vmware:nsxt:idfw
-  - vmware:nsxt:syslog
-  - vmware:nsxt:dfw_policy
-  - vmware:nsxt:dfw_groups
-  - vmware:nsxt:transport_node
-  - vmware:nsxt:edge
-  - vmware:nsxt:lb
-  - cilium:hubble:flow
-  - cilium:agent:log
-  - calico:felix:flow
-  - calico:felix:log
-  - kube:audit
-  - ovs:flow
-  - arista:eos:syslog
-  - arista:cvp:event
-  - juniper:junos:syslog
-  - juniper:apstra:event
-  - aruba:cx:syslog
-  - gnmi:telemetry
-ta_versions: "Splunk_TA_cisco-aci 6.x; Splunk_TA_cisco-nexus 1.5+; cisco_dc_networking_app_for_splunk 1.x; Splunk_TA_vmware-nsxt 1.x (NSX 4.2 / 4.1 / NSX-T 3.2); Splunk_TA_vmware 6.x; Splunk Connect for Kubernetes Helm 1.5+; SC4S 3.40+"
-splunk_versions: "9.0, 9.1, 9.2, 9.3, 9.4 (current), 10.0+; Splunk Cloud Platform"
-cross_products: [Splunk Enterprise Security, Splunk ITSI, Splunk SOAR, Splunk Mission Control, Splunk Observability Cloud (cat 13.5), Container Platforms (cat 3), Server Compute (cat 1.1), Storage Networking (cat 6.x), VMware Virtualization (cat 2.1), Cloud Networking (AWS VPC / Azure VNet / GCP VPC), Cisco ISE / NAC (cat 17.1), Network Security (cat 17), Service Management & ITSM (cat 16)]
-compliance_frameworks: [PCI-DSS v4 req 1 (network segmentation), HIPAA Security Rule (network controls), SOC 2 CC6 (logical access), ISO 27001 A.13 (network security), NIST 800-207 (Zero Trust), NIST 800-53 (SC-7 boundary protection, SI-4 monitoring), CMMC L2 SC.L2-3.13.5, IEC 62443 (OT segmentation), FedRAMP SC-7]
+  - cisco:dc:aci:authentication
+  - cisco:dc:aci:class
+  - cisco:dc:aci:health
+  - cisco:dc:aci:managed_object
+  - cisco:dc:aci:stats
+  - cisco:dc:aci:syslog
+  - cisco:dc:mso:syslog
+  - cisco:dc:nd:advisories
+  - cisco:dc:nd:anomalies
+  - cisco:dc:nd:congestion
+  - cisco:dc:nd:endpoints
+  - cisco:dc:nd:flows
+  - cisco:dc:nd:mso
+  - cisco:dc:nd:protocols
+  - cisco:dc:nd:syslog
+  - cisco:dc:nexus9k
+  - cisco:dc:nexus9k:dme
+  - cisco:dc:nexus9k:syslog
+  - cisco:ios
+  - vmware:nsxlog:${PROGRAM}
+  - vmware:nsxlog:dfwpktlogs
+ta_versions: "cisco_dc_networking_app_for_splunk 2.0.10 (latest on Splunkbase, checked 2026-12-19)"
+splunk_versions: "Cisco DC Networking 2.0.10 lists Splunk 9.4 and 10.0 to 10.8 on Splunkbase (checked 2026-12-19)"
+cross_products: [Splunk Enterprise Security, Splunk ITSI (Content Pack for Cisco Data Center), Container Platforms (cat 3), VMware Virtualization (cat 2.1), Network Security (cat 17), Network Infrastructure (cat 5)]
+compliance_frameworks: [PCI-DSS v4 req 1 (network segmentation), NIST 800-53 (SC-7 boundary protection, SI-4 monitoring), ISO 27001 network security controls, NIST 800-207 (Zero Trust)]
 use_case_subcategory: "18.1 + 18.2 + 18.3 + 18.4"
-use_case_count: 76
-maturity_tiers: {crawl: 18, walk: 30, run: 28}
-last_updated: 2026-05-09
+last_updated: 2026-12-19
 ---
 
 # Data Center Fabric & SDN Integration Guide
 
-> Comprehensive monitoring guide for software-defined data center
-> fabrics — 76 use cases across cat 18 covering Cisco ACI (APIC,
-> faults, contracts, endpoints, audit), VMware NSX 4.x (Distributed
-> Firewall, Identity Firewall, transport nodes, Edge), Cisco Nexus
-> Dashboard (NDI anomaly, NDFC, NDO multi-site), NX-OS standalone EVPN/
-> VXLAN fabrics, Cilium / Calico Kubernetes CNI (eBPF dataplane,
-> Hubble flows, Felix policy), Arista / Juniper / Aruba multi-vendor
-> patterns, BGP-EVPN underlay, and gNMI streaming telemetry. Includes
-> Zero Trust East-West segmentation patterns, microsegmentation
-> effectiveness scoring, contract violation hunting, endpoint mobility
-> tracking, fabric capacity planning, and PCI / HIPAA segmentation
-> evidence packs.
+> How to get data from Cisco ACI, Cisco Nexus Dashboard, Nexus 9000
+> switches, VMware NSX, Kubernetes CNIs and other EVPN/VXLAN fabrics into
+> Splunk, which add-ons and sourcetypes are real, and example searches for
+> the use cases in this category. Where no Splunk add-on collects a data set,
+> this guide says so and treats the sourcetype name as a local convention.
 
 ---
 
@@ -98,36 +66,29 @@ last_updated: 2026-05-09
 - [Overview](#overview)
 - [Architecture and Data Flow](#architecture)
 - [Prerequisites](#prerequisites)
-- [Cisco ACI Integration](#cisco-aci)
-  - [APIC API Endpoints](#apic-api)
-  - [Faults, Events, Audit](#aci-faults)
-  - [Contracts and Endpoint Tracking](#aci-contracts)
-  - [Tenant Health Score](#aci-tenant-health)
-- [VMware NSX Integration](#vmware-nsx)
-  - [Distributed Firewall (DFW)](#nsx-dfw)
-  - [Identity Firewall (IDFW)](#nsx-idfw)
-  - [Transport Nodes and Edge](#nsx-transport)
-  - [NSX Manager Audit](#nsx-audit)
+- [Cisco ACI](#cisco-aci)
+  - [Configure Cisco DC Networking for APIC](#aci-config)
+  - [Faults](#aci-faults)
+  - [Endpoints](#aci-endpoints)
+  - [Contract permit and deny logs](#aci-contracts)
+  - [Audit records](#aci-audit)
+  - [Health scores](#aci-health)
+- [VMware NSX](#vmware-nsx)
+  - [Syslog through SC4S](#nsx-syslog)
+  - [Distributed Firewall packet logs](#nsx-dfw)
+  - [Data only the NSX API exposes](#nsx-api)
 - [Cisco Nexus Dashboard](#nexus-dashboard)
-  - [Nexus Dashboard Insights (NDI)](#ndi)
-  - [Nexus Dashboard Fabric Controller (NDFC)](#ndfc)
-  - [Nexus Dashboard Orchestrator (NDO)](#ndo)
-- [NX-OS Standalone Fabric](#nx-os)
+- [Nexus 9000 and NX-OS fabrics](#nx-os)
 - [Kubernetes CNI (Cilium / Calico)](#k8s-cni)
-- [Multi-Vendor SDN](#multi-vendor)
-  - [Arista EOS / CloudVision](#arista)
-  - [Juniper Junos / Apstra](#juniper)
-  - [Aruba CX Fabric](#aruba)
-  - [Open vSwitch / OVN](#ovs)
-- [gNMI Streaming Telemetry](#gnmi)
+- [Other SDN and multi-vendor fabrics](#multi-vendor)
+- [gNMI and model-driven telemetry](#gnmi)
 - [Splunk-Side Configuration](#splunk-config)
-- [Field Dictionary](#field-dictionary)
+- [Field Reference](#field-reference)
 - [Sample Events](#sample-events)
 - [CIM Mapping](#cim-mapping)
 - [Compliance Mapping](#compliance)
 - [Recommended Dashboard Layouts](#dashboards)
-- [ITSI Service Modeling](#itsi)
-- [SOAR Playbook Examples](#soar)
+- [ITSI](#itsi)
 - [Sizing and Performance](#sizing)
 - [Security Hardening](#security-hardening)
 - [Crawl / Walk / Run Roadmap](#roadmap)
@@ -142,61 +103,43 @@ last_updated: 2026-05-09
 ---
 
 <a id="quick-start"></a>
-## Quick Start — 90 Minutes to First Fabric Dashboard
+## Quick Start
 
-### 1. Pick your fabric(s)
+### 1. Pick the collector for each fabric
 
-Most enterprises run more than one fabric type:
-
-| Fabric | TA / connector | Initial sourcetype |
+| Fabric | Collector | Sourcetypes |
 |---|---|---|
-| **Cisco ACI** | Splunk_TA_cisco-aci (Splunkbase 4022) | `cisco:aci:syslog`, `cisco:aci:fault` |
-| **VMware NSX 4.x** | Splunk_TA_vmware-nsxt (Splunkbase 4856) | `vmware:nsxt:firewall`, `vmware:nsxt:syslog` |
-| **Cisco Nexus Dashboard** | cisco_dc_networking_app_for_splunk + HEC | `cisco:ndi:anomaly`, `cisco:ndi:syslog` |
-| **NX-OS standalone** | Splunk_TA_cisco-nexus (Splunkbase 6876) | `cisco:nexus:syslog`, `cisco:nexus:nxapi` |
-| **Cilium / Calico K8s CNI** | Splunk Connect for Kubernetes + Hubble OTLP | `cilium:hubble:flow`, `calico:felix:flow` |
-| **Arista EOS** | Splunk Add-on for Arista (community) + SC4S | `arista:eos:syslog`, `arista:cvp:event` |
-| **Juniper Junos** | Splunk Add-on for Juniper (Splunkbase 2847) + SC4S | `juniper:junos:syslog`, `juniper:apstra:event` |
+| **Cisco ACI** | Cisco DC Networking (Splunkbase 7777): APIC account plus ACI inputs (`cisco_nexus_aci://`) and an optional syslog input | `cisco:dc:aci:class`, `cisco:dc:aci:health`, `cisco:dc:aci:stats`, `cisco:dc:aci:authentication`, `cisco:dc:aci:managed_object`, `cisco:dc:aci:syslog` |
+| **Cisco Nexus Dashboard** | Cisco DC Networking: Nexus Dashboard account plus inputs (`cisco_nexus_dashboard://`) | `cisco:dc:nd:anomalies`, `cisco:dc:nd:advisories`, `cisco:dc:nd:congestion`, `cisco:dc:nd:endpoints`, `cisco:dc:nd:flows`, `cisco:dc:nd:protocols`, `cisco:dc:nd:mso`, `cisco:dc:nd:syslog`, `cisco:dc:mso:syslog` |
+| **Nexus 9000 (NX-OS)** | Cisco DC Networking: switch account plus inputs (`cisco_nexus_9k://`) over NX-API; syslog through the app or SC4S | `cisco:dc:nexus9k`, `cisco:dc:nexus9k:dme`, `cisco:dc:nexus9k:syslog`; through SC4S, `cisco:ios` |
+| **VMware NSX** | Splunk Connect for Syslog (SC4S); optional TA-nsx (Splunkbase 6805, community) for CIM field mapping | `vmware:nsxlog:${PROGRAM}`, `vmware:nsxlog:dfwpktlogs` |
+| **Cilium / Calico** | Splunk OpenTelemetry Collector for Kubernetes reading Hubble export files and CNI logs; optional Add On for Cilium (Splunkbase 7349) | Set by your collector configuration (local convention) |
+| **Arista, Juniper, OVS, SONiC, OpenStack, SDN controllers** | SC4S, vendor add-ons where they exist, or your own scripted input / HEC pipeline | Local convention unless an add-on is named in the use case |
 
-### 2. Land in dedicated indexes
+Cisco DC Networking is one app. It replaces the deprecated Cisco ACI
+Add-on for Splunk Enterprise (`TA_cisco-ACI`, Splunkbase 1897) and the
+archived Cisco Nexus 9k Add-on for Splunk Enterprise (`TA_cisco-Nexus-9k`,
+Splunkbase 1917).
 
-```ini
-# indexes.conf
-[cisco_dc]
-homePath = $SPLUNK_DB/cisco_dc/db
-maxDataSizeMB = 5000
-frozenTimePeriodInSecs = 31536000
+### 2. Confirm data is arriving
 
-[vmware_nsx]
-homePath = $SPLUNK_DB/vmware_nsx/db
-maxDataSizeMB = 5000
-frozenTimePeriodInSecs = 31536000
-
-[k8s_network]
-homePath = $SPLUNK_DB/k8s_network/db
-maxDataSizeMB = 3000
-frozenTimePeriodInSecs = 7776000   # 90d default for Hubble
-```
-
-### 3. First dashboard — Fabric health-at-a-glance
+The app ships the macros `cisco_dc_aci_index`, `cisco_dc_nd_index` and
+`cisco_dc_n9k_index`. Change their definitions if you use other index
+names.
 
 ```spl
-(index=cisco_dc OR index=vmware_nsx OR index=k8s_network) earliest=-1h
-| eval fabric_type = case(
-    sourcetype="cisco:aci:health" OR sourcetype="cisco:aci:fault", "Cisco ACI",
-    sourcetype="cisco:ndi:anomaly", "Cisco NDI",
-    sourcetype="vmware:nsxt:syslog" OR sourcetype="vmware:nsxt:firewall", "VMware NSX",
-    sourcetype IN ("cilium:hubble:flow","calico:felix:flow"), "K8s CNI",
-    1==1, "Other")
-| stats count BY fabric_type
-| sort -count
+(`cisco_dc_aci_index`) OR (`cisco_dc_nd_index`) OR (`cisco_dc_n9k_index`) OR (index=infraops sourcetype="vmware:nsxlog:*") OR (index=netfw sourcetype="vmware:nsxlog:dfwpktlogs") earliest=-1h
+| stats count latest(_time) AS last_event BY index sourcetype
+| convert ctime(last_event)
 ```
 
-### 4. Activate crawl tier
+### 3. Start with these use cases
 
-UC-18.1.1 (ACI fabric health), UC-18.1.2 (Fault trending), UC-18.2.5
-(NSX transport node), UC-18.4.1 (NDI anomaly), UC-18.3.1 (Cilium /
-Calico CNI policy).
+UC-18.1.2 (ACI active fault trend by severity), UC-18.1.3 (endpoint
+mobility), UC-18.1.4 (contract and filter hits), UC-18.2.1 (NSX DFW rule
+hits) and UC-18.2.5 (NSX transport node connectivity). Each use case
+carries a `wave` field (crawl, walk or run) that you can filter on in the
+catalogue.
 
 ---
 
@@ -207,49 +150,34 @@ Calico CNI policy).
 
 | Domain | Examples |
 |---|---|
-| **Cisco ACI** | APIC fault tracking, contract enforcement, endpoint mobility, tenant health |
-| **VMware NSX 4.x** | DFW rule hits, IDFW user attribution, transport node connectivity, Edge BGP |
-| **Cisco Nexus Dashboard** | NDI anomaly scoring, NDFC fabric automation, NDO multi-site coherency |
-| **NX-OS standalone** | BGP-EVPN underlay, VXLAN VTEP health, vPC peer validation |
-| **Kubernetes CNI** | Cilium Hubble flows, Calico Felix policy, eBPF dataplane health, Network Policy compliance |
-| **Multi-vendor SDN** | Arista CVP / EOS, Juniper Apstra, Aruba CX Fabric Composer, OVS / OVN |
-| **Telemetry** | gNMI streaming, NETCONF, syslog (RFC3164/5424), HEC webhooks |
+| **Cisco ACI** | APIC faults, endpoints, contract permit/deny logs, audit records, health scores |
+| **Cisco Nexus Dashboard** | Anomalies, advisories, congestion, Orchestrator (MSO) data |
+| **Nexus 9000 / NX-OS** | NX-API command output, BGP EVPN and vPC syslog |
+| **VMware NSX** | DFW packet logs, NSX Manager and Edge syslog, data only the NSX API exposes |
+| **Kubernetes CNI** | Cilium Hubble flows, Calico flow logs, NetworkPolicy changes |
+| **Other SDN** | VXLAN/EVPN on Arista, Juniper and other switches, OVS, OpenStack Neutron, SDN controllers |
 
-### What's NOT in scope
+### What's not in scope
 
 | Domain | Where to look |
 |---|---|
-| Edge campus switching | [Cisco Catalyst Center Guide](catalyst-center.md) |
+| Campus switching | [Cisco Catalyst Center Guide](catalyst-center.md) |
 | Wireless LAN | [Wireless Infrastructure Guide](wireless-infrastructure.md) |
-| Edge / branch SD-WAN | [SD-WAN & Network Management Guide](sd-wan-network-management.md) |
-| Network Access Control | [VPN / NAC / Zero Trust / SASE Guide](vpn-zerotrust-sase.md) |
-| Cloud-native networking (AWS VPC, Azure VNet, GCP VPC) | [AWS](aws.md) / [Azure](azure.md) / [GCP](gcp.md) guides |
-| Container platform health (vs. CNI) | [Container Platforms Guide](container-platforms-docker-openshift.md) |
-| Application traffic (L4-L7 LB, WAF) | [Application Servers Guide](application-servers.md) |
-| Fabric storage networking (FCoE, iSCSI) | [Storage & Backup Guide](storage-backup.md) |
+| Branch SD-WAN | [SD-WAN & Network Management Guide](sd-wan-network-management.md) |
+| Network access control and ZTNA | [VPN / NAC / Zero Trust / SASE Guide](vpn-zerotrust-sase.md) |
+| Cloud networking | [AWS](aws.md), [Azure](azure.md), [GCP](gcp.md) guides |
+| vSphere hosts and VMs | [VMware vSphere Guide](vmware-vsphere.md) |
+| Kubernetes and container platform health | [Kubernetes Guide](kubernetes.md), [Container Platforms Guide](container-platforms-docker-openshift.md) |
+| Storage networking | [Storage & Backup Guide](storage-backup.md) |
 
-### Why monitor SDN in Splunk
+### Why put fabric data in Splunk
 
-| Capability | Native fabric tool | Splunk |
-|---|---|---|
-| Real-time fault | Yes (Cisco APIC, NSX Manager, NDI) | Yes — but with cross-fabric correlation |
-| Long-term audit | Limited (60-90 days typical) | 7+ years |
-| Multi-fabric pane | Per-vendor only | Yes |
-| Contract / DFW rule effectiveness scoring | Native UI flagged | Yes — across thousands of policies in one query |
-| Cross-product correlation (fabric + endpoint + identity + cloud) | None | Native |
-| Zero Trust posture rolled up | Per-fabric | Cross-fabric, per-tenant rollup |
-| Compliance evidence (PCI segmentation) | Manual export | Continuous evidence pack |
-
-### What good looks like
-
-| Dimension | Without integration | With full deployment |
-|---|---|---|
-| Fabric health snapshot | Open separate APIC + NSX Manager + NDFC consoles | Unified dashboard |
-| Contract / DFW violation discovery | At audit time | Hourly, alerted to owner |
-| Endpoint mobility tracking | Manually correlated through troubleshooting | 5-min historical timeline |
-| BGP-EVPN underlay convergence | "Worked yesterday" | Sub-second telemetry, alert on >5s convergence |
-| K8s NetworkPolicy effectiveness | Spreadsheet tracking | Per-namespace ratio, daily report |
-| PCI segmentation evidence | Annual audit scramble | Quarterly auto-generated report |
+Each fabric controller (APIC, Nexus Dashboard, NSX Manager, Hubble) has its
+own console and keeps its own history. Splunk adds retention you control,
+one place to search several fabrics, and correlation with server,
+identity and security data. It does not replace the controllers' own
+analysis; Nexus Dashboard anomalies, for example, are produced by Nexus
+Dashboard and collected by Splunk.
 
 ---
 
@@ -258,93 +186,57 @@ Calico CNI policy).
 
 ```mermaid
 flowchart LR
-    subgraph CiscoFabric["Cisco fabrics"]
-        APIC[APIC cluster<br/>3-5 nodes]
-        ACILEAF[ACI leafs<br/>9300/9500]
-        ACISP[ACI spines]
-        NDI[Nexus Dashboard<br/>Insights]
-        NDFC[Nexus Dashboard<br/>Fabric Controller]
-        NDO[Nexus Dashboard<br/>Orchestrator]
-        NXOS[NX-OS standalone<br/>9000 leaf-spine]
+    subgraph Cisco["Cisco fabrics"]
+        APIC[APIC cluster]
+        ACISW[ACI leaf and spine switches]
+        ND[Nexus Dashboard]
+        N9K[Nexus 9000 NX-OS switches]
     end
-    subgraph VMware["VMware NSX"]
-        NSXM[NSX Manager<br/>3-node cluster]
-        ESXI[ESXi transport nodes<br/>vsip dvfilter DFW]
-        NSXE[NSX Edge<br/>BGP/NAT/LB]
-        IDFS[NSX-Identity-Service<br/>+ AD]
+    subgraph NSX["VMware NSX"]
+        NSXM[NSX Manager]
+        ESXI[ESXi hosts - DFW]
+        NSXE[NSX Edge]
     end
     subgraph K8s["Kubernetes CNI"]
-        CILIUM[Cilium agent<br/>+ Hubble]
-        CALICO[Calico Felix<br/>+ Whisker]
-        OVS[Open vSwitch<br/>OVN controller]
+        CILIUM[Cilium agent and Hubble]
+        CALICO[Calico]
     end
-    subgraph MultiVendor["Multi-vendor SDN"]
-        ARISTA[Arista EOS<br/>+ CloudVision Portal]
-        JUNIPER[Juniper Junos<br/>+ Apstra]
-        ARUBA[Aruba CX Fabric<br/>Composer]
+    subgraph Other["Other fabrics"]
+        MV[Arista, Juniper, OVS, SONiC, OpenStack, SDN controllers]
     end
-    subgraph Bridge["Splunk ingest tier"]
-        TAACI[Splunk_TA_cisco-aci]
-        TANEXUS[Splunk_TA_cisco-nexus]
-        DCAPP[cisco_dc_networking_app_for_splunk]
-        TANSXT[Splunk_TA_vmware-nsxt]
-        TAVMW[Splunk_TA_vmware]
-        SC4S[SC4S syslog]
-        SCK[Splunk Connect for Kubernetes]
-        OTEL[Splunk OTel Collector<br/>gNMI receiver]
-        HEC[HTTP Event Collector]
+    subgraph Ingest["Splunk ingest tier"]
+        DCAPP[Cisco DC Networking - Splunkbase 7777]
+        SC4S[Splunk Connect for Syslog]
+        OTELK8S[Splunk OTel Collector for Kubernetes]
+        POLLER[Your REST poller - e.g. Splunkbase 1546]
+        TELEGRAF[Telegraf gNMI / MDT to HEC]
     end
-    APIC -- REST/syslog --> TAACI
-    ACILEAF -- syslog --> SC4S
-    NDI -- HEC webhook --> HEC
-    NDI -- syslog --> SC4S
-    NDFC -- syslog/REST --> TANEXUS
-    NDO -- audit --> HEC
-    NXOS -- syslog --> SC4S
-    NXOS -- NX-API --> TANEXUS
-    NXOS -- gNMI --> OTEL
-    NSXM -- syslog/REST --> TANSXT
-    ESXI -- dfwpktlogs syslog --> TANSXT
-    NSXE -- syslog --> TANSXT
-    NSXM -- vCenter join --> TAVMW
-    CILIUM -- Hubble OTLP --> OTEL
-    CILIUM -- agent logs --> SCK
-    CALICO -- Felix logs --> SCK
-    OVS -- syslog --> SC4S
-    ARISTA -- syslog --> SC4S
-    ARISTA -- CVP REST --> HEC
-    JUNIPER -- syslog --> SC4S
-    JUNIPER -- Apstra REST --> HEC
-    ARUBA -- syslog --> SC4S
-    TAACI --> SPLUNK[(Splunk Enterprise<br/>indexes:<br/>cisco_dc<br/>vmware_nsx<br/>k8s_network<br/>cisco_nexus<br/>network_operations)]
-    TANEXUS --> SPLUNK
-    DCAPP --> SPLUNK
-    TANSXT --> SPLUNK
-    TAVMW --> SPLUNK
+    APIC -- REST API --> DCAPP
+    APIC -- syslog --> DCAPP
+    ACISW -- syslog --> DCAPP
+    ND -- REST API --> DCAPP
+    N9K -- NX-API --> DCAPP
+    N9K -- syslog --> SC4S
+    N9K -- gNMI / MDT --> TELEGRAF
+    NSXM -- syslog --> SC4S
+    ESXI -- DFW packet log syslog --> SC4S
+    NSXE -- syslog --> SC4S
+    NSXM -- REST API --> POLLER
+    CILIUM -- Hubble export file --> OTELK8S
+    CALICO -- logs --> OTELK8S
+    MV -- syslog --> SC4S
+    MV -- API or scripts --> POLLER
+    DCAPP --> SPLUNK[(Splunk indexes)]
     SC4S --> SPLUNK
-    SCK --> SPLUNK
-    OTEL --> SPLUNK
-    HEC --> SPLUNK
-    SPLUNK --> ITSI[(ITSI<br/>Fabric service tree)]
-    SPLUNK --> ES[(Splunk ES<br/>microseg violations)]
-    SPLUNK --> SOAR[(SOAR<br/>quarantine, ticket)]
+    OTELK8S --> SPLUNK
+    POLLER --> SPLUNK
+    TELEGRAF --> SPLUNK
 ```
 
-### EPS budgeting
-
-| Source | Typical EPS |
-|---|---|
-| ACI APIC syslog (medium fabric, 100 leafs) | 100-500 |
-| ACI fault polling (1m interval) | 50-200 |
-| NSX DFW (large enterprise) | 5,000-50,000 |
-| NSX Manager syslog | 50-500 |
-| Cisco NDI anomaly webhook | 10-100 |
-| NX-OS standalone fabric (50 switches) | 200-2,000 |
-| Cilium Hubble flows (medium K8s cluster) | 500-5,000 |
-| gNMI streaming (per-port, 10s interval) | 100-1,000 |
-
-**Plan SC4S** to handle 5-50k EPS for NSX DFW; provision multiple
-indexers + parallel ingest pipelines for K8s CNI flows.
+APIC and ACI switch syslog can go either to the Cisco DC Networking syslog
+input (sourcetype `cisco:dc:aci:syslog`) or to SC4S, which labels Cisco
+NX-OS and ACI syslog `cisco:ios` in index `netops`. Pick one path per
+device so the same message is not indexed twice.
 
 ---
 
@@ -353,763 +245,604 @@ indexers + parallel ingest pipelines for K8s CNI flows.
 
 | Item | Notes |
 |---|---|
-| **Splunk Enterprise** ≥ 9.0 (recommended 9.4) | |
-| **Indexes** | `cisco_dc`, `vmware_nsx`, `k8s_network`, `cisco_nexus`, `network_operations`, `network_sec` |
-| **Splunk_TA_cisco-aci** ≥ 6.x | APIC REST + syslog parsing |
-| **Splunk_TA_cisco-nexus** ≥ 1.5 | NX-OS NX-API + syslog |
-| **cisco_dc_networking_app_for_splunk** ≥ 1.x | Data Center Networking dashboards (NDI included) |
-| **Splunk_TA_vmware-nsxt** ≥ 1.x | NSX 4.x parsing |
-| **Splunk_TA_vmware** ≥ 6.x | vSphere inventory enrichment |
-| **SC4S** ≥ 3.40 | High-volume syslog receiver |
-| **Splunk Connect for Kubernetes** Helm 1.5+ | K8s log collection |
-| **Splunk OTel Collector** 0.115+ | gNMI receiver |
+| **Splunk Enterprise or Splunk Cloud Platform** | Cisco DC Networking 2.0.10 lists Splunk 9.4 and 10.0 to 10.8 on Splunkbase. |
+| **Cisco DC Networking** (Splunkbase 7777) | Install on the heavy forwarder or search head that runs its inputs, and on the search heads. |
+| **Splunk Connect for Syslog** | For NSX syslog and, optionally, NX-OS and ACI syslog. SC4S is distributed as a container; see its documentation. |
+| **TA-nsx** (Splunkbase 6805), optional | Community add-on, not supported by Splunk. Search-time CIM mapping of NSX syslog only; it collects nothing. |
+| **Splunk Add-on for VMware** (Splunkbase 3215), optional | vCenter inventory, tasks, events and performance. It collects nothing from NSX. |
+| **Splunk OpenTelemetry Collector for Kubernetes**, for CNI data | Replaces Splunk Connect for Kubernetes, which reached end of support on 1 January 2024. |
+| **A REST poller**, optional | For NSX API data and other controllers without an add-on, for example the REST API Modular Input (Splunkbase 1546). |
+| **Indexes** | See [Splunk-Side Configuration](#splunk-config). |
 
-### IAM and RBAC
+### Accounts the collectors need
 
-#### Cisco APIC
-
-Create a read-only API user (Admin → AAA → Local Users), with
-domain `all` and read-only privileges. Splunk_TA_cisco-aci needs:
-
-- `GET /api/aaaLogin.json` — authenticate
-- `GET /api/node/class/fault*.json` — fault tracking
-- `GET /api/node/class/healthInst.json` — health scores
-- `GET /api/node/class/fvCEp.json` — endpoint inventory
-- `GET /api/node/class/aaaModLR.json` — audit log
-
-#### VMware NSX
-
-NSX role: `Auditor` (read-only) is enough for collectors. For
-proactive policy snapshots:
-
-- `GET /policy/api/v1/infra/domains/default/security-policies` — DFW policies
-- `GET /policy/api/v1/infra/domains/default/security-policies/{id}/rules` — rule details
-- `GET /policy/api/v1/infra/domains/default/groups` — NSGroup members
-- `GET /api/v1/transport-nodes` — transport node health
-
-#### Cisco NDI
-
-Configure External Streaming → HEC URL → Splunk HEC token. Webhooks
-authenticated with bearer token.
-
-#### Kubernetes (Cilium / Calico)
-
-Cilium Hubble OTLP exporter requires service account with
-`hubble.io.cilium.io/server` permission; Splunk Connect for
-Kubernetes needs cluster-role-binding to read namespaces/pods.
+- **APIC.** A local or remote APIC user for the app's APIC account,
+  with HTTPS (443/tcp) from the collector to the APIC cluster. Read
+  access is enough. Some classes the app collects are readable only with
+  the `admin` read privilege: the MIM lists `admin` as the only read role
+  for `aaaModLR` (audit records) and `acllogDropL3Pkt` (contract drop
+  logs). A user without it gets no events for those classes.
+- **Nexus Dashboard.** A Nexus Dashboard user for the app's Nexus
+  Dashboard account (host, port, user, password, optional login domain).
+- **Nexus 9000.** NX-API enabled on each switch (`feature nxapi`) and a
+  switch user for the app's Nexus 9000 account.
+- **NSX.** Nothing for syslog. A REST poller needs an NSX user whose
+  role can read the objects it polls.
 
 ---
 
 <a id="cisco-aci"></a>
-## Cisco ACI Integration
+## Cisco ACI
 
-<a id="apic-api"></a>
-### APIC API Endpoints
+<a id="aci-config"></a>
+### Configure Cisco DC Networking for APIC
+
+1. In the app's configuration page, add an APIC account: APIC
+   addresses (comma-separated for a cluster), port, password or
+   certificate authentication, optional login domain and proxy.
+2. Enable the ACI inputs you need and point them at an index. The app's
+   default index is `cisco_aci`.
+3. Optionally add a TCP or UDP syslog input with sourcetype
+   `cisco:dc:aci:syslog` and point the APIC syslog destination at it.
+
+The shipped ACI inputs are listed below. Defaults can differ between app
+versions; check `default/inputs.conf` in your copy.
+
+| Input | Sourcetype | APIC classes collected by default |
+|---|---|---|
+| `classInfo_faultInst` | `cisco:dc:aci:class` | `faultInst topSystem compVm compHv fvCEp fvRsCons fvRsProv fvRsVm fvRsHyper fvnsRtVlanNs fvnsEncapBlk fvRsPathAtt vmmCtrlrP compHostStats1h compRcvdErrPkts1h compTrnsmtdErrPkts1h` |
+| `classInfo_aaaModLR` | `cisco:dc:aci:class` | `aaaModLR faultRecord eventRecord` |
+| `classInfo_fvRsCEpToPathEp` | `cisco:dc:aci:class` | `fvRsCEpToPathEp dbgEpgToEpgRslt dbgEpToEpRslt dbgAcTrail aaaUser aaaRemoteUser l1PhysIf eqptStorage procEntry procContainer acllogPermitL2Pkt acllogPermitL3Pkt acllogDropL2Pkt acllogDropL3Pkt` |
+| `health_fabricHealthTotal` | `cisco:dc:aci:health` | `fabricHealthTotal eqptFabP eqptLeafP eqptCh eqptLC eqptFt eqptPsu eqptSupC ethpmPhysIf eqptcapacityPolEntry5min infraWiNode` |
+| `health_fvTenant` | `cisco:dc:aci:health` | `fvTenant fvAp fvEPg fvAEPg fvBD vzFilter vzEntry vzBrCP fvCtx l3extOut fabricNode` |
+| `stats` | `cisco:dc:aci:stats` | `eqptEgrTotal15min eqptIngrTotal15min fvCEp l2IngrBytesAg15min l2EgrBytesAg15min procCPU15min procMem15min` |
+| `authentication` | `cisco:dc:aci:authentication` | `aaaSessionLR` |
+| `fex`, `microsegment` | | FEX equipment and microsegmentation attributes |
+
+The default interval is 300 seconds. How the data looks:
+
+- A `classInfo` input writes **one event per APIC object** to
+  `cisco:dc:aci:class`, as `k="v"` pairs of the object's attributes, with
+  the **class name in `component`** and the input stanza name as `source`.
+  Field names are the APIC Management Information Model (MIM) attribute
+  names.
+- Every poll writes every current object again. An active fault appears
+  once per poll, so count distinct `dn` values, not events.
+- Health events in `cisco:dc:aci:health` carry the class in `component`
+  plus `dn`, `name`, `cur` (the health score) and `apic_host`, and the
+  app ships the eventtype `cisco_dc_aci_health`.
+- Splunk does not publish sample events for `cisco:dc:aci:stats`.
+  Confirm its field names against your own events with `fieldsummary`.
+
+If a use case needs a class that no shipped input collects, add a custom
+`classInfo` input rather than editing the shipped ones:
 
 ```ini
-# Splunk_TA_cisco-aci inputs.conf
-[cisco_aci://prod-fabric]
-host = apic-prod-01.example.com
-account = aci-readonly
-api = aaaModLR;fault*;healthInst;fvCEp;eventRecord;auditLog
-sourcetype = cisco:aci:auto      # routes to specific sourcetypes
+# local/inputs.conf in cisco_dc_networking_app_for_splunk
+[cisco_nexus_aci://classInfo_custom]
+apic_account = PROD_FABRIC
+apic_input_type = classInfo
+apic_arguments = fabricLink lldpAdjEp l3extInstP l3extSubnet
+interval = 300
 index = cisco_aci
-interval = 60                     # 1m polling
+disabled = 0
 ```
-
-#### Sourcetypes generated
-
-| API class | Sourcetype |
-|---|---|
-| `aaaModLR` (audit) | `cisco:aci:audit` |
-| `fault` (faults) | `cisco:aci:fault` |
-| `healthInst` (health scores) | `cisco:aci:health` |
-| `fvCEp` (endpoints) | `cisco:aci:endpoint` |
-| `eventRecord` (events) | `cisco:aci:event` |
 
 <a id="aci-faults"></a>
-### Faults, Events, Audit
+### Faults
 
-#### Fault trending by severity
+`faultInst` attributes used below: `code`, `severity` (critical, major,
+minor, warning, info, cleared), `lc` (soaking, raised, soaking-clearing,
+raised-clearing, retaining), `ack` (yes or no), `dn`, `cause`, `descr`.
+`faultInst` has no acknowledging-user or acknowledgement-time attribute.
+
+Active faults per severity (the search UC-18.1.2 uses, with the app's
+index macro):
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:fault" earliest=-24h
-| eval severity = lower(severity)
-| stats count BY severity, code
-| sort -count
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="faultInst" severity!="cleared" earliest=-24h
+| timechart span=10m dc(dn) by severity
 ```
 
-#### Top 10 noisy fault codes
+Fault codes with the most fault objects in the last 7 days:
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:fault" earliest=-7d
-| stats count earliest_seen=min(_time) latest_seen=max(_time) BY code, severity
-| sort -count
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="faultInst" earliest=-7d
+| stats dc(dn) AS fault_objects latest(severity) AS last_severity latest(descr) AS example BY code
+| sort - fault_objects
 | head 10
 ```
 
-#### New / persistent / cleared faults
+Current faults by lifecycle state:
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:fault" earliest=-1h
-| eval state = case(
-    lifecycle="raised" OR lifecycle="created", "NEW",
-    lifecycle="retained", "PERSISTENT",
-    lifecycle="cleared", "CLEARED",
-    1==1, "OTHER")
-| stats count BY state, severity
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="faultInst" earliest=-10m
+| stats latest(lc) AS lc latest(severity) AS severity BY dn
+| stats count BY lc severity
 ```
 
-UC-18.1.2 (Fault trending by severity).
+Look up fault codes in Cisco's ACI System Messages Reference Guide rather
+than guessing from the number. For example, F0532 is a port that is down
+while an EPG uses it, F0546 a port that is down and not in use, and F0103
+a down interface on an APIC controller.
+
+<a id="aci-endpoints"></a>
+### Endpoints
+
+`fvCEp` (endpoint) objects carry `mac`, `ip`, `encap` and `dn`. The
+tenant, application profile and EPG are in the `dn`
+(`uni/tn-<tenant>/ap-<ap>/epg-<epg>/cep-<mac>`). The leaf an endpoint is
+learned on is in the child relation `fvRsCEpToPathEp`, whose `tDn` points
+at `topology/pod-<id>/paths-<node>/...` for a single leaf or
+`topology/pod-<id>/protpaths-<nodeA>-<nodeB>/...` for a vPC pair.
+
+The shipped `classInfo_fvRsCEpToPathEp` input collects this relation.
+Endpoints seen on more than one leaf or leaf pair in 24 hours (see also
+UC-18.1.3):
+
+```spl
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="fvRsCEpToPathEp" earliest=-24h
+| rex field=dn "^uni/tn-(?<tenant>[^/]+)/ap-(?<app_profile>[^/]+)/epg-(?<epg>[^/]+)/cep-(?<mac>[^/]+)/"
+| rex field=tDn "/(?:prot)?paths-(?<leaf>[\d-]+)/"
+| stats dc(leaf) AS leaf_count values(leaf) AS leaves BY tenant epg mac
+| where leaf_count > 1
+| sort - leaf_count
+```
+
+With a 300-second poll, an endpoint that moves and moves back between two
+polls is not seen. A virtual machine that migrates once also shows here;
+treat the result as a list to review, not a fault.
 
 <a id="aci-contracts"></a>
-### Contracts and Endpoint Tracking
+### Contract permit and deny logs
 
-#### Contract / filter hit analysis
-
-```spl
-index=cisco_aci sourcetype IN ("cisco:aci:contract","cisco:aci:syslog") earliest=-4h
-| rex field=_raw "Contract\s+(?<contract_name>\S+)\s+filter\s+(?<filter_name>\S+)\s+(?<action>permit|deny)"
-| stats count BY contract_name, filter_name, action
-| sort -count
-```
-
-#### Endpoint mobility tracking (UC-18.1.3)
-
-Detect endpoints flapping between leafs:
+The `classInfo_fvRsCEpToPathEp` input collects `acllogPermitL2Pkt`,
+`acllogPermitL3Pkt`, `acllogDropL2Pkt` and `acllogDropL3Pkt`. The APIC
+only creates these records for traffic that matches a rule with logging
+enabled. `acllogDropL3Pkt` attributes include `srcIp`, `dstIp`,
+`srcPort`, `dstPort`, `protocol`, `srcIntf`, `pktLen` and `timeStamp`;
+the node, tenant and VRF are in the `dn`
+(`topology/pod-<id>/node-<id>/ndbgs/acllog/tn-<tenant>/ctx-<vrf>/dropl3pkt-...`).
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:endpoint" earliest=-24h
-| stats dc(node) AS leafs_seen, values(node) AS leaf_list, count BY mac, ip
-| where leafs_seen > 3
-| sort -leafs_seen
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="acllogDropL3Pkt" earliest=-4h
+| rex field=dn "/node-(?<node>\d+)/ndbgs/acllog/tn-(?<tenant>[^/]+)/ctx-(?<vrf>[^/]+)/"
+| stats dc(dn) AS drop_records BY tenant vrf srcIp dstIp protocol dstPort
+| sort - drop_records
 ```
 
-#### Endpoint VLAN duplication alarm
+Rule hit counters (`actrlRuleHit5min` and similar classes) are not in
+the shipped inputs; add a custom `classInfo` input if a use case needs
+them.
+
+<a id="aci-audit"></a>
+### Audit records
+
+`aaaModLR` is written whenever a user modifies an object. Attributes:
+`user`, `ind` (creation, modification, deletion, ...), `affected` (the
+changed object's DN), `descr`, `changeSet`, `created`, `sessionId`.
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:endpoint" earliest=-1h
-| stats dc(epg) AS epg_count, values(epg) AS epgs, values(tenant) AS tenant BY mac
-| where epg_count > 1
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:class" component="aaaModLR" earliest=-24h
+| dedup dn
+| stats count AS changes values(ind) AS actions dc(affected) AS objects_changed BY user
+| sort - changes
 ```
 
-<a id="aci-tenant-health"></a>
-### Tenant Health Score
+The `dedup dn` is needed because each poll returns the recent records
+again.
+
+<a id="aci-health"></a>
+### Health scores
+
+Tenants with a health score below 90 in the last hour (90 is a starting
+threshold to tune):
 
 ```spl
-index=cisco_aci sourcetype="cisco:aci:health" earliest=-1h
-| eval health_score = tonumber(cur)
-| stats latest(health_score) AS current_health avg(health_score) AS avg_health min(health_score) AS min_health BY dn
-| where current_health < 90
-| sort current_health
+`cisco_dc_aci_index` sourcetype="cisco:dc:aci:health" component="fvTenant" earliest=-1h
+| stats latest(cur) AS health BY apic_host name dn
+| where health < 90
+| sort health
 ```
 
-UC-18.1.1 (Cisco ACI Fabric Health Score Monitoring).
+Use `component="fabricHealthTotal"` for the fabric-wide and per-pod
+score, `fvBD` or `fvAEPg` for bridge domains and EPGs. The search in
+UC-18.1.1 builds on the same data.
 
 ---
 
 <a id="vmware-nsx"></a>
-## VMware NSX Integration
+## VMware NSX
+
+No Splunk-supported NSX add-on exists, and no add-on defines
+`vmware:nsxt:*` sourcetypes such as `vmware:nsxt:firewall`. Use the SC4S
+sourcetypes below for syslog.
+
+<a id="nsx-syslog"></a>
+### Syslog through SC4S
+
+Point the NSX Manager, NSX Edge and ESXi transport-node syslog
+destinations at SC4S. SC4S labels the data as follows:
+
+| Source | Sourcetype | Default index |
+|---|---|---|
+| NSX Manager, Edge and other NSX components | `vmware:nsxlog:${PROGRAM}` (the syslog program name, for example `vmware:nsxlog:nsx-manager`) | `infraops` |
+| Distributed Firewall packet logs | `vmware:nsxlog:dfwpktlogs` | `netfw` |
+
+The community TA-nsx add-on (Splunkbase 6805) adds search-time CIM field
+mapping for this syslog. Its own description says the event types and
+some fields may need adjusting to how your NSX tags messages. The
+searches below parse the documented packet-log format themselves so they
+work with or without it.
 
 <a id="nsx-dfw"></a>
-### Distributed Firewall (DFW)
+### Distributed Firewall packet logs
 
-NSX 4.x kernel-mode `vsip` dvfilter on each ESXi transport node
-emits `dfwpktlogs.log` syslog. Splunk_TA_vmware-nsxt parses
-`vmware:nsxt:firewall`.
+Only DFW rules with logging enabled write packet logs. Each line has,
+separated by spaces: timestamp, the last eight digits of the interface
+VIF ID, `INET` or `INET6`, the reason (`match` and others), the action
+(`PASS`, `DROP`, `REJECT`, and NAT/redirect actions), `ruleset/ruleID`,
+direction (`IN`/`OUT`), packet length, protocol, and
+`source_ip/port->destination_ip/port`. The local macro `nsx_dfw_fields`
+in [Splunk-Side Configuration](#splunk-config) extracts these fields.
 
-#### DFW rule hit volume
-
-```spl
-index=vmware_nsx sourcetype="vmware:nsxt:firewall" earliest=-1h
-| rex field=_raw "INET\s+match\s+(?<dfw_action>ALLOW|DROP|REJECT)"
-| stats count BY dfw_action
-```
-
-#### DFW rule effectiveness scoring (UC-18.2.1)
+Rule hits by action in the last hour:
 
 ```spl
-index=vmware_nsx sourcetype="vmware:nsxt:firewall" earliest=-4h
-| eval verdict = upper(coalesce(dfw_action, action))
-| eval action_norm = case(
-    match(verdict,"^(ALLOW|ACCEPT)$"), "ALLOW",
-    match(verdict,"^(DROP|DENY)$"), "DROP",
-    match(verdict,"^(REJECT|RESET)$"), "REJECT",
-    1==1, verdict)
-| eval rule_tag_raw = coalesce(rule_tag, RULE_TAG)
-| rex field=rule_tag_raw "^(?<seq>[^|]+)\|(?<policy>[^|]+)\|(?<rule_id>[^|]+)$"
-| bin _time span=15m
-| stats count AS hits,
-        sum(eval(if(action_norm="ALLOW",1,0))) AS allows,
-        sum(eval(if(action_norm IN ("DROP","REJECT"),1,0))) AS denies
-        BY _time, policy, rule_id
-| eval effectiveness = round(allows / (allows + denies), 4)
-| sort -hits
+index=netfw sourcetype="vmware:nsxlog:dfwpktlogs" earliest=-1h
+| `nsx_dfw_fields`
+| stats count BY dfw_action rule_set rule_id
+| sort - count
 ```
 
-#### East-west breach indicator
+Dropped or rejected traffic between different /24 networks (IPv4 only;
+the /24 grouping is an example, replace it with your own zones):
 
 ```spl
-index=vmware_nsx sourcetype="vmware:nsxt:firewall" earliest=-1h
-        action_norm=DROP
-| eval src_subnet = mvfilter(replace(src_ip, "(\.\d+)$",""))
-| eval dst_subnet = mvfilter(replace(dst_ip, "(\.\d+)$",""))
-| where src_subnet != dst_subnet
-| stats count dc(src_ip) AS unique_sources dc(dst_ip) AS unique_dests
-        BY src_subnet, dst_subnet
-| where count > 100
-| sort -count
+index=netfw sourcetype="vmware:nsxlog:dfwpktlogs" earliest=-1h
+| `nsx_dfw_fields`
+| where dfw_action="DROP" OR dfw_action="REJECT"
+| eval src_net=replace(src_ip, "\.\d+$", ".0/24"), dest_net=replace(dest_ip, "\.\d+$", ".0/24")
+| where src_net!=dest_net
+| stats count dc(src_ip) AS sources dc(dest_ip) AS destinations BY src_net dest_net
+| sort - count
 ```
 
-<a id="nsx-idfw"></a>
-### Identity Firewall (IDFW)
+See UC-18.2.1 and UC-18.2.15 for the rule-hit use cases.
 
-```ini
-# props.conf
-[vmware:nsxt:idfw]
-EXTRACT-idfw_user = USERNAME=(?<idfw_username>\S+)
-LOOKUP-ad_user = ad_user_lookup.csv idfw_username AS sAMAccountName
-```
+<a id="nsx-api"></a>
+### Data only the NSX API exposes
 
-```spl
-index=vmware_nsx sourcetype="vmware:nsxt:idfw" earliest=-24h
-| stats count dc(rule_tag) AS rules_hit values(action) AS actions BY idfw_username
-| sort -count
-```
-
-<a id="nsx-transport"></a>
-### Transport Nodes and Edge
-
-#### Transport node connectivity (UC-18.2.5)
-
-```spl
-index=vmware_nsx sourcetype="vmware:nsxt:transport_node" earliest=-1h
-| eval status = lower(node_status)
-| where status != "up" AND status != "connected"
-| stats count BY hostname, status, node_type
-```
-
-#### Edge BGP peer monitoring
-
-```spl
-index=vmware_nsx sourcetype="vmware:nsxt:edge" earliest=-1h
-        bgp_event=*
-| stats latest(state) AS bgp_state count(eval(state="established")) AS established_count
-        BY peer_address, edge_node
-| where bgp_state != "established"
-```
-
-<a id="nsx-audit"></a>
-### NSX Manager Audit
-
-```spl
-index=vmware_nsx sourcetype="vmware:nsxt:syslog" earliest=-24h
-        (audit_event OR action="UPDATED" OR action="CREATED" OR action="DELETED")
-| stats count values(object_path) BY user_name, action
-| sort -count
-```
+Transport-node and tunnel status, Edge and gateway state, load balancer
+pool status, NAT and firewall rule statistics, and policy definitions are
+available from the NSX Manager and Policy REST APIs, not from syslog.
+Nothing in Splunk collects them. For the use cases that need them (for
+example UC-18.2.5, UC-18.2.8 and UC-18.2.10), run your own
+poller, such as the REST API Modular Input (Splunkbase 1546) or a
+scripted input, against the endpoints in the NSX API reference. The
+sourcetype names those use cases use (for example
+`vmware:nsxt:transport_node`) are local conventions; set them in your
+poller and adjust the searches to the JSON your NSX version returns.
 
 ---
 
 <a id="nexus-dashboard"></a>
 ## Cisco Nexus Dashboard
 
-Cisco Nexus Dashboard hosts three sub-products:
+Configure a Nexus Dashboard account in Cisco DC Networking and enable the
+inputs (input type `cisco_nexus_dashboard://`, default index `cisco_nd`,
+default interval 300 seconds):
 
-| Product | Function | Sourcetype |
-|---|---|---|
-| **NDI** (Insights) | AIOps, anomaly detection, compliance | `cisco:ndi:anomaly`, `cisco:ndi:syslog` |
-| **NDFC** (Fabric Controller) | NX-OS / IOS XE provisioning | `cisco:ndfc:event` |
-| **NDO** (Orchestrator) | Multi-site ACI orchestration | `cisco:ndo:audit` |
+| Input | Sourcetype |
+|---|---|
+| `anomalies` | `cisco:dc:nd:anomalies` |
+| `advisories` | `cisco:dc:nd:advisories` |
+| `congestion` | `cisco:dc:nd:congestion` |
+| `endpoints` | `cisco:dc:nd:endpoints` |
+| `flows` | `cisco:dc:nd:flows` |
+| `protocols` | `cisco:dc:nd:protocols` |
+| `mso_tenant_site_schema`, `mso_fabric_policy`, `mso_audit_user` (Orchestrator) | `cisco:dc:nd:mso` |
+| Syslog input | `cisco:dc:nd:syslog`, `cisco:dc:mso:syslog` |
 
-<a id="ndi"></a>
-### Nexus Dashboard Insights (NDI)
+A custom Nexus Dashboard input can call any other Nexus Dashboard API
+endpoint; its sourcetype starts with `cisco:dc:nd:`. Nexus Dashboard
+Fabric Controller (NDFC) events are not a shipped input, so the NDFC use
+cases in subcategory 18.4 need such a custom input.
 
-#### External Streaming → HEC
+Splunk's ITSI content-pack documentation uses these fields from
+`cisco:dc:nd:anomalies` and `cisco:dc:nd:advisories`: `id`, `fabricName`,
+`node_names` (multivalue), `signature`, `vendor_severity` (critical,
+major, minor, warning, normal, info), `alertType`, `title`, `src` and
+`description`.
 
-NDI Console → System → External Streaming → Add destination:
-
-```yaml
-Type: Splunk
-URL: https://splunk-hec.example.com:8088/services/collector/event
-Authentication Token: <splunk-hec-token>
-Categories: ALL                 # Resources, Performance, Connectivity, Operations, Compliance
-Severities: ALL                 # critical, major, warning, minor, info
-Sites: ALL
-```
-
-#### Anomaly monitoring (UC-18.4.1)
-
-```spl
-index=cisco_dc sourcetype="cisco:ndi:anomaly" earliest=-24h
-| eval evt_type = lower(coalesce(eventType, event_type))
-| eval cat = lower(coalesce(category, Category))
-| eval sev = lower(coalesce(severity, Severity))
-| where evt_type IN ("anomaly","compliance","bug","psirt") 
-        AND state IN ("active","acknowledged")
-| eval hotspot = case(
-    cat="resources", "capacity_contract",
-    cat="performance", "qos_buffer",
-    cat="connectivity", "crc_link_flap",
-    cat="operations", "process_health",
-    cat="compliance", "policy_rules",
-    1==1, "general_ndi")
-| stats dc(anomalyId) AS anomaly_instances
-        dc(siteName) AS sites_impacted
-        latest(description) AS narrative
-        latest(recommendation) AS fix
-        BY siteName, cat, sev, hotspot
-| eval sev_rank = case(sev=="critical",1,sev=="major",2,sev=="warning",3,sev=="minor",4,5)
-| sort sev_rank, -anomaly_instances
-```
-
-#### PSIRT / Bug match alerting
+Anomalies in the last 24 hours by fabric and severity (see also
+UC-18.4.1):
 
 ```spl
-index=cisco_dc sourcetype="cisco:ndi:anomaly" eventType IN ("psirt","bug") earliest=-7d
-| stats values(description) values(recommendation) BY siteName, severity, cve_id
-| sort severity
+`cisco_dc_nd_index` sourcetype="cisco:dc:nd:anomalies" earliest=-24h
+| stats dc(id) AS anomalies values(signature) AS signatures BY fabricName vendor_severity
+| sort fabricName vendor_severity
 ```
 
-#### Compliance rule violation trend
+Anomalies and advisories per switch:
 
 ```spl
-index=cisco_dc sourcetype="cisco:ndi:anomaly" eventType="compliance" earliest=-30d
-| timechart span=1d count BY severity
+`cisco_dc_nd_index` sourcetype IN ("cisco:dc:nd:anomalies", "cisco:dc:nd:advisories") earliest=-24h
+| mvexpand node_names
+| stats dc(id) AS alerts values(vendor_severity) AS severities BY fabricName node_names sourcetype
+| sort - alerts
 ```
 
-<a id="ndfc"></a>
-### Nexus Dashboard Fabric Controller (NDFC)
-
-```ini
-# Splunk_TA_cisco-nexus inputs.conf
-[cisco_nexus://ndfc-prod]
-host = ndfc-prod.example.com
-account = ndfc-readonly
-endpoint = /appcenter/api/v1
-sourcetype = cisco:ndfc:event
-index = cisco_nexus
-```
-
-```spl
-index=cisco_nexus sourcetype="cisco:ndfc:event" earliest=-24h
-        event_type IN ("DEPLOY_FAILED","CONFIG_DRIFT","INTERFACE_DOWN")
-| stats count BY fabric_name, event_type
-```
-
-<a id="ndo"></a>
-### Nexus Dashboard Orchestrator (NDO)
-
-```spl
-index=cisco_dc sourcetype="cisco:ndo:audit" earliest=-7d
-| eval action = lower(action_type)
-| where action IN ("delete","modify","create")
-| stats count values(object_path) BY user, action, target_site
-```
+Splunk does not document the fields of `cisco:dc:nd:mso`. Start with
+`| fieldsummary` on your events before writing Orchestrator searches.
 
 ---
 
 <a id="nx-os"></a>
-## NX-OS Standalone Fabric
+## Nexus 9000 and NX-OS fabrics
 
-#### BGP-EVPN session health
+Cisco DC Networking polls Nexus 9000 switches over NX-API (input type
+`cisco_nexus_9k://`, default index `cisco_nexus_9k`). The shipped CLI
+inputs write `cisco:dc:nexus9k` with the command in `component`:
+
+| Input | Command | `component` |
+|---|---|---|
+| `nxhostname` | `show hostname` | `nxhostname` |
+| `nxversion` | `show version` | `nxversion` |
+| `nxmodule`, `nxinventory` | `show module`, `show inventory` | `nxinventory` |
+| `nxtemperature` | `show environment temperature` | `nxtemperature` |
+| `nxinterface` | `show interface` | `nxinterface` |
+| `nxneighbor` | `show cdp neighbors detail` | `nxneighbor` |
+| `nxtransceiver` | `show interface transceiver details` | `nxtransceiver` |
+| `nxpower` | `show environment power` | `nxpower` |
+| `nxresource` | `show system resource` | `nxresource` |
+
+Custom inputs can run other CLI commands or read the DME object model
+(`cisco:dc:nexus9k:dme`). The field names come from the NX-API JSON
+output and are not documented by Splunk; check them with `fieldsummary`.
 
 ```spl
-index=cisco_nexus sourcetype="cisco:nexus:syslog" earliest=-1h
-        (BGP-5-ADJCHANGE OR BGP-3-NOTIFICATION)
-| rex field=_raw "neighbor\s+(?<peer>\S+)"
-| stats count BY peer, host
-| where count > 5
+`cisco_dc_n9k_index` sourcetype="cisco:dc:nexus9k" earliest=-1h
+| stats count latest(_time) AS last_event BY component
+| convert ctime(last_event)
 ```
 
-#### vPC peer link / keepalive
+NX-OS syslog reaches Splunk either through the app's syslog input
+(`cisco:dc:nexus9k:syslog`) or through SC4S (`cisco:ios`, index
+`netops`). The searches below cover both; set the index to where your
+switch syslog lands.
+
+BGP sessions that went down in the last 24 hours (`BGP-5-ADJCHANGE`,
+format `neighbor <address> <Up|Down> <reason>`):
 
 ```spl
-index=cisco_nexus sourcetype="cisco:nexus:syslog" earliest=-1h
-        VPC-2-PEER_KEEP_ALIVE_RECV_FAIL OR VPC-2-PEER_LINK_DOWN
-| stats count BY host
+index=netops sourcetype IN ("cisco:ios", "cisco:dc:nexus9k:syslog") "BGP-5-ADJCHANGE" earliest=-24h
+| rex "neighbor\s+(?<peer>\S+)\s+(?<state>Up|Down)"
+| stats count(eval(state="Down")) AS downs count(eval(state="Up")) AS ups latest(state) AS last_state BY host peer
+| where downs > 0
+| sort - downs
 ```
 
-#### VXLAN VTEP ECMP path verification (gNMI)
+vPC keepalive and peer-link failures:
 
 ```spl
-index=cisco_nexus sourcetype="gnmi:telemetry" path="/interfaces/interface/state/oper-status"
-        earliest=-15m
-| stats latest(state) AS current_state BY name, host
-| where current_state != "UP"
+index=netops sourcetype IN ("cisco:ios", "cisco:dc:nexus9k:syslog") ("VPC-2-PEER_KEEP_ALIVE_RECV_FAIL" OR "VPC-2-PEER_KEEP_ALIVE_SEND_FAIL" OR "VPC-3-VPC_PEER_LINK_DOWN" OR "VPC-2-VPC_SUSP_ALL_VPC") earliest=-24h
+| rex "(?<mnemonic>VPC-\d-[A-Z_]+)"
+| stats count latest(_time) AS last_seen BY host mnemonic
+| convert ctime(last_seen)
 ```
+
+These message names are from Cisco's Nexus 9000 NX-OS System Messages
+Reference. Check the reference for your NX-OS release before alerting on
+others.
 
 ---
 
 <a id="k8s-cni"></a>
 ## Kubernetes CNI (Cilium / Calico)
 
+Collect CNI logs with the Splunk OpenTelemetry Collector for Kubernetes.
+Splunk Connect for Kubernetes reached end of support on 1 January 2024 and
+its repository is archived. The sourcetype and index names below are
+local conventions that you set in the collector configuration.
+
 ### Cilium Hubble flows
 
-Hubble can export to OTLP (recommended) or HEC.
+Hubble's exporter writes flows as JSON lines to a file on each node:
 
-```yaml
-# cilium values.yaml (Helm)
-hubble:
-  enabled: true
-  export:
-    otlp:
-      endpoint: splunk-otel-gateway.observability.svc.cluster.local:4317
-      enabled: true
-      protocol: grpc
+```bash
+helm upgrade cilium cilium/cilium --namespace kube-system \
+  --reuse-values \
+  --set hubble.enabled=true \
+  --set hubble.export.static.enabled=true \
+  --set hubble.export.static.filePath=/var/run/cilium/hubble/events.log
 ```
 
-#### Per-namespace policy effectiveness (UC-18.3.1)
+Have the collector read that file. Each line looks like
+`{"flow":{"time":...,"verdict":"DROPPED","source":{"namespace":...,"pod_name":...},"destination":{...},"drop_reason_desc":"POLICY_DENIED",...},"node_name":...,"time":...}`,
+so with JSON extraction the fields are `flow.verdict`,
+`flow.source.namespace`, `flow.destination.namespace` and
+`flow.drop_reason_desc`. The Add On for Cilium (Splunkbase 7349) parses
+the same export format; use its sourcetype if you install it.
+
+Dropped flows by namespace pair and reason (the sourcetype
+`cilium:hubble:flow` is a local name):
 
 ```spl
 index=k8s_network sourcetype="cilium:hubble:flow" earliest=-1h
-| eval verdict = lower(verdict)
-| stats count
-        sum(eval(if(verdict="forwarded",1,0))) AS allowed
-        sum(eval(if(verdict="dropped",1,0))) AS dropped
-        BY source_namespace, destination_namespace
-| eval effectiveness = round(dropped / count * 100, 2)
-| sort -count
+| spath
+| search flow.verdict="DROPPED"
+| stats count BY flow.source.namespace flow.destination.namespace flow.drop_reason_desc
+| sort - count
 ```
 
-#### Drop reason analysis
+### Calico flow logs
+
+Calico Enterprise and Calico Cloud flow logs carry `action` (allow,
+deny), `reporter` (src, dst, fwd), `source_namespace`, `dest_namespace`,
+`source_name_aggr`, `dest_name_aggr` and `policies`. Check what your
+Calico edition writes before using these names.
 
 ```spl
-index=k8s_network sourcetype="cilium:hubble:flow" verdict=dropped earliest=-1h
-| stats count BY drop_reason_desc, source_namespace, destination_namespace
-| sort -count
+index=k8s_network sourcetype="calico:flow" earliest=-1h
+| stats count(eval(action="allow")) AS allows count(eval(action="deny")) AS denies BY source_namespace dest_namespace reporter
+| sort - denies
 ```
 
-### Calico Felix flows
+### NetworkPolicy changes
+
+Kubernetes audit events carry `verb`, `user.username`,
+`objectRef.resource` and `objectRef.namespace`. Audit logging must be
+enabled on the API server.
 
 ```spl
-index=k8s_network sourcetype="calico:felix:flow" earliest=-1h
-| stats count
-        sum(eval(if(action="allow",1,0))) AS allows
-        sum(eval(if(action="deny",1,0))) AS denies
-        BY source_namespace, dest_name_aggr, reporter
-```
-
-### NetworkPolicy CRD audit
-
-```spl
-index=k8s_network sourcetype="kube:audit" earliest=-24h
-        objectRef.resource="networkpolicies"
-        verb IN ("create","update","delete","patch")
-| stats count BY user.username, verb, objectRef.namespace
+index=k8s_audit sourcetype="kube:audit" objectRef.resource="networkpolicies" verb IN ("create","update","patch","delete") earliest=-24h
+| stats count BY user.username verb objectRef.namespace
 ```
 
 ---
 
 <a id="multi-vendor"></a>
-## Multi-Vendor SDN
+## Other SDN and multi-vendor fabrics
 
-<a id="arista"></a>
-### Arista EOS / CloudVision
+Subcategory 18.3 covers EVPN/VXLAN fabrics from several vendors, OVS,
+OpenStack Neutron and SDN controllers. Most have no Splunk add-on.
 
-```ini
-# SC4S syslog
-[arista:eos:syslog]
-TIME_PREFIX = ^
-TIME_FORMAT = %b %d %H:%M:%S
-SHOULD_LINEMERGE = false
-```
+| Source | How it reaches Splunk |
+|---|---|
+| Arista EOS | Syslog through SC4S; Arista Networks Telemetry For Splunk (Splunkbase 1918) for telemetry |
+| Juniper Junos | Splunk Add-on for Juniper (Splunkbase 2847) and SC4S |
+| Cisco NX-OS outside Cisco DC Networking | SC4S, sourcetype `cisco:ios` |
+| OVS, SONiC, OpenStack Neutron, SDN controllers | Your own syslog, scripted input or HEC pipeline |
+| BGP EVPN tables, NVE peers, TCAM and interface counters | CLI or API output collected by scripts, or gNMI (next section) |
 
-CloudVision Portal (CVP) REST → HEC for compliance / change events.
-
-```spl
-index=network_operations sourcetype="arista:cvp:event" earliest=-7d
-        event_type IN ("CONFIG_PUSH","NON_COMPLIANT","RECONCILE_FAILED")
-| stats count BY device_id, event_type
-```
-
-<a id="juniper"></a>
-### Juniper Junos / Apstra
-
-Apstra is intent-based fabric automation; emits anomaly + compliance
-events via REST.
-
-```spl
-index=network_operations sourcetype="juniper:apstra:event" earliest=-1h
-        event_type IN ("anomaly","probe_failure","cabling_violation")
-| stats count BY blueprint_id, event_type, severity
-```
-
-<a id="aruba"></a>
-### Aruba CX Fabric
-
-```spl
-index=network_operations sourcetype="aruba:cx:syslog" earliest=-1h
-        (FABRIC OR EVPN OR VXLAN)
-| rex field=_raw "(?<event_id>[A-Z]+\-\d+\-[A-Z_]+)"
-| stats count BY event_id
-```
-
-<a id="ovs"></a>
-### Open vSwitch / OVN
-
-```spl
-index=network_operations sourcetype="ovs:flow" earliest=-1h
-| stats count avg(packets) sum(bytes) BY in_port, out_port, action
-```
+Unless a use case names an add-on, its sourcetype names for these sources
+are local conventions. Use the add-on's or SC4S's documentation for the
+real sourcetypes where they exist.
 
 ---
 
 <a id="gnmi"></a>
-## gNMI Streaming Telemetry
+## gNMI and model-driven telemetry
 
-### Splunk OTel Collector with gNMI receiver
-
-```yaml
-# otel-collector-config.yaml
-receivers:
-  gnmi:
-    targets:
-      - target: leaf-01.example.com:50051
-        username: gnmi-user
-        tls:
-          insecure_skip_verify: true
-        subscriptions:
-          - path: /interfaces/interface/state
-            mode: STREAM
-            sample_interval: 10s
-          - path: /system/processes/process/state
-            mode: STREAM
-            sample_interval: 30s
-exporters:
-  splunk_hec:
-    token: <hec-token>
-    endpoint: https://splunk-hec.example.com:8088/services/collector/event
-    source: gnmi
-    sourcetype: gnmi:telemetry
-    index: cisco_nexus
-service:
-  pipelines:
-    metrics:
-      receivers: [gnmi]
-      exporters: [splunk_hec]
-```
-
-### Per-interface error rates
-
-```spl
-index=cisco_nexus sourcetype="gnmi:telemetry" 
-        path="/interfaces/interface/state/counters/in-errors"
-        earliest=-5m
-| stats latest(value) AS current_errors BY name, host
-| streamstats window=5 avg(current_errors) AS avg_5m BY name, host
-| where current_errors > avg_5m * 2
-```
+Splunk has no gNMI collector of its own. One option is Telegraf with its
+`gnmi` or `cisco_telemetry_mdt` input plugin, sending to the Splunk HTTP
+Event Collector with Telegraf's `splunkmetric` serializer into a metrics
+index. The Splunk Lantern article in the references uses a Telegraf
+pipeline for Cisco IOS XR telemetry. The metric names depend on the YANG paths you subscribe to, so
+write searches against your own `| mcatalog values(metric_name)` output.
 
 ---
 
 <a id="splunk-config"></a>
 ## Splunk-Side Configuration
 
-### Index recipes
+### Indexes
+
+Index names are a deployment choice. The names below are the Cisco DC
+Networking and SC4S defaults; `k8s_network` and `k8s_audit` are examples.
+Set retention and size to your own needs.
 
 ```ini
-[cisco_dc]
-homePath = $SPLUNK_DB/cisco_dc/db
-maxDataSizeMB = 5000
-frozenTimePeriodInSecs = 31536000
+# indexes.conf
+[cisco_aci]
+homePath   = $SPLUNK_DB/cisco_aci/db
+coldPath   = $SPLUNK_DB/cisco_aci/colddb
+thawedPath = $SPLUNK_DB/cisco_aci/thaweddb
 
-[cisco_nexus]
-homePath = $SPLUNK_DB/cisco_nexus/db
-maxDataSizeMB = 5000
-frozenTimePeriodInSecs = 31536000
+[cisco_nd]
+homePath   = $SPLUNK_DB/cisco_nd/db
+coldPath   = $SPLUNK_DB/cisco_nd/colddb
+thawedPath = $SPLUNK_DB/cisco_nd/thaweddb
 
-[vmware_nsx]
-homePath = $SPLUNK_DB/vmware_nsx/db
-maxDataSizeMB = 10000           # DFW is voluminous
-frozenTimePeriodInSecs = 31536000
+[cisco_nexus_9k]
+homePath   = $SPLUNK_DB/cisco_nexus_9k/db
+coldPath   = $SPLUNK_DB/cisco_nexus_9k/colddb
+thawedPath = $SPLUNK_DB/cisco_nexus_9k/thaweddb
+
+[netfw]
+homePath   = $SPLUNK_DB/netfw/db
+coldPath   = $SPLUNK_DB/netfw/colddb
+thawedPath = $SPLUNK_DB/netfw/thaweddb
 
 [k8s_network]
-homePath = $SPLUNK_DB/k8s_network/db
-maxDataSizeMB = 5000
-frozenTimePeriodInSecs = 7776000
-
-[network_operations]
-homePath = $SPLUNK_DB/network_operations/db
-maxDataSizeMB = 3000
-frozenTimePeriodInSecs = 31536000
+homePath   = $SPLUNK_DB/k8s_network/db
+coldPath   = $SPLUNK_DB/k8s_network/colddb
+thawedPath = $SPLUNK_DB/k8s_network/thaweddb
 ```
+
+SC4S also needs its other default indexes (`infraops`, `netops` and the
+rest listed in the SC4S documentation) to exist.
 
 ### Macros
 
-```ini
-[fabric_idx]
-definition = (index=cisco_dc OR index=cisco_aci OR index=cisco_nexus OR index=vmware_nsx OR index=k8s_network OR index=network_operations)
+Cisco DC Networking ships `cisco_dc_aci_index`, `cisco_dc_nd_index` and
+`cisco_dc_n9k_index`. The two macros below are local; define them in
+your own app.
 
-[normalize_dfw_action]
-definition = eval action_norm = case( \
-    match(upper(action),"^(ALLOW|ACCEPT|FORWARD)$"), "ALLOW", \
-    match(upper(action),"^(DROP|DENY)$"), "DROP", \
-    match(upper(action),"^(REJECT|RESET)$"), "REJECT", \
-    1==1, upper(action))
+```ini
+# macros.conf
+[nsx_dfw_fields]
+definition = rex "INET6?\s+(?<reason>\S+)\s+(?<dfw_action>[A-Z]+)\s+(?<rule_set>[^/\s]+)/(?<rule_id>\d+)\s+(?<direction>IN|OUT)\s+\d+\s+(?<protocol>TCP|UDP|ICMP|PROTO\s+\d+)" \
+| rex "\s(?<src_ip>[0-9A-Fa-f.:]+?)(?:/(?<src_port>\d+))?->(?<dest_ip>[0-9A-Fa-f.:]+?)(?:/(?<dest_port>\d+))?(?:\s|$)"
 
 [fabric_type]
-definition = eval fabric_type = case( \
-    sourcetype LIKE "cisco:aci:%", "Cisco ACI", \
-    sourcetype LIKE "cisco:nexus:%" OR sourcetype LIKE "cisco:ndfc:%", "NX-OS / NDFC", \
-    sourcetype LIKE "cisco:ndi:%", "Cisco NDI", \
-    sourcetype LIKE "cisco:ndo:%", "Cisco NDO", \
-    sourcetype LIKE "vmware:nsxt:%", "VMware NSX", \
-    sourcetype IN ("cilium:hubble:flow","cilium:agent:log"), "Cilium CNI", \
-    sourcetype IN ("calico:felix:flow","calico:felix:log"), "Calico CNI", \
-    sourcetype LIKE "arista:%", "Arista", \
-    sourcetype LIKE "juniper:%", "Juniper", \
-    sourcetype LIKE "aruba:%", "Aruba", \
-    sourcetype="ovs:flow", "OVS / OVN", \
-    1==1, "Other")
+definition = eval fabric_type=case( \
+    like(sourcetype, "cisco:dc:aci:%"), "Cisco ACI", \
+    like(sourcetype, "cisco:dc:nd:%") OR sourcetype="cisco:dc:mso:syslog", "Cisco Nexus Dashboard", \
+    like(sourcetype, "cisco:dc:nexus9k%"), "Cisco Nexus 9000", \
+    like(sourcetype, "vmware:nsxlog:%"), "VMware NSX", \
+    true(), "Other")
 ```
 
 ### Lookups
 
-```csv
-# leaf_to_pod_map.csv
-leaf_node,pod,role,site,rack
-leaf-101,pod1,leaf,site-east,rack-A1
-leaf-102,pod1,leaf,site-east,rack-A2
+Optional lookups that make results easier to act on, all local:
 
-# epg_to_app_map.csv
-epg,application,owner_email
-epg-web-prod,checkout,checkout-team@example.com
-epg-app-prod,checkout,checkout-team@example.com
-
-# nsx_policy_owner.csv
-policy,owner_email,business_unit
-sec-policy-pci-east,pci-team@example.com,finance
-sec-policy-tenant-retail,retail-team@example.com,retail
-```
+- leaf node ID to pod, rack and site;
+- EPG or NSX group to application and owner;
+- DFW rule ID to policy name and owner.
 
 ---
 
-<a id="field-dictionary"></a>
-## Field Dictionary
+<a id="field-reference"></a>
+## Field Reference
 
-| Field | Type | Source | Notes |
-|---|---|---|---|
-| `_time` | epoch | All | Auto |
-| `host` | string | All | Device name |
-| `severity` | string | ACI/NSX/NDI | critical/major/warning/info |
-| `code` | string | ACI fault | F1234, F2345 |
-| `dn` | string | ACI | Distinguished name |
-| `tenant` | string | ACI | Tenant name |
-| `epg` | string | ACI | Endpoint group |
-| `contract_name` | string | ACI | Contract name |
-| `health_score` | int | ACI | 0-100 |
-| `rule_tag_raw` | string | NSX DFW | seq\|policy\|id tuple |
-| `policy` | string | NSX (parsed) | Security policy name |
-| `rule_id` | string | NSX (parsed) | Rule ID |
-| `action_norm` | string | Macro | ALLOW/DROP/REJECT |
-| `src_ip` / `dst_ip` | string | NSX/CNI | Network 5-tuple |
-| `idfw_username` | string | NSX IDFW | AD user |
-| `anomalyId` | string | NDI | UUID |
-| `eventType` | string | NDI | anomaly/compliance/bug/psirt |
-| `category` | string | NDI | Resources/Performance/etc. |
-| `siteName` | string | NDI | NDI site |
-| `verdict` | string | Cilium Hubble | forwarded/dropped |
-| `drop_reason_desc` | string | Cilium | Specific drop reason |
-| `source_namespace` | string | CNI | K8s source namespace |
-| `destination_namespace` | string | CNI | K8s destination namespace |
-| `policies` | string | Calico | Matched policy list |
+| Field | Where | Documented by |
+|---|---|---|
+| `component` | `cisco:dc:aci:class`, `cisco:dc:aci:health`, `cisco:dc:nexus9k` | Cisco DC Networking (class or command name) |
+| `dn` | ACI classes and health | APIC MIM (distinguished name) |
+| `code`, `severity`, `lc`, `ack`, `cause`, `descr` | `component=faultInst` | APIC MIM `faultInst` |
+| `mac`, `ip`, `encap` | `component=fvCEp` | APIC MIM `fvCEp` |
+| `tDn` | `component=fvRsCEpToPathEp` | APIC MIM `fvRsCEpToPathEp` |
+| `srcIp`, `dstIp`, `srcPort`, `dstPort`, `protocol` | `component=acllogDropL3Pkt` | APIC MIM `acllogDropL3Pkt` |
+| `user`, `ind`, `affected`, `changeSet` | `component=aaaModLR` | APIC MIM `aaaModLR` |
+| `cur`, `name`, `apic_host` | `cisco:dc:aci:health` | Splunk Lantern; `cur` in the APIC MIM `healthInst` |
+| `id`, `fabricName`, `node_names`, `signature`, `vendor_severity`, `alertType`, `title`, `src` | `cisco:dc:nd:anomalies`, `cisco:dc:nd:advisories` | Splunk ITSI Content Pack for Cisco Data Center documentation |
+| `dfw_action`, `rule_set`, `rule_id`, `direction`, `src_ip`, `dest_ip` | `vmware:nsxlog:dfwpktlogs` | Extracted by the local `nsx_dfw_fields` macro from the Broadcom packet-log format |
+| `flow.verdict`, `flow.source.namespace`, `flow.drop_reason_desc` | Hubble export JSON | Cilium documentation |
+| `action`, `reporter`, `source_namespace`, `dest_namespace` | Calico flow logs | Calico Enterprise documentation |
 
 ---
 
 <a id="sample-events"></a>
 ## Sample Events
 
-### cisco:aci:fault
+Splunk and Cisco do not publish sample events for the Cisco DC
+Networking sourcetypes, so none are shown here; look at your own events.
+
+DFW packet log lines, from the Broadcom NSX documentation:
+
+```
+2018-07-03T19:44:09.749Z b6507827 INET match PASS mainrs/1024 IN 52 TCP 192.168.4.3/49627->192.168.4.4/49153 SEW
+2018-07-03T19:46:02.338Z 7396c504 INET match DROP mainrs/1024 OUT 52 TCP 192.168.4.3/49676->192.168.4.4/135 SEW
+2018-07-06T18:15:49.647Z 028cd586 INET match DROP mainrs/1027 IN 36 PROTO 2 0.0.0.0->224.0.0.1
+```
+
+Hubble export line, from the Cilium documentation:
 
 ```json
-{
-  "fault": {
-    "code": "F1394",
-    "severity": "major",
-    "lifecycle": "raised",
-    "type": "operational",
-    "dn": "topology/pod-1/node-101/sys/eqptcapacity/fault-F1394",
-    "descr": "TCAM entries usage for unicast routes table is at 95%",
-    "created": "2026-05-09T12:34:56.123Z"
-  }
-}
-```
-
-### cisco:aci:health
-
-```json
-{
-  "healthInst": {
-    "cur": "92",
-    "prev": "94",
-    "dn": "uni/tn-tenant-retail/health",
-    "updTs": "2026-05-09T12:34:56Z"
-  }
-}
-```
-
-### vmware:nsxt:firewall (dfwpktlogs)
-
-```
-2026-05-09T12:34:56Z esxi-prod-01.example.com nsx-firewall: 14080 INET match DROP domain-c1010/3072 IN 60 TCP 10.10.20.30/45122->10.10.50.40/3306 S RULE_TAG=2024|sec-policy-pci-east|3024
-```
-
-### vmware:nsxt:idfw
-
-```
-2026-05-09T12:35:01Z esxi-prod-01.example.com nsx-idfw: USERNAME=jdoe@CORP.LOCAL mapped from 10.10.30.50, applied at vNIC 4000
-```
-
-### cisco:ndi:anomaly
-
-```json
-{
-  "anomalyId": "0123abcd-4567-89ef-0123-456789abcdef",
-  "eventType": "anomaly",
-  "category": "Connectivity",
-  "severity": "major",
-  "state": "active",
-  "siteName": "site-east-aci",
-  "siteType": "aci",
-  "objectName": "leaf-101 Eth1/24",
-  "objectType": "interface",
-  "description": "CRC errors increasing on interface eth1/24 (250 errors in last 5 min)",
-  "recommendation": "Inspect optic SFP-10G-LR; verify cabling distance",
-  "firstSeenTimestamp": "2026-05-09T12:30:00.000Z",
-  "lastSeenTimestamp": "2026-05-09T12:34:00.000Z"
-}
-```
-
-### cilium:hubble:flow
-
-```json
-{
-  "verdict": "DROPPED",
-  "drop_reason_desc": "Policy denied",
-  "source": {"namespace": "default", "pod_name": "frontend-abc", "labels": ["app=frontend"]},
-  "destination": {"namespace": "kube-system", "pod_name": "kube-dns-xyz", "labels": ["k8s-app=kube-dns"]},
-  "l4": {"TCP": {"source_port": 45122, "destination_port": 53}},
-  "policy_match_type": "POLICY_MATCH_TYPE_NONE"
-}
-```
-
-### calico:felix:flow
-
-```json
-{
-  "start_time": "2026-05-09T12:34:56Z",
-  "end_time": "2026-05-09T12:35:56Z",
-  "action": "deny",
-  "reporter": "src",
-  "source_namespace": "default",
-  "source_name_aggr": "frontend-*",
-  "dest_namespace": "kube-system",
-  "dest_name_aggr": "kube-dns-*",
-  "dest_port": 53,
-  "protocol": "TCP",
-  "policies": ["default/np.deny-egress"]
-}
+{"flow":{"time":"2023-08-21T12:12:18.510175415Z","verdict":"DROPPED","IP":{"source":"10.244.1.60","destination":"10.244.1.5","ipVersion":"IPv4"},"l4":{"TCP":{"source_port":44916,"destination_port":80,"flags":{"SYN":true}}},"source":{"namespace":"default","pod_name":"xwing"},"destination":{"namespace":"default","pod_name":"deathstar-7848d6c4d5-th9v2"},"node_name":"kind-kind/kind-worker","drop_reason_desc":"POLICY_DENIED"},"node_name":"kind-kind/kind-worker","time":"2023-08-21T12:12:18.510175415Z"}
 ```
 
 ---
@@ -1117,62 +850,39 @@ sec-policy-tenant-retail,retail-team@example.com,retail
 <a id="cim-mapping"></a>
 ## CIM Mapping
 
-| CIM Data Model | Fabric data |
-|---|---|
-| **Network_Traffic** | NSX DFW, Cilium / Calico flows, OVS flows, gNMI flow records |
-| **Authentication** | NSX IDFW (USERNAME), APIC AAA audit, NDFC user activity |
-| **Change** | ACI audit log, NSX policy edits, NDO audit, NDFC config push |
-| **Alerts** | ACI faults, NDI anomalies, NDFC events, Apstra anomalies |
-| **Inventory** | ACI endpoint, NSX transport_node, Cilium endpoint, K8s resources |
-| **Performance** | gNMI metrics, ACI health scores |
+| CIM data model | Fabric data | Who maps it |
+|---|---|---|
+| **Network_Traffic** | NSX DFW packet logs | TA-nsx (community) maps NSX syslog; otherwise your own field aliases and tags |
+| **Network_Traffic** | Hubble and Calico flows | Your own field aliases and tags |
+| **Change** | APIC `aaaModLR`, Kubernetes NetworkPolicy audit events | Your own eventtypes and tags |
+| **Alerts** | ACI faults, Nexus Dashboard anomalies | Your own eventtypes and tags |
 
-```ini
-# eventtypes.conf
-[fabric_alert]
-search = (sourcetype IN (cisco:aci:fault, cisco:ndi:anomaly, cisco:ndfc:event, juniper:apstra:event))
-
-[fabric_traffic]
-search = (sourcetype IN (vmware:nsxt:firewall, cilium:hubble:flow, calico:felix:flow, ovs:flow))
-
-[fabric_change]
-search = (sourcetype IN (cisco:aci:audit, cisco:ndo:audit, vmware:nsxt:syslog) AND action IN (CREATED, UPDATED, DELETED))
-```
+Check the Cisco DC Networking package for any eventtypes and tags it
+ships (for example `cisco_dc_aci_health`) before writing your own. The
+`cimModels` field on each use case says which model its search could use.
 
 ---
 
 <a id="compliance"></a>
 ## Compliance Mapping
 
-| Framework | Splunk evidence |
+| Framework | What fabric data can show |
 |---|---|
-| **PCI-DSS v4 req 1 (segmentation)** | DFW / contract drop counts between PCI and non-PCI EPGs/namespaces; quarterly evidence pack |
-| **HIPAA Security Rule** | Per-tenant fabric audit; PHI workload isolation report |
-| **SOC 2 CC6** | Microsegmentation effectiveness scores; user-context attribution |
-| **ISO 27001 A.13** | Network segmentation evidence; firewall change audit |
-| **NIST 800-207 Zero Trust** | East-west allow/deny ratios; identity-aware enforcement (IDFW) |
-| **NIST 800-53 SC-7** | Boundary protection — fabric ingress/egress logging |
-| **CMMC L2 SC.L2-3.13.5** | Network segmentation enforcement |
-| **IEC 62443 (OT)** | Per-zone segmentation between IT and OT (covered with cat 14 IoT/OT) |
-| **FedRAMP SC-7** | Boundary protection for federal workloads |
+| **PCI-DSS v4 requirement 1** | Logged DFW or contract decisions between cardholder-data and other zones |
+| **NIST 800-53 SC-7, SI-4** | Boundary enforcement and monitoring of east-west traffic |
+| **ISO 27001 network security controls** | Segmentation and firewall-change records |
+| **NIST 800-207** | East-west allow and deny decisions per workload |
 
-### PCI segmentation evidence pack
-
-Quarterly automated report:
+Packet logs only exist for rules with logging enabled, so a count of
+blocked traffic is evidence of enforcement only for those rules. Example
+for one zone pair (the CIDRs are placeholders):
 
 ```spl
-index=vmware_nsx sourcetype="vmware:nsxt:firewall" earliest=-90d
-| `normalize_dfw_action`
-| eval src_zone = case(
-    cidrmatch("10.10.0.0/16", src_ip), "PCI",
-    cidrmatch("10.20.0.0/16", src_ip), "GENERAL",
-    1==1, "OTHER")
-| eval dst_zone = case(
-    cidrmatch("10.10.0.0/16", dst_ip), "PCI",
-    cidrmatch("10.20.0.0/16", dst_ip), "GENERAL",
-    1==1, "OTHER")
-| where src_zone="GENERAL" AND dst_zone="PCI"
-| stats count BY action_norm
-| eval ratio_blocked = round(action_norm IN ("DROP","REJECT") / count, 4)
+index=netfw sourcetype="vmware:nsxlog:dfwpktlogs" earliest=-90d
+| `nsx_dfw_fields`
+| where cidrmatch("10.20.0.0/16", src_ip) AND cidrmatch("10.10.0.0/16", dest_ip)
+| stats count AS logged count(eval(dfw_action="DROP" OR dfw_action="REJECT")) AS blocked
+| eval blocked_ratio=round(blocked/logged, 4)
 ```
 
 ---
@@ -1180,150 +890,53 @@ index=vmware_nsx sourcetype="vmware:nsxt:firewall" earliest=-90d
 <a id="dashboards"></a>
 ## Recommended Dashboard Layouts
 
-### Multi-fabric overview
+Cisco DC Networking ships its own ACI, Nexus Dashboard and Nexus 9000
+dashboards; start there. For a cross-fabric view:
 
-| Row | Panel |
+| Panel | Source |
 |---|---|
-| **Headline** | Total fabrics monitored, healthy %, active anomalies |
-| **By type** | Single-value count per fabric_type |
-| **Critical alerts** | Top 10 by severity across all fabrics |
-| **Audit activity** | Top users by changes today |
-
-### Cisco ACI per-tenant
-
-| Row | Panel |
-|---|---|
-| **Tenant health** | Health score gauge per tenant |
-| **Fault timeline** | Fault count by severity, last 24h |
-| **Endpoint mobility** | Endpoints flapping between leafs |
-| **Contract hits** | Top 20 contracts by hit count |
-
-### NSX DFW microsegmentation
-
-| Row | Panel |
-|---|---|
-| **Allow / Deny ratio** | Stacked timechart |
-| **Top denied paths** | Source subnet → Dest subnet |
-| **Top noisy rules** | By hit count |
-| **IDFW coverage** | % flows with USERNAME populated |
-
-### NDI anomaly board
-
-| Row | Panel |
-|---|---|
-| **By severity** | Stacked column |
-| **By category** | Pie chart |
-| **PSIRT matches** | Open security advisories |
-| **Compliance violations** | 30-day trend |
-
-### K8s CNI network policy
-
-| Row | Panel |
-|---|---|
-| **Per-namespace effectiveness** | Drop ratio by namespace |
-| **Top drop reasons** | Pareto |
-| **Cross-namespace traffic** | Heatmap |
-| **Policy CRD churn** | Top users editing NetworkPolicies |
+| Data arriving per fabric | The Quick Start search |
+| ACI active faults by severity | UC-18.1.2 search |
+| ACI tenants below the health threshold | Health search above |
+| Nexus Dashboard anomalies by fabric and severity | Anomaly search above |
+| NSX DFW drops by network pair | DFW search above |
+| ACI and NetworkPolicy changes by user | Audit searches above |
 
 ---
 
 <a id="itsi"></a>
-## ITSI Service Modeling
+## ITSI
 
-| ITSI concept | Fabric mapping |
-|---|---|
-| **Service** | One per fabric (ACI-Site-East, NSX-Prod, NDI-Multi-Site, Cilium-Cluster-A) |
-| **Service template** | "Data Center Fabric" — KPIs for fabric health, anomaly count, audit churn, DFW allow ratio |
-| **Entity** | One per leaf/spine, ESXi transport node, ND cluster, K8s node |
-| **KPI examples** | Fabric health score, active critical anomalies, DFW drop ratio, BGP-EVPN converged peers, IDFW coverage % |
-| **Service tree** | Site → Fabric → Tenant → Application |
-| **Glass table** | Network Operations Center — heatmap of all fabrics with drilldown |
-
----
-
-<a id="soar"></a>
-## SOAR Playbook Examples
-
-### Playbook 1 — NDI critical anomaly → NetOps ticket
-
-```yaml
-name: ndi_critical_to_jira
-trigger: splunk_alert: ndi_critical_uc_18_4_1
-steps:
-  - extract: [anomalyId, siteName, category, description, recommendation]
-  - jira_create_issue:
-      project: NETOPS
-      issue_type: Incident
-      priority: Critical
-      summary: "$category$ anomaly on $siteName$: $description$"
-      description: "Recommendation: $recommendation$\nNDI Anomaly ID: $anomalyId$"
-  - servicenow_create_change:
-      type: emergency
-      short_description: "NDI anomaly $anomalyId$ requires investigation"
-```
-
-### Playbook 2 — Endpoint flap → quarantine via APIC
-
-```yaml
-name: aci_endpoint_flap_quarantine
-trigger: splunk_alert: aci_endpoint_flap_uc_18_1_3
-steps:
-  - extract: [mac, ip, leafs_seen, leaf_list]
-  - aci_apic_disable_port:
-      apic: apic-prod-01
-      mac: $mac$
-      reason: "Endpoint flapping across $leafs_seen$ leafs"
-  - cmdb_lookup: ip=$ip$ → owner_email
-  - send_email:
-      to: $owner_email$
-      cc: netops@example.com
-      subject: "Endpoint $mac$ ($ip$) quarantined - flap"
-```
-
-### Playbook 3 — NSX DFW drop spike → escalation
-
-```yaml
-name: nsx_dfw_drop_spike
-trigger: splunk_alert: nsx_drop_spike
-steps:
-  - extract: [src_subnet, dst_subnet, count]
-  - servicenow_create_incident:
-      assignment_group: nsx_admins
-      severity: medium
-      short_description: "DFW drop spike from $src_subnet$ to $dst_subnet$ ($count$ events)"
-```
+Splunk publishes a Content Pack for Cisco Data Center for ITSI. Its
+documentation shows how to bring Nexus Dashboard anomalies and advisories
+into ITSI as alerts, using `fabricName` and the switch name as the entity.
+ACI health scores (`cisco:dc:aci:health`, field `cur`) are a natural KPI
+source per tenant, bridge domain or EPG.
 
 ---
 
 <a id="sizing"></a>
 ## Sizing and Performance
 
-| Component | Sizing |
-|---|---|
-| ACI APIC syslog (100 leafs) | 1 SC4S receiver, 200 EPS sustained |
-| NSX DFW (5,000 VMs) | 2-3 SC4S receivers; 10-20k EPS sustained, 50k+ peak |
-| NDI HEC webhook | 1 HEC endpoint, ~100 EPS |
-| K8s Hubble (50 nodes, 3,000 pods) | OTel gateway with 2 vCPU / 4 GB RAM, 5-10k EPS |
-| gNMI streaming (100 ports, 10s interval) | OTel collector with 2 vCPU / 2 GB RAM |
-| Indexer | 3 indexers per 50k EPS sustained |
-| Search head | 2 SH + SHC for ITSI / Glass Tables on top |
+Volume depends on fabric size, the classes collected and the poll
+interval, and nobody publishes reliable per-fabric figures. Measure your
+own:
 
-### Edge Processor recommendation
-
-For NSX DFW, use Splunk Edge Processor to drop low-value events
-(e.g., known internal-internal allows) before ingest:
-
-```yaml
-# Edge Processor pipeline
-pipeline: nsx-dfw-prefilter
-  inputs: [vmware-nsxt-syslog]
-  rules:
-    - drop:
-        when: action="ALLOW" AND src_zone="GENERAL" AND dst_zone="GENERAL"
-    - keep: all
+```spl
+index=_internal source=*license_usage.log* type=Usage idx IN ("cisco_aci","cisco_nd","cisco_nexus_9k","netfw","infraops")
+| timechart span=1d sum(b) AS bytes BY idx
 ```
 
-Reduces ingest by 40-70% in typical deployments.
+Things that drive volume:
+
+- Every `classInfo` poll re-sends every current object. Large classes
+  (`fvCEp`, `fvRsCEpToPathEp`, `l1PhysIf`) grow with the fabric.
+  Collect only the classes your searches use, and lengthen the interval
+  where five minutes is not needed.
+- DFW packet logs grow with every rule that has logging enabled. Enable
+  logging on the rules you need evidence for rather than on all rules.
+- Hubble export can be filtered at the source with
+  `hubble.export.static.allowList`, `denyList` and `fieldMask`.
 
 ---
 
@@ -1332,159 +945,119 @@ Reduces ingest by 40-70% in typical deployments.
 
 | Risk | Mitigation |
 |---|---|
-| **Read-only API user compromise** | Use vault-stored credentials; rotate; least privilege |
-| **HEC token exposure** | Per-source HEC tokens; revoke on compromise |
-| **Syslog spoofing** | TLS syslog + RFC 5425 for sensitive flows; per-source IP allow-list |
-| **Audit log tampering** | Index `cisco:aci:audit` and `cisco:ndo:audit` to immutable storage |
-| **DFW rule edits without approval** | Saved search alerts on policy CRUD; integrate with change-mgmt approval |
-| **Cross-tenant data leak** | Per-tenant index; RBAC on dashboards |
+| Collector credentials | Dedicated APIC, Nexus Dashboard and switch users for Splunk; give them only the read privileges the inputs need; rotate passwords |
+| TLS verification | The app's `verify_ssl` setting defaults to `False`; turn it on and supply a CA bundle |
+| HEC tokens | One token per source, limited to its index |
+| Syslog spoofing | Send syslog over TCP or TLS where the device supports it, and restrict which sources SC4S accepts |
+| Audit data | Restrict who can read and delete the indexes holding `aaaModLR` and NetworkPolicy audit events |
 
 ---
 
 <a id="roadmap"></a>
 ## Crawl / Walk / Run Roadmap
 
-### Crawl (Week 0-2) — 18 use cases
+Each use case in category 18 has a `wave` field. Use the catalogue's
+wave filter rather than a list here, which would go out of date.
 
-| UC | Why |
-|---|---|
-| 18.1.1 | ACI fabric health |
-| 18.1.2 | Fault trending |
-| 18.1.3 | Endpoint mobility tracking |
-| 18.1.4 | Contract / filter hit |
-| 18.1.6 | APIC AAA audit |
-| 18.2.1 | NSX DFW rule effectiveness |
-| 18.2.5 | NSX transport node connectivity |
-| 18.2.6 | NSX Manager audit |
-| 18.2.10 | NSX Edge BGP peer |
-| 18.3.1 | Cilium / Calico CNI policy |
-| 18.3.4 | OVS / OVN flow |
-| 18.4.1 | NDI anomaly monitoring |
-| 18.4.2 | NDFC fabric event |
-| 18.4.3 | NDO multi-site audit |
-| 18.4.5 | NX-OS BGP-EVPN session |
-| 18.4.6 | vPC peer monitoring |
-| 18.4.10 | gNMI streaming setup |
-| 18.4.13 | NetworkPolicy CRD audit |
-
-### Walk (Month 1-3) — 30 more
-
-(detailed list in cat-18.* catalog)
-
-### Run (Month 3+) — 28 advanced
-
-Includes microsegmentation effectiveness scoring at scale,
-predictive fabric capacity, automated remediation via SOAR.
+- **Crawl.** Install Cisco DC Networking and SC4S, enable the default
+  ACI inputs and NSX syslog, and turn on fault, health and DFW use cases
+  (for example UC-18.1.1, UC-18.1.2, UC-18.2.1).
+- **Walk.** Add Nexus Dashboard and Nexus 9000 inputs, custom `classInfo`
+  inputs for classes the walk-tier use cases need, and an NSX API poller.
+- **Run.** Correlate across fabrics and with server, identity and
+  security data; feed ITSI.
 
 ---
 
 <a id="validation-checklist"></a>
 ## Validation Checklist
 
-- [ ] All in-scope fabrics' TAs installed and verified
-- [ ] Indexes created with appropriate retention
-- [ ] APIC, NSX Manager, NDI credentials stored securely (vault)
-- [ ] HEC tokens issued for NDI external streaming
-- [ ] SC4S sized for peak EPS (NSX DFW especially)
-- [ ] Macros: `fabric_idx`, `normalize_dfw_action`, `fabric_type`
-- [ ] Lookups: `leaf_to_pod_map.csv`, `epg_to_app_map.csv`, `nsx_policy_owner.csv`
-- [ ] Hubble OTLP exporter configured (if Cilium used)
-- [ ] gNMI receiver configured in OTel collector (if standalone NX-OS)
-- [ ] First multi-fabric dashboard live
-- [ ] Per-fabric ITSI service created
-- [ ] Microsegmentation evidence pack (PCI / HIPAA) running quarterly
-- [ ] First SOAR playbook tested (NDI → JIRA)
+- [ ] Cisco DC Networking installed on the input host and search heads
+- [ ] APIC, Nexus Dashboard and Nexus 9000 accounts added; `verify_ssl` on
+- [ ] Indexes exist and the app macros point at them
+- [ ] `faultInst` event counts per poll match the APIC fault count
+- [ ] `aaaModLR` and `acllog*` events arrive (needs the admin read privilege)
+- [ ] SC4S receives NSX syslog; `vmware:nsxlog:dfwpktlogs` events in `netfw`
+- [ ] Logging enabled on the DFW rules you need evidence for
+- [ ] CNI logs collected by the Splunk OpenTelemetry Collector for Kubernetes
+- [ ] Every local sourcetype name you use is written down with the poller or script that produces it
 
 ---
 
 <a id="known-limitations"></a>
 ## Known Limitations
 
-| Limitation | Workaround |
+| Limitation | What to do |
 |---|---|
-| NSX 4.x removes some legacy NSX-V parser fields | Re-validate field aliases on TA upgrade |
-| NDI requires Nexus Dashboard cluster (3+ ND nodes minimum) | Cloud-only NDI Insights for SaaS deployments |
-| Cilium Hubble flows can be voluminous (5-50k EPS in busy clusters) | Use OTel sampling and Edge Processor prefilter |
-| ACI faults polled (1m default) — not real-time | Subscribe to syslog stream for sub-second |
-| K8s NetworkPolicy doesn't capture L7 (HTTP method etc.) — Cilium does via L7 visibility | Enable Cilium L7 visibility annotations |
-| gNMI requires per-vendor schema mapping (OpenConfig vs native) | Standardize on OpenConfig where possible |
-| CVP REST API rate-limited | Cache results; pull every 5m not 1m |
-| NDO audit only for changes (not anomalies — those are NDI) | Combine NDO + NDI feeds |
+| ACI and Nexus Dashboard data is polled (300 seconds by default); events between polls are missed | Use syslog for events that must not be missed |
+| Polls repeat current objects | Count distinct `dn` (or `id` for Nexus Dashboard), not events |
+| No published sample events for the Cisco DC Networking sourcetypes | Confirm field names with `fieldsummary` before relying on a search |
+| No Splunk collector for NSX API data | Run your own poller and name the sourcetypes yourself |
+| TA-nsx is community-supported | Test its field mappings against your NSX version |
+| DFW packet logs only for rules with logging enabled | Enable logging on the rules that matter |
+| NDFC events are not a shipped Nexus Dashboard input | Add a custom Nexus Dashboard input |
+| Calico flow-log fields differ by edition | Check your edition's flow-log reference |
 
 ---
 
 <a id="troubleshooting"></a>
 ## Troubleshooting
 
-### "ACI faults stopped showing up"
+### No ACI, Nexus Dashboard or Nexus 9000 events
 
-1. APIC user expired / locked (AAA → Local Users → check status)
-2. Splunk_TA_cisco-aci script failure (check `_internal` for
-   `cisco_aci.py` errors)
-3. APIC API rate limit (reduce poll frequency)
+1. Search `index=_internal` for the app name and `ERROR`; look for HTTP
+   401 or 403 from the controller or switch.
+2. Check that the account's user is not locked or expired and can read
+   the classes the input collects.
+3. For Nexus 9000, check that NX-API is enabled on the switch.
+4. A class with no objects in the fabric writes no events; that is not
+   an error.
 
-### "NSX DFW EPS dropping events"
+### Fault or endpoint counts are double
 
-1. SC4S undersized — scale horizontally (add receivers)
-2. Universal Forwarder bottleneck — switch to direct SC4S
-3. Index queue full — add indexers or use Edge Processor prefilter
+Two inputs, or two accounts for the same fabric, are collecting the same
+class. Keep one.
 
-### "NDI webhook not delivering to Splunk HEC"
+### No NSX DFW events
 
-1. TLS cert chain mismatch — verify NDI trust to Splunk HEC cert
-2. HEC token revoked — regenerate + update NDI config
-3. Firewall blocking — check NDI → Splunk HEC bidirectional path
+1. Check that the rules have logging enabled.
+2. Check that the ESXi hosts' syslog destination is SC4S and that SC4S
+   recognises the source (see the SC4S VMware page).
+3. Check that the `netfw` index exists.
 
-### "K8s Hubble flows missing source/destination namespace"
+### Hubble events lack namespaces
 
-1. Namespace label not set — required for Hubble enrichment
-2. Hubble OTLP exporter version mismatch with collector
-3. OTel attribute mapper renamed `namespace` → `k8s.namespace.name`
-
-### "BGP-EVPN convergence shows >5s but VTEPs healthy"
-
-1. ECMP not enabled on underlay
-2. Anycast gateway MAC mismatch
-3. Split-horizon ESI mis-configured
+A flow whose endpoint is not a pod has no namespace for that side; the
+Cilium documentation's own example shows empty `source` and
+`destination` objects. If pod flows lack namespaces too, check that a
+`fieldMask` does not drop `source.namespace` and `destination.namespace`.
 
 ---
 
 <a id="faq"></a>
 ## FAQ
 
-**Q: ACI vs NSX vs Cilium — which to monitor first?**
-Whichever you have the most spend on. Most common path: ACI for
-existing data centers, NSX for VMware-heavy estates, Cilium for
-modern K8s.
+**Is there a separate Splunk add-on for ACI and another for Nexus?**
+No. Cisco DC Networking (Splunkbase 7777) covers ACI,
+Nexus Dashboard, Nexus 9000, Hyperfabric and MDS. The older Cisco ACI
+add-on (1897) is deprecated and the Nexus 9k add-on (1917) is archived.
 
-**Q: Splunk_TA_cisco-aci or direct REST polling?**
-TA for production — handles auth, retry, schema. REST direct only for
-custom pulls not covered by TA.
+**Cisco DC Networking or my own APIC REST polling?**
+Use the app. If a use case needs a class it does not collect, add a
+custom `classInfo` input rather than a separate poller, so the data lands
+in the same sourcetype with the same field names.
 
-**Q: How to reduce NSX DFW ingest cost?**
-1. Edge Processor prefilter — drop allow events for trusted
-   intra-zone flows. 2. Sample DROP events at low rate when
-   sustained. 3. Aggregate to 5-minute summaries for dashboards.
+**Is there a Splunk add-on that collects NSX data?**
+No. SC4S receives NSX syslog; TA-nsx only maps fields at search time;
+NSX API data needs your own poller.
 
-**Q: NDI vs Splunk for fabric anomaly detection?**
-Use BOTH. NDI does AIOps detection at fabric level (it has the
-gRPC telemetry). Splunk does cross-fabric correlation, long-term
-audit, and integration with security tools.
+**gNMI or syslog?**
+Syslog for events (BGP session changes, vPC failures); gNMI or
+model-driven telemetry for counters sampled at a fixed interval.
 
-**Q: Cilium Hubble or eBPF directly?**
-Hubble is the official Cilium observability layer — uses eBPF under
-the hood. Direct eBPF is for custom probes; Hubble is the
-production answer.
-
-**Q: When to use gNMI vs syslog?**
-gNMI for high-frequency metrics (interface counters, BGP state,
-latency). Syslog for events (link up/down, BGP notification). Use
-both.
-
-**Q: How does this relate to Cisco Catalyst Center?**
-Catalyst Center is for campus / branch networking. Cisco ACI / Nexus
-Dashboard / NX-OS are for data center fabric. They are different
-products with different TAs.
+**How does this relate to Cisco Catalyst Center?**
+Catalyst Center manages campus and branch networks and has its own
+add-on; see the Catalyst Center guide.
 
 ---
 
@@ -1493,87 +1066,87 @@ products with different TAs.
 
 | Term | Definition |
 |---|---|
-| **ACI** | Application Centric Infrastructure (Cisco SDN for data center) |
-| **APIC** | Application Policy Infrastructure Controller (ACI brain) |
-| **DFW** | Distributed Firewall (VMware NSX kernel-mode firewall) |
-| **IDFW** | Identity Firewall (NSX with AD integration) |
-| **EPG** | Endpoint Group (ACI logical group) |
-| **EVPN** | Ethernet VPN (BGP-based control plane) |
-| **VXLAN** | Virtual Extensible LAN (overlay encapsulation) |
-| **vPC** | Virtual Port Channel (NX-OS multi-chassis EtherChannel) |
-| **VTEP** | VXLAN Tunnel Endpoint |
-| **NDI** | Nexus Dashboard Insights (Cisco AIOps for fabrics) |
-| **NDFC** | Nexus Dashboard Fabric Controller |
-| **NDO** | Nexus Dashboard Orchestrator (multi-site ACI) |
-| **gNMI** | gRPC Network Management Interface (OpenConfig) |
-| **NETCONF** | Network Configuration Protocol (XML over SSH) |
-| **CNI** | Container Network Interface (K8s networking abstraction) |
-| **eBPF** | Extended Berkeley Packet Filter (Linux kernel programming) |
-| **Felix** | Calico's per-node policy enforcer |
-| **Hubble** | Cilium's observability platform |
-| **OVS** | Open vSwitch |
-| **OVN** | Open Virtual Network |
-| **NSGroup** | NSX Network Security Group |
-| **CVP** | Arista CloudVision Portal |
-| **Apstra** | Juniper intent-based fabric automation |
+| **ACI** | Cisco Application Centric Infrastructure |
+| **APIC** | Application Policy Infrastructure Controller, the ACI controller |
+| **MIM** | APIC Management Information Model; defines the classes and attributes |
+| **DN** | Distinguished name of an APIC object |
+| **EPG** | Endpoint group (ACI) |
+| **DFW** | NSX Distributed Firewall |
+| **EVPN** | Ethernet VPN, a BGP control plane for VXLAN |
+| **VXLAN** | Virtual Extensible LAN, an overlay encapsulation |
+| **VTEP** | VXLAN tunnel endpoint |
+| **vPC** | Virtual port channel (NX-OS) |
+| **NDI / NDFC / NDO** | Nexus Dashboard Insights / Fabric Controller / Orchestrator |
+| **NX-API** | HTTP API on NX-OS switches |
+| **gNMI** | gRPC Network Management Interface |
+| **CNI** | Container Network Interface |
+| **Hubble** | Cilium's flow observability layer |
+| **SC4S** | Splunk Connect for Syslog |
 
 ---
 
 <a id="references"></a>
 ## References
 
-### Cisco ACI
+### Splunk
 
-- [Cisco APIC REST API Configuration Guide](https://www.cisco.com/c/en/us/products/cloud-systems-management/application-policy-infrastructure-controller-apic/index.html)
-- [Splunk Add-on for Cisco ACI](https://splunkbase.splunk.com/app/4022)
-- [ACI Fault Management Reference](https://www.cisco.com/c/en/us/products/cloud-systems-management/application-policy-infrastructure-controller-apic/index.html)
+- [Cisco DC Networking (Splunkbase 7777)](https://splunkbase.splunk.com/app/7777)
+- [Splunk: Integrated Enterprise Value for Cisco data (Cisco DC Networking source types)](https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.5.2605/cisco-source-type-benefit/integrated-enterprise-value-for-cisco-data)
+- [Splunk ITSI Content Pack for Cisco Data Center: configure Cisco Nexus Dashboard alerts](https://help.splunk.com/en/splunk-it-service-intelligence/content-packs-for-itsi-and-ite/cisco-data-center/1.0/configure-cisco-nexus-dashboard-alerts-for-itsi-4.20.x-and-higher)
+- [Splunk Lantern: Troubleshooting cross-domain network problems in minutes](https://lantern.splunk.com/Observability_Use_Cases/Troubleshoot/Troubleshooting_cross-domain_network_problems_in_minutes)
+- [Splunk Connect for Syslog: VMware vSphere and NSX](https://splunk.github.io/splunk-connect-for-syslog/latest/sources/vendor/VMWare/vsphere/)
+- [Splunk Connect for Syslog: Cisco IOS, NX-OS and ACI](https://splunk.github.io/splunk-connect-for-syslog/latest/sources/vendor/Cisco/cisco_ios/)
+- [VMware NSX add-on, TA-nsx (Splunkbase 6805)](https://splunkbase.splunk.com/app/6805)
+- [Splunk Add-on for VMware (Splunkbase 3215)](https://splunkbase.splunk.com/app/3215)
+- [REST API Modular Input (Splunkbase 1546)](https://splunkbase.splunk.com/app/1546)
+- [Splunk OpenTelemetry Collector for Kubernetes](https://github.com/signalfx/splunk-otel-collector-chart)
+- [Splunk Connect for Kubernetes (archived, end of support 1 January 2024)](https://github.com/splunk/splunk-connect-for-kubernetes)
 
-### Cisco Nexus Dashboard
+### Cisco
 
-- [Cisco Nexus Dashboard documentation](https://www.cisco.com/c/en/us/products/data-center-analytics/nexus-dashboard/index.html)
-- [Cisco Nexus Dashboard Insights](https://www.cisco.com/c/en/us/products/data-center-analytics/nexus-dashboard/index.html)
-- [Splunk Add-on for Cisco Nexus](https://splunkbase.splunk.com/app/6876)
-- [Cisco DC Networking App for Splunk](https://splunkbase.splunk.com/app/7777)
+- [Cisco APIC Management Information Model Reference: faultInst](https://pubhub.devnetcloud.com/media/apic-mim-ref-311/docs/MO-faultInst.html)
+- [Cisco APIC Management Information Model Reference: fvRsCEpToPathEp](https://pubhub.devnetcloud.com/media/apic-mim-ref-311/docs/MO-fvRsCEpToPathEp.html)
+- [Cisco APIC Management Information Model Reference: acllogDropL3Pkt](https://pubhub.devnetcloud.com/media/apic-mim-ref-311/docs/MO-acllogDropL3Pkt.html)
+- [Cisco APIC Management Information Model Reference: aaaModLR](https://pubhub.devnetcloud.com/media/apic-mim-ref-311/docs/MO-aaaModLR.html)
+- [Cisco APIC Faults, Events, and System Messages Management Guide](https://www.cisco.com/c/en/us/td/docs/switches/datacenter/aci/apic/sw/all/faults/guide/b_APIC_Faults_Errors.html)
+- [Cisco ACI System Messages Reference Guide: F0x messages](https://www.cisco.com/c/en/us/td/docs/switches/datacenter/aci/apic/sw/all/syslog/guide/b_ACI_System_Messages_Guide/m-aci-f0x-messages.html)
+- [Cisco Nexus 9000 Series NX-OS System Messages Reference, Release 9.3(5)](https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/93x/system_messages/n9k_syslog_9_3_5.pdf)
+- [Cisco Nexus 9000 Series NX-OS System Routing Messages Reference, Release 10.3(5)M](https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/103x/system-messages/n9k-syslogs-routing-10-3-5-m.html)
+- [Cisco Live BRKDCN-2911 (2026): Cisco DC Networking syslog sourcetypes](https://www.ciscolive.com/c/dam/r/ciscolive/emea/docs/2026/pdf/BRKDCN-2911.pdf)
 
 ### VMware NSX
 
-- [VMware NSX 4.2 Administration Guide](https://techdocs.broadcom.com/us/en/vmware-cis/nsx/vmware-nsx/4-2/administration-guide.html)
-- [VMware NSX 4.2 API Reference](https://techdocs.broadcom.com/us/en/vmware-cis/nsx.html)
-- [Splunk Add-on for VMware NSX-T](https://splunkbase.splunk.com/app/4856)
+- [NSX firewall packet logs (log format and examples)](https://techdocs.broadcom.com/us/en/vmware-cis/nsx/nsxt-dc/3-2/administration-guide/security/troubleshooting-firewall/firewall-packet-logs.html)
+- [NSX REST API reference](https://developer.broadcom.com/xapis/nsx-t-data-center-rest-api/latest/)
 
 ### Kubernetes CNI
 
-- [Cilium Hubble OTLP exporter](https://docs.cilium.io/en/stable/observability/hubble/)
-- [Calico Cloud and OSS](https://docs.tigera.io/)
-- [Splunk Connect for Kubernetes](https://github.com/splunk/splunk-connect-for-kubernetes)
+- [Cilium: configuring the Hubble exporter](https://docs.cilium.io/en/stable/observability/hubble/configuration/export/)
+- [Add On for Cilium (Splunkbase 7349)](https://splunkbase.splunk.com/app/7349)
+- [Calico Enterprise flow log data types](https://docs.tigera.io/calico-enterprise/latest/observability/elastic/flow/datatypes)
+- [Kubernetes auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/)
 
-### Multi-vendor
+### Multi-vendor and telemetry
 
-- [Arista CloudVision documentation](https://www.arista.com/en/products/eos/eos-cloudvision)
-- [Juniper Apstra documentation](https://www.juniper.net/documentation/product/us/en/apstra/)
-- [Aruba CX Fabric Composer](https://www.arubanetworks.com/products/network-management-operations/fabric-composer/)
-- [Open vSwitch / OVN](https://www.openvswitch.org/)
-
-### Telemetry
-
-- [OpenConfig models](https://github.com/openconfig/public)
+- [Splunk Add-on for Juniper (Splunkbase 2847)](https://splunkbase.splunk.com/app/2847)
+- [Arista Networks Telemetry For Splunk (Splunkbase 1918)](https://splunkbase.splunk.com/app/1918)
 - [gNMI specification](https://github.com/openconfig/reference/blob/master/rpc/gnmi/gnmi-specification.md)
-- [Splunk OpenTelemetry Collector — gNMI receiver](https://github.com/signalfx/splunk-otel-collector)
-
-### Splunk Lantern
-
-- [Splunk Lantern — Network monitoring articles](https://lantern.splunk.com/)
+- [Telegraf gNMI input plugin](https://github.com/influxdata/telegraf/tree/master/plugins/inputs/gnmi)
+- [Telegraf Cisco model-driven telemetry input plugin](https://github.com/influxdata/telegraf/tree/master/plugins/inputs/cisco_telemetry_mdt)
+- [Telegraf splunkmetric serializer](https://github.com/influxdata/telegraf/tree/master/plugins/serializers/splunkmetric)
 
 ---
 
 <a id="contribution"></a>
 ## Contribution and Feedback
 
-This guide is part of the Splunk Monitoring Use Cases catalog.
+This guide is part of the Splunk Monitoring Use Cases catalogue.
 
-- **Add a use case** — PR JSON sidecar in `content/cat-18-data-center-fabric-sdn/`
-- **Share a fabric pattern** — PR documentation
-- **Contribute a vendor TA pattern** — PR `examples/fabric/`
+- **Add or fix a use case** — open a pull request against the JSON
+  sidecars in `content/cat-18-data-center-fabric-sdn/`.
+- **Fix this guide** — open a pull request against
+  `docs/guides/datacenter-fabric-sdn.md`. Cite a vendor or Splunk page
+  for every add-on, sourcetype, field or message name you add.
 
-The full catalog is at
+The full catalogue is at
 [github.com/fenre/splunk-monitoring-use-cases](https://github.com/fenre/splunk-monitoring-use-cases).
