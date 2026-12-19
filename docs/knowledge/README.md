@@ -34,7 +34,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 26 | Zscaler | 64 | [zia](zscaler/zia.md) | done |
 | 27 | nginx | 61 | [nginx](nginx/nginx.md) | done |
 | 28 | PostgreSQL | 54 | [postgresql](postgresql/postgresql.md) | done |
-| 29 | Arista | 50 | — | not started |
+| 29 | Arista | 50 | [eos](arista/eos.md) | done |
 | 30 | Symantec / Broadcom | 46 | — | not started |
 | 31 | Infoblox | 46 | — | not started |
 | 32 | Red Hat | 45 | — | not started |
