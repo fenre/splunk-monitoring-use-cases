@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'PaperCut NG Remote Web Access Attempt' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_papercut_ng_remote_web_access_attempt` (UC-10.7.715), SOC dashboard panel \"Security Infra — PaperCut NG Remote Web Access Attempt\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.715 positive (PaperCut, Remote, Web, Access, Attempt): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'PaperCut NG Remote Web Access Attempt'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.715 negative (Access Attempt): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'PaperCut NG Remote Web Access Attempt'."
-  },
   "dataSources": "Suricata Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\n\nfrom datamodel=Web WHERE\n\nWeb.url IN (\n  \"*/app?service=direct/1/PrinterDetails/printerOptionsTab.tab\"\n  \"*/app?service=direct/1/PrinterList/selectPrinter&sp=*\",\n  \"*/app?service=page/PrinterList\",\n  \"*/app?service=page/SetupCompleted\"\n)\nNOT src IN (\n              \"10.0.0.0/8\",\n              \"172.16.0.0/12\",\n              \"192.168.0.0/16\",\n              \"100.64.0.0/10\",\n              \"127.0.0.0/8\",\n              \"169.254.0.0/16\",\n              \"192.0.0.0/24\",\n              \"192.0.0.0/29\",\n              \"192.0.0.8/32\",\n              \"192.0.0.9/32\",\n              \"192.0.0.10/32\",\n              \"192.0.0.170/32\",\n              \"192.0.0.171/32\",\n              \"192.0.2.0/24\",\n              \"192.31.196.0/24\",\n              \"192.52.193.0/24\",\n              \"192.88.99.0/24\",\n              \"224.0.0.0/4\",\n              \"192.175.48.0/24\",\n              \"198.18.0.0/15\",\n              \"198.51.100.0/24\",\n              \"203.0.113.0/24\",\n              \"240.0.0.0/4\",\n              \"::1\"\n            )\nby Web.http_user_agent Web.http_method\n   Web.url,Web.url_length Web.src\n   Web.dest Web.dest_port\n\n| `drop_dm_object_name(\"Web\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `papercut_ng_remote_web_access_attempt_filter`",
-  "description": "Detects UC-10.7.715 — PaperCut, Remote, Web, Access, Attempt — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'PaperCut NG Remote Web Access Attempt' in Security Infra workflows.",
   "implementation": "To successfully implement this search you need to be ingesting information on Web traffic that include fields relevant for traffic into the `Web` datamodel.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -47,6 +40,11 @@
       "title": "https://www.huntress.com/blog/critical-vulnerabilities-in-papercut-print-management-software",
       "url": "https://www.huntress.com/blog/critical-vulnerabilities-in-papercut-print-management-software",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: PaperCut NG Remote Web Access Attempt",
+      "url": "https://research.splunk.com/web/9fcb214a-dc42-4ce7-a650-f1d2cab16a6a/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.715** — 'PaperCut NG Remote Web Access Attempt' / Access Attempt may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: PaperCut, Remote, Web, Access, Attempt. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.715; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Access Attempt.\n\n4. **Macro or lookup drift** — ES update reclassifies Access Attempt rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

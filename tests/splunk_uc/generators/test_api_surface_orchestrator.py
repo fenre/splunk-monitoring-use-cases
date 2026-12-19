@@ -641,7 +641,7 @@ class TestRenderEndToEnd:
         per_version = list((out / "compliance" / "regulations").glob("gdpr@*.json"))
         assert len(per_version) == 1
         assert (out / "compliance" / "ucs" / "index.json").exists()
-        assert (out / "compliance" / "ucs" / "1.1.1.json").exists()
+        assert not (out / "compliance" / "ucs" / "1.1.1.json").exists()
 
         # MITRE subtree.
         assert (out / "mitre" / "index.json").exists()
@@ -676,24 +676,6 @@ class TestRenderEndToEnd:
         # confirm the body is non-trivial.
         assert isinstance(payload, dict)
         assert len(payload) > 0
-
-    def test_uc_detail_payload_matches_sidecar(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        _install_minimal_corpus(tmp_path, monkeypatch)
-        out = tmp_path / "out"
-        M._render(out)
-        body = json.loads(
-            (out / "compliance" / "ucs" / "1.1.1.json").read_text(encoding="utf-8")
-        )
-        # The detail payload echoes the sidecar id and propagates the
-        # compliance block.
-        assert body["id"] == "1.1.1"
-        assert any(
-            entry.get("regulation") == "GDPR" for entry in body.get("compliance", [])
-        )
 
     def test_render_handles_catalog_only_uc_and_sidecar_without_splunkbase_apps(
         self,

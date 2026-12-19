@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'SMB Traffic Spike - MLTK' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_smb_traffic_spike_mltk` (UC-10.2.167), SOC dashboard panel \"Security Infra — SMB Traffic Spike - MLTK\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.167 positive (SMB, Traffic, Spike, MLTK): ingest synthetic events into `index=network_traffic` sourcetype='target_sourcetype' where `values` grouped by `_time`, `All_Traffic.src` satisfies `isOutlier` > 0 for 'SMB Traffic Spike - MLTK'. Validate macro `smb_traffic_spike___mltk_filter`, filter `isOutlier > 0`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.167 negative (Spike MLTK): ingest benign `network_traffic` / `target_sourcetype` events where `_time`, `All_Traffic.src` stays below `isOutlier` > 0, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'SMB Traffic Spike - MLTK'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count values(All_Traffic.dest) as dest values(All_Traffic.dest_port) as port FROM datamodel=Network_Traffic\n      WHERE All_Traffic.dest_port=139\n        OR\n        All_Traffic.dest_port=445\n        OR\n        All_Traffic.app=smb\n      BY _time span=1h, All_Traffic.src\n    | eval HourOfDay=strftime(_time, \"%H\")\n    | eval DayOfWeek=strftime(_time, \"%A\")\n    | `drop_dm_object_name(All_Traffic)`\n    | apply smb_pdfmodel threshold=0.001\n    | rename \"IsOutlier(count)\" as isOutlier\n    | search isOutlier > 0\n    | sort -count\n    | table _time src dest port count\n    | `smb_traffic_spike___mltk_filter`",
-  "description": "Monitors risk tied to SMB, Traffic, Spike, MLTK through UC-10.2.167 on datamodel `Network_Traffic`. Summarises `values` grouped by `_time`, `All_Traffic.src` across `1h` before applying `isOutlier` > 0. Operators tune 'SMB Traffic Spike - MLTK' using UC-10.2.167 runbook steps.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],

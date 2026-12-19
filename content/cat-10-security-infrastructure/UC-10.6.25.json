@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD Privileged Graph API Permission Assigned' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_privileged_graph_api_permission_assigne` (UC-10.6.25), SOC dashboard panel \"Security Infra — Azure AD Privileged Graph API Permission Assigned\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.25 positive (Azure, Privileged, Graph, API, Permission): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD Privileged Graph API Permission Assigned'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.25 negative (Permission Assigned): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Azure AD Privileged Graph API Permission Assigned'."
-  },
   "dataSources": "Azure Active Directory Update application Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` category=AuditLogs operationName=\"Update application\" | eval newvalue = mvindex('properties.targetResources{}.modifiedProperties{}.newValue',0) | spath input=newvalue | search \"{}.RequiredAppPermissions{}.EntitlementId\"=\" 1bfefb4e-e0b5-418b-a88f-73c46d2cc8e9\" OR \"{}.RequiredAppPermissions{}.EntitlementId\" =\"06b708a9-e830-4db3-a914-8e69da51d44f\" OR \"{}.RequiredAppPermissions{}.EntitlementId\" =\"9e3f62cf-ca93-4989-b6ce-bf83c28f9fe8\" | eval Permissions = '{}.RequiredAppPermissions{}.EntitlementId' | fillnull | stats count min(_time) as firstTime max(_time) as lastTime by dest user src vendor_account vendor_product Permissions signature | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `azure_ad_privileged_graph_api_permission_assigned_filter`",
-  "description": "Surfaces UC-10.6.25 — Azure, Privileged, Graph, API, Permission — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Azure AD Privileged Graph API Permission Assigned' in Security Infra workflows.",
   "implementation": "You must install the latest version of Splunk Add-on for Microsoft Cloud Services from Splunkbase (https://splunkbase.splunk.com/app/3110/#/details). You must be ingesting Azure Active Directory events into your Splunk environment. This analytic was written to be used with the azure:monitor:aad sourcetype leveraging the AuditLog log category.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -46,6 +39,11 @@
       "title": "https://posts.specterops.io/azure-privilege-escalation-via-azure-api-permissions-abuse-74aee1006f48",
       "url": "https://posts.specterops.io/azure-privilege-escalation-via-azure-api-permissions-abuse-74aee1006f48",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD Privileged Graph API Permission Assigned",
+      "url": "https://research.splunk.com/cloud/5521f8c5-1aa3-473c-9eb7-853701924a06/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.6.25** — 'Azure AD Privileged Graph API Permission Assigned' / Permission Assigned may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, Privileged, Graph, API, Permission. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.25; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Permission Assigned.\n\n4. **Macro or lookup drift** — ES update reclassifies Permission Assigned rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

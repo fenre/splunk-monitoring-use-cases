@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'BLE Beacon Asset Tracking & Presence Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_ble_beacon_asset_tracking_presence_detection` (UC-14.3.27), SOC dashboard panel \"Operations — BLE Beacon Asset Tracking & Presence Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.3.27 positive (BLE, Beacon, Asset, Tracking, Presence): ingest synthetic events into `index=edge-hub-logs` sourcetype='splunk_edge_hub_log' where `avg_rssi` grouped by `beacon_id`, `host`, `location` satisfies detection threshold for 'BLE Beacon Asset Tracking & Presence Detection'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.3.27 negative (Presence Detection): ingest benign `edge-hub-logs` / `splunk_edge_hub_log` events where `beacon_id`, `host`, `location` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'BLE Beacon Asset Tracking & Presence Detection'."
-  },
   "dataSources": "`index=edge-hub-logs` sourcetype=splunk_edge_hub_log bluetooth_beacon_event, `index=edge-hub-data` metric_name=rssi_strength Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Edge Hub (Bluetooth connectivity), custom container — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=edge-hub-logs sourcetype=splunk_edge_hub_log bluetooth_beacon_event beacon_uuid=* beacon_major=* beacon_minor=*\n| stats latest(_time) as last_seen, avg(rssi_strength) as avg_rssi by beacon_id, host\n| eval presence_status=if((now() - last_seen) < 300, \"PRESENT\", \"ABSENT\")\n| stats count(eval(presence_status=\"PRESENT\")) as present_assets by host, location",
-  "description": "Surfaces UC-14.3.27 — BLE, Beacon, Asset, Tracking, Presence — using `index=edge-hub-logs` sourcetype `splunk_edge_hub_log`, grouped by `beacon_id`, `host`, `location`. Outputs `avg_rssi` each `the scheduled window`; alert when configured threshold. Primary focus: Presence Detection. Purpose-built for 'BLE Beacon Asset Tracking & Presence Detection' in Operations workflows.",
   "implementation": "Enable Bluetooth scanning on Edge Hub. Build custom ARM64 container that listens for iBeacon or AltBeacon advertisements, parses UUID/major/minor identifiers, and logs beacon_id + RSSI (signal strength). Use RSSI to estimate distance (typically 1-10m range for Edge Hub antenna). Store beacon events locally via 100K event backlog. Implement trilateration logic in container or Splunk downstream to estimate asset location across 3+ Edge Hubs. MQTT publish beacon sightings to central location service.",
   "visualization": "Asset presence map, RSSI range heatmap, movement timeline.",
   "cimModels": [],

@@ -8,17 +8,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Query Plan Regression' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_query_plan_regression` (UC-7.1.14), SOC dashboard panel \"Operations — Query Plan Regression\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-7.1.14 positive (Query, Plan, Regression): ingest synthetic events into `index=database` sourcetype='dbconnect:query_store' where `current_avg` grouped by `query_id`, `plan_id` satisfies `baseline_avg` > 0, or `regression_pct` > 50 for 'Query Plan Regression'. Validate lookup `query_baselines.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-7.1.14 negative (Plan Regression): ingest benign `database` / `dbconnect:query_store` events where `query_id`, `plan_id` stays below `baseline_avg` > 0, or `regression_pct` > 50, or exclude the test entity via `ops_exception_register.csv`. Variant 6 confirms zero alert rows for 'Query Plan Regression'."
-  },
   "dataSources": "SQL Server Query Store, `sys.dm_exec_query_plan`, PostgreSQL `pg_stat_statements`; lookup `query_baselines.csv` with columns `query_id, baseline_avg` (rolling 30-day median rebuilt nightly) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "DB Connect — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=database sourcetype=\"dbconnect:query_store\"\n| stats avg(avg_duration) as current_avg by query_id, plan_id\n| lookup query_baselines.csv query_id OUTPUT baseline_avg\n| where isnotnull(baseline_avg) AND baseline_avg > 0\n| eval regression_pct=round((current_avg-baseline_avg)/baseline_avg*100,1)\n| where regression_pct > 50",
-  "description": "Alerts on Plan Regression anomalies for UC-7.1.14 with window `the scheduled window` on `index=database` sourcetype `dbconnect:query_store`. Combines `current_avg` by `query_id`, `plan_id` and compares against `baseline_avg` > 0, or `regression_pct` > 50. Mapped to keywords Query, Plan, Regression for dashboard routing.",
-  "value": "Alerting on Query, Plan, Regression through UC-7.1.14 reduces operational risk and delayed incident response by surfacing `current_avg` early.",
   "implementation": "Enable Query Store on SQL Server databases. Poll query performance metrics via DB Connect. Maintain baseline lookup of normal query durations. Alert when queries regress >50% from baseline. Enable automatic plan correction if available.",
   "visualization": "Table (regressed queries), Bar chart (regression % by query), Line chart (query duration trend).",
   "cimModels": [],

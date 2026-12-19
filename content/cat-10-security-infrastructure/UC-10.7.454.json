@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD Object Owner Updated' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_object_owner_updated` (UC-10.7.454), SOC dashboard panel \"Security Infra — Windows AD Object Owner Updated\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.454 positive (Windows, Object, Owner, Updated): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD Object Owner Updated'. Validate filter `normalized_risk_object IN (\"$user$\", \"$src_user$\") starthour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.454 negative (Owner Updated): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Windows AD Object Owner Updated'."
-  },
   "dataSources": "Windows Event Log Security 5136 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=5136\n  | stats min(_time) as _time values(eval(if(OperationType==\"%%14675\",AttributeValue,null))) as old_value values(eval(if(OperationType==\"%%14674\",AttributeValue,null))) as new_value values(OperationType) as OperationType values(dest) as dest\n    BY ObjectClass ObjectDN OpCorrelationID\n       src_user SubjectLogonId DSName\n  | rex field=old_value \"O:(?P<old_owner>.*?)G:\"\n  | rex field=new_value \"O:(?P<new_owner>.*?)G:\"\n  | where old_owner!=new_owner ``` optional SID resolution lookups\n  | lookup local=t identity_lookup_expanded objectSid as new_owner OUTPUT downLevelDomainName as new_owner_user\n  | lookup local=t admon_groups_def objectSid as new_owner OUTPUT cn as new_owner_group\n  | lookup local=t identity_lookup_expanded objectSid as old_owner OUTPUT downLevelDomainName as old_owner_user\n  | lookup local=t admon_groups_def objectSid as old_owner OUTPUT cn as old_owner_group ```\n  | lookup local=t builtin_groups_lookup builtin_group_string  as new_owner_group OUTPUT builtin_group_name as new_owner_group_builtin_group\n  | lookup local=t builtin_groups_lookup builtin_group_string  as old_owner OUTPUT builtin_group_name as old_owner_group_builtin_group\n  | eval user=coalesce(new_owner_user, new_owner_group, new_owner_group_builtin_group, new_owner), previousOwner=coalesce(old_owner_user, old_owner_group, old_owner_group_builtin_group, old_owner)\n  | stats values(previousOwner) as previousOwner values(user) as user values(SubjectLogonId) as SubjectLogonId\n    BY _time ObjectClass ObjectDN\n       src_user OpCorrelationID DSName\n  | `windows_ad_object_owner_updated_filter`",
-  "description": "Monitors UC-10.7.454 — Windows, Object, Owner, Updated — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$src_user$\") starthour`. Purpose-built for 'Windows AD Object Owner Updated' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 5136 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://lantern.splunk.com/Security/Product_Tips/Enterprise_Security/Enabling_an_audit_trail_from_Active_Directory",
       "url": "https://lantern.splunk.com/Security/Product_Tips/Enterprise_Security/Enabling_an_audit_trail_from_Active_Directory",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD Object Owner Updated",
+      "url": "https://research.splunk.com/endpoint/4af01f6b-d8d4-4f96-8635-758a01557130/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.454** — 'Windows AD Object Owner Updated' / Owner Updated may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Object, Owner, Updated. Bound by filter `normalized_risk_object IN (\"$user$\", \"$src_user$\") starthour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.454; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Owner Updated.\n\n4. **Macro or lookup drift** — ES update reclassifies Owner Updated rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

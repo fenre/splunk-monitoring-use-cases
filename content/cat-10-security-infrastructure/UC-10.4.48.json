@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Compliance Content Search Started' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_compliance_content_search_started` (UC-10.4.48), SOC dashboard panel \"Security Infra — O365 Compliance Content Search Started\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.48 positive (O365, Compliance, Content, Search, Started): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Compliance Content Search Started'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.48 negative (Search Started): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'O365 Compliance Content Search Started'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=SecurityComplianceCenter Operation=SearchCreated\n  | rename user_id as user\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY signature dest user\n       src vendor_account vendor_product\n       ExchangeLocations Query\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_compliance_content_search_started_filter`",
-  "description": "Detects Search Started activity in UC-10.4.48 ('O365 Compliance Content Search Started') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Security Infra operators treat UC-10.4.48 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://learn.microsoft.com/en-us/purview/ediscovery-search-for-activities-in-the-audit-log",
       "url": "https://learn.microsoft.com/en-us/purview/ediscovery-search-for-activities-in-the-audit-log",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Compliance Content Search Started",
+      "url": "https://research.splunk.com/cloud/f4cabbc7-c19a-4e41-8be5-98daeaccbb50/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.4.48** — 'O365 Compliance Content Search Started' / Search Started may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Compliance, Content, Search, Started. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.48; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Search Started.\n\n4. **Macro or lookup drift** — ES update reclassifies Search Started rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

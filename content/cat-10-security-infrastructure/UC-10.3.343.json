@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Suspicious PlistBuddy Usage' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_suspicious_plistbuddy_usage` (UC-10.3.343), SOC dashboard panel \"Security Infra — Suspicious PlistBuddy Usage\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.343 positive (Suspicious, PlistBuddy, Usage): ingest synthetic events into `index=endpoint` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name` satisfies detection threshold for 'Suspicious PlistBuddy Usage'. Validate macro `suspicious_plistbuddy_usage_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.343 negative (PlistBuddy Usage): ingest benign `endpoint` / `target_sourcetype` events where `Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Suspicious PlistBuddy Usage'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Processes\n      WHERE Processes.process_name=PlistBuddy (Processes.process=*LaunchAgents*\n        OR\n        Processes.process=*RunAtLoad*\n        OR\n        Processes.process=*true*)\n      BY Processes.dest Processes.user Processes.parent_process\n         Processes.process_name Processes.process Processes.process_id\n         Processes.parent_process_id\n    | `drop_dm_object_name(Processes)`\n    | `security_content_ctime(firstTime)`\n    | `security_content_ctime(lastTime)`\n    | `suspicious_plistbuddy_usage_filter`",
-  "description": "Identifies 'Suspicious PlistBuddy Usage' (UC-10.3.343) using datamodel `Endpoint.Processes` via macro `suspicious_plistbuddy_usage_filter` by aggregating `firstTime`, `lastTime` grouped by `Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name` over `the scheduled window` and alerting when configured threshold. Keywords: Suspicious, PlistBuddy, Usage. Focuses on PlistBuddy Usage behaviour so security infra teams can triage UC-10.3.343 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Suspicious PlistBuddy Usage",
+      "url": "https://research.splunk.com/endpoint/c3194009-e0eb-4f84-87a9-4070f8688f00/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.3.343** — Vendor macro `suspicious_plistbuddy_usage_filter` changes `firstTime`, `lastTime` on `Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name` for 'Suspicious PlistBuddy Usage' without a real endpoint incident. Uses macro `suspicious_plistbuddy_usage_filter`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Endpoint.Processes`** — Upgrade to the Endpoint datamodel TA renames ``Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name``; baseline ``firstTime`, `lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `endpoint`** — Red-team replays 'Suspicious PlistBuddy Usage' detections from exercise hosts in `datamodel=Endpoint.Processes` during scheduled pen-test window.\n\n4. **EDR bulk install on ``Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name``** — Mass ``firstTime`, `lastTime`` spike during agent rollout mimics 'Suspicious PlistBuddy Usage'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``Processes.dest`, `Processes.user`, `Processes.parent_process`, `Processes.process_name``, `search_name`, `valid_until`.",

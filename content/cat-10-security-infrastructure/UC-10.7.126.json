@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'AWS Multiple Users Failing To Authenticate From Ip' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_aws_multiple_users_failing_to_authenticate_from_` (UC-10.7.126), SOC dashboard panel \"Security Infra — AWS Multiple Users Failing To Authenticate From Ip\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.126 positive (AWS, Multiple, Users, Failing, Authenticate): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'AWS Multiple Users Failing To Authenticate From Ip'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.126 negative (From Ip): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'AWS Multiple Users Failing To Authenticate From Ip'."
-  },
   "dataSources": "AWS CloudTrail ConsoleLogin Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cloudtrail` eventName=ConsoleLogin action=failure\n  | bucket span=10m _time\n  | rename user_name as user\n  | stats  dc(user) AS unique_accounts values(user) as user values(user_agent) as user_agent\n    BY _time, src, signature,\n       dest, vendor_account, vendor_region,\n       vendor_product\n  | where unique_accounts>30\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `aws_multiple_users_failing_to_authenticate_from_ip_filter`",
-  "description": "Alerts on From Ip activity in UC-10.7.126 ('AWS Multiple Users Failing To Authenticate From Ip') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Security Infra operators treat UC-10.7.126 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ConsoleLogin ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: AWS Multiple Users Failing To Authenticate From Ip",
+      "url": "https://research.splunk.com/cloud/71e1fb89-dd5f-4691-8523-575420de4630/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.126** — 'AWS Multiple Users Failing To Authenticate From Ip' / From Ip may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: AWS, Multiple, Users, Failing, Authenticate. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.126; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for From Ip.\n\n4. **Macro or lookup drift** — ES update reclassifies From Ip rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

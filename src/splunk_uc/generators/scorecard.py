@@ -55,9 +55,7 @@ from splunk_uc.published_rollup_stamp import resolve_published_stamp
 # re-exports ``main`` so existing CI/Makefile callers (build.py subprocess
 # invocation, openapi.yaml reference) still work.
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# Per ADR-0009 + P1 step 5c, dist/catalog.json is the SSOT-authoritative
-# copy. Prefer dist/, fall back to project root for the one-release
-# transition window.
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 _CATALOG_DIST = REPO_ROOT / "dist" / "catalog.json"
 _CATALOG_LEGACY = REPO_ROOT / "catalog.json"
 CATALOG_PATH = _CATALOG_DIST if _CATALOG_DIST.exists() else _CATALOG_LEGACY
@@ -380,7 +378,7 @@ def render_markdown(
         "",
         "| Grade | Composite | Meaning |",
         "| ----- | --------- | ------- |",
-        "| **Gold** | ≥ 85 | Production-ready, well-cited, well-documented |",
+        "| **Gold** | ≥ 85 | Meets the depth rubric: well-cited, well-documented (not a review or test result) |",
         "| **Silver** | 70–84 | Solid content, minor gaps (e.g. KFP sparse) |",  # noqa: RUF001 EN-DASH preserved for byte-for-byte parity with the committed docs/scorecard.md.
         "| **Bronze** | 55–69 | Usable but needs attention (reviews overdue, light citations) |",  # noqa: RUF001 EN-DASH preserved for byte-for-byte parity with the committed docs/scorecard.md.
         "| **Needs work** | < 55 | Requires authoring effort before relying on it |",

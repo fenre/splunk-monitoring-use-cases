@@ -8,8 +8,6 @@
     "Compliance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Backup RPO and RTO Compliance' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_backup_rpo_and_rto_compliance` (UC-6.3.13), SOC dashboard panel \"Operations — Backup RPO and RTO Compliance\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
   "compliance": [
     {
       "regulation": "asd-e8",
@@ -96,14 +94,9 @@
       "obligationRef": "fca-ss1-21@2021#§3.1"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-6.3.13 positive (Backup, RPO, and, RTO, Compliance): ingest synthetic events into `index=backup` sourcetype='veeam:job' where `count` grouped by `system_name]` satisfies -7d for 'Backup RPO and RTO Compliance'. Validate lookup `backup_rpo_hours`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-6.3.13 negative (RTO Compliance): ingest benign `backup` / `veeam:job` events where `system_name]` stays below -7d, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Backup RPO and RTO Compliance'."
-  },
   "dataSources": "Last successful backup time, last restore test duration Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Backup TA + CMDB lookup — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| inputlookup cmdb_systems.csv WHERE backup_tier=*\n| join system_name max=0\n    [search index=backup sourcetype=\"veeam:job\" status=\"Success\" earliest=-7d\n     | stats latest(_time) as last_ok by system_name]\n| eval hours_since_ok=round((now()-last_ok)/3600,1)\n| lookup backup_rpo_hours tier OUTPUT rpo_hours\n| where hours_since_ok > rpo_hours\n| table system_name tier hours_since_ok rpo_hours",
-  "description": "Surfaces 'Backup RPO and RTO Compliance' patterns (UC-6.3.13) sourced from `index=backup` sourcetype `veeam:job`. Threshold bundle: -7d; aggregation grain: `system_name]`; metrics: `count`. Enrichment path: lookup `backup_rpo_hours`.",
   "implementation": "Maintain lookup of RPO hours per tier. Join to last successful backup. Alert when hours_since_ok exceeds RPO. Add parallel search for restore drill duration vs RTO.",
   "visualization": "Table (systems breaching RPO), Gauge (% RPO compliant), Line chart (hours since backup by tier).",
   "cimModels": [],
@@ -130,7 +123,7 @@
     }
   ],
   "knownFalsePositives": "1. **Maintenance window on `backup` (UC-6.3.13)** — Planned work for 'Backup RPO and RTO Compliance' shifts `count` over `span=1h` while `system_name]` remains in-scope. Applies lookup `backup_rpo_hours`. Cross-check CMDB CHG.\n\n2. **Batch `count` on `veeam:job`** — Scheduled automation elevates `hours_since_ok` without crossing configured threshold for UC-6.3.13. Compare `_time` minute against the job schedule.\n\n3. **Synthetic probe on `system_name]`** — Health checks in `backup` populate the same fields the SPL groups on. Exclude monitoring-tagged assets before paging.\n\n4. **Onboarding burst for `veeam:job`** — First 48h baseline for UC-6.3.13 on `system_name]` is unstable; join `backup_rpo_hours` prior to threshold.\n\n**Suppression mechanism:** `ops_exception_register.csv` keyed on `system_name]`, `exception_reason`, `valid_until`.",
-  "status": "verified",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"

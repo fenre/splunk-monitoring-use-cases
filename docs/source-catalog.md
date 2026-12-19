@@ -464,7 +464,6 @@ published obligation texts.
 | `compliance/story/{regulationId}.json` | `python3 -m splunk_uc generate-story-payload` | ✅ USED | Unified buyer/auditor/implementer narrative; 70 payloads shipped |
 | `compliance/story/index.json` | `python3 -m splunk_uc generate-story-payload` | ✅ USED | Story-landing rollup |
 | `compliance/ucs/index.json` | `python3 -m splunk_uc generate-api-surface` | ✅ USED | Compact list of compliance-tagged UCs |
-| `compliance/ucs/{ucId}.json` | `python3 -m splunk_uc generate-api-surface` | ✅ USED | Full UC sidecar (canonical form) &mdash; **7,364** per-UC JSON exports under `api/v1/` |
 | `oscal/` catalogues + components | `python3 -m splunk_uc generate-api-surface` | ✅ USED | OSCAL-flavoured exports for GRC tooling ingestion |
 
 ### Audience surfaces (HTML pages served next to `index.html`)

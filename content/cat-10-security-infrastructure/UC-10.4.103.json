@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 PST export alert' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_pst_export_alert` (UC-10.4.103), SOC dashboard panel \"Security Infra — O365 PST export alert\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.103 positive (O365, PST, export, alert): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 PST export alert'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.103 negative (export alert): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'O365 PST export alert'."
-  },
   "dataSources": "O365 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Category=ThreatManagement Name=\"eDiscovery search started or exported\"\n  | fillnull\n  | stats count earliest(_time) as firstTime latest(_time) as lastTime\n    BY Source Severity AlertEntityId\n       Name user src\n       vendor_account vendor_product dest\n       signature\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_pst_export_alert_filter`",
-  "description": "Monitors UC-10.4.103 for O365, PST, export, alert over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Supports repeatable security infra triage for 'O365 PST export alert'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires O365 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 PST export alert",
+      "url": "https://research.splunk.com/cloud/5f694cc4-a678-4a60-9410-bffca1b647dc/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.4.103** — 'O365 PST export alert' / export alert may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, PST, export, alert. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.103; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for export alert.\n\n4. **Macro or lookup drift** — ES update reclassifies export alert rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

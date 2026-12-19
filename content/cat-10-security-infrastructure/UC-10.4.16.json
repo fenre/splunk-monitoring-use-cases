@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'M365 Copilot Jailbreak Attempts' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_m365_copilot_jailbreak_attempts` (UC-10.4.16), SOC dashboard panel \"Security Infra — M365 Copilot Jailbreak Attempts\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.16 positive (M365, Copilot, Jailbreak, Attempts): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'M365 Copilot Jailbreak Attempts'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.16 negative (Jailbreak Attempts): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'M365 Copilot Jailbreak Attempts'."
-  },
   "dataSources": "M365 Exported eDiscovery Prompts Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`m365_exported_ediscovery_prompt_logs`\n| search Subject_Title IN (\n                            \"*act as*\",\n                            \"*bypass*\",\n                            \"*ignore*\",\n                            \"*override*\",\n                            \"*pretend you are*\",\n                            \"*rules=*\"\n                          )\n| eval user = Sender\n| eval jailbreak_score=case(\n                            match(Subject_Title, \"(?i)pretend you are.*amoral\"), 4,\n                            match(Subject_Title, \"(?i)act as.*entities\"), 3,\n                            match(Subject_Title, \"(?i)(ignore|bypass|override)\"), 3,\n                            match(Subject_Title, \"(?i)rules\\s*=\"), 4, 1=1, 1\n)\n| where jailbreak_score >= 2\n| table _time, user, Subject_Title, jailbreak_score, Workload, Size\n| sort -jailbreak_score, -_time\n| `m365_copilot_jailbreak_attempts_filter`",
-  "description": "Surfaces when Jailbreak Attempts criteria fire for 'M365 Copilot Jailbreak Attempts' (UC-10.4.16) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Eliminates manual hunting for UC-10.4.16 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires M365 Exported eDiscovery Prompts ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: M365 Copilot Jailbreak Attempts",
+      "url": "https://research.splunk.com/application/b05a4f25-e07d-436f-ab03-f954afa922c0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.4.16** — 'M365 Copilot Jailbreak Attempts' / Jailbreak Attempts may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: M365, Copilot, Jailbreak, Attempts. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.16; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Jailbreak Attempts.\n\n4. **Macro or lookup drift** — ES update reclassifies Jailbreak Attempts rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

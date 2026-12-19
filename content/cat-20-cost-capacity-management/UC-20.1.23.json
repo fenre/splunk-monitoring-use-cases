@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Reserved Instance Purchase Amortization vs On-Demand Leakage' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_reserved_instance_purchase_amortization_vs_on_de` (UC-20.1.23), SOC dashboard panel \"Operations — Reserved Instance Purchase Amortization vs On-Demand Leakage\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.1.23 positive (Reserved, Instance, Purchase, Amortization, Demand): ingest synthetic events into `index=cloud_billing` sourcetype='aws:billing:cur' where `ri_spend`, `od_leak` grouped by `lineItem_UsageAccountId`, `family` satisfies `od_leak` > 100, or `leak_ratio` > 15 for 'Reserved Instance Purchase Amortization vs On-Demand Leakage'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.1.23 negative (Demand Leakage): ingest benign `cloud_billing` / `aws:billing:cur` events where `lineItem_UsageAccountId`, `family` stays below `od_leak` > 100, or `leak_ratio` > 15, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'Reserved Instance Purchase Amortization vs On-Demand Leakage'."
-  },
   "dataSources": "`index=cloud_billing` `sourcetype=\"aws:billing:cur\"` Collected via Splunk Add-on for Amazon Web Services (Splunkbase 1876) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk Add-on for AWS` (CUR) — Splunk Add-on for Amazon Web Services (Splunkbase 1876)",
   "spl": "index=cloud_billing sourcetype=\"aws:billing:cur\" earliest=-30d\n| eval cost=tonumber(lineItem_UnblendedCost)\n| eval ri_fee=if(lineItem_LineItemType IN (\"DiscountedUsage\",\"RIFee\"), cost, 0)\n| eval od_compute=if(match(lineItem_UsageType,\"BoxUsage\") AND isnull(reservation_ReservationARN), cost, 0)\n| eval family=replace(lineItem_UsageType,\"BoxUsage:\",\"\")\n| stats sum(ri_fee) as ri_spend sum(od_compute) as od_leak by lineItem_UsageAccountId, family\n| eval leak_ratio=round(od_leak/nullif(ri_spend+od_leak,0)*100,1)\n| where od_leak>100 AND leak_ratio>15\n| sort -od_leak",
-  "description": "Alerts on UC-20.1.23 — Reserved, Instance, Purchase, Amortization, Demand — using `index=cloud_billing` sourcetype `aws:billing:cur`, grouped by `lineItem_UsageAccountId`, `family`. Outputs `ri_spend`, `od_leak` each `the scheduled window`; alert when `od_leak` > 100, or `leak_ratio` > 15. Primary focus: Demand Leakage. Purpose-built for 'Reserved Instance Purchase Amortization vs On-Demand Leakage' in Operations workflows.",
   "implementation": "(1) Confirm CUR includes amortized cost columns for your payer account. (2) Map `lineItem_UsageType` to instance family for EC2. (3) Review accounts with high `leak_ratio` against AWS Cost Explorer coverage reports.",
   "visualization": "Table (accounts and families with leakage), Bar chart (on-demand leak $), Heatmap (account × family).",
   "cimModels": [],

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Unauthorized VLAN Traffic Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_unauthorized_vlan_traffic_detection` (UC-5.7.9), SOC dashboard panel \"Operations — Unauthorized VLAN Traffic Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.7.9 positive (Unauthorized, VLAN, Traffic, Detection): ingest synthetic events into `index=network` sourcetype='netflow' where `bytes`, `unique_hosts` grouped by `src_vlan`, `input_interface` satisfies detection threshold for 'Unauthorized VLAN Traffic Detection'. Validate lookup `vlan_authorization_lookup`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.7.9 negative (Traffic Detection): ingest benign `network` / `netflow` events where `src_vlan`, `input_interface` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 3 confirms zero alert rows for 'Unauthorized VLAN Traffic Detection'."
-  },
   "dataSources": "`stream:netflow` / `stream:ipfix` or `splunk_stream` with `src_vlan` and interface; optional `cisco:ios` for auth context",
   "app": "Splunk Stream, NetFlow integrator",
   "spl": "index=network sourcetype=\"netflow\"\n| lookup vlan_authorization_lookup src_vlan OUTPUT authorized\n| where authorized!=\"yes\" OR isnull(authorized)\n| stats sum(bytes) as bytes, dc(src) as unique_hosts by src_vlan, input_interface\n| sort -bytes",
-  "description": "Detects when Traffic Detection criteria fire for 'Unauthorized VLAN Traffic Detection' (UC-5.7.9) in `index=network` sourcetype `netflow`. Pipeline aggregates `bytes`, `unique_hosts` by `src_vlan`, `input_interface` over `the scheduled window`. Alert logic enforces configured threshold. SPL signature: lookup `vlan_authorization_lookup`. Eliminates manual hunting for UC-5.7.9 conditions.",
   "implementation": "Map flow data to VLANs via input interface. Maintain a lookup of authorized VLANs per port. Alert on traffic from unauthorized VLANs. Correlate with 802.1X status.",
   "visualization": "Table (VLAN, interface, hosts, volume), Alert panel, Status grid.",
   "cimModels": [

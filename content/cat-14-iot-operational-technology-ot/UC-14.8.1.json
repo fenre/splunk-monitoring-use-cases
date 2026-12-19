@@ -8,16 +8,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Device Fleet Online Rate Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_device_fleet_online_rate_trending` (UC-14.8.1), SOC dashboard panel \"Operations — Device Fleet Online Rate Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.8.1 positive (Device, Fleet, Online, Rate, Trending): ingest synthetic events into `index=ot` sourcetype='target_sourcetype' where `fleet_online_rate`, `med30` grouped by `device_id`, `_time` satisfies detection threshold for 'Device Fleet Online Rate Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.8.1 negative (Rate Trending): ingest benign `ot` / `target_sourcetype` events where `device_id`, `_time` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Device Fleet Online Rate Trending'."
-  },
   "dataSources": "`index=ot` metrics: `sourcetype=edge_hub:metrics` with `metric_name` such as `device.online`, `device.heartbeat`, or `gateway.device_active`; dimensions `device_id`, `site_id` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for Edge Hub, optional Splunk OTel for OT gateways — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| mstats avg(_value) WHERE index=ot metric_name IN (\"device.online\",\"device.heartbeat_ok\") span=1d BY device_id\n| eval online_flag=if('avg(_value)'>0.5,1,0)\n| stats avg(online_flag) as fleet_online_rate by _time\n| eval online_pct=round(100*fleet_online_rate,1)\n| trendline sma7(online_pct) as online_trend\n| eventstats median(online_pct) as med30\n| eval vs_baseline=round(online_pct - med30,2)",
-  "description": "Alerts on 'Device Fleet Online Rate Trending' patterns (UC-14.8.1) sourced from `index=ot` sourcetype `configured sourcetype`. Threshold bundle: configured threshold; aggregation grain: `device_id`, `_time`; metrics: `fleet_online_rate`, `med30`. Watch terms: Device, Fleet, Online, Rate, Trending.",
   "implementation": "Normalize `device.online` to 0/1 (or heartbeat) in the metrics pipeline. Multiply `fleet_online_rate` by a fleet `inputlookup` total if `mstats` only returns devices that reported—otherwise the average is the share of devices reporting at least one healthy sample per day. Align `metric_name` with Edge Hub transforms. If metrics are not available, use daily `dc(device_id)` from `edge_hub:*` heartbeats divided by the inventory lookup. Alert when `online_pct` drops more than 5 points below the 30-day median for three consecutive days.",
   "visualization": "Line chart (online % and trendline), Area chart (online versus offline device-days), Single value (current fleet availability).",
   "cimModels": [],

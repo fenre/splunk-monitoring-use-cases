@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Malicious Powershell Executed As A Service' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_malicious_powershell_executed_as_a_service` (UC-10.7.396), SOC dashboard panel \"Security Infra — Malicious Powershell Executed As A Service\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.396 positive (Malicious, Powershell, Executed, Service): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Malicious Powershell Executed As A Service'. Validate filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.396 negative (A Service): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'Malicious Powershell Executed As A Service'."
-  },
   "dataSources": "Windows Event Log System 7045 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_system`\nEventCode=7045\n| eval l_ImagePath=lower(ImagePath)\n| regex l_ImagePath=\"powershell[.\\s]|powershell_ise[.\\s]|pwsh[.\\s]|psexec[.\\s]\"\n| regex l_ImagePath=\"-nop[rofile\\s]+|-w[indowstyle]*\\s+hid[den]*|-noe[xit\\s]+|-enc[odedcommand\\s]+\"\n| stats count min(_time) as firstTime max(_time) as lastTime\n    by EventCode ImagePath ServiceName StartType\n       ServiceType AccountName UserID dest\n| rename UserID as user\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `malicious_powershell_executed_as_a_service_filter`",
-  "description": "Monitors UC-10.7.396 — Malicious, Powershell, Executed, Service — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Purpose-built for 'Malicious Powershell Executed As A Service' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log System 7045 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Malicious Powershell Executed As A Service",
+      "url": "https://research.splunk.com/endpoint/8e204dfd-cae0-4ea8-a61d-e972a1ff2ff8/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.396** — 'Malicious Powershell Executed As A Service' / A Service may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Malicious, Powershell, Executed, Service. Bound by filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.396; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for A Service.\n\n4. **Macro or lookup drift** — ES update reclassifies A Service rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

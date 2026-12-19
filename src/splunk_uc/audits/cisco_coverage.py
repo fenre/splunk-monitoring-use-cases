@@ -15,9 +15,6 @@ Waivers live in ``data/cisco-coverage-baseline.json`` under ``waivers``
 and are kept by ``--write-baseline``, as are ``emptyProductNotes``.
 ``pendingGaps`` and ``emptyProducts`` are rewritten from the current state.
 
-Subcategory outcomes are enforced by ``audit-non-technical-sync``, which
-requires every subcategory to have an entry in ``non-technical-view.js``.
-
 Usage::
 
     python -m splunk_uc audit-cisco-coverage --check

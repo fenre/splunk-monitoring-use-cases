@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Password Reset Volume Trending' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_password_reset_volume_trending` (UC-9.7.6), SOC dashboard panel \"IAM — Password Reset Volume Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.7.6 positive (Password, Reset, Volume, Trending): ingest synthetic events into `index=wineventlog` sourcetype='WinEventLog:Security' EventCode=4724 where `count` grouped by `_time` satisfies -90d for 'Password Reset Volume Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.7.6 negative (Volume Trending): ingest benign `wineventlog` / `WinEventLog:Security` events where `_time` stays below -90d, or exclude the test entity via `iam_exception_register.csv`. Variant 12 confirms zero alert rows for 'Password Reset Volume Trending'."
-  },
   "dataSources": "AD Security log `EventCode` 4724 (password reset attempt); `index=okta` `sourcetype=Okta:system` password reset events; ITSM `category=password` incidents Collected via Splunk Add-on for Microsoft Windows (Splunkbase 742) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Add-on for Microsoft Windows (`Splunk_TA_windows`), Okta Add-on for Splunk, Splunk Add-on for ServiceNow or your ITSM (optional) — Splunk Add-on for Microsoft Windows (Splunkbase 742)",
   "spl": "(index=wineventlog sourcetype=\"WinEventLog:Security\" EventCode=4724 earliest=-90d@d)\n OR (index=okta sourcetype=Okta:system EVENT_TYPE=user.account.reset_password earliest=-90d@d)\n| bin _time span=1d\n| stats count as reset_volume by _time\n| sort _time\n| trendline sma7(reset_volume) as reset_sma7\n| predict reset_volume as reset_forecast algorithm=LLP future_timespan=7",
-  "description": "Detects UC-9.7.6 — Password, Reset, Volume, Trending — using `index=wineventlog` sourcetype `WinEventLog:Security`, grouped by `_time`. Outputs `count` each `1d`; alert when -90d. Primary focus: Volume Trending. Purpose-built for 'Password Reset Volume Trending' in IAM workflows.",
   "implementation": "Normalize multiple sources into one panel or use `eval source_system` before `stats`. Exclude routine bulk resets from known automation via a lookup of service accounts or change windows. When the SMA breaches a static or adaptive threshold, open a phishing hunt and check MFA and impossible-travel dashboards. Add helpdesk ticket volume from ITSM if self-service is low but calls spike.",
   "visualization": "Column or line chart of daily reset_volume with SMA; optional forecast ribbon.",
   "cimModels": [],

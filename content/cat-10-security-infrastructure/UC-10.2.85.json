@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Rubeus Command Line Parameters' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_rubeus_command_line_parameters` (UC-10.2.85), SOC dashboard panel \"Security Infra — Rubeus Command Line Parameters\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.85 positive (Rubeus, Command, Line, Parameters): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Rubeus Command Line Parameters'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.85 negative (Line Parameters): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'Rubeus Command Line Parameters'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime from datamodel=Endpoint.Processes where (Processes.process = \"*ptt /ticket*\" OR Processes.process = \"* monitor /interval*\" OR Processes.process =\"* asktgt* /user:*\" OR Processes.process =\"* asktgs* /service:*\" OR Processes.process =\"* golden* /user:*\" OR Processes.process =\"* silver* /service:*\" OR Processes.process =\"* kerberoast*\" OR Processes.process =\"* asreproast*\" OR Processes.process = \"* renew* /ticket:*\" OR Processes.process = \"* brute* /password:*\" OR Processes.process = \"* brute* /passwords:*\" OR Processes.process =\"* harvest*\") by Processes.action Processes.dest Processes.original_file_name Processes.parent_process Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id Processes.parent_process_name Processes.parent_process_path Processes.process Processes.process_exec Processes.process_guid Processes.process_hash Processes.process_id Processes.process_integrity_level Processes.process_name Processes.process_path Processes.user Processes.user_id Processes.vendor_product | `drop_dm_object_name(Processes)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `rubeus_command_line_parameters_filter`",
-  "description": "Alerts on UC-10.2.85 — Rubeus, Command, Line, Parameters — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Rubeus Command Line Parameters' in Security Infra workflows.",
   "implementation": "The detection is based on data that originates from Endpoint Detection and Response (EDR) agents. These agents are designed to provide security-related telemetry from the endpoints where the agent is installed. To implement this search, you must ingest logs that contain the process GUID, process name, and parent process. Additionally, you must ingest complete command-line executions. These logs mu…",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://en.hackndo.com/kerberos-silver-golden-tickets",
       "url": "https://en.hackndo.com/kerberos-silver-golden-tickets/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Rubeus Command Line Parameters",
+      "url": "https://research.splunk.com/endpoint/cca37478-8377-11ec-b59a-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.2.85** — 'Rubeus Command Line Parameters' / Line Parameters may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Rubeus, Command, Line, Parameters. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.85; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Line Parameters.\n\n4. **Macro or lookup drift** — ES update reclassifies Line Parameters rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

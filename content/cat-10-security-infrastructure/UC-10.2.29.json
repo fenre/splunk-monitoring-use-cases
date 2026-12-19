@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'GCP Unusual Number of Failed Authentications From Ip' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_gcp_unusual_number_of_failed_authentications_fro` (UC-10.2.29), SOC dashboard panel \"Security Infra — GCP Unusual Number of Failed Authentications From Ip\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.29 positive (GCP, Unusual, Number, Failed, Authentications): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'GCP Unusual Number of Failed Authentications From Ip'. Validate filter `normalized_risk_object IN (\"$tried_accounts$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.29 negative (From Ip): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'GCP Unusual Number of Failed Authentications From Ip'."
-  },
   "dataSources": "Google Workspace Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`gws_reports_login` event.type = login event.name = login_failure\n  | bucket span=5m _time\n  | stats  dc(user_name) AS unique_accounts values(user_name) as tried_accounts values(authentication_method) AS authentication_method\n    BY _time, src\n  | eventstats  avg(unique_accounts) as ip_avg , stdev(unique_accounts) as ip_std\n    BY _time\n  | eval  upperBound=(ip_avg+ip_std*3)\n  | eval  isOutlier=if(unique_accounts > 10 and unique_accounts >= upperBound, 1, 0)\n  | where isOutlier =1\n  | `gcp_unusual_number_of_failed_authentications_from_ip_filter`",
-  "description": "Detects UC-10.2.29 — GCP, Unusual, Number, Failed, Authentications — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$tried_accounts$\") starthoursago`. Purpose-built for 'GCP Unusual Number of Failed Authentications From Ip' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Google Workspace ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://www.blackhillsinfosec.com/wp-content/uploads/2020/05/Breaching-the-Cloud-Perimeter-Slides.pdf",
       "url": "https://www.blackhillsinfosec.com/wp-content/uploads/2020/05/Breaching-the-Cloud-Perimeter-Slides.pdf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: GCP Unusual Number of Failed Authentications From Ip",
+      "url": "https://research.splunk.com/cloud/bd8097ed-958a-4873-87d9-44f2b4d85705/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.2.29** — 'GCP Unusual Number of Failed Authentications From Ip' / From Ip may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: GCP, Unusual, Number, Failed, Authentications. Bound by filter `normalized_risk_object IN (\"$tried_accounts$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.29; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for From Ip.\n\n4. **Macro or lookup drift** — ES update reclassifies From Ip rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

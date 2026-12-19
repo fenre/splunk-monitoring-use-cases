@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Domain Group Discovery With Wmic' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_domain_group_discovery_with_wmic` (UC-10.3.111), SOC dashboard panel \"Security Infra — Domain Group Discovery With Wmic\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.111 positive (Domain, Group, Discovery, With, Wmic): ingest synthetic events into `index=endpoint` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process` satisfies detection threshold for 'Domain Group Discovery With Wmic'. Validate macro `domain_group_discovery_with_wmic_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.111 negative (With Wmic): ingest benign `endpoint` / `target_sourcetype` events where `Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'Domain Group Discovery With Wmic'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime from datamodel=Endpoint.Processes where `process_wmic` (Processes.process=*/NAMESPACE:\\\\\\\\root\\\\directory\\\\ldap* AND Processes.process=*ds_group* AND Processes.process=\"*GET ds_samaccountname*\") by Processes.action Processes.dest Processes.original_file_name Processes.parent_process Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id Processes.parent_process_name Processes.parent_process_path Processes.process Processes.process_exec Processes.process_guid Processes.process_hash Processes.process_id Processes.process_integrity_level Processes.process_name Processes.process_path Processes.user Processes.user_id Processes.vendor_product | `drop_dm_object_name(Processes)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `domain_group_discovery_with_wmic_filter`",
-  "description": "Monitors UC-10.3.111 — Domain, Group, Discovery, With, Wmic — using datamodel `Endpoint.Processes`, grouped by `Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `domain_group_discovery_with_wmic_filter`. Purpose-built for 'Domain Group Discovery With Wmic' in Security Infra workflows.",
-  "value": "Alerting on Domain, Group, Discovery, With, Wmic through UC-10.3.111 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "The detection is based on data that originates from Endpoint Detection and Response (EDR) agents. These agents are designed to provide security-related telemetry from the endpoints where the agent is installed. To implement this search, you must ingest logs that contain the process GUID, process name, and parent process. Additionally, you must ingest complete command-line executions. These logs mu…",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -46,6 +38,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Domain Group Discovery With Wmic",
+      "url": "https://research.splunk.com/endpoint/a87736a6-95cd-4728-8689-3c64d5026b3e/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.3.111** — Vendor macro `domain_group_discovery_with_wmic_filter` changes `firstTime`, `lastTime` on `Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process` for 'Domain Group Discovery With Wmic' without a real endpoint incident. Uses macro `domain_group_discovery_with_wmic_filter`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Endpoint.Processes`** — Upgrade to the Endpoint datamodel TA renames ``Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process``; baseline ``firstTime`, `lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `endpoint`** — Red-team replays 'Domain Group Discovery With Wmic' detections from exercise hosts in `datamodel=Endpoint.Processes` during scheduled pen-test window.\n\n4. **EDR bulk install on ``Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process``** — Mass ``firstTime`, `lastTime`` spike during agent rollout mimics 'Domain Group Discovery With Wmic'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``Processes.action`, `Processes.dest`, `Processes.original_file_name`, `Processes.parent_process``, `search_name`, `valid_until`.",

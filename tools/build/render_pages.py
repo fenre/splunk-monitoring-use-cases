@@ -2,7 +2,6 @@
 
 Owns these subtrees of ``dist/``:
 
-* ``/index.html``                     — slim landing page
 * ``/uc/UC-X.Y.Z/index.html``         — per-UC HTML detail
 * ``/uc/UC-X.Y.Z/index.json``         — JSON twin for machines
 * ``/category/<slug>/index.html``     — per-category landing
@@ -13,7 +12,7 @@ The ``ssg-regulation-equipment`` todo extends this module to emit
 
 Every HTML page is fully static (works with JS off), carries JSON-LD
 (``TechArticle`` + ``HowTo`` + ``BreadcrumbList`` for UCs;
-``CollectionPage`` for categories; ``WebSite`` for the landing) plus a
+``CollectionPage`` for categories) plus a
 ``<link rel="alternate" type="application/json">`` to the JSON twin
 and semantic landmarks. See docs/url-scheme.md for the URL contract.
 
@@ -30,9 +29,7 @@ Static pages are pure data — no inline ``<script>`` other than JSON-LD
 serialised through ``_helpers.jsonld_script`` which escapes ``</`` to
 neutralise tag-injection attempts. CSS comes from the trusted
 ``templates/_css.py`` constant, written once as ``assets/page.<hash>.css``
-and linked from every page. Asset references are root-absolute so
-the SPA at ``/browse/`` and the SSG pages share a single byte-pinned
-asset bundle.
+and linked from every page.
 """
 
 from __future__ import annotations
@@ -45,12 +42,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from splunk_uc.generators.equipment_tags import with_resolved_tags
+
 from .parse_content import Catalog
 from .templates import (
     _css,
     _helpers,
     category as t_category,
-    landing as t_landing,
     regulation as t_regulation,
     uc as t_uc,
 )
@@ -110,7 +108,8 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
                     continue
                 uc_jobs.append((uc, cat, sub, slug))
 
-    _emit_ucs(uc_jobs, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
+    sidecars = {p.stem[3:]: p for p in (catalog.project_root / "content").glob("cat-*/UC-*.json")}
+    _emit_ucs(uc_jobs, sidecars=sidecars, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
 
     _emit_regulations(
         catalog,
@@ -120,9 +119,6 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
         ctx=ctx,
         reproducible=reproducible,
     )
-    # The SSG landing page is NOT emitted at /index.html — the legacy
-    # Cisco Meraki-styled SPA owns the root URL. The SPA is mirrored
-    # from the repo's index.html by _stage_public in build.py.
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +139,7 @@ def _emit_uc_range(bounds: tuple[int, int]) -> int:
             cat=cat,
             sub=sub,
             cat_slug=slug,
+            sidecars=st["sidecars"],
             out_dir=st["out_dir"],
             ctx=st["ctx"],
             reproducible=st["reproducible"],
@@ -153,6 +150,7 @@ def _emit_uc_range(bounds: tuple[int, int]) -> int:
 def _emit_ucs(
     jobs: list[tuple[CatalogUC, CatalogCategory, CatalogSubcategory, str]],
     *,
+    sidecars: dict[str, Path],
     out_dir: Path,
     ctx: _helpers.RenderContext,
     reproducible: bool,
@@ -166,9 +164,20 @@ def _emit_ucs(
     workers = min(os.cpu_count() or 1, 8)
     if workers < 2 or len(jobs) < _PARALLEL_MIN_JOBS or "fork" not in multiprocessing.get_all_start_methods():
         for uc, cat, sub, slug in jobs:
-            _emit_uc(uc, cat=cat, sub=sub, cat_slug=slug, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
+            _emit_uc(
+                uc,
+                cat=cat,
+                sub=sub,
+                cat_slug=slug,
+                sidecars=sidecars,
+                out_dir=out_dir,
+                ctx=ctx,
+                reproducible=reproducible,
+            )
         return
-    _PARALLEL_STATE.update(jobs=jobs, out_dir=out_dir, ctx=ctx, reproducible=reproducible)
+    _PARALLEL_STATE.update(
+        jobs=jobs, sidecars=sidecars, out_dir=out_dir, ctx=ctx, reproducible=reproducible
+    )
     chunk = max(1, len(jobs) // (workers * 8))
     ranges = [(i, min(i + chunk, len(jobs))) for i in range(0, len(jobs), chunk)]
     try:
@@ -185,6 +194,7 @@ def _emit_uc(
     cat: CatalogCategory,
     sub: CatalogSubcategory,
     cat_slug: str,
+    sidecars: dict[str, Path],
     out_dir: Path,
     ctx: _helpers.RenderContext,
     reproducible: bool,
@@ -192,13 +202,19 @@ def _emit_uc(
     uc_id = str(uc.get("i", ""))
     if not uc_id:
         return
+    sidecar_path = sidecars.get(uc_id)
+    sidecar = (
+        with_resolved_tags(json.loads(sidecar_path.read_text(encoding="utf-8")))
+        if sidecar_path is not None
+        else None
+    )
     uc_dir = out_dir / "uc" / f"UC-{uc_id}"
     uc_dir.mkdir(parents=True, exist_ok=True)
 
     html = t_uc.render_html(uc, cat, sub, cat_slug, ctx=ctx)
     (uc_dir / "index.html").write_text(html, encoding="utf-8")
 
-    twin = t_uc.render_index_json(uc, cat, sub, cat_slug, ctx=ctx)
+    twin = t_uc.render_index_json(uc, cat, sub, cat_slug, ctx=ctx, sidecar=sidecar)
     _write_json(uc_dir / "index.json", twin, reproducible=reproducible)
 
     md_twin = t_uc.render_markdown_twin(uc, cat, sub, cat_slug, ctx=ctx)
@@ -222,23 +238,6 @@ def _emit_category(
 
     twin = t_category.render_index_json(cat, cat_slug=slug, cat_meta=cat_meta, ctx=ctx)
     _write_json(cat_dir / "index.json", twin, reproducible=reproducible)
-
-
-def _emit_landing(
-    catalog: Catalog,
-    *,
-    cat_slug_for: dict[int, str],
-    regulation_summaries: list[dict[str, Any]] | None,
-    out_dir: Path,
-    ctx: _helpers.RenderContext,
-) -> None:
-    html = t_landing.render_html(
-        catalog,
-        cat_slug_for=cat_slug_for,
-        regulation_summaries=regulation_summaries,
-        ctx=ctx,
-    )
-    (out_dir / "index.html").write_text(html, encoding="utf-8")
 
 
 def _emit_regulations(
@@ -379,7 +378,7 @@ def _build_context(catalog: Catalog, *, reproducible: bool) -> _helpers.RenderCo
         site_name="Splunk Monitoring Use Cases",
         site_short="Splunk UCs",
         site_tagline=(
-            "A vendor-curated catalog of Splunk monitoring use cases."
+            "A catalog of Splunk monitoring use cases."
         ),
         asset_styles=asset_styles,
         asset_app_js=asset_app_js,

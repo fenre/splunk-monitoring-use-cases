@@ -7,7 +7,7 @@ if (typeof DATA === 'undefined') window.DATA = [];
 
 var SITE = Object.assign({
   heroBadge: "> Splunk Solutions Engineering", heroTitle: "Use Case Repository", heroTitleSpan: "for Splunk",
-  heroIntro: "A curated path through {useCases} use cases across {categories} infrastructure domains.",
+  heroIntro: "{useCases} use cases across {categories} infrastructure domains. Each is a starting point to test in your own environment; {tested} have sample data to test against.",
   statUseCases: "Use Cases", statCategories: "Categories", statSubcategories: "Subcategories", statQuickWins: "Quick Wins",
   roadmapTitle: "Implementation Roadmap", roadmapSub: "A phased approach to building comprehensive infrastructure monitoring",
   phase1Title: "Phase 1", phase1Heading: "Foundation", phase1Desc: "Deploy forwarders and start collecting data for immediate visibility.",
@@ -190,7 +190,7 @@ function __bootstrapCatalogState() {
     (cat.s || []).forEach(function(sc) {
       (sc.u || []).forEach(function(uc) {
         var entry = { cat: cat, sc: sc, uc: uc, flatIdx: allUCs.length };
-        var blob = [uc.n, uc.i, uc.v, uc.q, uc.t, uc.d, cat.n, sc.n].join(' ');
+        var blob = [uc.n, uc.i, uc.v, uc.ge, uc.q, uc.t, uc.d, cat.n, sc.n].join(' ');
         if (Array.isArray(uc.a)) blob += ' ' + uc.a.join(' ');
         if (Array.isArray(uc.mtype)) blob += ' ' + uc.mtype.join(' ');
         if (Array.isArray(uc.regs)) blob += ' ' + uc.regs.join(' ');
@@ -291,7 +291,6 @@ var inventorySelections = [];
 var _invTempSelections = new Set();
 var INVENTORY_STORAGE_KEY = 'uc-inventory';
 var advFiltersOpen = false;
-var nonTechnicalView = false;
 var ovGroupFilter = 'all';
 var ovHeroGroupFilter = null;
 var expandedSidebarGroups = new Set();

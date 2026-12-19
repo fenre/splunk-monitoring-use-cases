@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Juniper SRX Screen Counter Monitoring (Juniper SRX)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_juniper_srx_screen_counter_monitoring_juniper_sr` (UC-5.2.42), SOC dashboard panel \"Operations — Juniper SRX Screen Counter Monitoring (Juniper SRX)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.2.42 positive (Juniper, SRX, Screen, Counter, Monitoring): ingest synthetic events into `index=network` sourcetype='juniper:junos:firewall:structured' where `med` grouped by `_time`, `host`, `screen_type`, `src` satisfies detection threshold for 'Juniper SRX Screen Counter Monitoring (Juniper SRX)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.2.42 negative ((Juniper SRX)): ingest benign `network` / `juniper:junos:firewall:structured` events where `_time`, `host`, `screen_type`, `src` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 10 confirms zero alert rows for 'Juniper SRX Screen Counter Monitoring (Juniper SRX)'."
-  },
   "dataSources": "`sourcetype=juniper:junos:firewall:structured` (syslog `RT_SCREEN_*`), SNMP screen or attack-related counters where published for your platform",
   "app": "`Splunk_TA_juniper` (Splunkbase 2847), SNMP Modular Input",
   "spl": "index=network (sourcetype=\"juniper:junos:firewall:structured\" OR sourcetype=\"juniper:junos:firewall\")\n  \"RT_SCREEN\"\n| rex field=_raw \"RT_SCREEN_(?<screen_type>[A-Z0-9_]+)\"\n| rex field=_raw \"source:\\s*(?<src>\\S+)\"\n| rex field=_raw \"destination:\\s*(?<dest>\\S+)\"\n| bin _time span=5m\n| stats count as screen_hits by _time host screen_type src dest\n| eventstats median(screen_hits) as med by screen_type, host\n| eval threshold=max(100, 5 * med)\n| where screen_hits > threshold\n| sort -screen_hits",
-  "description": "Surfaces UC-5.2.42 — Juniper, SRX, Screen, Counter, Monitoring — using `index=network` sourcetype `juniper:junos:firewall:structured`, grouped by `_time`, `host`, `screen_type`, `src`. Outputs `med` each `5m`; alert when configured threshold. Primary focus: (Juniper SRX). Purpose-built for 'Juniper SRX Screen Counter Monitoring (Juniper SRX)' in Operations workflows.",
   "implementation": "Confirm screen options are enabled on untrust-facing interfaces and that `RT_SCREEN` syslog messages (or structured equivalents) reach Splunk. For SNMP, poll platform-specific screen/attack counters if your SRX model exposes them, and chart deltas alongside syslog. Baseline each `screen_type` per site; alert on order-of-magnitude jumps or sustained elevation. Investigate source `src` clusters and coordinate with upstream ISP scrubbing if attacks are large. Map to CIM `Intrusion_Detection` where fields align.",
   "visualization": "Timechart (hits by screen type), Table (top sources), Single value (total screen drops vs prior day).",
   "cimModels": [],

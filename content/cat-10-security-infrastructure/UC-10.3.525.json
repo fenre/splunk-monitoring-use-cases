@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Modify Registry DisableSecuritySettings' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_modify_registry_disablesecuritysettings` (UC-10.3.525), SOC dashboard panel \"Security Infra — Windows Modify Registry DisableSecuritySettings\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.525 positive (Windows, Modify, Registry, DisableSecuritySettings): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Modify Registry DisableSecuritySettings'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.525 negative (Registry DisableSecuritySettings): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Windows Modify Registry DisableSecuritySettings'."
-  },
   "dataSources": "Sysmon EventID 13 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime from datamodel=Endpoint.Registry where Registry.registry_path = \"*\\\\Terminal Services\\\\DisableSecuritySettings\"  Registry.registry_value_data = 0x00000001 by Registry.action Registry.dest Registry.process_guid Registry.process_id Registry.registry_hive Registry.registry_path Registry.registry_key_name Registry.registry_value_data Registry.registry_value_name Registry.registry_value_type Registry.status Registry.user Registry.vendor_product | `drop_dm_object_name(Registry)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `windows_modify_registry_disablesecuritysettings_filter`",
-  "description": "Alerts on UC-10.3.525 — Windows, Modify, Registry, DisableSecuritySettings — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Modify Registry DisableSecuritySettings' in Security Infra workflows.",
   "implementation": "To successfully implement this search you need to be ingesting information on process that include the name of the process responsible for the changes from your endpoints into the `Endpoint` datamodel in the `Registry` node. Also make sure that this registry was included in your config files ex. sysmon config to be monitored.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Modify Registry DisableSecuritySettings",
+      "url": "https://research.splunk.com/endpoint/989019b4-b7aa-418a-9a17-2293e91288b6/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.3.525** — 'Windows Modify Registry DisableSecuritySettings' / Registry DisableSecuritySettings may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Modify, Registry, DisableSecuritySettings. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.525; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Registry DisableSecuritySettings.\n\n4. **Macro or lookup drift** — ES update reclassifies Registry DisableSecuritySettings rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

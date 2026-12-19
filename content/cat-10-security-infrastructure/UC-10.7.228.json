@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kubernetes Falco Shell Spawned' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kubernetes_falco_shell_spawned` (UC-10.7.228), SOC dashboard panel \"Security Infra — Kubernetes Falco Shell Spawned\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.228 positive (Kubernetes, Falco, Shell, Spawned): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kubernetes Falco Shell Spawned'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.228 negative (Shell Spawned): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Kubernetes Falco Shell Spawned'."
-  },
   "dataSources": "Kubernetes Falco Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`kube_container_falco` \"A shell was spawned in a container\"\n|  fillnull\n| stats count by container_image container_image_tag container_name parent proc_exepath process user\n| `kubernetes_falco_shell_spawned_filter`",
-  "description": "Detects 'Kubernetes Falco Shell Spawned' (UC-10.7.228) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\") starthoursago=168` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Kubernetes, Falco, Shell, Spawned. Focuses on Shell Spawned behaviour so security infra teams can triage UC-10.7.228 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Kubernetes Falco ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Kubernetes Falco Shell Spawned",
+      "url": "https://research.splunk.com/cloud/d2feef92-d54a-4a19-8306-b47c6ceba5b2/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.228** — 'Kubernetes Falco Shell Spawned' / Shell Spawned may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Kubernetes, Falco, Shell, Spawned. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.228; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Shell Spawned.\n\n4. **Macro or lookup drift** — ES update reclassifies Shell Spawned rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

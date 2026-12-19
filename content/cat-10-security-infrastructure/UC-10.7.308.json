@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Executables Or Script Creation In Suspicious Path' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_executables_or_script_creation_in_suspicious_pat` (UC-10.7.308), SOC dashboard panel \"Security Infra — Executables Or Script Creation In Suspicious Path\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.308 positive (Executables, Script, Creation, Suspicious, Path): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Executables Or Script Creation In Suspicious Path'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.308 negative (Suspicious Path): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Executables Or Script Creation In Suspicious Path'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\nfrom datamodel=Endpoint.Filesystem where\nFilesystem.file_name IN (\n    \"*.bat\",\n    \"*.cmd\",\n    \"*.com\",\n    \"*.dll\",\n    \"*.exe\",\n    \"*.js\",\n    \"*.msc\",\n    \"*.pif\",\n    \"*.ps1\",\n    \"*.sys\",\n    \"*.vbe\",\n    \"*.vbs\"\n)\nFilesystem.file_path IN (\n    \"*:\\\\PerfLogs\\\\*\",\n    \"*:\\\\Users\\\\Administrator\\\\Music\\\\*\",\n    \"*:\\\\Users\\\\Default\\\\*\",\n    \"*:\\\\Users\\\\Public\\\\*\",\n    \"*:\\\\Windows\\\\debug\\\\*\",\n    \"*:\\\\Windows\\\\fonts\\\\*\",\n    \"*:\\\\Windows\\\\Media\\\\*\",\n    \"*:\\\\Windows\\\\repair\\\\*\",\n    \"*:\\\\Windows\\\\servicing\\\\*\",\n    \"*\\\\inetpub\\\\*\",\n    \"*\\\\Microsoft\\\\Windows\\\\Libraries\\\\*\",\n    \"*Recycle.bin*\"\n)\nby Filesystem.action Filesystem.dest Filesystem.file_access_time\n   Filesystem.file_create_time Filesystem.file_hash\n   Filesystem.file_modify_time Filesystem.file_name\n   Filesystem.file_path Filesystem.file_acl Filesystem.file_size\n   Filesystem.process_guid Filesystem.process_id Filesystem.user\n   Filesystem.vendor_product\n| `drop_dm_object_name(Filesystem)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `executables_or_script_creation_in_suspicious_path_filter`",
-  "description": "Detects UC-10.7.308 — Executables, Script, Creation, Suspicious, Path — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Executables Or Script Creation In Suspicious Path' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file path entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://www.microsoft.com/en-us/security/blog/2023/05/24/volt-typhoon-targets-us-critical-infrastructure-with-living-off-the-land-techniques",
       "url": "https://www.microsoft.com/en-us/security/blog/2023/05/24/volt-typhoon-targets-us-critical-infrastructure-with-living-off-the-land-techniques/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Executables Or Script Creation In Suspicious Path",
+      "url": "https://research.splunk.com/endpoint/a7e3f0f0-ae42-11eb-b245-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.308** — 'Executables Or Script Creation In Suspicious Path' / Suspicious Path may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Executables, Script, Creation, Suspicious, Path. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.308; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Suspicious Path.\n\n4. **Macro or lookup drift** — ES update reclassifies Suspicious Path rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

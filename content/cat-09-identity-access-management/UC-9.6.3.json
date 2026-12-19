@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Geofencing Alerts and Location-Based Policy Triggers' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_geofencing_alerts_and_location_based_policy_trig` (UC-9.6.3), SOC dashboard panel \"IAM — Geofencing Alerts and Location-Based Policy Triggers\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.6.3 positive (Geofencing, Alerts, and, Location, Based): ingest synthetic events into `index=meraki` sourcetype='target_sourcetype' where `count` grouped by `device_name`, `os_type`, `issue`, `networkName` satisfies detection threshold for 'Geofencing Alerts and Location-Based Policy Triggers'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.6.3 negative (Policy Triggers): ingest benign `meraki` / `target_sourcetype` events where `device_name`, `os_type`, `issue`, `networkName` stays below detection threshold, or exclude the test entity via `iam_exception_register.csv`. Variant 1 confirms zero alert rows for 'Geofencing Alerts and Location-Based Policy Triggers'."
-  },
   "dataSources": "`index=meraki sourcetype=meraki:webhook` (HEC) or `meraki:webhooklogs:api` (polled) in `Splunk_TA_cisco_meraki` (Splunkbase 5580). Subscribe to SM jailbreak / root / security-state alerts.",
   "app": "`Cisco Meraki Add-on for Splunk` (Splunkbase 5580)",
   "spl": "index=meraki sourcetype IN (\"meraki:webhook\",\"meraki:webhooklogs:api\")\n| where alertTypeId=\"sm_jailbreak\" OR alertTypeId=\"sm_rooted\" OR like(alertType, \"%jailbreak%\") OR like(alertType, \"%rooted%\") OR like(alertType, \"%security%\")\n| spath\n| eval device_name=coalesce('alertData.deviceName', 'data.deviceName', deviceName)\n| eval os_type=coalesce('alertData.osName', 'data.osName', osName)\n| eval issue=case(like(alertType, \"%jailbreak%\"), \"jailbroken\", like(alertType, \"%root%\"), \"rooted\", true(), alertType)\n| stats count as detections, latest(_time) as last_detection by device_name, os_type, issue, networkName\n| eval last_detection_human=strftime(last_detection, \"%Y-%m-%d %H:%M:%S\")\n| sort - last_detection",
-  "description": "Detects Policy Triggers activity in UC-9.6.3 ('Geofencing Alerts and Location-Based Policy Triggers') from `index=meraki` sourcetype `configured sourcetype`. Rolls up `count` by `device_name`, `os_type`, `issue`, `networkName` across `the scheduled window` and pages when configured threshold. Covers Geofencing, Alerts, and, Location, Based. IAM operators treat UC-9.6.3 as the canonical signal.",
   "implementation": "Meraki SM detects jailbroken iOS and rooted Android devices and posts alerts via webhook. Configure either `cisco_meraki_webhook` (HEC) or `cisco_meraki_webhook_logs` (polled) input and subscribe to SM security alerts in the Dashboard. Treat any detection as a high-severity finding — the device should be quarantined and re-imaged before being allowed back on corporate Wi-Fi.",
   "visualization": "Geofence event timeline; zone heat map; affected device list.",
   "cimModels": [],

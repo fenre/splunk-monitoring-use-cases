@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 High Privilege Role Granted' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_high_privilege_role_granted` (UC-10.4.78), SOC dashboard panel \"Security Infra — O365 High Privilege Role Granted\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.78 positive (O365, High, Privilege, Role, Granted): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 High Privilege Role Granted'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.78 negative (Role Granted): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'O365 High Privilege Role Granted'."
-  },
   "dataSources": "O365 Add member to role. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Operation=\"Add member to role.\" Workload=AzureActiveDirectory | eval role_id = mvindex('ModifiedProperties{}.NewValue',2) | eval role_name = mvindex('ModifiedProperties{}.NewValue',1) | where role_id IN (\"29232cdf-9323-42fd-ade2-1d097af3e4de\", \"f28a1f50-f6e7-4571-818b-6a12f2af6b6c\", \"62e90394-69f5-4237-9190-012177145e10\") | fillnull | stats count min(_time) as firstTime max(_time) as lastTime by signature dest user src vendor_account vendor_product ObjectId role_name role_id | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `o365_high_privilege_role_granted_filter`",
-  "description": "Alerts on Role Granted activity in UC-10.4.78 ('O365 High Privilege Role Granted') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Security Infra operators treat UC-10.4.78 as the canonical signal.",
   "implementation": "You must install the Splunk Microsoft Office 365 Add-on and ingest Office 365 management activity events.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://learn.microsoft.com/en-us/sharepoint/sharepoint-admin-role",
       "url": "https://learn.microsoft.com/en-us/sharepoint/sharepoint-admin-role",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 High Privilege Role Granted",
+      "url": "https://research.splunk.com/cloud/e78a1037-4548-4072-bb1b-ad99ae416426/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.4.78** — 'O365 High Privilege Role Granted' / Role Granted may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, High, Privilege, Role, Granted. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.78; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Role Granted.\n\n4. **Macro or lookup drift** — ES update reclassifies Role Granted rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

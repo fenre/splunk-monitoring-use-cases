@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Excessive Usage Of Cacls App' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_excessive_usage_of_cacls_app` (UC-10.7.307), SOC dashboard panel \"Security Infra — Excessive Usage Of Cacls App\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.307 positive (Excessive, Usage, Cacls, App): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Excessive Usage Of Cacls App'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.307 negative (Cacls App): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'Excessive Usage Of Cacls App'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  min(_time) as firstTime\n  max(_time) as lastTime\n  values(Processes.dest) as dest\n  values(Processes.user) as user\n  values(Processes.action) as action\n  values(Processes.original_file_name) as original_file_name\n  values(Processes.parent_process_exec) as parent_process_exec\n  values(Processes.parent_process_guid) as parent_process_guid\n  values(Processes.parent_process_id) as parent_process_id\n  values(Processes.parent_process_path) as parent_process_path\n  values(Processes.process) as process\n  values(Processes.process_exec) as process_exec\n  values(Processes.process_guid) as process_guid\n  values(Processes.process_hash) as process_hash\n  values(Processes.process_id) as process_id\n  values(Processes.process_integrity_level) as process_integrity_level\n  values(Processes.process_name) as process_name\n  values(Processes.process_path) as process_path\n  values(Processes.user_id) as user_id\n  values(Processes.vendor_product) as vendor_product count\nfrom datamodel=Endpoint.Processes where\nProcesses.process_name IN( \"icacls.exe\", \"cacls.exe\", \"xcacls.exe\")\nby Processes.parent_process_name Processes.parent_process Processes.dest Processes.user _time span=1m\n| where count >=10\n| `drop_dm_object_name(Processes)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `excessive_usage_of_cacls_app_filter`",
-  "description": "Surfaces risk tied to Excessive, Usage, Cacls, App through UC-10.7.307 on datamodel `Risk.All_Risk`. Summarises `firstTime`, `lastTime` grouped by `normalized_risk_object` across `the scheduled window` before applying 168h lookback. Operators tune 'Excessive Usage Of Cacls App' using UC-10.7.307 runbook steps.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Excessive Usage Of Cacls App",
+      "url": "https://research.splunk.com/endpoint/0bdf6092-af17-11eb-939a-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.7.307** — 'Excessive Usage Of Cacls App' / Cacls App may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Excessive, Usage, Cacls, App. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.307; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Cacls App.\n\n4. **Macro or lookup drift** — ES update reclassifies Cacls App rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

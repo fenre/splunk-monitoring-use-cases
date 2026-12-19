@@ -9,8 +9,6 @@
     "Operations"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Self-Registration Portal Storm Detection and Bot-Onboarding Defense' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_self_registration_portal_storm_detection_and_bot` (UC-17.1.52), SOC dashboard panel \"Network — Self-Registration Portal Storm Detection and Bot-Onboarding Defense\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -62,14 +60,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.52 positive (Self, Registration, Portal, Storm, Detection): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `unique_users`, `unique_ips`, `unique_macs` grouped by `email_domain` satisfies `unique_users` > 100, `unique_ips` < 5, `unique_users` > 50, or `unique_users` < 0.5 for 'Self-Registration Portal Storm Detection and Bot-Onboarding Defense'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.52 negative (Onboarding Defense): ingest benign `nac` / `cisco:ise:syslog` events where `email_domain` stays below `unique_users` > 100, `unique_ips` < 5, `unique_users` > 50, or `unique_users` < 0.5, or exclude the test entity via `network_exception_register.csv`. Variant 12 confirms zero alert rows for 'Self-Registration Portal Storm Detection and Bot-Onboarding Defense'."
-  },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Self-Registration Portal* category — codes `86100` (self-registration started), `86101` (self-registration completed), `86102` (self-registration failed), `86103` (self-registration captcha failed), `86104` (self-registration rate-limit), `86110` (email validation failure), `86120` (mass self-registration anomaly). Fields: `guest_user`, `email_domain`, `client_ip`, `mac_address`, `failed_reason`.",
   "app": "`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)).",
   "spl": "index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (86100, 86101, 86102, 86104, 86110)\n| stats count, dc(guest_user) as unique_users, dc(client_ip) as unique_ips, dc(mac_address) as unique_macs by email_domain\n| eval suspicious = case(\n    unique_users > 100 AND unique_ips < 5, \"likely_bot\",\n    unique_users > 50 AND unique_macs/unique_users < 0.5, \"likely_bot\",\n    count > 500, \"possible_storm\",\n    true(), \"normal\")\n| where suspicious != \"normal\"",
-  "description": "Detects UC-17.1.52 — Self, Registration, Portal, Storm, Detection — using `index=nac` sourcetype `cisco:ise:syslog`, grouped by `email_domain`. Outputs `unique_users`, `unique_ips`, `unique_macs` each `the scheduled window`; alert when `unique_users` > 100, `unique_ips` < 5, `unique_users` > 50, or `unique_users` < 0.5. Primary focus: Onboarding Defense. Purpose-built for 'Self-Registration Portal Storm Detection and Bot-Onboarding Defense' in Network workflows.",
   "implementation": "Confirm *Self-Registration Portal* category at INFO. Schedule every 5 min, search window `-15m@m to @m`, trigger on count > 0, throttle suppression on `email_domain` for 30 min.",
   "visualization": "(1) Single value: storm signal (red if `suspicious != normal`). (2) Map: client_ip geographic distribution. (3) Top-N: domains.",
   "cimModels": [
@@ -113,13 +106,11 @@
     "T1110.001",
     "T1078.002"
   ],
-  "status": "verified",
-  "lastReviewed": "2026-05-06",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@splunk-monitoring-use-cases",
   "detailedImplementation": "Prerequisites\n• ISE Self-Registration portal enabled.\n• `event_calendar.csv` for context.\n\nStep 1 — Configure data collection\nEnable *Self-Registration Portal* category at INFO.\n\nStep 2 — Create the search\nSearch in `spl` field. Schedule every 5 min.\n\nStep 3 — Validate\nProvoke as above.\n\nStep 4 — Operationalize\nDashboard \"ISE — Self-Reg Storm\":\n• Storm signal tile.\n• Geographic distribution.\n• Top-N domains.\n\nAlerting: PagerDuty high on `likely_bot`.\n\nStep 5 — Troubleshooting\n• **CAPTCHA still bypassed** — Tune CAPTCHA settings on the portal.\n• **Storm persists after IP block** — Attack uses VPN; block by user-agent or behavioural pattern.\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)).). Enable the modular input or HEC token that writes sourcetype=cisco:ise:syslog into nac. Default poll interval 300–900 seconds unless the vendor API rate-limits lower. Grant the ingestion role `list_inputs` and `search` on the target index.\n\nStep 2 — Create the search and alert\n\nSchedule the SPL with earliest=-24h@h and throttle per entity to avoid duplicate pages. Document tunable macros in the comment header. Understanding this SPL: filters in the first pipeline reduce license cost; stats/timechart aggregates define the alert grain; joins/lookups enrich owner or asset metadata for routing.\n\nStep 3 — Validate\n\nCompare `| tstats count where index=... sourcetype=...` against the vendor admin UI inventory count (+/-5%). Spot-check two known entities for field presence (`email_domain, suspicious, unique_ips, unique_users`). Run `timechart count span=1h` over 7 days to find ingestion gaps longer than two poll intervals.\n\nStep 4 — Operationalize\n\nAdd a dashboard row with single-value KPI tiles, a 24-hour timechart, and a drilldown table mirroring the SPL output columns. Route critical severity to the platform on-call channel; route warning to the service owner from the lookup.\n\nStep 5 — Troubleshooting\n\nNo events: verify forwarder connectivity, HEC token ACLs, and that the modular input appears in `index=_internal source=*splunkd*`. NULL fields: check props/transforms order and TA version. Fewer results than expected: confirm index allow-lists on the search head role and that `_time` uses the correct timezone. API errors: inspect splunkd.log for HTTP 401/429 from the vendor endpoint configured in inputs.conf.\n",
   "grandmaExplanation": "A guest sign-up page on the network — like a sign-in sheet at a hotel — can be abused by automated programs creating fake guest accounts. We watch for many sign-ups from few computers and ring the bell when the pattern looks like a bot.",
   "prerequisiteUseCases": [],

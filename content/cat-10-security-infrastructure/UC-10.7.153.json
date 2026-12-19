@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD New MFA Method Registered For User' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_new_mfa_method_registered_for_user` (UC-10.7.153), SOC dashboard panel \"Security Infra — Azure AD New MFA Method Registered For User\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.153 positive (Azure, New, MFA, Method, Registered): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD New MFA Method Registered For User'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.153 negative (For User): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Azure AD New MFA Method Registered For User'."
-  },
   "dataSources": "Azure Active Directory User registered security info Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` category=AuditLogs operationName=\"User registered security info\" properties.operationType=Add\n  | rename properties.* as *\n  | rename targetResources{}.* as *\n  | rename userAgent as user_agent\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY action dest user\n       src vendor_account vendor_product\n       user_agent result resultDescription\n       signature\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `azure_ad_new_mfa_method_registered_for_user_filter`",
-  "description": "Surfaces 'Azure AD New MFA Method Registered For User' (UC-10.7.153) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\") starthoursago=168` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Azure, New, MFA, Method, Registered. Focuses on For User behaviour so security infra teams can triage UC-10.7.153 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Azure Active Directory User registered security info ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://twitter.com/jhencinski/status/1618660062352007174",
       "url": "https://twitter.com/jhencinski/status/1618660062352007174",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD New MFA Method Registered For User",
+      "url": "https://research.splunk.com/cloud/2628b087-4189-403f-9044-87403f777a1b/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.153** — 'Azure AD New MFA Method Registered For User' / For User may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, New, MFA, Method, Registered. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.153; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for For User.\n\n4. **Macro or lookup drift** — ES update reclassifies For User rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

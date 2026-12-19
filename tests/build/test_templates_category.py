@@ -83,7 +83,7 @@ class TestCategoryDefaultDesc:
     def test_zero_uc_count_when_no_subs(self):
         desc = category._category_default_desc("Empty", {"s": []})
         assert "Empty" in desc
-        assert "0 curated" in desc
+        assert "0 detection" in desc
 
 
 # ---------------------------------------------------------------------------

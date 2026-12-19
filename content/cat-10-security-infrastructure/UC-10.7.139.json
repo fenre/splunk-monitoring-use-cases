@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD Authentication Failed During MFA Challenge' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_authentication_failed_during_mfa_challe` (UC-10.7.139), SOC dashboard panel \"Security Infra — Azure AD Authentication Failed During MFA Challenge\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.139 positive (Azure, Authentication, Failed, During, MFA): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD Authentication Failed During MFA Challenge'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.139 negative (MFA Challenge): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Azure AD Authentication Failed During MFA Challenge'."
-  },
   "dataSources": "Azure Active Directory Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` category=SignInLogs properties.status.errorCode=500121 | rename properties.* as *, authenticationDetails{}.* as * | eval time=strptime(authenticationStepDateTime,\"%Y-%m-%dT%H:%M:%S\") | eval auth_detail=mvzip(strftime(time, \"%Y-%m-%dT%H:%M:%S\"),authenticationStepResultDetail,\" - \"), auth_msg=mvappend('status.additionalDetails', authenticationStepResultDetail) | eval auth_method=mvmap(authenticationMethod, if(isnull(mvfind('mfaDetail.authMethod',authenticationMethod)), authenticationMethod, null())) | search NOT auth_msg=\"MFA successfully completed\" | rename userAgent as user_agent | fillnull | stats count min(_time) as firstTime max(_time) as lastTime by dest user src vendor_account vendor_product auth_method auth_msg user_agent signature | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `azure_ad_authentication_failed_during_mfa_challenge_filter`",
-  "description": "Alerts on UC-10.7.139 for Azure, Authentication, Failed, During, MFA over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Supports repeatable security infra triage for 'Azure AD Authentication Failed During MFA Challenge'.",
   "implementation": "You must install the latest version of Splunk Add-on for Microsoft Cloud Services from Splunkbase (https://splunkbase.splunk.com/app/3110/#/details). You must be ingesting Azure Active Directory events into your Splunk environment through an EventHub. This analytic was written to be used with the azure:monitor:aad sourcetype leveraging the SignInLogs log category.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-sign-in-log-activity-details",
       "url": "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-sign-in-log-activity-details",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD Authentication Failed During MFA Challenge",
+      "url": "https://research.splunk.com/cloud/e62c9c2e-bf51-4719-906c-3074618fcc1c/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.139** — 'Azure AD Authentication Failed During MFA Challenge' / MFA Challenge may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, Authentication, Failed, During, MFA. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.139; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for MFA Challenge.\n\n4. **Macro or lookup drift** — ES update reclassifies MFA Challenge rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

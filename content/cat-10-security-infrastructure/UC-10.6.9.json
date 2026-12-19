@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'CrushFTP Server Side Template Injection' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_crushftp_server_side_template_injection` (UC-10.6.9), SOC dashboard panel \"Security Infra — CrushFTP Server Side Template Injection\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.9 positive (CrushFTP, Server, Side, Template, Injection): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'CrushFTP Server Side Template Injection'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.9 negative (Template Injection): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'CrushFTP Server Side Template Injection'."
-  },
   "dataSources": "CrushFTP Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`crushftp` | rex field=_raw \"\\[(?<protocol>HTTPS|HTTP):(?<session_id>[^\\:]+):(?<user>[^\\:]+):(?<src_ip>\\d+\\.\\d+\\.\\d+\\.\\d+)\\] (?<action>READ|WROTE): \\*(?<http_method>[A-Z]+) (?<uri_query>[^\\s]+) HTTP/[^\\*]+\\*\" | eval message=if(match(_raw, \"INCLUDE\") and isnotnull(src_ip), \"traces of exploitation by \" . src_ip, \"false\") | search message!=false | rename host as dest | stats count by _time, dest, source, message, src_ip, http_method, uri_query, user, action | sort -_time| `crushftp_server_side_template_injection_filter`",
-  "description": "Alerts on when Template Injection criteria fire for 'CrushFTP Server Side Template Injection' (UC-10.6.9) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Eliminates manual hunting for UC-10.6.9 conditions.",
   "implementation": "CrushFTP Session logs, from Windows or Linux, must be ingested to Splunk. Currently, there is no TA for CrushFTP, so the data must be extracted from the raw logs.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: CrushFTP Server Side Template Injection",
+      "url": "https://research.splunk.com/application/ccf6b7a3-bd39-4bc9-a949-143a8d640dbc/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.6.9** — 'CrushFTP Server Side Template Injection' / Template Injection may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: CrushFTP, Server, Side, Template, Injection. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.9; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Template Injection.\n\n4. **Macro or lookup drift** — ES update reclassifies Template Injection rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

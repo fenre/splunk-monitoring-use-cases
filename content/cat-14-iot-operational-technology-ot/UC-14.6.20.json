@@ -10,16 +10,9 @@
     "Fault"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Unknown Protocol on OT VLAN Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_unknown_protocol_on_ot_vlan_detection` (UC-14.6.20), SOC dashboard panel \"Operations — Unknown Protocol on OT VLAN Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.6.20 positive (Unknown, Protocol, VLAN, Detection): ingest synthetic events into `index=ot` sourcetype='zeek:conn:json' where `ob`, `rb`, `flows` grouped by `\"id.orig_h\"`, `\"id.resp_h\"`, `dest_port`, `proto` satisfies `bytes_orig` > 0, or `bytes_resp` > 0 for 'Unknown Protocol on OT VLAN Detection'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.6.20 negative (VLAN Detection): ingest benign `ot` / `zeek:conn:json` events where `\"id.orig_h\"`, `\"id.resp_h\"`, `dest_port`, `proto` stays below `bytes_orig` > 0, or `bytes_resp` > 0, or exclude the test entity via `ops_exception_register.csv`. Variant 7 confirms zero alert rows for 'Unknown Protocol on OT VLAN Detection'."
-  },
   "dataSources": "`index=ot` `sourcetype=\"zeek:conn:json\"` (`service`, `proto`, `dest_port`, `vlan_id` or `vlan_name`)",
   "app": "TA for Zeek (Splunkbase 5466), Corelight App for Splunk (Splunkbase 3884)",
   "spl": "index=ot sourcetype=\"zeek:conn:json\" (like(vlan_name,\"OT-%\") OR cidrmatch(\"10.0.0.0/8\",id.orig_h))\n| eval svc=lower(service)\n| where bytes_orig>0 AND bytes_resp>0\n| where NOT (svc IN (\"modbus\",\"dnp3\",\"bacnet\",\"enip\",\"s7comm\",\"iec60870-5-104\",\"hart-ip\",\"dns\",\"ntp\") OR dest_port IN (502,20000,44818,47808,2222,2404,102,5094))\n| stats sum(bytes_orig) as ob sum(bytes_resp) as rb dc(uid) as flows by \"id.orig_h\" \"id.resp_h\" dest_port proto service\n| sort - flows\n| head 200",
-  "description": "Surfaces UC-14.6.20 — Unknown, Protocol, VLAN, Detection — using `index=ot` sourcetype `zeek:conn:json`, grouped by `\"id.orig_h\"`, `\"id.resp_h\"`, `dest_port`, `proto`. Outputs `ob`, `rb`, `flows` each `the scheduled window`; alert when `bytes_orig` > 0, or `bytes_resp` > 0. Primary focus: VLAN Detection. Purpose-built for 'Unknown Protocol on OT VLAN Detection' in Operations workflows.",
   "implementation": "Forward `conn.log` from Zeek on OT core taps with VLAN tags preserved. Maintain a Splunk lookup of approved services/ports per site; schedule nightly review of new triples (origin, destination, service). Tune DNS/NTP allowances.",
   "visualization": "Table (unexpected proto/port/service), Treemap (bytes by service), Timeline (first-seen connections).",
   "cimModels": [],

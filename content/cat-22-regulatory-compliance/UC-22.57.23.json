@@ -36,7 +36,6 @@
   "dataSources": "GRC third-party risk module (`index=grc sourcetype=\"snow:tpr_engagement\"`). Lookup `csa_sg_csa_coc_supply_chain_lookup` (supplier_id, supplier_name, supplier_tier (1/2/3), asset_id_csv, hazard_class_csv, attested_at, next_review_due_at, contractual_clauses_present (true/false), security_assessment_completed_at, security_assessment_score, attestation_artefact_url).",
   "app": "Splunk Add-on for ServiceNow (Splunkbase 1928), Splunk Enterprise Security (Splunkbase 263), Splunk Common Information Model Add-on (Splunkbase 1621).",
   "spl": "| inputlookup csa_sg_csa_coc_supply_chain_lookup\n| eval days_since_attested = if(isnotnull(attested_at), round((now() - attested_at) / 86400, 0), null())\n| eval days_to_review_due = if(isnotnull(next_review_due_at), round((next_review_due_at - now()) / 86400, 0), null())\n| eval security_assessment_age = if(isnotnull(security_assessment_completed_at), round((now() - security_assessment_completed_at) / 86400, 0), null())\n| eval register_status = case(\n    supplier_tier=1 AND isnull(attested_at), \"tier1_never_attested\",\n    supplier_tier=1 AND days_since_attested>365, \"tier1_attestation_overdue\",\n    supplier_tier=1 AND contractual_clauses_present!=\"true\", \"tier1_missing_clauses\",\n    supplier_tier=1 AND security_assessment_age>365, \"tier1_assessment_stale\",\n    supplier_tier=1 AND (contractual_clauses_present!=\"true\" OR days_since_attested>365), \"tier1_non_compliant\",\n    supplier_tier=2 AND days_since_attested>730, \"tier2_attestation_overdue\",\n    supplier_tier=3 AND days_since_attested>1095, \"tier3_attestation_overdue\",\n    days_to_review_due<30, \"approaching_due\",\n    1=1, \"current\")\n| table supplier_id supplier_name supplier_tier asset_id_csv hazard_class_csv attested_at days_since_attested next_review_due_at days_to_review_due contractual_clauses_present security_assessment_age register_status",
-  "description": "SG CSA Code of Practice — Splunk continuously validates SG-CSA-COC-supply-chain using the saved search in this UC, routes gaps to Enterprise Security notables, and archives proof rows to `audit_evidence`.",
   "value": "Inspectors ask for proof that «SG CSA Code of Practice» is operational today, not at last audit. Missing live evidence for SG-CSA-COC-supply-chain is a direct regulatory deficiency with enforcement exposure.",
   "implementation": "(1) Maintain `csa_sg_csa_coc_supply_chain_lookup` from the GRC third-party-risk module. (2) Schedule UC-22.57.23 daily; route `tier1_non_compliant`, `tier1_never_attested`, `tier1_missing_clauses` to notable severity=high. (3) Archive every row to `audit_evidence`.",
   "visualization": "(Panel 1) Per-tier supplier count + attestation-currency RAG. (Panel 2) Aging funnel of tier-1 attestations. (Panel 3) Contractual-clause coverage gauge. (Panel 4) Security-assessment-score distribution.",
@@ -71,13 +70,11 @@
     "attested_at",
     "register_status"
   ],
-  "status": "community",
-  "lastReviewed": "2026-07-24",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "Compliance SME Panel (finalized; pending verification)",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

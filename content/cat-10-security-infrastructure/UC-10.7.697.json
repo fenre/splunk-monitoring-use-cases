@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'DNS Query Length With High Standard Deviation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_dns_query_length_with_high_standard_deviation` (UC-10.7.697), SOC dashboard panel \"Security Infra — DNS Query Length With High Standard Deviation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.697 positive (DNS, Query, Length, With, High): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'DNS Query Length With High Standard Deviation'. Validate filter `normalized_risk_object IN (\"$host$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.697 negative (Standard Deviation): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'DNS Query Length With High Standard Deviation'."
-  },
   "dataSources": "Sysmon EventID 22 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Network_Resolution\n  WHERE NOT DNS.record_type IN (\"Pointer\",\"PTR\",\"SOA\", \"SRV\") DNS.query != *.\n  BY DNS.answer DNS.answer_count DNS.query\n     DNS.query_count DNS.reply_code_id DNS.src\n     DNS.vendor_product DNS.dest DNS.record_type\n| `drop_dm_object_name(\"DNS\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| eval tlds=split(query,\".\")\n| eval tld=mvindex(tlds,-1)\n| eval tld_len=len(tld)\n| search tld_len<=20\n| eval query_length = len(query)\n| table firstTime lastTime src dest query query_length record_type count record_type\n| eventstats stdev(query_length) AS stdev avg(query_length) AS avg p50(query_length) AS p50\n| where query_length>(avg+stdev*2)\n| eval z_score=(query_length-avg)/stdev\n| stats count values(query) as query values(dest) as dest avg(query_length) as avg_query_length values(record_type) as record_type min(firstTime) as firstTime latest(lastTime) as lastTime\n  BY src\n| `dns_query_length_with_high_standard_deviation_filter`",
-  "description": "Monitors UC-10.7.697 — DNS, Query, Length, With, High — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$host$\") starthoursago=168`. Purpose-built for 'DNS Query Length With High Standard Deviation' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to URL entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 22 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: DNS Query Length With High Standard Deviation",
+      "url": "https://research.splunk.com/network/1a67f15a-f4ff-4170-84e9-08cf6f75d6f5/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.697** — 'DNS Query Length With High Standard Deviation' / Standard Deviation may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: DNS, Query, Length, With, High. Bound by filter `normalized_risk_object IN (\"$host$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.697; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Standard Deviation.\n\n4. **Macro or lookup drift** — ES update reclassifies Standard Deviation rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

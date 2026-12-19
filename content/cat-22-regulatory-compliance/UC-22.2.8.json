@@ -30,14 +30,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.2.8 positive (NIS2, Art.23(4)(d), One, Month, Final): ingest synthetic events into `index=audit_evidence` sourcetype='evidence:nis2_artifact' where `count` grouped by `rule_name`, `event_id`, `]` satisfies `days_since_detection` >= 25, `days_since_detection` >= 30, `days_since_detection` >= 28, or `days_since_detection` >= 25 for 'NIS2 Art.23(4)(d) — One-Month Final Incident Report Tracking'. Validate macro `notable`, lookup `nis2_significant_incident_thresholds.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.2.8 negative (Report Tracking): ingest benign `audit_evidence` / `evidence:nis2_artifact` events where `rule_name`, `event_id`, `]` stays below `days_since_detection` >= 25, `days_since_detection` >= 30, `days_since_detection` >= 28, or `days_since_detection` >= 25, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'NIS2 Art.23(4)(d) — One-Month Final Incident Report Tracking'."
-  },
   "dataSources": "ES `notable` macro for high/critical urgency notables; `index=audit_evidence sourcetype=evidence:nis2_artifact stage=72h_notification` and `stage=final_report` for incident artefact tracking; `index=phantom sourcetype=phantom:container label=nis2_significant_incident` for SOAR case linkage. Lookup `nis2_significant_incident_thresholds.csv`, `nis2_exception_register.csv`.",
   "app": "Splunk Enterprise Security (Splunkbase 263) ≥7.0; Splunk Add-on for Phantom (Splunkbase 3411) ≥3.0; Splunk Common Information Model Add-on (Splunkbase 1621) ≥5.3.",
   "spl": "`notable` urgency IN (\"high\",\"critical\") earliest=-45d\n| lookup nis2_significant_incident_thresholds.csv rule_name OUTPUT nis2_tier nis2_significant\n| where coalesce(nis2_significant, \"unclassified\") != \"no\"\n| join type=left rule_name event_id [\n    search index=audit_evidence sourcetype=evidence:nis2_artifact stage=72h_notification earliest=-45d\n    | stats latest(_time) as notification_filed_time by rule_name event_id\n  ]\n| where isnotnull(notification_filed_time)\n| eval days_since_notification = round((now() - notification_filed_time) / 86400, 1)\n| where days_since_notification >= 25\n| eval clock_state = case(\n    days_since_notification >= 30, \"BREACH\",\n    days_since_notification >= 28, \"WARN_T_MINUS_2D\",\n    days_since_notification >= 25, \"NOTICE_T_MINUS_5D\",\n    1==1, \"OK\")\n| join type=left rule_name event_id [\n    search index=audit_evidence sourcetype=evidence:nis2_artifact stage=final_report earliest=-45d\n    | stats latest(_time) as final_report_filed_time by rule_name event_id\n  ]\n| eval final_report_status = if(isnotnull(final_report_filed_time), \"FILED\", \"PENDING\")\n| where final_report_status = \"PENDING\"\n| lookup nis2_exception_register.csv rule_name OUTPUT exception_valid_until\n| where isnull(exception_valid_until) OR strptime(exception_valid_until, \"%Y-%m-%dT%H:%M:%S\") < now()\n| eval evidence_id = sha256(rule_name . event_id . notification_filed_time . \"final\")\n| table _time, notification_filed_time, rule_name, urgency, nis2_tier, status, owner, days_since_notification, clock_state, final_report_status, evidence_id\n| sort - days_since_notification",
-  "description": "Detects UC-22.2.8 for NIS2, Art.23(4)(d), One, Month, Final over `index=audit_evidence` sourcetype `evidence:nis2_artifact` with thresholds `days_since_detection` >= 25, `days_since_detection` >= 30, `days_since_detection` >= 28, or `days_since_detection` >= 25. Groups `count` by `rule_name`, `event_id`, `]` each `the scheduled window`. Differentiated by macro `notable`, lookup `nis2_significant_incident_thresholds.csv`. Supports repeatable compliance triage for 'NIS2 Art.23(4)(d) — One-Month Final Incident Report Tracking'.",
   "implementation": "(1) Schedule daily at 02:00 over a 45-day window. (2) Configure SOAR / IR portal to write `stage=final_report` artefact events to `audit_evidence` on submission. (3) Email digest to IR lead and CSIRT liaison on `WARN_T_MINUS_2D`; PagerDuty page on `BREACH`. (4) Throttle by `event_id` for 24 hours.",
   "visualization": "Single value tile: pending final reports. Aging timeline. Sortable table with deep links to SOAR cases. Trellis: 90-day breach trend by `nis2_tier`.",
   "cimModels": [
@@ -95,12 +90,10 @@
     "evidence_id"
   ],
   "status": "draft",
-  "lastReviewed": "2026-04-29",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@nis2-evidence-pack-maintainers",
   "premiumApps": [
     "Splunk Enterprise Security",
     "Splunk SOAR"

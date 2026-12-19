@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Detect Rare Executables' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_detect_rare_executables` (UC-10.7.290), SOC dashboard panel \"Security Infra — Detect Rare Executables\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.290 positive (Detect, Rare, Executables): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Detect Rare Executables'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.290 negative (Rare Executables): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'Detect Rare Executables'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  dc(Processes.dest) as dc_dest\n  values(Processes.dest) as dest\n  values(Processes.user) as user\n  min(_time) as firstTime\n  max(_time) as lastTime\n  latest(Processes.action) as action\n  values(Processes.original_file_name) as original_file_name\n  values(Processes.parent_process) as parent_process\n  values(Processes.parent_process_exec) as parent_process_exec\n  latest(Processes.parent_process_guid) as parent_process_guid\n  latest(Processes.parent_process_id) as parent_process_id\n  values(Processes.parent_process_name) as parent_process_name\n  values(Processes.parent_process_path) as parent_process_path\n  values(Processes.process) as process\n  values(Processes.process_exec) as process_exec\n  latest(Processes.process_guid) as process_guid\n  values(Processes.process_hash) as process_hash\n  values(Processes.process_path) as process_path\n  latest(Processes.process_id) as process_id\n  latest(Processes.process_integrity_level) as process_integrity_level\n  latest(Processes.user_id) as user_id\n  latest(Processes.vendor_product) as vendor_product\nfrom datamodel=Endpoint.Processes\nby Processes.process_name\n| `drop_dm_object_name(Processes)`\n| search dc_dest < 10\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `detect_rare_executables_filter`",
-  "description": "Surfaces when Rare Executables criteria fire for 'Detect Rare Executables' (UC-10.7.290) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Eliminates manual hunting for UC-10.7.290 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Detect Rare Executables",
+      "url": "https://research.splunk.com/endpoint/44fddcb2-8d3b-454c-874e-7c6de5a4f7ac/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.290** — 'Detect Rare Executables' / Rare Executables may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Detect, Rare, Executables. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.290; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Rare Executables.\n\n4. **Macro or lookup drift** — ES update reclassifies Rare Executables rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

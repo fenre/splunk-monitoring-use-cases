@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Event Triggered Image File Execution Options Injection' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_event_triggered_image_file_execution_opt` (UC-10.7.520), SOC dashboard panel \"Security Infra — Windows Event Triggered Image File Execution Options Injection\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.520 positive (Windows, Event, Triggered, Image, File): ingest synthetic events into `index=target_index` sourcetype='target_sourcetype' EventCode=3000 where `firstTime`, `lastTime` grouped by `Process`, `Exit_Code`, `dest` satisfies detection threshold for 'Windows Event Triggered Image File Execution Options Injection'. Validate macro `windows_event_triggered_image_file_execution_options_injection_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.520 negative (Options Injection): ingest benign `target_index` / `target_sourcetype` events where `Process`, `Exit_Code`, `dest` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Windows Event Triggered Image File Execution Options Injection'."
-  },
   "dataSources": "Windows Event Log Application 3000 Collected via Splunk Add-on for Microsoft Windows (Splunkbase 742) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Splunk Add-on for Microsoft Windows (Splunkbase 742)",
   "spl": "`wineventlog_application` EventCode=3000\n      | rename param1 AS \"Process\" param2 AS \"Exit_Code\"\n      | stats count min(_time) as firstTime max(_time) as lastTime\n        BY Process Exit_Code dest\n      | `security_content_ctime(firstTime)`\n      | `security_content_ctime(lastTime)`\n      | `windows_event_triggered_image_file_execution_options_injection_filter`",
-  "description": "Alerts on UC-10.7.520 — Windows, Event, Triggered, Image, File — using `index=target_index` sourcetype `configured sourcetype`, grouped by `Process`, `Exit_Code`, `dest`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `windows_event_triggered_image_file_execution_options_injection_filter`. Purpose-built for 'Windows Event Triggered Image File Execution Options Injection' in Security Infra workflows.",
   "implementation": "ESCU Hunting detection — not designed for automated alerting. Run ad-hoc or on a low-frequency schedule from Splunk Enterprise Security for analyst-driven investigation. Requires Windows Event Log Application 3000 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Event Triggered Image File Execution Options Injection",
+      "url": "https://research.splunk.com/endpoint/f7abfab9-12ea-44e8-8745-475f9ca6e0a4/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Maintenance window on `target_index` (UC-10.7.520)** — Planned work for 'Windows Event Triggered Image File Execution Options Injection' shifts `firstTime`, `lastTime` over `span=1h` while `Process`, `Exit_Code`, `dest` remains in-scope. Applies macro `windows_event_triggered_image_file_execution_options_injection_filter`. Cross-check CMDB CHG.\n\n2. **Batch `min` on `configured_sourcetype` (EventCode=3000)** — Scheduled automation elevates `Exit_Code` without crossing configured threshold for UC-10.7.520. Compare `_time` minute against the job schedule.\n\n3. **Synthetic probe on `Process`, `Exit_Code`, `dest`** — Health checks in `target_index` populate the same fields the SPL groups on. Exclude monitoring-tagged assets before paging.\n\n4. **Onboarding burst for `configured_sourcetype`** — First 48h baseline for UC-10.7.520 on `Process` is unstable; join `wineventlog_application` prior to threshold.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `Process`, `exception_reason`, `valid_until`.",

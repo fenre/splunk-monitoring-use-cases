@@ -8,8 +8,6 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD Admin Consent Bypassed by Service Principal' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_admin_consent_bypassed_by_service_princ` (UC-10.7.137), SOC dashboard panel \"Security Infra — Azure AD Admin Consent Bypassed by Service Principal\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
   "compliance": [
     {
       "regulation": "gdpr",
@@ -25,14 +23,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-10.7.137 positive (Azure, Admin, Consent, Bypassed, Service): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD Admin Consent Bypassed by Service Principal'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.137 negative (Service Principal): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Azure AD Admin Consent Bypassed by Service Principal'."
-  },
   "dataSources": "Azure Active Directory Add app role assignment to service principal Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` (operationName=\"Add app role assignment to service principal\" OR operationName=\"Add member to role*\") src_user_type=servicePrincipal | rename properties.* as * | eval roleId = mvindex('targetResources{}.modifiedProperties{}.newValue',0) | eval roleValue = mvindex('targetResources{}.modifiedProperties{}.newValue',1) | eval roleDescription = mvindex('targetResources{}.modifiedProperties{}.newValue',2) | eval user_id = mvindex('targetResources{}.id', 0), user=coalesce(user,mvindex('targetResources{}.displayName',0)) | rename initiatedBy.app.displayName as src_user, userAgent as user_agent | fillnull | stats count min(_time) as firstTime max(_time) as lastTime by dest user src vendor_account vendor_product src_user user_id roleId roleValue roleDescription user_agent signature | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `azure_ad_admin_consent_bypassed_by_service_principal_filter`",
-  "description": "Monitors UC-10.7.137 — Azure, Admin, Consent, Bypassed, Service — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Azure AD Admin Consent Bypassed by Service Principal' in Security Infra workflows.",
   "implementation": "You must install the latest version of Splunk Add-on for Microsoft Cloud Services from Splunkbase(https://splunkbase.splunk.com/app/3110/#/details). You must be ingesting Azure Active Directory events into your Splunk environment. This analytic was written to be used with the azure:monitor:aad sourcetype leveraging the Auditlog log category",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -62,6 +55,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD Admin Consent Bypassed by Service Principal",
+      "url": "https://research.splunk.com/cloud/9d4fea43-9182-4c5a-ada8-13701fd5615d/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.137** — 'Azure AD Admin Consent Bypassed by Service Principal' / Service Principal may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, Admin, Consent, Bypassed, Service. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.137; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Service Principal.\n\n4. **Macro or lookup drift** — ES update reclassifies Service Principal rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

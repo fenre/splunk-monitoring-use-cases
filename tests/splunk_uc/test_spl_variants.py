@@ -114,5 +114,5 @@ def test_markdown_and_html_twins_render_the_variant() -> None:
     html = uc_template.render_html(legacy, cat, sub, "network", ctx=ctx)
     assert "SPL variants" in html
     assert "cisco:ftd:syslog" in html
-    page = uc_template.render_index_json(legacy, cat, sub, "network", ctx=ctx)
-    assert page["fields"]["qv"][0]["model"] == "cisco_firepower"
+    page = uc_template.render_index_json(legacy, cat, sub, "network", ctx=ctx, sidecar=_sidecar())
+    assert page["useCase"]["splVariants"][0]["model"] == "cisco_firepower"

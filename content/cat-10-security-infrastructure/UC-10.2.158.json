@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Unsigned MS DLL Side-Loading' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_unsigned_ms_dll_side_loading` (UC-10.2.158), SOC dashboard panel \"Security Infra — Windows Unsigned MS DLL Side-Loading\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.158 positive (Windows, Unsigned, DLL, Side, Loading): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Unsigned MS DLL Side-Loading'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.158 negative (Side Loading): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Windows Unsigned MS DLL Side-Loading'."
-  },
   "dataSources": "Sysmon EventID 7 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon`\nEventCode=7\nCompany=\"Microsoft Corporation\"\nSigned=false\nSignatureStatus!= Valid\nNOT (Image IN (\n              \"C:\\\\Program Files \\(x86\\)\\\\*\",\n              \"C:\\\\Program Files\\\\*\",\n              \"C:\\\\Windows\\\\System32\\\\*\",\n              \"C:\\\\Windows\\\\SysWow64\\\\*\"\n              )\n    )\nNOT (ImageLoaded IN (\n                    \"C:\\\\Program Files \\(x86\\)\\\\*\",\n                    \"C:\\\\Program Files\\\\*\",\n                    \"C:\\\\Windows\\\\System32\\\\*\",\n                    \"C:\\\\Windows\\\\SysWow64\\\\*\"\n                    )\n    )\n| rex field=Image \"(?<ImageFolderPath>.+\\\\\\)\"\n| rex field=ImageLoaded \"(?<ImageLoadedFolderPath>.+\\\\\\)\"\n| where ImageFolderPath = ImageLoadedFolderPath\n| stats count min(_time) as firstTime max(_time) as lastTime by Image ImageLoaded\ndest loaded_file loaded_file_path original_file_name process_exec process_guid process_hash\nprocess_id process_name process_path service_dll_signature_exists service_dll_signature_verified\nsignature signature_id user_id vendor_product\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_unsigned_ms_dll_side_loading_filter`",
-  "description": "Alerts on Side Loading activity in UC-10.2.158 ('Windows Unsigned MS DLL Side-Loading') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Security Infra operators treat UC-10.2.158 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 7 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Unsigned MS DLL Side-Loading",
+      "url": "https://research.splunk.com/endpoint/8d9e0e06-ba71-4dc5-be16-c1a46d58728c/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.2.158** — 'Windows Unsigned MS DLL Side-Loading' / Side Loading may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Unsigned, DLL, Side, Loading. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.158; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Side Loading.\n\n4. **Macro or lookup drift** — ES update reclassifies Side Loading rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

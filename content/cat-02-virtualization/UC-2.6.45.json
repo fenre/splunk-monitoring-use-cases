@@ -9,16 +9,9 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Machine Boot Storm Detection and Mitigation' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_machine_boot_storm_detection_and_mitigation` (UC-2.6.45), SOC dashboard panel \"Linux — Machine Boot Storm Detection and Mitigation\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.45 positive (Machine, Boot, Storm, Detection, and): ingest synthetic events into `index=xd` sourcetype='citrix:broker:events' where `machines_in_min`, `med_boots`, `stdev_boots` grouped by `_time`, `catalog_name` satisfies `machines_in_min` > 20, or `z_score` > 3 for 'Machine Boot Storm Detection and Mitigation'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.45 negative (and Mitigation): ingest benign `xd` / `citrix:broker:events` events where `_time`, `catalog_name` stays below `machines_in_min` > 20, or `z_score` > 3, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 0 confirms zero alert rows for 'Machine Boot Storm Detection and Mitigation'."
-  },
   "dataSources": "`index=xd` `sourcetype=\"citrix:broker:events\"` (machine start, registration, power-on, brokering milestones); `index=xd` hypervisor or cloud audit if forwarded (optional burst correlation); `index=uberagent` `sourcetype=\"uberAgent:Machine:Boot\"` or host boot time metrics if you collect them",
   "app": "Template for Citrix XenDesktop 7 (`TA-XD7-Broker`); optional uberAgent UXM (Splunkbase 1448) for boot duration on guests",
   "spl": "index=xd sourcetype=\"citrix:broker:events\" (event_type=\"VmPowerOn\" OR event_type=\"MachineStart\" OR event_type=\"MachineRegistration\" OR match(_raw, \"(power.?on|start|registration|boot)\", \"i\"))\n| eval boot_phase=coalesce(power_state, event_type, \"Unknown\")\n| bin _time span=1m\n| stats dc(machine_name) as machines_in_min, count as events_in_min, values(delivery_group) as dgs by _time, catalog_name\n| eventstats median(machines_in_min) as med_boots, stdev(machines_in_min) as stdev_boots by catalog_name\n| eval z_score=if(isnull(stdev_boots) OR stdev_boots=0, 0, (machines_in_min - med_boots) / stdev_boots)\n| where machines_in_min > 20 OR z_score > 3\n| sort - machines_in_min\n| table _time, catalog_name, dgs, machines_in_min, events_in_min, z_score",
-  "description": "Monitors 'Machine Boot Storm Detection and Mitigation' (UC-2.6.45) using `index=xd` sourcetype `citrix:broker:events` by aggregating `machines_in_min`, `med_boots`, `stdev_boots` grouped by `_time`, `catalog_name` over `1m` and alerting when `machines_in_min` > 20, or `z_score` > 3. Keywords: Machine, Boot, Storm, Detection, and. Focuses on and Mitigation behaviour so linux teams can triage UC-2.6.45 without ad-hoc log review.",
   "implementation": "Ingest broker events with consistent `machine_name`, `catalog_name`, and `delivery_group` fields. Set absolute thresholds (e.g. more than 20 unique machines starting per minute) and relative thresholds (Z-score on the per-catalog rate versus the same time-of-day baseline). Add a secondary search that lists scheduled start tags or autoscale events if you model them. Integrate the alert with power-management policy owners so they can lengthen stagger windows or cap concurrent power operations. For proof, compare to hypervisor CPU ready time and storage latency dashboards.",
   "visualization": "Overlay timechart: machines started per minute by catalog, optional second axis for failed registrations, table of top peaks with z-score, Sankey or flow optional for maintenance window correlation.",
   "cimModels": [],
@@ -45,7 +38,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `xd`** — Package managers spike `_time` metrics for 'Machine Boot Storm Detection and Mitigation'. Correlate with apt/yum logs in the same `citrix:broker:events` window.\n\n2. **Nightly backup I/O on `_time`** — Predictable `dc` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `citrix:broker:events`** — Nagios/Zabbix polls `_time` and mimics sustained load without crossing `machines_in_min` > 20.\n\n4. **New host onboarding** — `_time` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `_time`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

@@ -26,14 +26,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.1.12 positive (GDPR, Breach, Scope, and, Affected): ingest synthetic events into `index=target_index` sourcetype='target_sourcetype' where `total_affected_subjects`, `systems_affected` grouped by `rule_name`, `urgency` satisfies `total_affected_subjects` > 0, or `total_affected_subjects` > 0 for 'GDPR Breach Scope and Affected Data Subject Quantification'. Validate macro `notable`, lookup `gdpr_ropa_register.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.1.12 negative (Subject Quantification): ingest benign `target_index` / `target_sourcetype` events where `rule_name`, `urgency` stays below `total_affected_subjects` > 0, or `total_affected_subjects` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 5 confirms zero alert rows for 'GDPR Breach Scope and Affected Data Subject Quantification'."
-  },
   "dataSources": "`` `notable` `` macro, ES Asset Framework, `gdpr_ropa_register.csv`, CIM Authentication data model",
   "app": "Splunk Enterprise Security (Splunkbase 263)",
   "spl": "`notable` urgency IN (\"high\",\"critical\") status!=\"Closed\" earliest=-7d\n| eval compromised_systems=mvappend(src, dest)\n| mvexpand compromised_systems\n| lookup gdpr_ropa_register.csv system_name AS compromised_systems OUTPUT data_category, processing_activity, estimated_data_subjects\n| where isnotnull(data_category)\n| stats sum(estimated_data_subjects) as total_affected_subjects, values(data_category) as data_categories, dc(compromised_systems) as systems_affected by rule_name, urgency\n| eval notification_required=if(total_affected_subjects > 0, \"LIKELY — Art. 33 notification to DPA\", \"Assess further\")\n| eval individual_notification=if(total_affected_subjects > 0 AND match(mvjoin(data_categories,\",\"),\"(?i)health|financial|special_category|biometric\"), \"LIKELY — Art. 34 notification to subjects\", \"Assess further\")\n| table rule_name, urgency, systems_affected, total_affected_subjects, data_categories, notification_required, individual_notification",
-  "description": "Detects 'GDPR Breach Scope and Affected Data Subject Quantification' patterns (UC-22.1.12) sourced from `index=target_index` sourcetype `configured sourcetype`. Threshold bundle: `total_affected_subjects` > 0, or `total_affected_subjects` > 0; aggregation grain: `rule_name`, `urgency`; metrics: `total_affected_subjects`, `systems_affected`. Enrichment path: macro `notable`, lookup `gdpr_ropa_register.csv`.",
   "implementation": "(1) Add `estimated_data_subjects` field to `gdpr_ropa_register.csv` (approximate count of records/individuals per system); (2) tag ES notables that represent personal data breaches with relevant compromised hosts; (3) auto-calculate affected scope within minutes of breach detection; (4) use output to pre-populate Art. 33 notification forms; (5) flag incidents involving special category data (Art. 9) for Art. 34 direct notification to affected individuals.",
   "visualization": "Single value (estimated affected subjects), Table (breach scope by incident), Bar chart (data categories involved), Map (affected systems). Key fields: `compromised_systems`, `data_categories`, `individual_notification`, `notification_required`, `rule_name`, `systems_affected`.",
   "cimModels": [],
@@ -66,12 +61,11 @@
     "total_affected_subjects",
     "urgency"
   ],
-  "lastReviewed": "2026-04-22",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@gdpr-evidence-pack-maintainers",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

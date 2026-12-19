@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Ivanti Connect Secure Command Injection Attempts' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_ivanti_connect_secure_command_injection_attempts` (UC-10.6.161), SOC dashboard panel \"Security Infra — Ivanti Connect Secure Command Injection Attempts\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.161 positive (Ivanti, Connect, Secure, Command, Injection): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Ivanti Connect Secure Command Injection Attempts'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.161 negative (Injection Attempts): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Ivanti Connect Secure Command Injection Attempts'."
-  },
   "dataSources": "Suricata Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Web\n  WHERE Web.url IN(\"*/api/v1/totp/user-backup-code/../../system/maintenance/archiving/cloud-server-test-connection*\",\"*/api/v1/totp/user-backup-code/../../license/keys-status/*\") Web.http_method IN (\"POST\", \"GET\") Web.status=200\n  BY Web.src, Web.dest, Web.http_user_agent,\n     Web.url, Web.http_method, Web.status\n| `drop_dm_object_name(\"Web\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `ivanti_connect_secure_command_injection_attempts_filter`",
-  "description": "Alerts on UC-10.6.161 — Ivanti, Connect, Secure, Command, Injection — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Ivanti Connect Secure Command Injection Attempts' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Suricata ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -51,6 +44,11 @@
       "title": "https://twitter.com/GreyNoiseIO/status/1747711939466453301",
       "url": "https://twitter.com/GreyNoiseIO/status/1747711939466453301",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Ivanti Connect Secure Command Injection Attempts",
+      "url": "https://research.splunk.com/web/1f32a7e0-a060-4545-b7de-73fcf9ad536e/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.6.161** — 'Ivanti Connect Secure Command Injection Attempts' / Injection Attempts may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Ivanti, Connect, Secure, Command, Injection. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.161; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Injection Attempts.\n\n4. **Macro or lookup drift** — ES update reclassifies Injection Attempts rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

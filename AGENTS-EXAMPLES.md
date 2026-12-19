@@ -199,8 +199,8 @@ curl -s https://fenre.github.io/splunk-monitoring-use-cases/recently-added.json
 Fetch /feed.xml from the catalog. For each entry, fetch the linked
 /uc/UC-X.Y.Z/index.json and return:
 - UC-ID, title, category name
-- `c` (criticality), `mtype` (monitoring type)
-- `ge` (one-sentence plain-language summary)
+- `useCase.criticality`, `useCase.monitoringType`
+- `useCase.grandmaExplanation` (one-sentence plain-language summary)
 
 Format as a release-notes-style markdown list, newest first.
 ```

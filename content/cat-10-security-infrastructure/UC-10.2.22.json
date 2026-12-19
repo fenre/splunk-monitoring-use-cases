@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD Unusual Number of Failed Authentications From Ip' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_unusual_number_of_failed_authentication` (UC-10.2.22), SOC dashboard panel \"Security Infra — Azure AD Unusual Number of Failed Authentications From Ip\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.22 positive (Azure, Unusual, Number, Failed, Authentications): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD Unusual Number of Failed Authentications From Ip'. Validate filter `normalized_risk_object IN (\"$userPrincipalName$\") starthours`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.22 negative (From Ip): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Azure AD Unusual Number of Failed Authentications From Ip'."
-  },
   "dataSources": "Azure Active Directory Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` category=SignInLogs properties.status.errorCode=50126 properties.authenticationDetails{}.succeeded=false\n  | rename properties.* as *\n  | bucket span=5m _time\n  | stats dc(userPrincipalName) AS unique_accounts values(userPrincipalName) as userPrincipalName values(dest) as dest  values(user) as user\n    BY _time, src, vendor_account,\n       vendor_product\n  | eventstats avg(unique_accounts) as ip_avg, stdev(unique_accounts) as ip_std\n    BY src\n  | eval upperBound=(ip_avg+ip_std*3)\n  | eval isOutlier=if(unique_accounts > 10 and unique_accounts >= upperBound, 1,0)\n  | where isOutlier = 1\n  | `azure_ad_unusual_number_of_failed_authentications_from_ip_filter`",
-  "description": "Monitors UC-10.2.22 for Azure, Unusual, Number, Failed, Authentications over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$userPrincipalName$\") starthours`. Supports repeatable security infra triage for 'Azure AD Unusual Number of Failed Authentications From Ip'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Azure Active Directory ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://learn.microsoft.com/azure/active-directory/reports-monitoring/reference-sign-ins-error-codes",
       "url": "https://learn.microsoft.com/azure/active-directory/reports-monitoring/reference-sign-ins-error-codes",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD Unusual Number of Failed Authentications From Ip",
+      "url": "https://research.splunk.com/cloud/3d8d3a36-93b8-42d7-8d91-c5f24cec223d/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.2.22** — 'Azure AD Unusual Number of Failed Authentications From Ip' / From Ip may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, Unusual, Number, Failed, Authentications. Bound by filter `normalized_risk_object IN (\"$userPrincipalName$\") starthours`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.22; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for From Ip.\n\n4. **Macro or lookup drift** — ES update reclassifies From Ip rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

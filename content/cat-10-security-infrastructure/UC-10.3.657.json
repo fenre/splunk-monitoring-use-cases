@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows User Execution Malicious URL Shortcut File' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_user_execution_malicious_url_shortcut_fi` (UC-10.3.657), SOC dashboard panel \"Security Infra — Windows User Execution Malicious URL Shortcut File\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.657 positive (Windows, User, Execution, Malicious, URL): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows User Execution Malicious URL Shortcut File'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.657 negative (Shortcut File): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Windows User Execution Malicious URL Shortcut File'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "|tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime from datamodel=Endpoint.Filesystem where NOT Filesystem.file_path IN (\"*:\\\\Program Files\\\\*\", \"*:\\\\Program Files (x86)\\\\*\", \"*\\\\AppData\\\\Roaming\\\\Microsoft\\\\Office\\\\Recent\\\\*\", \"*:\\\\Windows\\\\WinSxS\\\\*\") Filesystem.file_name=*.url by Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path Filesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id Filesystem.user Filesystem.vendor_product | `drop_dm_object_name(Filesystem)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `windows_user_execution_malicious_url_shortcut_file_filter`",
-  "description": "Identifies UC-10.3.657 — Windows, User, Execution, Malicious, URL — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Windows User Execution Malicious URL Shortcut File' in Security Infra workflows.",
   "implementation": "To successfully implement this search you need to be ingesting information on process that include the name of the Filesystem responsible for the changes from your endpoints into the `Endpoint` datamodel in the `Filesystem` node.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows User Execution Malicious URL Shortcut File",
+      "url": "https://research.splunk.com/endpoint/5c7ee6ad-baf4-44fb-b2f0-0cfeddf82dbc/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.3.657** — 'Windows User Execution Malicious URL Shortcut File' / Shortcut File may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, User, Execution, Malicious, URL. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.657; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Shortcut File.\n\n4. **Macro or lookup drift** — ES update reclassifies Shortcut File rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

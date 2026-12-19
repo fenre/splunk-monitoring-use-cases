@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Mobile Security Policy Violations and App Restrictions' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_mobile_security_policy_violations_and_app_restri` (UC-9.6.4), SOC dashboard panel \"IAM — Mobile Security Policy Violations and App Restrictions\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.6.4 positive (Mobile, Security, Policy, Violations, and): ingest synthetic events into `index=meraki` sourcetype='target_sourcetype' where `count` grouped by `app_name`, `action`, `networkName` satisfies detection threshold for 'Mobile Security Policy Violations and App Restrictions'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.6.4 negative (App Restrictions): ingest benign `meraki` / `target_sourcetype` events where `app_name`, `action`, `networkName` stays below detection threshold, or exclude the test entity via `iam_exception_register.csv`. Variant 15 confirms zero alert rows for 'Mobile Security Policy Violations and App Restrictions'."
-  },
   "dataSources": "`index=meraki sourcetype=meraki:webhook` (HEC) or `meraki:webhooklogs:api` (polled) in `Splunk_TA_cisco_meraki` (Splunkbase 5580). Subscribe to SM app-installation / uninstall / unauthorized-app webhook events.",
   "app": "`Cisco Meraki Add-on for Splunk` (Splunkbase 5580)",
   "spl": "index=meraki sourcetype IN (\"meraki:webhook\",\"meraki:webhooklogs:api\")\n| where alertTypeId=\"sm_app_install\" OR alertTypeId=\"sm_unauthorized_app\" OR like(alertType, \"%app%\")\n| spath\n| eval app_name=coalesce('alertData.appName', 'data.appName', appName)\n| eval action=case(like(alertType, \"%install%\"), \"installed\", like(alertType, \"%uninstall%\"), \"uninstalled\", like(alertType, \"%unauthorized%\"), \"unauthorized\", true(), alertType)\n| where isnotnull(app_name)\n| stats count as events by app_name, action, networkName\n| sort - events",
-  "description": "Detects UC-9.6.4 — Mobile, Security, Policy, Violations, and — using `index=meraki` sourcetype `configured sourcetype`, grouped by `app_name`, `action`, `networkName`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: App Restrictions. Purpose-built for 'Mobile Security Policy Violations and App Restrictions' in IAM workflows.",
   "implementation": "Meraki SM exposes app-inventory changes via webhook events. Configure either `cisco_meraki_webhook` (HEC) or `cisco_meraki_webhook_logs` (polled) input and subscribe to SM app alerts. Maintain an app allow-list lookup (`approved_mobile_apps.csv`) and join here to flag installations of unapproved apps.",
   "visualization": "Policy violation timeline; violation type breakdown; affected device list.",
   "cimModels": [],

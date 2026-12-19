@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows ESX Admins Group Creation Security Event' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_esx_admins_group_creation_security_event` (UC-10.6.86), SOC dashboard panel \"Security Infra — Windows ESX Admins Group Creation Security Event\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.86 positive (Windows, ESX, Admins, Group, Creation): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows ESX Admins Group Creation Security Event'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.86 negative (Security Event): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Windows ESX Admins Group Creation Security Event'."
-  },
   "dataSources": "Windows Event Log Security 4727, Windows Event Log Security 4730, Windows Event Log Security 4737 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode IN (4727, 4730, 4737) (TargetUserName=\"ESX Admins\" OR TargetUserName=\"*ESX Admins*\")\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY EventCode TargetUserName TargetDomainName\n       SubjectUserName SubjectDomainName Computer\n  | rename Computer as dest\n  | eval EventCodeDescription=case( EventCode=4727, \"Security Enabled Global Group Created\", EventCode=4730, \"Security Enabled Global Group Deleted\", EventCode=4737, \"Security Enabled Global Group Modified\" )\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `windows_esx_admins_group_creation_security_event_filter`",
-  "description": "Monitors UC-10.6.86 — Windows, ESX, Admins, Group, Creation — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows ESX Admins Group Creation Security Event' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4727, Windows Event Log Security 4730, Windows Event Log Security 4737 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows ESX Admins Group Creation Security Event",
+      "url": "https://research.splunk.com/endpoint/53b4c927-5ec4-47cd-8aed-d4b303304f87/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.6.86** — 'Windows ESX Admins Group Creation Security Event' / Security Event may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, ESX, Admins, Group, Creation. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.86; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Security Event.\n\n4. **Macro or lookup drift** — ES update reclassifies Security Event rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

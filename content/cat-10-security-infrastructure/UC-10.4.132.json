@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Outlook Macro Created by Suspicious Process' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_outlook_macro_created_by_suspicious_proc` (UC-10.4.132), SOC dashboard panel \"Security Infra — Windows Outlook Macro Created by Suspicious Process\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.132 positive (Windows, Outlook, Macro, Created, Suspicious): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Outlook Macro Created by Suspicious Process'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.132 negative (Suspicious Process): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'Windows Outlook Macro Created by Suspicious Process'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime values(Filesystem.file_create_time) as file_create_time from datamodel=Endpoint.Filesystem where Filesystem.file_path=\"*Appdata\\\\Roaming\\\\Microsoft\\\\Outlook\\\\VbaProject.OTM\" by Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path Filesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id Filesystem.user Filesystem.vendor_product | `drop_dm_object_name(Filesystem)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `windows_outlook_macro_created_by_suspicious_process_filter`",
-  "description": "Monitors UC-10.4.132 — Windows, Outlook, Macro, Created, Suspicious — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Windows Outlook Macro Created by Suspicious Process' in Security Infra workflows.",
   "implementation": "You must be ingesting data that records file-system activity from your hosts to populate the Endpoint file-system data-model node. If you are using Sysmon, you will need a Splunk Universal Forwarder on each endpoint from which you want to collect data.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Outlook Macro Created by Suspicious Process",
+      "url": "https://research.splunk.com/endpoint/3ec347e3-a94a-4a8b-a918-8306ea403182/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.4.132** — 'Windows Outlook Macro Created by Suspicious Process' / Suspicious Process may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Outlook, Macro, Created, Suspicious. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.132; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Suspicious Process.\n\n4. **Macro or lookup drift** — ES update reclassifies Suspicious Process rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

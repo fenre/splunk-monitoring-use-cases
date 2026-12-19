@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Alternate DataStream - Process Execution' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_alternate_datastream_process_execution` (UC-10.7.469), SOC dashboard panel \"Security Infra — Windows Alternate DataStream - Process Execution\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.469 positive (Windows, Alternate, DataStream, Process, Execution): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Alternate DataStream - Process Execution'. Validate filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.469 negative (Process Execution): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Windows Alternate DataStream - Process Execution'."
-  },
   "dataSources": "Windows Event Log Security 4688, Sysmon EventID 1 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats count min(_time) as firstTime max(_time) as lastTime values(Processes.process_current_directory) as directory\nfrom datamodel=Endpoint.Processes where\nProcesses.parent_process_name != \"unknown\"\nProcesses.process_name IN (\n    \"appvlp.exe\",\n    \"bitsadmin.exe\",\n    \"control.exe\",\n    \"cscript.exe\",\n    \"forfiles.exe\",\n    \"ftp.exe\",\n    \"mavinject.exe\",\n    \"mshta.exe\",\n    \"powershell_ise.exe\",\n    \"powershell.exe\",\n    \"pwsh.exe\",\n    \"regini.exe\",\n    \"regsvr32.exe\",\n    \"rundll32.exe\",\n    \"sc.exe\",\n    \"wmic.exe\",\n    \"wscript.exe\"\n)\n\nby Processes.action Processes.dest Processes.original_file_name Processes.parent_process\n   Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id\n   Processes.parent_process_name Processes.parent_process_path Processes.process\n   Processes.process_exec Processes.process_guid Processes.process_hash\n   Processes.process_id Processes.process_integrity_level Processes.process_name\n   Processes.process_path Processes.user Processes.user_id Processes.vendor_product\n\n| `drop_dm_object_name(Processes)`\n| regex process=\"(\\b)\\w+(\\.\\w+)?:\\w+(\\.\\w{2,4})(?!\\.)(\\b|\\s|&)\"\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_alternate_datastream___process_execution_filter`",
-  "description": "Alerts on Process Execution activity in UC-10.7.469 ('Windows Alternate DataStream - Process Execution') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Security Infra operators treat UC-10.7.469 as the canonical signal.",
   "implementation": "Target environment must ingest process execution data sources such as Windows process monitoring and/or Sysmon EventID 1.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://blog.netwrix.com/2022/12/16/alternate_data_stream",
       "url": "https://blog.netwrix.com/2022/12/16/alternate_data_stream/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Alternate DataStream - Process Execution",
+      "url": "https://research.splunk.com/endpoint/30c32c5c-41fe-45db-84fe-275e4320da3f/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.469** — 'Windows Alternate DataStream - Process Execution' / Process Execution may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Alternate, DataStream, Process, Execution. Bound by filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.469; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Process Execution.\n\n4. **Macro or lookup drift** — ES update reclassifies Process Execution rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows File Without Extension In Critical Folder' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_file_without_extension_in_critical_folde` (UC-10.3.460), SOC dashboard panel \"Security Infra — Windows File Without Extension In Critical Folder\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.460 positive (Windows, File, Without, Extension, Critical): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows File Without Extension In Critical Folder'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.460 negative (Critical Folder): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Windows File Without Extension In Critical Folder'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count FROM datamodel=Endpoint.Filesystem where\n\nFilesystem.action IN (\"created\", \"modified\")\nFilesystem.file_path IN(\n    \"*:\\\\AMD\\\\*\",\n    \"*:\\\\OEM\\\\*\",\n    \"*:\\\\Windows\\\\Boot\\\\*\",\n    \"*:\\\\Windows\\\\ELAMBKUP\\\\*\",\n    \"*:\\\\Windows\\\\INF\\\\*\",\n    \"*:\\\\Windows\\\\servicing\\\\*\",\n    \"*:\\\\Windows\\\\System32\\\\Boot\\\\*\",\n    \"*:\\\\Windows\\\\System32\\\\Drivers\\\\*\",\n    \"*:\\\\Windows\\\\System32\\\\DriverStore\\\\*\",\n    \"*:\\\\Windows\\\\System32\\\\Recovery\\\\*\",\n    \"*:\\\\Windows\\\\SysWOW64\\\\Drivers\\\\*\"\n)\n\nby Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time\nFilesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path\nFilesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id\nFilesystem.user Filesystem.vendor_product\n\n| `drop_dm_object_name(Filesystem)`\n| rex field=\"file_name\" \"\\.(?<extension>[^\\.]*$)\"\n| where isnull(extension)\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_file_without_extension_in_critical_folder_filter`",
-  "description": "Surfaces UC-10.3.460 — Windows, File, Without, Extension, Critical — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Windows File Without Extension In Critical Folder' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows File Without Extension In Critical Folder",
+      "url": "https://research.splunk.com/endpoint/0dbcac64-963c-11ec-bf04-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.3.460** — 'Windows File Without Extension In Critical Folder' / Critical Folder may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, File, Without, Extension, Critical. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.460; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Critical Folder.\n\n4. **Macro or lookup drift** — ES update reclassifies Critical Folder rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

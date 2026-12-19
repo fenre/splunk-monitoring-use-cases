@@ -1,62 +1,11 @@
-"""tools.build.render_legacy_artifacts — emit catalog.json, data.js, llms*.txt.
+"""tools.build.render_legacy_artifacts — emit catalog.json and llms*.txt.
 
-Repo-overhaul plan §P1 step 2 (PR-4, 2026-05-08): the legacy v6 ``build.py``
-script writes ``catalog.json`` / ``data.js`` / ``llms.txt`` / ``llm.txt`` /
-``llms-full.txt`` into the **repository root** as committed artefacts.
-``tools/build/build.py`` then *copies* those committed files into ``dist/``,
-which made the CI determinism check vacuous (it diffed the same committed
-files against themselves).
-
-This module gives the new build pipeline its own writers for those five
-artefacts, fed straight from the in-memory ``Catalog`` produced by
-``parse_content.load()``. Output goes to ``dist/`` and is then **overwritten**
-by ``_stage_public`` in ``tools/build/build.py``: the project-root copies
-remain authoritative until two SSOT-completeness gates close.
-
-Why this stage runs even though ``_stage_public`` overwrites it
----------------------------------------------------------------
-
-When the SSOT migration ran in v7.0, ~1,330 UCs lost their ``cimModels`` (``a``)
-field because the markdown→JSON converter did not capture every field.
-A bare ``content/cat-*/UC-*.json`` walk therefore produces a catalog with
-**+1,092 UCs gained** (canonical sidecars are richer in many places) but
-**-1,330 UCs missing CIM models** in others. Net effect: replacing the
-project-root catalog.json with this stage's output today is a regression
-for CIM-driven consumers.
-
-So we keep this stage running because:
-
-1. It exercises the SSOT code path (loader → enrichment → writer) on every
-   build, surfacing drift the moment it appears.
-2. The CI determinism check (``audit-reproducibility``) gains real teeth: two
-   ``--reproducible`` builds must emit byte-identical catalog.json/llms*.txt
-   from the SSOT, regardless of project-root state.
-3. The parity test
-   ``tests/build/test_legacy_artifacts_parity.py`` compares the two outputs
-   and surfaces gaps (size, UC count, fields lost) so the migration
-   backfill (P1 step 3) is data-driven.
-4. Once the SSOT is field-complete, removing four lines from
-   ``_PROJECT_STATIC_FILES`` makes this stage authoritative — no further
-   code change required.
-
-Once P1 step 5 deletes the legacy ``build.py``, this module becomes the
-single source of truth and the project-root copies disappear from the
-repository tree (they will live only in ``dist/`` from then on).
-
-Public surface
---------------
-
-``render(catalog: Catalog, out_dir: Path, *, reproducible: bool) -> None``
-
-    Emit the five legacy artefacts under ``out_dir`` (typically the
-    ``dist/`` directory). When ``reproducible`` is True, all timestamps
-    that would otherwise embed a build-time clock are pinned to the
-    catalog's ``last_modified`` ISO string — so the same input commit
-    produces the same bytes every time.
-
-The shape of every emitted file follows ``docs/catalog-schema.md`` exactly
-and is governed by ``schemas/v2/catalog-index.schema.json`` for catalog.json
-once the schema lands (P12).
+``render(catalog, out_dir, *, reproducible)`` writes ``catalog.json``,
+``llms.txt``, ``llm.txt`` and ``llms-full.txt`` into ``out_dir`` (``dist/``)
+from the in-memory ``Catalog`` produced by ``parse_content.load()``. When
+``reproducible`` is True, timestamps are pinned to the catalog's
+``last_modified`` so the same commit produces the same bytes. The shape of
+``catalog.json`` is described in ``docs/catalog-schema.md``.
 """
 
 from __future__ import annotations
@@ -80,7 +29,7 @@ SITE_BASE_URL = _enrichment.SITE_BASE_URL
 
 
 def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> None:
-    """Emit catalog.json + data.js + llms.txt + llm.txt + llms-full.txt.
+    """Emit catalog.json + llms.txt + llm.txt + llms-full.txt.
 
     Parameters
     ----------
@@ -90,8 +39,7 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
         server, Splunk app readers) depend on.
     out_dir
         Output directory. Files are written under ``out_dir`` directly:
-        ``catalog.json``, ``data.js``, ``llms.txt``, ``llm.txt``,
-        ``llms-full.txt``.
+        ``catalog.json``, ``llms.txt``, ``llm.txt``, ``llms-full.txt``.
     reproducible
         If True, embeds the catalog's ``last_modified`` timestamp instead
         of ``datetime.utcnow()``. Required for the determinism gate
@@ -110,18 +58,11 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
         for cat in data
         for s in cat.get("s", [])
     )
-    recently_added = list(catalog.recently_added or [])
     last_modified = _last_modified_iso(reproducible=reproducible)
     version = _read_version()
     roadmap = _enrichment.compute_implementation_roadmap(data)
 
-    # data.js (window.DATA, CAT_META, CAT_GROUPS, EQUIPMENT, ...)
-    data_js_path = out_dir / "data.js"
-    _enrichment.write_data_js(
-        data, cat_meta, str(data_js_path), recently_added, roadmap
-    )
-
-    # catalog.json (machine-readable mirror of data.js)
+    # catalog.json
     catalog_dict = _build_catalog_dict(
         data=data,
         cat_meta=cat_meta,
@@ -142,7 +83,12 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
     # writers hard-code the project root in their constants; we shim the
     # paths via the OUTPUT_* module-level globals.
     _write_llms_artefacts(
-        out_dir, data=data, cat_meta=cat_meta, files=files, total_uc=total_uc
+        out_dir,
+        data=data,
+        cat_meta=cat_meta,
+        files=files,
+        total_uc=total_uc,
+        tested_count=catalog.tested_count,
     )
 
 
@@ -226,6 +172,7 @@ def _write_llms_artefacts(
     cat_meta: dict,
     files: list,
     total_uc: int,
+    tested_count: int = 0,
 ) -> None:
     """Emit the three llms.txt-family files into ``out_dir``.
 
@@ -251,7 +198,7 @@ def _write_llms_artefacts(
         _enrichment.OUTPUT_LLMS_TXT = str(llms_path)
         _enrichment.OUTPUT_LLM_TXT = str(llm_path)
         _enrichment.OUTPUT_LLMS_FULL_TXT = str(llms_full_path)
-        _enrichment.write_llms_txt(data, cat_meta, files, total_uc)
+        _enrichment.write_llms_txt(data, cat_meta, files, total_uc, tested_count)
         if llms_path.exists():
             shutil.copy2(llms_path, llm_path)
         _enrichment.write_llms_full_txt(data, cat_meta, files, total_uc)

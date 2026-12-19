@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Linux Auditd Unix Shell Configuration Modification' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_linux_auditd_unix_shell_configuration_modificati` (UC-10.7.373), SOC dashboard panel \"Security Infra — Linux Auditd Unix Shell Configuration Modification\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.373 positive (Linux, Auditd, Unix, Shell, Configuration): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Linux Auditd Unix Shell Configuration Modification'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.373 negative (Configuration Modification): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Linux Auditd Unix Shell Configuration Modification'."
-  },
   "dataSources": "Linux Auditd Path, Linux Auditd Cwd Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`linux_auditd`\n(type=PATH OR type=CWD)\n| rex \"msg=audit\\([^)]*:(?<audit_id>\\d+)\\)\"\n\n| stats\n  values(type) as types\n  values(name) as names\n  values(nametype) as nametype\n  values(cwd) as cwd_list\n  values(_time) as event_times\n  by audit_id, host\n\n| eval current_working_directory = coalesce(mvindex(cwd_list, 0), \"N/A\")\n| eval candidate_paths = mvmap(names, if(match(names, \"^/\"), names, current_working_directory + \"/\" + names))\n| eval matched_paths = mvfilter(match(candidate_paths, \"/etc/profile|/etc/shells|/etc/profile\\\\.d/.*|/etc/bash\\\\.bashrc.*|/etc/bashrc|.*/zsh/zprofile|.*/zsh/zshrc|.*/zsh/zlogin|.*/zsh/zlogout|/etc/csh\\\\.cshrc.*|/etc/csh\\\\.login.*|/root/\\\\.bashrc.*|/root/\\\\.bash_profile.*|/root/\\\\.profile.*|/root/\\\\.zshrc.*|/root/\\\\.zprofile.*|/home/.*/\\\\.bashrc.*|/home/.*/\\\\.zshrc.*|/home/.*/\\\\.bash_profile.*|/home/.*/\\\\.zprofile.*|/home/.*/\\\\.profile.*|/home/.*/\\\\.bash_login.*|/home/.*/\\\\.bash_logout.*|/home/.*/\\\\.zlogin.*|/home/.*/\\\\.zlogout.*\"))\n| eval match_count = mvcount(matched_paths)\n| eval reconstructed_path = mvindex(matched_paths, 0)\n| eval e_time = mvindex(event_times, 0)\n| where match_count > 0\n| rename host as dest\n\n| stats count min(e_time) as firstTime max(e_time) as lastTime\n  values(nametype) as nametype\n  by current_working_directory\n     reconstructed_path\n     match_count\n     dest\n     audit_id\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `linux_auditd_unix_shell_configuration_modification_filter`",
-  "description": "Alerts on UC-10.7.373 — Linux, Auditd, Unix, Shell, Configuration — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Linux Auditd Unix Shell Configuration Modification' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Linux Auditd Path, Linux Auditd Cwd ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Linux Auditd Unix Shell Configuration Modification",
+      "url": "https://research.splunk.com/endpoint/66f737c6-3f7f-46ed-8e9b-cc0e5bf01f04/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.373** — 'Linux Auditd Unix Shell Configuration Modification' / Configuration Modification may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Linux, Auditd, Unix, Shell, Configuration. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.373; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Configuration Modification.\n\n4. **Macro or lookup drift** — ES update reclassifies Configuration Modification rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

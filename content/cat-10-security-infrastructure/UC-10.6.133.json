@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Internal Horizontal Port Scan' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_internal_horizontal_port_scan` (UC-10.6.133), SOC dashboard panel \"Security Infra — Internal Horizontal Port Scan\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.133 positive (Internal, Horizontal, Port, Scan): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Internal Horizontal Port Scan'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.133 negative (Port Scan): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Internal Horizontal Port Scan'."
-  },
   "dataSources": "AWS CloudWatchLogs VPCflow, Cisco Secure Firewall Threat Defense Connection Event Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` values(All_Traffic.action) as action values(All_Traffic.src_category) as src_category values(All_Traffic.dest_zone) as dest_zone values(All_Traffic.src_zone) as src_zone values(All_Traffic.src_port) as src_port count FROM datamodel=Network_Traffic\n  WHERE All_Traffic.src_ip IN (\"10.0.0.0/8\",\"172.16.0.0/12\",\"192.168.0.0/16\")\n  BY All_Traffic.src_ip All_Traffic.dest_port All_Traffic.dest_ip\n     All_Traffic.transport All_Traffic.rule span=1s\n     _time\n| `drop_dm_object_name(\"All_Traffic\")`\n| eval gtime=_time\n| bin span=1h gtime\n| stats min(_time) as _time values(action) as action dc(dest_ip) as totalDestIPCount values(src_category) as src_category values(dest_zone) as dest_zone values(src_zone) as src_zone\n  BY src_ip dest_port gtime\n     transport\n| where totalDestIPCount>=250\n| eval dest_port=transport + \"/\" + dest_port\n| stats min(_time) as _time values(action) as action sum(totalDestIPCount) as totalDestIPCount values(src_category) as src_category values(dest_port) as dest_ports values(dest_zone) as dest_zone values(src_zone) as src_zone\n  BY src_ip gtime\n| fields - gtime\n| `internal_horizontal_port_scan_filter`",
-  "description": "Surfaces UC-10.6.133 — Internal, Horizontal, Port, Scan — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Purpose-built for 'Internal Horizontal Port Scan' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudWatchLogs VPCflow, Cisco Secure Firewall Threat Defense Connection Event ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Internal Horizontal Port Scan",
+      "url": "https://research.splunk.com/network/1ff9eb9a-7d72-4993-a55e-59a839e607f1/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.6.133** — 'Internal Horizontal Port Scan' / Port Scan may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Internal, Horizontal, Port, Scan. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.133; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Port Scan.\n\n4. **Macro or lookup drift** — ES update reclassifies Port Scan rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

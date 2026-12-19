@@ -9,16 +9,9 @@
     "Compliance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Priority 1–2 First-Assignment Latency' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_priority_1_2_first_assignment_latency` (UC-16.3.14), SOC dashboard panel \"Operations — Priority 1–2 First-Assignment Latency\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-16.3.14 positive (Priority, First, Assignment, Latency): ingest synthetic events into `index=itsm` sourcetype='snow:incident' where `med_lag_mins` grouped by `assignment_group` satisfies `assign_lag_mins` >= 0, or `assign_lag_mins` < 10080 for 'Priority 1–2 First-Assignment Latency'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-16.3.14 negative (Assignment Latency): ingest benign `itsm` / `snow:incident` events where `assignment_group` stays below `assign_lag_mins` >= 0, or `assign_lag_mins` < 10080, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'Priority 1–2 First-Assignment Latency'."
-  },
   "dataSources": "`index=itsm` `sourcetype=\"snow:incident\"` (`priority`, `opened_at`, `assigned_at`, `assignment_group`) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk_TA_snow` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=itsm sourcetype=\"snow:incident\" earliest=-30d priority IN (1,2)\n| eval open_ts=coalesce(opened_at, strptime(opened_at,\"%Y-%m-%d %H:%M:%S\"))\n| eval assign_ts=coalesce(assigned_at, first_response_time)\n| where isnotnull(assign_ts) AND isnotnull(open_ts)\n| eval assign_lag_mins=round((assign_ts-open_ts)/60,1)\n| where assign_lag_mins>=0 AND assign_lag_mins<10080\n| stats median(assign_lag_mins) as med_lag_mins, perc90(assign_lag_mins) as p90_lag_mins by assignment_group\n| sort -p90_lag_mins",
-  "description": "Detects UC-16.3.14 — Priority, First, Assignment, Latency — using `index=itsm` sourcetype `snow:incident`, grouped by `assignment_group`. Outputs `med_lag_mins` each `the scheduled window`; alert when `assign_lag_mins` >= 0, or `assign_lag_mins` < 10080. Primary focus: Assignment Latency. Purpose-built for 'Priority 1–2 First-Assignment Latency' in Operations workflows.",
   "implementation": "(1) Confirm which timestamp represents first assignment in your instance; (2) Exclude bot-created tickets with `caller_id` filters if needed; (3) Alert when `p90_lag_mins` exceeds the response playbook target for two rolling weeks for any group supporting P1/P2.",
   "visualization": "Bar chart (p90 first-assignment minutes by group), Table (group medians), Line chart (weekly p90 trend).",
   "cimModels": [],

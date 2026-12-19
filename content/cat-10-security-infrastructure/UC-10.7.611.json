@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows RDP Login Session Was Established' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_rdp_login_session_was_established` (UC-10.7.611), SOC dashboard panel \"Security Infra — Windows RDP Login Session Was Established\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.611 positive (Windows, RDP, Login, Session, Was): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows RDP Login Session Was Established'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.611 negative (Was Established): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Windows RDP Login Session Was Established'."
-  },
   "dataSources": "Windows Event Log Security 4624 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security`  EventCode=4624 Logon_Type=10\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY action app authentication_method\n       dest dvc process\n       process_id process_name process_path\n       signature signature_id src\n       src_port status subject\n       user user_group vendor_product\n       Logon_Type\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `windows_rdp_login_session_was_established_filter`",
-  "description": "Detects UC-10.7.611 — Windows, RDP, Login, Session, Was — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Windows RDP Login Session Was Established' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4624 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows RDP Login Session Was Established",
+      "url": "https://research.splunk.com/endpoint/00ca7f9e-88ab-4841-a6c2-83979ab1ed29/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.611** — 'Windows RDP Login Session Was Established' / Was Established may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, RDP, Login, Session, Was. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.611; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Was Established.\n\n4. **Macro or lookup drift** — ES update reclassifies Was Established rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

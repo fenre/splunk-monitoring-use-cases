@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Download Files Using Telegram' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_download_files_using_telegram` (UC-10.6.50), SOC dashboard panel \"Security Infra — Download Files Using Telegram\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.50 positive (Download, Files, Using, Telegram): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Download Files Using Telegram'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.50 negative (Using Telegram): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'Download Files Using Telegram'."
-  },
   "dataSources": "Sysmon EventID 15 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon` EventCode= 15 process_name = \"telegram.exe\" TargetFilename = \"*:Zone.Identifier\"\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest dvc file_hash\n       file_name file_path process_exec\n       process_guid process_id process_name\n       process_path signature signature_id\n       user_id vendor_product Contents\n       Image\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `download_files_using_telegram_filter`",
-  "description": "Alerts on risk tied to Download, Files, Using, Telegram through UC-10.6.50 on datamodel `Risk.All_Risk`. Summarises `firstTime`, `lastTime` grouped by `normalized_risk_object` across `the scheduled window` before applying 168h lookback. Operators tune 'Download Files Using Telegram' using UC-10.6.50 runbook steps.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 15 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Download Files Using Telegram",
+      "url": "https://research.splunk.com/endpoint/58194e28-ae5e-11eb-8912-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.6.50** — 'Download Files Using Telegram' / Using Telegram may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Download, Files, Using, Telegram. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.50; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Using Telegram.\n\n4. **Macro or lookup drift** — ES update reclassifies Using Telegram rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

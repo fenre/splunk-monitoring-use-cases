@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Large Volume of DNS ANY Queries' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_large_volume_of_dns_any_queries` (UC-10.7.701), SOC dashboard panel \"Security Infra — Large Volume of DNS ANY Queries\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.701 positive (Large, Volume, DNS, ANY, Queries): ingest synthetic events into `index=network_resolution` sourcetype='target_sourcetype' where `count` grouped by `\"DNS.dest\"` satisfies `count` > 200 for 'Large Volume of DNS ANY Queries'. Validate macro `large_volume_of_dns_any_queries_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.701 negative (ANY Queries): ingest benign `network_resolution` / `target_sourcetype` events where `\"DNS.dest\"` stays below `count` > 200, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Large Volume of DNS ANY Queries'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count FROM datamodel=Network_Resolution\n      WHERE nodename=DNS \"DNS.message_type\"=\"QUERY\" \"DNS.record_type\"=\"ANY\"\n      BY \"DNS.dest\"\n    | `drop_dm_object_name(\"DNS\")`\n    | where count>200\n    | `large_volume_of_dns_any_queries_filter`",
-  "description": "Surfaces ANY Queries activity in UC-10.7.701 ('Large Volume of DNS ANY Queries') from datamodel `Network_Resolution`. Rolls up `count` by `\"DNS.dest\"` across `the scheduled window` and pages when `count` > 200. Uses macro `large_volume_of_dns_any_queries_filter`. Security Infra operators treat UC-10.7.701 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -46,6 +39,11 @@
       "title": "Splunk savedsearches.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Large Volume of DNS ANY Queries",
+      "url": "https://research.splunk.com/network/8fa891f7-a533-4b3c-af85-5aa2e7c1f1eb/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.7.701** — Vendor macro `large_volume_of_dns_any_queries_filter` changes `count` on `\"DNS.dest\"` for 'Large Volume of DNS ANY Queries' without a real endpoint incident. Uses macro `large_volume_of_dns_any_queries_filter`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Network_Resolution`** — Upgrade to the Endpoint datamodel TA renames ``\"DNS.dest\"``; baseline ``count`` before re-enabling alerts.\n\n3. **Approved atomic test on `network_resolution`** — Red-team replays 'Large Volume of DNS ANY Queries' detections from exercise hosts in `datamodel=Network_Resolution` during scheduled pen-test window.\n\n4. **EDR bulk install on ``\"DNS.dest\"``** — Mass ``count`` spike during agent rollout mimics 'Large Volume of DNS ANY Queries'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``\"DNS.dest\"``, `search_name`, `valid_until`.",

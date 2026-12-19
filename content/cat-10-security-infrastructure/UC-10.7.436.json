@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD add Self to Group' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_add_self_to_group` (UC-10.7.436), SOC dashboard panel \"Security Infra — Windows AD add Self to Group\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.436 positive (Windows, add, Self, Group): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD add Self to Group'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.436 negative (to Group): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Windows AD add Self to Group'."
-  },
   "dataSources": "Windows Event Log Security 4728 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode IN (4728)\n  | where lower(user)=lower(src_user)\n  | stats min(_time) as _time dc(user) as usercount, values(user) as user values(user_category) as user_category values(src_user_category) as src_user_category values(dvc) as dvc\n    BY signature, Group_Name, src_user,\n       dest\n  | `windows_ad_add_self_to_group_filter`",
-  "description": "Alerts on UC-10.7.436 for Windows, add, Self, Group over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Supports repeatable security infra triage for 'Windows AD add Self to Group'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4728 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD add Self to Group",
+      "url": "https://research.splunk.com/endpoint/065f2701-b7ea-42f5-9ec4-fbc2261165f9/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.436** — 'Windows AD add Self to Group' / to Group may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, add, Self, Group. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.436; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for to Group.\n\n4. **Macro or lookup drift** — ES update reclassifies to Group rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

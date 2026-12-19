@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Ollama Possible API Endpoint Scan Reconnaissance' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_ollama_possible_api_endpoint_scan_reconnaissance` (UC-10.6.15), SOC dashboard panel \"Security Infra — Ollama Possible API Endpoint Scan Reconnaissance\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.15 positive (Ollama, Possible, API, Endpoint, Scan): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Ollama Possible API Endpoint Scan Reconnaissance'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.15 negative (Scan Reconnaissance): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Ollama Possible API Endpoint Scan Reconnaissance'."
-  },
   "dataSources": "Ollama Server Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`ollama_server`\n\"[GIN]\"\n\n| rex field=_raw \"\\|\\s+(?<raw_status>\\d+)\\s+\\|\\s+(?<raw_latency>[\\d\\.]+(?:µs|ms|s))\\s+\\|\\s+(?<raw_src>[^|]+?)\\s+\\|\\s+(?<raw_method>\\w+)\\s+\\\"(?<raw_path>[^\\\"]+)\\\"\"\n\n| eval src=coalesce(src, trim(raw_src))\n| eval uri_path=coalesce(uri_path, raw_path)\n| eval http_method=coalesce(http_method, raw_method)\n| eval http_response_code=coalesce(http_response_code, raw_status)\n| eval response_time_ms=coalesce(response_time_ms, case(match(raw_latency, \"µs$\"), tonumber(replace(raw_latency, \"µs\", \"\"))/1000, match(raw_latency, \"ms$\"), tonumber(replace(raw_latency, \"ms\", \"\")), match(raw_latency, \"s$\"), tonumber(replace(raw_latency, \"s\", \"\"))*1000))\n\n| where isnotnull(src) AND isnotnull(uri_path)\n\n| bin _time span=5m\n\n| stats count as total_requests\n        dc(uri_path) as distinct_endpoints\n        count(eval(http_method=\"HEAD\")) as head_requests\n        values(uri_path) as endpoints\n        values(http_method) as methods\n        values(http_response_code) as status_codes\n  by _time src host\n\n| where total_requests > 120 AND (distinct_endpoints >= 3 OR (distinct_endpoints >= 2 AND head_requests > 0))\n\n| eval severity=\"medium\"\n| eval attack_type=\"API Activity Surge\"\n\n| table _time host src total_requests\n        distinct_endpoints endpoints methods\n        status_codes severity attack_type\n\n| `ollama_possible_api_endpoint_scan_reconnaissance_filter`",
-  "description": "Monitors UC-10.6.15 — Ollama, Possible, API, Endpoint, Scan — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Purpose-built for 'Ollama Possible API Endpoint Scan Reconnaissance' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Ollama Server ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Ollama Possible API Endpoint Scan Reconnaissance",
+      "url": "https://research.splunk.com/application/ad3f352a-0347-48ee-86b9-670b5025a548/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.6.15** — 'Ollama Possible API Endpoint Scan Reconnaissance' / Scan Reconnaissance may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Ollama, Possible, API, Endpoint, Scan. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.15; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Scan Reconnaissance.\n\n4. **Macro or lookup drift** — ES update reclassifies Scan Reconnaissance rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

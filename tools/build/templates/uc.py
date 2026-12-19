@@ -79,7 +79,6 @@ def render_html(
 
     breadcrumbs = [
         ("Home", f"{ctx.site_url}/"),
-        ("Browse", f"{ctx.site_url}/browse/"),
         (cat_name, cat_url),
         (sub_name, f"{cat_url}#{_helpers.slug(sub_name)}"),
         (f"UC-{uc_id}", page_url),
@@ -196,12 +195,13 @@ def render_index_json(
     cat_slug: str,
     *,
     ctx: _helpers.RenderContext,
+    sidecar: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the JSON twin for ``/uc/UC-X.Y.Z/index.json``.
 
-    Returns the full UC payload (every field on the Catalog UC dict)
-    plus parent context (cat, sub) and discovery URLs. Stable shape per
-    docs/url-scheme.md.
+    ``useCase`` is the UC sidecar from ``content/`` (equipment tags
+    resolved as the build resolves them); the rest is parent context and
+    discovery URLs.
     """
     uc_id = str(uc.get("i", ""))
     page_url = f"{ctx.site_url}/uc/UC-{uc_id}/"
@@ -228,8 +228,7 @@ def render_index_json(
         ordering["enabledBy"] = list(enables)
 
     payload: dict[str, Any] = {
-        "$schema": "/schemas/v2/uc.schema.json",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "id": f"UC-{uc_id}",
         "shortId": uc_id,
         "title": uc.get("n", ""),
@@ -247,12 +246,10 @@ def render_index_json(
             "id": sub.get("i"),
             "name": sub.get("n", ""),
         },
-        "fields": {
-            k: v for k, v in uc.items()
-            if v not in (None, "", [], {})
-        },
         "generatedAt": ctx.generated_at,
     }
+    if sidecar is not None:
+        payload["useCase"] = sidecar
     if ordering:
         payload["implementationOrdering"] = ordering
     return payload

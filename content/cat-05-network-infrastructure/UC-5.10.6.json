@@ -9,16 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Telecommunications",
-  "exclusions": "Covers the detection logic documented for 'SIP Post-Dial Delay Monitoring' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_sip_post_dial_delay_monitoring` (UC-5.10.6), SOC dashboard panel \"Operations — SIP Post-Dial Delay Monitoring\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.10.6 positive (SIP, Post, Dial, Delay, Monitoring): ingest synthetic events into `index=target_index` sourcetype='stream:sip' where `avg_pdd`, `max_pdd` grouped by `dest` satisfies `p95_pdd_ms` > 3000 for 'SIP Post-Dial Delay Monitoring'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.10.6 negative (Delay Monitoring): ingest benign `target_index` / `stream:sip` events where `dest` stays below `p95_pdd_ms` > 3000, or exclude the test entity via `ops_exception_register.csv`. Variant 4 confirms zero alert rows for 'SIP Post-Dial Delay Monitoring'."
-  },
   "dataSources": "`sourcetype=stream:sip` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk App for Stream` (Splunkbase #1809) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "sourcetype=\"stream:sip\" method=\"INVITE\" reply_code=200\n| where isnotnull(setup_delay)\n| stats avg(setup_delay) as avg_pdd, perc95(setup_delay) as p95_pdd, max(setup_delay) as max_pdd, count as calls by dest\n| eval avg_pdd_ms=round(avg_pdd*1000, 0), p95_pdd_ms=round(p95_pdd*1000, 0)\n| where p95_pdd_ms>3000\n| sort -p95_pdd_ms",
-  "description": "Detects risk tied to SIP, Post, Dial, Delay, Monitoring through UC-5.10.6 on `index=target_index` sourcetype `stream:sip`. Summarises `avg_pdd`, `max_pdd` grouped by `dest` across `the scheduled window` before applying `p95_pdd_ms` > 3000. Operators tune 'SIP Post-Dial Delay Monitoring' using UC-5.10.6 runbook steps.",
   "implementation": "Configure Splunk App for Stream to capture SIP INVITE and response transactions. The `setup_delay` field measures the time from INVITE to the first non-100 response (typically 180 Ringing or 200 OK). Monitor by `dest` to identify slow destinations or trunks. ITU-T E.721 recommends post-dial delay under 3 seconds for national calls and under 5 seconds for international calls. Create tiered alerts: warning at p95 >3s, critical at p95 >5s. Trend analysis reveals degradation patterns across time of day and destination.",
   "visualization": "Gauge (p95 post-dial delay with thresholds: green <2s, yellow 2-3s, red >3s), Line chart (average PDD trend by dest over 24h), Table (dest, calls, avg_pdd_ms, p95_pdd_ms, max_pdd_ms — sortable), Histogram (PDD distribution across all calls).",
   "cimModels": [],

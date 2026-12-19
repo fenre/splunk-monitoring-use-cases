@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Mailbox Read Access Granted to Application' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_mailbox_read_access_granted_to_application` (UC-10.4.84), SOC dashboard panel \"Security Infra — O365 Mailbox Read Access Granted to Application\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.84 positive (O365, Mailbox, Read, Access, Granted): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Mailbox Read Access Granted to Application'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.84 negative (to Application): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'O365 Mailbox Read Access Granted to Application'."
-  },
   "dataSources": "O365 Update application. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Operation=\"Update application.\" | eval json_data=mvindex('ModifiedProperties{}.NewValue',0) | eval json_data=replace(json_data,\"^\\[\\s*\",\"\") | eval json_data=replace(json_data,\"\\s*\\]$\",\"\") | spath input=json_data path=RequiredAppPermissions{}.EntitlementId output=EntitlementIds | eval match_found=mvfind(EntitlementIds, \"810c84a8-4a9e-49e6-bf7d-12d183f40d01\") | where isnotnull(match_found) | fillnull | stats count earliest(_time) as firstTime max(_time) as lastTime values(EntitlementIds) as EntitlementIds by signature, user, dest, vendor_account, vendor_product, object, src | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `o365_mailbox_read_access_granted_to_application_filter`",
-  "description": "Alerts on UC-10.4.84 — O365, Mailbox, Read, Access, Granted — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'O365 Mailbox Read Access Granted to Application' in Security Infra workflows.",
-  "value": "Alerting on O365, Mailbox, Read, Access, Granted through UC-10.4.84 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "You must install the Splunk Microsoft Office 365 Add-on and ingest Office 365 management activity events.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -48,6 +40,11 @@
       "title": "https://graphpermissions.merill.net/permission/Mail.Read",
       "url": "https://graphpermissions.merill.net/permission/Mail.Read",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Mailbox Read Access Granted to Application",
+      "url": "https://research.splunk.com/cloud/27ab61c5-f08a-438a-b4d3-325e666490b3/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.4.84** — 'O365 Mailbox Read Access Granted to Application' / to Application may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Mailbox, Read, Access, Granted. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.84; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for to Application.\n\n4. **Macro or lookup drift** — ES update reclassifies to Application rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

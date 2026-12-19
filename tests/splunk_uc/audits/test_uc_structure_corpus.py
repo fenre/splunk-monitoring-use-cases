@@ -120,6 +120,15 @@ class TestAuditUcJsonFieldChecks:
         issues = audit.audit_uc_json("/repo/content/cat-1/UC-1.1.1.json", payload)
         assert any("empty field 'value'" in i for i in issues)
 
+    @pytest.mark.parametrize(
+        "jargon", ["`_time`", "SPL", "tstats", "sourcetype", "index=main", "T1078", "HEC"]
+    )
+    def test_query_syntax_in_plain_language_is_flagged(self, jargon: str) -> None:
+        payload = _good_uc("1.1.1")
+        payload["grandmaExplanation"] = f"We watch logins and flag odd ones using {jargon} today."
+        issues = audit.audit_uc_json("/repo/content/cat-1/UC-1.1.1.json", payload)
+        assert any("grandmaExplanation contains query syntax" in i for i in issues)
+
     def test_empty_list_required_field_is_flagged(self) -> None:
         payload = _good_uc("1.1.1")
         # monitoringType is a list field and is NOT in

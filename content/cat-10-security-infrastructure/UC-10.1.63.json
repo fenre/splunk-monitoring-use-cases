@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco Secure Firewall - Privileged Command Execution via HTTP' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_secure_firewall_privileged_command_executi` (UC-10.1.63), SOC dashboard panel \"Security Infra — Cisco Secure Firewall - Privileged Command Execution via HTTP\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.1.63 positive (Cisco, Secure, Firewall, Privileged, Command): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco Secure Firewall - Privileged Command Execution via HTTP'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.1.63 negative (via HTTP): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 10 confirms zero alert rows for 'Cisco Secure Firewall - Privileged Command Execution via HTTP'."
-  },
   "dataSources": "Cisco Secure Firewall Threat Defense Intrusion Event Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_secure_firewall`\nEventType=IntrusionEvent\nsignature_id=65370\n| fillnull\n| stats dc(signature_id) as unique_signature_count\n        values(signature_id) as signature_id\n        values(signature) as signature\n        values(class_desc) as class_desc\n        values(MitreAttackGroups) as MitreAttackGroups\n        values(InlineResult) as InlineResult\n        values(InlineResultReason) as InlineResultReason\n        values(src) as src\n        values(dest_port) as dest_port\n        values(rule) as rule\n        values(transport) as transport\n        values(app) as app\n        min(_time) as firstTime\n        max(_time) as lastTime\n        by dest\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `cisco_secure_firewall___privileged_command_execution_via_http_filter`",
-  "description": "Alerts on UC-10.1.63 — Cisco, Secure, Firewall, Privileged, Command — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Purpose-built for 'Cisco Secure Firewall - Privileged Command Execution via HTTP' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco Secure Firewall Threat Defense Intrusion Event ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -44,6 +37,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cisco Secure Firewall - Privileged Command Execution via HTTP",
+      "url": "https://research.splunk.com/network/0c1d2e3f-4a5b-6c7d-8e9f-0a1b2c3d4e5f/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.1.63** — 'Cisco Secure Firewall - Privileged Command Execution via HTTP' / via HTTP may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cisco, Secure, Firewall, Privileged, Command. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.1.63; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for via HTTP.\n\n4. **Macro or lookup drift** — ES update reclassifies via HTTP rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

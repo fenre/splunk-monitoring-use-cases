@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows ISO LNK File Creation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_iso_lnk_file_creation` (UC-10.3.502), SOC dashboard panel \"Security Infra — Windows ISO LNK File Creation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.502 positive (Windows, ISO, LNK, File, Creation): ingest synthetic events into `index=endpoint` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time` satisfies detection threshold for 'Windows ISO LNK File Creation'. Validate macro `windows_iso_lnk_file_creation_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.502 negative (File Creation): ingest benign `endpoint` / `target_sourcetype` events where `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Windows ISO LNK File Creation'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Filesystem where Filesystem.file_path IN (\"*\\\\Microsoft\\\\Windows\\\\Recent\\\\*\") Filesystem.file_name IN (\"*.iso.lnk\", \"*.img.lnk\", \"*.vhd.lnk\", \"*vhdx.lnk\") by Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path Filesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id Filesystem.user Filesystem.vendor_product | `drop_dm_object_name(Filesystem)` | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `windows_iso_lnk_file_creation_filter`",
-  "description": "Identifies UC-10.3.502 — Windows, ISO, LNK, File, Creation — using datamodel `Endpoint.Filesystem`, grouped by `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `windows_iso_lnk_file_creation_filter`. Purpose-built for 'Windows ISO LNK File Creation' in Security Infra workflows.",
   "implementation": "To successfully implement this search you need to be ingesting information on process that include the name of the process responsible for the changes from your endpoints into the `Endpoint` datamodel in the `Filesystem` node. In addition, confirm the latest CIM App 4.20 or higher is installed and the latest TA for the endpoint product.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "https://tccontre.blogspot.com/2020/01/remcos-rat-evading-windows-defender-av.html",
       "url": "https://tccontre.blogspot.com/2020/01/remcos-rat-evading-windows-defender-av.html",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows ISO LNK File Creation",
+      "url": "https://research.splunk.com/endpoint/d7c2c09b-9569-4a9e-a8b6-6a39a99c1d32/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.3.502** — Vendor macro `windows_iso_lnk_file_creation_filter` changes `firstTime`, `lastTime` on `Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time` for 'Windows ISO LNK File Creation' without a real endpoint incident. Uses macro `windows_iso_lnk_file_creation_filter`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Endpoint.Filesystem`** — Upgrade to the Endpoint datamodel TA renames ``Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time``; baseline ``firstTime`, `lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `endpoint`** — Red-team replays 'Windows ISO LNK File Creation' detections from exercise hosts in `datamodel=Endpoint.Filesystem` during scheduled pen-test window.\n\n4. **EDR bulk install on ``Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time``** — Mass ``firstTime`, `lastTime`` spike during agent rollout mimics 'Windows ISO LNK File Creation'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``Filesystem.action`, `Filesystem.dest`, `Filesystem.file_access_time`, `Filesystem.file_create_time``, `search_name`, `valid_until`.",

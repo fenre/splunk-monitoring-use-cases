@@ -49,7 +49,7 @@ We will:
 - All SPL searches in `content/` and `catalog.json`
 - Python scripts under `scripts/`, `tools/build/`, and `tools/audits/`
 - The static dashboard (`index.html`, shipped `dist/` pages,
-  `non-technical-view.js`, `regulatory-primer.html`, `scorecard.html`)
+  `regulatory-primer.html`, `scorecard.html`)
 - Swagger UI assets in `vendor/swagger-ui/` (we pin checksums; tampered
   versions are an in-scope concern)
 - GitHub Actions workflows under `.github/workflows/` and the Dependabot

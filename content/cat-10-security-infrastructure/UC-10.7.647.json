@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows TOR Client Execution' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_tor_client_execution` (UC-10.7.647), SOC dashboard panel \"Security Infra — Windows TOR Client Execution\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.647 positive (Windows, TOR, Client, Execution): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows TOR Client Execution'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.647 negative (Client Execution): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Windows TOR Client Execution'."
-  },
   "dataSources": "CrowdStrike ProcessRollup2, Sysmon EventID 1, Windows Event Log Security 4688 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime\n  from datamodel=Endpoint.Processes where\n  (\n    Processes.process_name = \"tor.exe\"\n    OR\n    (\n      Processes.process_path = \"*\\\\BraveSoftware\\\\Brave-Browser*\"\n      Processes.process_path = \"*\\\\tor-*\"\n    )\n  )\n  by Processes.action Processes.dest Processes.original_file_name\n     Processes.parent_process Processes.parent_process_exec\n     Processes.parent_process_guid Processes.parent_process_id\n     Processes.parent_process_name Processes.parent_process_path\n     Processes.process Processes.process_exec Processes.process_guid\n     Processes.process_hash Processes.process_id Processes.process_integrity_level\n     Processes.process_name Processes.process_path Processes.user\n     Processes.user_id Processes.vendor_product\n| `drop_dm_object_name(Processes)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_tor_client_execution_filter`",
-  "description": "Identifies UC-10.7.647 — Windows, TOR, Client, Execution — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Windows TOR Client Execution' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires CrowdStrike ProcessRollup2, Sysmon EventID 1, Windows Event Log Security 4688 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows TOR Client Execution",
+      "url": "https://research.splunk.com/endpoint/f164bc6f-ecbe-45e0-aaa6-f5c4d8c84b9a/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.647** — 'Windows TOR Client Execution' / Client Execution may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, TOR, Client, Execution. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.647; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Client Execution.\n\n4. **Macro or lookup drift** — ES update reclassifies Client Execution rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

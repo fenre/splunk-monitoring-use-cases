@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows CAB File on Disk' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_cab_file_on_disk` (UC-10.3.406), SOC dashboard panel \"Security Infra — Windows CAB File on Disk\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.406 positive (Windows, CAB, File, Disk): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows CAB File on Disk'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.406 negative (on Disk): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Windows CAB File on Disk'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count values(Filesystem.file_path) as file_path\n        min(_time) as firstTime\n        max(_time) as lastTime\n\nFROM datamodel=Endpoint.Filesystem WHERE\n\nFilesystem.action IN (\"created\", \"modified\")\nFilesystem.file_name=\"*.cab\"\nNOT Filesystem.file_path IN (\n    \"*\\\\AppData\\\\Local\\\\Microsoft\\\\*\",\n    \"*\\\\Windows Kits\\\\10\\\\ADK\\\\Installers\\\\*\",\n    \"C:\\\\Program Files (x86)\\\\*\",\n    \"C:\\\\Program Files\\\\*\",\n    \"C:\\\\ProgramData\\\\Microsoft\\\\*\",\n    \"C:\\\\ProgramData\\\\Package Cache\\\\*\",\n    \"C:\\\\Windows\\\\appcompat\\\\*\",\n    \"C:\\\\Windows\\\\Logs\\\\CBS\\\\*\",\n    \"C:\\\\Windows\\\\servicing\\\\*\",\n    \"C:\\\\Windows\\\\SoftwareDistribution\\\\*\",\n    \"C:\\\\Windows\\\\System32\\\\*\",\n    \"C:\\\\Windows\\\\SystemApps\\\\*\",\n    \"C:\\\\Windows\\\\SysWOW64\\\\*\",\n    \"C:\\\\Windows\\\\WinSxS\\\\*\",\n)\n\nBY Filesystem.action Filesystem.dest Filesystem.file_access_time\n   Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time\n   Filesystem.file_name Filesystem.file_path Filesystem.file_acl\n   Filesystem.file_size Filesystem.process_guid Filesystem.process_id\n   Filesystem.user Filesystem.vendor_product\n\n| `drop_dm_object_name(\"Filesystem\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_cab_file_on_disk_filter`",
-  "description": "Surfaces UC-10.3.406 — Windows, CAB, File, Disk — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows CAB File on Disk' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows CAB File on Disk",
+      "url": "https://research.splunk.com/endpoint/622f08d0-69ef-42c2-8139-66088bc25acd/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.3.406** — 'Windows CAB File on Disk' / on Disk may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, CAB, File, Disk. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.406; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for on Disk.\n\n4. **Macro or lookup drift** — ES update reclassifies on Disk rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

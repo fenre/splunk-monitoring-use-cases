@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cloud Provisioning Activity From Previously Unseen Region' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cloud_provisioning_activity_from_previously_unse` (UC-10.7.181), SOC dashboard panel \"Security Infra — Cloud Provisioning Activity From Previously Unseen Region\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.181 positive (Cloud, Provisioning, Activity, From, Previously): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cloud Provisioning Activity From Previously Unseen Region'. Validate filter `normalized_risk_object IN (\"$object$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.181 negative (Unseen Region): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Cloud Provisioning Activity From Previously Unseen Region'."
-  },
   "dataSources": "AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats earliest(_time) as firstTime, latest(_time) as lastTime FROM datamodel=Change\n  WHERE (\n        All_Changes.action=started\n        OR\n        All_Changes.action=created\n    )\n    All_Changes.status=success\n  BY All_Changes.src, All_Changes.user, All_Changes.object,\n     All_Changes.command\n| `drop_dm_object_name(\"All_Changes\")`\n| iplocation src\n| where isnotnull(Region)\n| lookup local=t previously_seen_cloud_provisioning_activity_sources Region as Region OUTPUT firstTimeSeen, enough_data\n| eventstats max(enough_data) as enough_data\n| where enough_data=1\n| eval firstTimeSeenRegion=min(firstTimeSeen)\n| where isnull(firstTimeSeenRegion) OR firstTimeSeenRegion > relative_time(now(), `previously_unseen_cloud_provisioning_activity_window`)\n| `security_content_ctime(firstTime)`\n| table firstTime, src, Region, user, object, command\n| `cloud_provisioning_activity_from_previously_unseen_region_filter`",
-  "description": "Identifies Unseen Region activity in UC-10.7.181 ('Cloud Provisioning Activity From Previously Unseen Region') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$object$\") starthoursago=168`. Security Infra operators treat UC-10.7.181 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cloud Provisioning Activity From Previously Unseen Region",
+      "url": "https://research.splunk.com/cloud/5aba1860-9617-4af9-b19d-aecac16fe4f2/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.181** — 'Cloud Provisioning Activity From Previously Unseen Region' / Unseen Region may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cloud, Provisioning, Activity, From, Previously. Bound by filter `normalized_risk_object IN (\"$object$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.181; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Unseen Region.\n\n4. **Macro or lookup drift** — ES update reclassifies Unseen Region rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

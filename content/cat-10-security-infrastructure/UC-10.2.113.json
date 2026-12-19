@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Developer-Signed MSIX Package Installation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_developer_signed_msix_package_installati` (UC-10.2.113), SOC dashboard panel \"Security Infra — Windows Developer-Signed MSIX Package Installation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.113 positive (Windows, Developer, Signed, MSIX, Package): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Developer-Signed MSIX Package Installation'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.113 negative (Package Installation): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Windows Developer-Signed MSIX Package Installation'."
-  },
   "dataSources": "Windows Event Log AppXDeployment-Server 855 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_appxdeploymentserver` EventCode=855 NOT PackageMoniker IN (\"*8wekyb3d8bbwe*\",\"*cw5n1h2txyewy*\")\n  | stats count min(_time) as firstTime max(_time) as lastTime values(PackageMoniker) as PackageMoniker\n    BY dvc EventCode user_id\n  | rename dvc as dest\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `windows_developer_signed_msix_package_installation_filter`",
-  "description": "Detects UC-10.2.113 for Windows, Developer, Signed, MSIX, Package over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Supports repeatable security infra triage for 'Windows Developer-Signed MSIX Package Installation'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log AppXDeployment-Server 855 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://redcanary.com/blog/threat-detection/code-signing-certificates",
       "url": "https://redcanary.com/blog/threat-detection/code-signing-certificates/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Developer-Signed MSIX Package Installation",
+      "url": "https://research.splunk.com/endpoint/2c0427aa-982c-4e97-bc33-bddeda4fd095/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.2.113** — 'Windows Developer-Signed MSIX Package Installation' / Package Installation may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Developer, Signed, MSIX, Package. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.113; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Package Installation.\n\n4. **Macro or lookup drift** — ES update reclassifies Package Installation rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

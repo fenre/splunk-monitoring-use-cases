@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows LOLBAS Executed Outside Expected Path' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_lolbas_executed_outside_expected_path` (UC-10.7.553), SOC dashboard panel \"Security Infra — Windows LOLBAS Executed Outside Expected Path\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.553 positive (Windows, LOLBAS, Executed, Outside, Expected): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows LOLBAS Executed Outside Expected Path'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.553 negative (Expected Path): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Windows LOLBAS Executed Outside Expected Path'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\n  FROM datamodel=Endpoint.Processes where\n\n  NOT Processes.process_path IN (\n    \"*\\\\PROGRA~*\",\n    \"*\\\\Program Files \\(x86\\)\\\\\",\n    \"*\\\\Program Files\\\\\",\n    \"*:\\\\Windows\\\\System32\\\\*\",\n    \"*:\\\\Windows\\\\SysWOW64\\\\*\",\n    \"*:\\\\Windows\\\\WinSxS\\\\*\"\n  )\n\nby Processes.action Processes.dest Processes.original_file_name Processes.parent_process\n   Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id\n   Processes.parent_process_name Processes.parent_process_path Processes.process\n   Processes.process_exec Processes.process_guid Processes.process_hash\n   Processes.process_id Processes.process_integrity_level Processes.process_name\n   Processes.process_path Processes.user Processes.user_id Processes.vendor_product\n\n|`drop_dm_object_name(Processes)`\n| lookup local=t lolbas_file_path lolbas_file_name as process_name OUTPUT description as desc\n| lookup local=t lolbas_file_path lolbas_file_name as process_name lolbas_file_path as process_path OUTPUT description as is_lolbas_path\n| search desc!=\"false\" AND is_lolbas_path=\"false\"\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_lolbas_executed_outside_expected_path_filter`",
-  "description": "Detects UC-10.7.553 — Windows, LOLBAS, Executed, Outside, Expected — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Purpose-built for 'Windows LOLBAS Executed Outside Expected Path' in Security Infra workflows.",
   "implementation": "To implement this search, you must ingest logs that contain the process name and process path, such as with Sysmon EID 1.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows LOLBAS Executed Outside Expected Path",
+      "url": "https://research.splunk.com/endpoint/326fdf44-b90c-4d2e-adca-1fd140b10536/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.553** — 'Windows LOLBAS Executed Outside Expected Path' / Expected Path may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, LOLBAS, Executed, Outside, Expected. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.553; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Expected Path.\n\n4. **Macro or lookup drift** — ES update reclassifies Expected Path rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

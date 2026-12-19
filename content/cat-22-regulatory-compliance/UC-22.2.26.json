@@ -29,14 +29,9 @@
       "clauseUrl": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.2.26 positive (NIS2, Network, Security, Monitoring, Coverage): ingest synthetic events into `index=netfw` sourcetype='target_sourcetype' where `events` grouped by `index`, `segment_id`, `]` satisfies -24h for 'NIS2 Network Security Monitoring Coverage by Segment'. Validate macro `summariesonly`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.2.26 negative (by Segment): ingest benign `netfw` / `target_sourcetype` events where `index`, `segment_id`, `]` stays below -24h, or exclude the test entity via `compliance_exception_register.csv`. Variant 2 confirms zero alert rows for 'NIS2 Network Security Monitoring Coverage by Segment'."
-  },
   "dataSources": "`index=network` `sourcetype=syslog` from core switches or routers for per-segment heartbeats; `index=firewall` or `index=netfw` with `sourcetype=pan:traffic`, `sourcetype=stream:ipfix`, or CIM-mapped traffic for `src`, `dest`, `action`, `bytes`; optional wire-rate telemetry via Splunk Add-on for Stream (Splunkbase 1809). Governance lookup `nis2_segment_coverage_expectations.csv` carries segment_id, vlan, zone, expected_events_per_day, nis2_scope. Enterprise Security (Splunkbase 263) Data Source Monitoring complements raw EPS checks.",
   "app": "Splunk Enterprise Security (Splunkbase 263), Splunk Add-on for Stream (Splunkbase 1809)",
   "spl": "| inputlookup nis2_segment_coverage_expectations.csv\n| join type=left segment_id [\n    search index=* earliest=-24h\n    | eval segment_id=case(\n        match(index,\"(?i)corp\"),\"CORP\",\n        match(index,\"(?i)dmz\"),\"DMZ\",\n        1=1,\"OTHER\")\n    | stats count as events by segment_id\n]\n| eval events = coalesce(events, 0)\n| eval expected_events_24h = coalesce(expected_events_per_day, expected_eps * 86400, 0)\n| eval coverage_gap = if(expected_events_24h > 0 AND events < expected_events_24h * 0.5, 1, 0)\n| where coverage_gap = 1\n| table segment_id, events, expected_events_24h, nis2_scope",
-  "description": "Alerts on UC-22.2.26 for NIS2, Network, Security, Monitoring, Coverage over `index=netfw` sourcetype `configured sourcetype` with thresholds -24h. Groups `events` by `index`, `segment_id`, `]` each `the scheduled window`. Differentiated by macro `summariesonly`. Supports repeatable compliance triage for 'NIS2 Network Security Monitoring Coverage by Segment'.",
   "implementation": "(1) Fill `nis2_segment_coverage_expectations.csv` with `segment_id`, `vlan`, `zone`, `expected_events_per_day`, `nis2_scope`. (2) Align `index` naming in the `case()` stanza with real `index=netfw` silos or add one row per index prefix. (3) Install Stream TA 1809 if IPFIX is your segment witness. (4) Schedule daily; notify networking when `coverage_gap=1`. (5) Quarterly reconcile with ES » Settings » Data inputs inventory.",
   "visualization": "Table (segments with gaps), Single value (blind segments), Heatmap (EPS by hour), Map (site coverage). Key fields: `coverage_gap`, `events`, `expected_eps`, `nis2_scope`, `segment_id`.",
   "cimModels": [],
@@ -82,12 +77,10 @@
     "segment_id"
   ],
   "status": "draft",
-  "lastReviewed": "2026-04-29",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@nis2-evidence-pack-maintainers",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

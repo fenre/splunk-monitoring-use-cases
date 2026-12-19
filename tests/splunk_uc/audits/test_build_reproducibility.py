@@ -8,8 +8,8 @@ network, no git, and no real build.
 
 Tests pin every documented contract:
 
-* Module-level constants (``PROJECT_ROOT`` walks three parents up per
-  ADR-0009, ``BUILD_SCRIPT`` is ``tools/build/build.py``).
+* Module-level constants (``PROJECT_ROOT`` walks three parents up,
+  ``BUILD_SCRIPT`` is ``tools/build/build.py``).
 * The ``_git_commit_epoch`` / ``_git_head_sha`` matrix (success returns
   stripped string; ``CalledProcessError`` and ``FileNotFoundError``
   both raise ``RuntimeError`` wrapping the cause).

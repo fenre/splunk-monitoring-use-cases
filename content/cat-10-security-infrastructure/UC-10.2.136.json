@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Rapid Authentication On Multiple Hosts' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_rapid_authentication_on_multiple_hosts` (UC-10.2.136), SOC dashboard panel \"Security Infra — Windows Rapid Authentication On Multiple Hosts\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.136 positive (Windows, Rapid, Authentication, Multiple, Hosts): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Rapid Authentication On Multiple Hosts'. Validate filter `normalized_risk_object IN (\"$host_targets$\") starthoursago=1`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.136 negative (Multiple Hosts): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Windows Rapid Authentication On Multiple Hosts'."
-  },
   "dataSources": "Windows Event Log Security 4624 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=4624 LogonType=3 TargetUserName!=\"ANONYMOUS LOGON\" TargetUserName!=\"*$\"\n  | bucket span=5m _time\n  | stats dc(Computer) AS unique_targets values(Computer) as host_targets values(dest) as dest values(src) as src values(user) as user\n    BY _time, IpAddress, TargetUserName,\n       action, app, authentication_method,\n       signature, signature_id\n  | where unique_targets > 30\n  | `windows_rapid_authentication_on_multiple_hosts_filter`",
-  "description": "Alerts on 'Windows Rapid Authentication On Multiple Hosts' (UC-10.2.136) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$host_targets$\") starthoursago=1` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Windows, Rapid, Authentication, Multiple, Hosts. Focuses on Multiple Hosts behaviour so security infra teams can triage UC-10.2.136 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4624 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Rapid Authentication On Multiple Hosts",
+      "url": "https://research.splunk.com/endpoint/62606c77-d53d-4182-9371-b02cdbbbcef7/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.2.136** — 'Windows Rapid Authentication On Multiple Hosts' / Multiple Hosts may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Rapid, Authentication, Multiple, Hosts. Bound by filter `normalized_risk_object IN (\"$host_targets$\") starthoursago=1`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.136; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Multiple Hosts.\n\n4. **Macro or lookup drift** — ES update reclassifies Multiple Hosts rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

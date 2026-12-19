@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Email Reported By Admin Found Malicious' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_email_reported_by_admin_found_malicious` (UC-10.4.59), SOC dashboard panel \"Security Infra — O365 Email Reported By Admin Found Malicious\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.59 positive (O365, Email, Reported, Admin, Found): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Email Reported By Admin Found Malicious'. Validate filter `normalized_risk_object IN (\"$src_user$\", \"$user$\") starthour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.59 negative (Found Malicious): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 6 confirms zero alert rows for 'O365 Email Reported By Admin Found Malicious'."
-  },
   "dataSources": "Office 365 Universal Audit Log Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=SecurityComplianceCenter Operation=AdminSubmission\n  | search RescanVerdict IN (Phish,Malware)\n  | rename Id as signature_id, SenderIP as src, Recipients{} as dest_user, P1Sender as src_user\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest user src\n       vendor_account vendor_product signature\n       signature_id dest_user src_user\n       Subject SubmissionContent\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_email_reported_by_admin_found_malicious_filter`",
-  "description": "Surfaces Found Malicious anomalies for UC-10.4.59 with window `the scheduled window` on datamodel `Risk.All_Risk`. Combines `firstTime`, `lastTime` by `normalized_risk_object` and compares against 168h lookback. Mapped to keywords O365, Email, Reported, Admin, Found for dashboard routing.",
-  "value": "Alerting on O365, Email, Reported, Admin, Found through UC-10.4.59 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to email entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Office 365 Universal Audit Log ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -46,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Email Reported By Admin Found Malicious",
+      "url": "https://research.splunk.com/cloud/94396c3e-7728-422a-9956-e4b77b53dbdf/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.4.59** — 'O365 Email Reported By Admin Found Malicious' / Found Malicious may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Email, Reported, Admin, Found. Bound by filter `normalized_risk_object IN (\"$src_user$\", \"$user$\") starthour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.59; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Found Malicious.\n\n4. **Macro or lookup drift** — ES update reclassifies Found Malicious rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

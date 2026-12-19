@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'HTTP Rapid POST with Mixed Status Codes' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_http_rapid_post_with_mixed_status_codes` (UC-10.6.159), SOC dashboard panel \"Security Infra — HTTP Rapid POST with Mixed Status Codes\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.159 positive (HTTP, Rapid, POST, with, Mixed): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'HTTP Rapid POST with Mixed Status Codes'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.159 negative (Status Codes): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 6 confirms zero alert rows for 'HTTP Rapid POST with Mixed Status Codes'."
-  },
   "dataSources": "Nginx Access Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`nginx_access_logs` http_method=\"POST\"\n  | bin _time span=5s\n  | rename dest_ip as dest\n  | stats count, values(status) as status_codes, values(bytes_out) as bytes_out, values(uri_path) as uris\n    BY _time, src_ip, dest,\n       http_user_agent\n  | where count>20\n  | table _time, dest, src_ip, count, status_codes, bytes_out, http_user_agent\n  | `http_rapid_post_with_mixed_status_codes_filter`",
-  "description": "Alerts on Status Codes anomalies for UC-10.6.159 with window `the scheduled window` on datamodel `Risk.All_Risk`. Combines `firstTime`, `lastTime` by `normalized_risk_object` and compares against 168h lookback. Mapped to keywords HTTP, Rapid, POST, with, Mixed for dashboard routing.",
-  "value": "Alerting on HTTP, Rapid, POST, with, Mixed through UC-10.6.159 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Nginx Access ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +34,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: HTTP Rapid POST with Mixed Status Codes",
+      "url": "https://research.splunk.com/web/c8c987d6-3a1a-4555-9a52-eea0741b6113/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.6.159** — 'HTTP Rapid POST with Mixed Status Codes' / Status Codes may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: HTTP, Rapid, POST, with, Mixed. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.159; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Status Codes.\n\n4. **Macro or lookup drift** — ES update reclassifies Status Codes rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

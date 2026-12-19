@@ -26,9 +26,10 @@ Design invariants
   (shortName → framework id + ``aliasIndex``) that
   ``scripts/audit_compliance_mappings.py`` uses, so a regulation that
   resolves there also resolves here.
-* **Status-aware.** Draft UCs count toward coverage with a zero multiplier
-  (matching the coverage methodology) so they are listed in ``uc_ids``
-  but do **not** flip a clause from "gap" to "covered".
+* **Status-aware.** Draft UCs count toward coverage at the same capped
+  multiplier as the coverage methodology (0.5). They flip a clause to
+  "covered" and are also listed in ``draft_uc_ids`` so the worklist can
+  show which coverage rests on drafts. They never supply ``max_assurance``.
 
 CLI
 ---
@@ -70,15 +71,15 @@ USE_CASES_DIR = REPO_ROOT / "content"
 REPORT_JSON = REPO_ROOT / "reports" / "compliance-gaps.json"
 REPORT_MD = REPO_ROOT / "docs" / "compliance-gaps.md"
 
-# Status → coverage multiplier, mirrors docs/coverage-methodology.md §8.
-# Draft UCs still appear in uc_ids[] but do not flip coverage state.
+# Status → coverage multiplier, mirrors docs/coverage-methodology.md §8 and
+# compliance_mappings.STATUS_CAP. Every status used in content is above zero.
 STATUS_MULTIPLIER: dict[str, float] = {
     "production": 1.0,
     "stable": 1.0,
     "active": 1.0,
     "review": 0.75,
     "beta": 0.75,
-    "draft": 0.0,
+    "draft": 0.5,
     "experimental": 0.0,
     "deprecated": 0.0,
     "archived": 0.0,
@@ -317,9 +318,10 @@ def _build_gaps(
         for h in bucket:
             if h.multiplier > 0.0:
                 uc_ids.append(h.uc_id)
-                assurances.append(h.assurance)
-            else:
+            if h.status.lower() == "draft":
                 draft_ids.append(h.uc_id)
+            elif h.multiplier > 0.0:
+                assurances.append(h.assurance)
         out.append(
             ClauseGap(
                 clause=ce.clause,
@@ -459,7 +461,8 @@ def _render_markdown(report: Mapping[str, Any]) -> str:
         "This report inverts the compliance coverage audit: for every "
         "regulation-version listed in `data/regulations.json` it walks "
         "every `commonClauses[]` entry and records whether at least "
-        "one non-draft UC sidecar tags that clause. Gaps are ranked by "
+        "one UC sidecar tags that clause (draft UCs count at 0.5 and "
+        "are listed separately). Gaps are ranked by "
         "the clause's `priorityWeight` so authoring effort can focus on "
         "the highest-impact worklist items."
     )

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows SQL Server Startup Procedure' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_sql_server_startup_procedure` (UC-10.7.635), SOC dashboard panel \"Security Infra — Windows SQL Server Startup Procedure\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.635 positive (Windows, SQL, Server, Startup, Procedure): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows SQL Server Startup Procedure'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.635 negative (Startup Procedure): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Windows SQL Server Startup Procedure'."
-  },
   "dataSources": "Windows Event Log Application 17135 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_application` EventCode=17135 | rex field=EventData_Xml \"<Data>(?<startup_procedure>[^<]+)</Data>\" | rename host as dest | eval risk_score=case( match(lower(startup_procedure), \"xp_|sp_|cmdshell|shell|exec\"), 90, true(), 70 ) | eval risk_message=\"SQL Server startup procedure '\".startup_procedure.\"' was launched on host \".dest | stats count min(_time) as firstTime max(_time) as lastTime by dest EventCode startup_procedure risk_message risk_score | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `windows_sql_server_startup_procedure_filter`",
-  "description": "Identifies UC-10.7.635 — Windows, SQL, Server, Startup, Procedure — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows SQL Server Startup Procedure' in Security Infra workflows.",
   "implementation": "To successfully implement this detection, you need to be ingesting Windows Application Event Logs from SQL Server instances. The detection specifically looks for EventID 17135 which indicates startup procedure execution. Ensure proper logging is enabled for SQL Server startup events and that the logs are being forwarded to your SIEM.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows SQL Server Startup Procedure",
+      "url": "https://research.splunk.com/endpoint/7bec7c5c-2262-4adb-ba56-c8028512bc58/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.7.635** — 'Windows SQL Server Startup Procedure' / Startup Procedure may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, SQL, Server, Startup, Procedure. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.635; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Startup Procedure.\n\n4. **Macro or lookup drift** — ES update reclassifies Startup Procedure rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

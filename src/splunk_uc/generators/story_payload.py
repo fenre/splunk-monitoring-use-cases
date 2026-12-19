@@ -5,12 +5,11 @@ Introduced by the Regulation-to-UC Story Redesign (Phase 2c). Each framework
 in ``data/regulations.json`` gets one ``api/v1/compliance/story/{regulationId}.json``
 file that combines:
 
+* Narrative    — the framework's ``narrative`` from ``data/regulations.json``
+                 (``whatItIs`` / ``whoItAffects`` / ``splunkValue``), when
+                 it has one.
 * Buyer block  — coverage headline, top-five highlights, top-three gaps,
-                 the one-line "why this matters" per highlight. Links by
-                 ``narrativeRef`` to ``non-technical-view.js#area-{slug}``
-                 so the ``compliance-story.html`` page can pull the
-                 existing ``whatItIs`` / ``whoItAffects`` / ``splunkValue``
-                 paragraphs without duplicating prose.
+                 the one-line "why this matters" per highlight.
 * Auditor block — full ``clauseCoverageMatrix`` with UC IDs, assurance,
                   evidenceArtifact, and rationale. Copied from the
                   already-augmented regulation API file (Phase 2b) so
@@ -151,137 +150,17 @@ def load_uc_index() -> dict[str, dict[str, Any]]:
     return by_id
 
 
-# ---------------------------------------------------------------------------
-# Narrative (non-technical-view.js) extraction
-# ---------------------------------------------------------------------------
-
-
-_AREA_LINE_RX = re.compile(
-    r"\{\s*name:\s*\"(?P<name>[^\"]+)\","
-    r".*?"
-    r"(?:whatItIs:\s*\"(?P<whatItIs>[^\"]+)\",)?"
-    r".*?"
-    r"(?:whoItAffects:\s*\"(?P<whoItAffects>[^\"]+)\",)?"
-    r".*?"
-    r"(?:splunkValue:\s*\"(?P<splunkValue>[^\"]+)\",)?"
-    r".*?"
-    r"(?:primer:\s*\"(?P<primer>[^\"]+)\",)?"
-    r".*?"
-    r"(?:evidencePack:\s*\"(?P<evidencePack>[^\"]+)\",)?",
-    re.DOTALL,
-)
-
-
-def load_cat22_areas() -> dict[str, dict[str, Any]]:
-    """Parse the ``non-technical-view.js`` cat-22 ``areas[]`` with a
-    line-scoped regex so the story payload can link each regulation to
-    its existing ``whatItIs`` / ``whoItAffects`` / ``splunkValue`` copy
-    without duplicating the prose. Keys are lowercase area names.
-
-    The parser is deliberately fault-tolerant: missing optional fields
-    are fine, and unrecognised areas are silently skipped. The result is
-    purely advisory — the HTML surfaces do the same lookup at runtime
-    and fall back gracefully when a narrative is absent.
-    """
-    src_path = REPO_ROOT / "non-technical-view.js"
-    if not src_path.exists():
-        return {}
-    text = src_path.read_text(encoding="utf-8")
-    # Locate the cat-22 areas block by finding the '"22":' key and the
-    # next '"23":' key (or end of file). The non-technical-view.js file
-    # is 900+ lines so we only regex within the cat-22 window.
-    m = re.search(r'"22"\s*:\s*\{(?P<body>.*?)\}\s*,\s*\n\s*"23"', text, re.DOTALL)
-    if not m:
-        m = re.search(r'"22"\s*:\s*\{(?P<body>.*)', text, re.DOTALL)
-        if not m:
-            return {}
-    body = m.group("body")
-    areas: dict[str, dict[str, Any]] = {}
-    for line in body.splitlines():
-        line = line.strip()
-        if "name:" not in line:
-            continue
-        nm = re.search(r'name:\s*"([^"]+)"', line)
-        if not nm:
-            continue
-        name = nm.group(1)
-
-        # Closes over ``line`` from the enclosing ``for`` loop. The inner
-        # function is invoked exclusively in the same iteration, so the
-        # late-binding semantics ruff B023 warns about are intentional and
-        # safe here.
-        def _field(key: str, _line: str = line) -> str | None:
-            match = re.search(rf'{key}:\s*"((?:[^"\\]|\\.)*)"', _line)
-            if not match:
-                return None
-            # Unescape only the backslash-quoted cases that non-technical-view.js uses
-            return match.group(1).replace('\\"', '"')
-
-        areas[name.lower()] = {
-            "name": name,
-            "whatItIs": _field("whatItIs"),
-            "whoItAffects": _field("whoItAffects"),
-            "splunkValue": _field("splunkValue"),
-            "primer": _field("primer"),
-            "evidencePack": _field("evidencePack"),
-        }
-    return areas
-
-
 _SLUG_RX = re.compile(r"[^a-z0-9]+")
 
 
-def _narrative_slug(name: str) -> str:
-    return _SLUG_RX.sub("-", name.lower()).strip("-")
-
-
-# Fuzzy match regulation short-name → narrative area name. The catalogue
-# has ~66 frameworks and non-technical-view.js has ~12 narratives, so a
-# deterministic best-match pass is sufficient.
-_MANUAL_NARRATIVE_MAP = {
-    "gdpr": "GDPR compliance",
-    "uk-gdpr": "UK GDPR",
-    "ccpa-cpra": "CCPA privacy",
-    "nis2": "NIS2 compliance",
-    "iso-27001": "ISO 27001:2022",
-    "nist-csf": "NIST CSF 2.0",
-    "dora": "DORA digital resilience",
-    "mifid-ii": "MiFID II",
-    "soc-2": "SOC 2",
-    "hipaa-security": "HIPAA healthcare",
-    "hipaa-privacy": "HIPAA healthcare",
-    "hipaa-breach-notification": "HIPAA healthcare",
-    "pci-dss": "PCI DSS v4.0",
-    "sox-itgc": "SOX / ITGC",
-    "nerc-cip": "NERC CIP",
-    "nist-800-53": "NIST 800-53",
-    "fedramp": "FedRAMP",
-    "cmmc": "CMMC",
-    "eu-ai-act": "EU AI Act",
-}
-
-
-def narrative_for_regulation(
-    reg_id: str,
-    reg_short: str,
-    areas: Mapping[str, Any],
-) -> dict[str, Any] | None:
-    """Find the narrative record for a regulation id.
-
-    Strategy: exact manual map first (authoritative), then fuzzy match on
-    short-name lowercase, then give up.
-    """
-    target_name = _MANUAL_NARRATIVE_MAP.get(reg_id)
-    if target_name:
-        rec = areas.get(target_name.lower())
-        if rec:
-            return dict(rec, matchedBy="manual-map")
-    # Fuzzy: does the area name contain the short name?
-    lc = reg_short.lower()
-    for key, rec in areas.items():
-        if lc and (lc in key or key in lc):
-            return dict(rec, matchedBy="fuzzy-shortname")
-    return None
+def load_narratives() -> dict[str, dict[str, Any]]:
+    """Framework id -> ``narrative`` from ``data/regulations.json``."""
+    regs = _load_json(REGULATIONS_PATH)
+    return {
+        fw["id"]: fw["narrative"]
+        for fw in regs.get("frameworks", [])
+        if isinstance(fw.get("id"), str) and fw.get("narrative")
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -791,7 +670,7 @@ def build_nis2_deep_coverage(
 
 def build_story(
     reg_payload: Mapping[str, Any],
-    areas: Mapping[str, Any],
+    narratives: Mapping[str, Any],
     uc_index: Mapping[str, Mapping[str, Any]],
     generated_at: str,
     api_version: str,
@@ -800,10 +679,7 @@ def build_story(
     reg_id = reg_payload["id"]
     reg_short = reg_payload.get("shortName") or reg_payload.get("name") or reg_id
     reg_name = reg_payload.get("name") or reg_short
-    narrative = narrative_for_regulation(reg_id, reg_short, areas)
-    narrative_ref = None
-    if narrative:
-        narrative_ref = f"non-technical-view.js#cat-22/area/{_narrative_slug(narrative['name'])}"
+    narrative = narratives.get(reg_id)
 
     evidence_pack = discover_evidence_pack(reg_id)
     primer_anchor = discover_primer_anchor(reg_short)
@@ -818,7 +694,6 @@ def build_story(
         "tier": reg_payload.get("tier"),
         "jurisdiction": reg_payload.get("jurisdiction"),
         "narrative": narrative,
-        "narrativeRef": narrative_ref,
         "buyer": build_buyer_block(reg_payload, uc_index),
         "auditor": build_auditor_block(reg_payload),
         "implementer": {
@@ -866,7 +741,7 @@ def generate(
             f"ERROR: {regs_source} missing. "
             "Run scripts/generate_api_surface.py and scripts/augment_regulation_api.py first."
         )
-    areas = load_cat22_areas()
+    narratives = load_narratives()
     uc_index = load_uc_index()
     generated_at = _deterministic_timestamp()
     api_version = "v1"
@@ -885,7 +760,7 @@ def generate(
         if not isinstance(reg_id, str):
             continue
         story = build_story(
-            reg_payload, areas, uc_index, generated_at, api_version, catalogue_version
+            reg_payload, narratives, uc_index, generated_at, api_version, catalogue_version
         )
         _write_json(output_root / f"{reg_id}.json", story)
         all_reg_summaries.append(

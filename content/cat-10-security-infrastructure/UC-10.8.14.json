@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Linux Deletion of SSL Certificate' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_linux_deletion_of_ssl_certificate` (UC-10.8.14), SOC dashboard panel \"Security Infra — Linux Deletion of SSL Certificate\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.8.14 positive (Linux, Deletion, SSL, Certificate): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Linux Deletion of SSL Certificate'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.8.14 negative (SSL Certificate): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'Linux Deletion of SSL Certificate'."
-  },
   "dataSources": "Sysmon for Linux EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Filesystem\n  WHERE Filesystem.action=deleted Filesystem.file_path = \"/etc/ssl/certs/*\" Filesystem.file_path IN (\"*.pem\", \"*.crt\")\n  BY Filesystem.action Filesystem.dest Filesystem.file_access_time\n     Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time\n     Filesystem.file_name Filesystem.file_path Filesystem.file_acl\n     Filesystem.file_size Filesystem.process_guid Filesystem.process_id\n     Filesystem.user Filesystem.vendor_product\n| `drop_dm_object_name(Filesystem)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `linux_deletion_of_ssl_certificate_filter`",
-  "description": "Detects risk tied to Linux, Deletion, SSL, Certificate through UC-10.8.14 on datamodel `Risk.All_Risk`. Summarises `firstTime`, `lastTime` grouped by `normalized_risk_object` across `the scheduled window` before applying 168h lookback. Operators tune 'Linux Deletion of SSL Certificate' using UC-10.8.14 runbook steps.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon for Linux EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Linux Deletion of SSL Certificate",
+      "url": "https://research.splunk.com/endpoint/839ab790-a60a-4f81-bfb3-02567063f615/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.8.14** — 'Linux Deletion of SSL Certificate' / SSL Certificate may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Linux, Deletion, SSL, Certificate. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.8.14; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for SSL Certificate.\n\n4. **Macro or lookup drift** — ES update reclassifies SSL Certificate rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

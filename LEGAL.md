@@ -74,6 +74,13 @@ The following otherwise-useful sources are **deliberately not ingested** in this
 
 We link to these projects where a catalogue user would benefit, but we do not redistribute their content.
 
+### 3.7 Splunk Security Content (Apache License 2.0)
+
+- **Splunk Security Content** (ESCU detections, macros and drill-down searches) — copyright 2026 Splunk Inc. Licence: Apache 2.0, <https://github.com/splunk/security_content/blob/develop/LICENSE>. Full licence text and attribution: [`third-party/splunk-security-content/`](third-party/splunk-security-content/NOTICE.md).
+- [`data/escu-attribution.json`](data/escu-attribution.json) lists the use cases attributed to this material, with the evidence for each, at the upstream commit it records. A use case is attributed when its `spl` matches a detection's search exactly, copies an ESCU drill-down search, or is at least 90 % similar to the search of the detection with the same title. By maintainer decision, 100 use cases that use ESCU macros or link research.splunk.com, without a matching search, are attributed too. Title-only matches below 90 % similarity and matches to deprecated detections are listed as not attributed.
+- For the listed use cases, the SPL text is Splunk's Apache 2.0 material. The repository's `LICENSE` (MIT) does not apply to that text.
+- A `research.splunk.com` reference is added only for use cases whose SPL matched a detection exactly and whose link was checked: the page resolved and its title matched the upstream detection name (2026-12-19).
+
 ## 4. Mapping methodology limits
 
 - Every `compliance[]` entry in a UC JSON sidecar records a **regulation + version + clause + mode (satisfies | detects-violation-of) + assurance level + rationale**. The assurance level is bounded by the authoring evidence available at the time of the mapping; it is not a legal determination.
@@ -99,8 +106,7 @@ findings in the weekly tracking issue labelled `weekly-maintenance`. See
 ## 6. Generated artefacts
 
 Generated artefacts under `api/v1/`, `data/crosswalks/` and `dist/` are
-SHA-256-hashed at build time (`dist/integrity.json`). `provenance.json`
-records the source origin of each UC's references.
+SHA-256-hashed at build time (`dist/integrity.json`).
 
 ## 7. Contact
 

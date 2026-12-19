@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Process With NamedPipe CommandLine' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_process_with_namedpipe_commandline` (UC-10.3.588), SOC dashboard panel \"Security Infra — Windows Process With NamedPipe CommandLine\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.588 positive (Windows, Process, With, NamedPipe, CommandLine): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Process With NamedPipe CommandLine'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.588 negative (NamedPipe CommandLine): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Windows Process With NamedPipe CommandLine'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\n\nfrom datamodel=Endpoint.Processes where\n\nProcesses.process = \"*\\\\\\\\.\\\\pipe\\\\*\"\n(\n    NOT Processes.parent_process_path IN (\n        \"*:\\\\Program Files (x86)\\\\*\",\n        \"*:\\\\Program Files\\\\*\",\n        \"*:\\\\Windows\\\\System32\\\\*\",\n        \"*:\\\\Windows\\\\SysWOW64\\\\*\"\n    )\n    OR\n    NOT Processes.process_path IN (\n        \"*:\\\\Program Files (x86)\\\\*\",\n        \"*:\\\\Program Files\\\\*\",\n        \"*:\\\\Windows\\\\System32\\\\*\",\n        \"*:\\\\Windows\\\\SysWOW64\\\\*\"\n    )\n)\n\nby Processes.action Processes.dest Processes.original_file_name Processes.parent_process\n   Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id\n   Processes.parent_process_name Processes.parent_process_path Processes.process\n   Processes.process_exec Processes.process_guid Processes.process_hash\n   Processes.process_id Processes.process_integrity_level Processes.process_name\n   Processes.process_path Processes.user Processes.user_id Processes.vendor_product\n\n| `drop_dm_object_name(Processes)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_process_with_namedpipe_commandline_filter`",
-  "description": "Monitors UC-10.3.588 — Windows, Process, With, NamedPipe, CommandLine — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Process With NamedPipe CommandLine' in Security Infra workflows.",
   "implementation": "The detection is based on data that originates from Endpoint Detection and Response (EDR) agents. These agents are designed to provide security-related telemetry from the endpoints where the agent is installed. To implement this search, you must ingest logs that contain the process GUID, process name, and parent process. Additionally, you must ingest complete command-line executions. These logs mu…",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Process With NamedPipe CommandLine",
+      "url": "https://research.splunk.com/endpoint/e64399d4-94a8-11ec-a9da-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.3.588** — 'Windows Process With NamedPipe CommandLine' / NamedPipe CommandLine may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Process, With, NamedPipe, CommandLine. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.588; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for NamedPipe CommandLine.\n\n4. **Macro or lookup drift** — ES update reclassifies NamedPipe CommandLine rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

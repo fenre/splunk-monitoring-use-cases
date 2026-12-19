@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Database Datafile Size and Autogrow Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_database_datafile_size_and_autogrow_trending` (UC-20.2.28), SOC dashboard panel \"Operations — Database Datafile Size and Autogrow Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.2.28 positive (Database, Datafile, Size, and, Autogrow): ingest synthetic events into `index=database` sourcetype='db:filegrowth' where `grow_events` grouped by `_time`, `db_name`, `logical_filename` satisfies `daily_delta_gb` > 5, or `grow_events` > 3 for 'Database Datafile Size and Autogrow Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.2.28 negative (Autogrow Trending): ingest benign `database` / `db:filegrowth` events where `_time`, `db_name`, `logical_filename` stays below `daily_delta_gb` > 5, or `grow_events` > 3, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'Database Datafile Size and Autogrow Trending'."
-  },
   "dataSources": "`index=database` `sourcetype=\"db:filegrowth\"` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk DB Connect`, database monitoring scripts — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=database sourcetype=\"db:filegrowth\" earliest=-60d\n| eval size_gb=tonumber(coalesce(size_gb, current_size_gb))\n| eval ev=lower(coalesce(event_type, message, \"\"))\n| eval grew=if(match(ev, \"(grow|extend|autogrow)\"),1,0)\n| bin _time span=1d\n| stats latest(size_gb) as size_gb sum(grew) as grow_events by _time, db_name, logical_filename\n| sort 0 db_name, logical_filename, _time\n| streamstats global=f window=2 earliest(size_gb) as prev_gb by db_name, logical_filename\n| eval daily_delta_gb=round(size_gb-prev_gb,2)\n| where daily_delta_gb>5 OR grow_events>3\n| table _time, db_name, logical_filename, size_gb, grow_events, daily_delta_gb",
-  "description": "Alerts on UC-20.2.28 — Database, Datafile, Size, and, Autogrow — using `index=database` sourcetype `db:filegrowth`, grouped by `_time`, `db_name`, `logical_filename`. Outputs `grow_events` each `1d`; alert when `daily_delta_gb` > 5, or `grow_events` > 3. Primary focus: Autogrow Trending. Purpose-built for 'Database Datafile Size and Autogrow Trending' in Operations workflows.",
   "implementation": "(1) Push file-level metrics and autogrow events from DB Connect or a DBA agent. (2) Map `logical_filename` to disk mount for infrastructure correlation. (3) Page when daily delta exceeds policy (example five GB) or grow_events exceeds three in one day.",
   "visualization": "Timechart (size by database), Table (large deltas and autogrow counts), Bar chart (top databases by growth rate).",
   "cimModels": [],

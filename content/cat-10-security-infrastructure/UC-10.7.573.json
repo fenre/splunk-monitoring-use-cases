@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Possible Credential Dumping' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_possible_credential_dumping` (UC-10.7.573), SOC dashboard panel \"Security Infra — Windows Possible Credential Dumping\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.573 positive (Windows, Possible, Credential, Dumping): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Possible Credential Dumping'. Validate filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.573 negative (Credential Dumping): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'Windows Possible Credential Dumping'."
-  },
   "dataSources": "Sysmon EventID 10 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon`\nEventCode=10\nTargetImage=*\\\\lsass.exe\nCallTrace IN (\n    \"*dbgcore.dll*\",\n    \"*dbghelp.dll*\",\n    \"*kernel32.dll*\",\n    \"*kernelbase.dll*\",\n    \"*ntdll.dll*\"\n)\nNOT SourceUser IN (\n    \"NT AUTHORITY\\\\SYSTEM\",\n    \"NT AUTHORITY\\\\NETWORK SERVICE\"\n)\n\n```\nWe looking for a value of PROCESS_QUERY_LIMITED_INFORMATION (0x1000) or PROCESS_DUP_HANDLE (0x40).\n```\n| eval g_access_decimal = tonumber(replace(GrantedAccess,\"0x\",\"\"),16)\n| eval PROCESS_QUERY_LIMITED_INFORMATION = 4096\n| eval PROCESS_DUP_HANDLE = 64\n| eval query_limited_set = bit_and(g_access_decimal, PROCESS_QUERY_LIMITED_INFORMATION)\n| eval duplicate_handle_set = bit_and(g_access_decimal, PROCESS_DUP_HANDLE)\n| where query_limited_set == PROCESS_QUERY_LIMITED_INFORMATION\n  OR duplicate_handle_set == PROCESS_DUP_HANDLE\n\n| stats count min(_time) as firstTime\n                max(_time) as lastTime\n    BY user_id dest\n       signature_id signature granted_access Opcode\n       SourceImage SourceProcessGUID SourceProcessId\n       TargetImage TargetProcessGUID TargetProcessId\n       CallTrace vendor_product\n\n| eval CallTrace=split(CallTrace, \"|\")\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_possible_credential_dumping_filter`",
-  "description": "Monitors when Credential Dumping criteria fire for 'Windows Possible Credential Dumping' (UC-10.7.573) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Eliminates manual hunting for UC-10.7.573 conditions.",
   "implementation": "To successfully implement this search, you need to be ingesting logs with the process name, parent process, and command-line executions from your endpoints. If you are using Sysmon, you must have at least version 6.0.4 of the Sysmon TA. Enabling EventCode 10 TargetProcess lsass.exe is required.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -52,6 +45,11 @@
       "title": "https://github.com/redcanaryco/AtomicTestHarnesses/blob/master/Windows/TestHarnesses/T1003.001_DumpLSASS/DumpLSASS.ps1",
       "url": "https://github.com/redcanaryco/AtomicTestHarnesses/blob/master/Windows/TestHarnesses/T1003.001_DumpLSASS/DumpLSASS.ps1",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Possible Credential Dumping",
+      "url": "https://research.splunk.com/endpoint/e4723b92-7266-11ec-af45-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.573** — 'Windows Possible Credential Dumping' / Credential Dumping may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Possible, Credential, Dumping. Bound by filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.573; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Credential Dumping.\n\n4. **Macro or lookup drift** — ES update reclassifies Credential Dumping rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

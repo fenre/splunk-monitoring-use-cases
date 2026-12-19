@@ -60,7 +60,7 @@ After Phase 5.5 the `/api/v1/` static JSON tree exposes equipment at three layer
 
 | Endpoint | Shape |
 | --- | --- |
-| `/api/v1/compliance/ucs/{uc_id}.json` | Full sidecar, including `equipment[]` and `equipmentModels[]`. |
+| `/uc/UC-X.Y.Z/index.json` | Full sidecar under `useCase`, including `equipment[]` and `equipmentModels[]`. |
 | `/api/v1/compliance/ucs/index.json` | Compact per-UC list with `equipment` and `equipmentModels` surfaced alongside `mitreAttack`, `regulationIds`, etc. |
 | `/api/v1/recommender/uc-thin.json` | Compact records across the full **7,364**-UC catalogue with `equipment` / `equipmentModels`. |
 | `/api/v1/equipment/index.json` | Flat equipment registry → UC + regulation rollup (all 105 equipment slugs and 66 model compounds). |

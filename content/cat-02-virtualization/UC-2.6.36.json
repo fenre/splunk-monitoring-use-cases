@@ -8,16 +8,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Session Reliability and Auto Client Reconnect' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_session_reliability_and_auto_client_reconnect` (UC-2.6.36), SOC dashboard panel \"Linux — Session Reliability and Auto Client Reconnect\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.36 positive (Session, Reliability, and, Auto, Client): ingest synthetic events into `index=xd` sourcetype='citrix:vda:events' where `users` grouped by `_time`, `evt`, `host`, `delivery_group` satisfies detection threshold for 'Session Reliability and Auto Client Reconnect'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.36 negative (Client Reconnect): ingest benign `xd` / `citrix:vda:events` events where `_time`, `evt`, `host`, `delivery_group` stays below detection threshold, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 8 confirms zero alert rows for 'Session Reliability and Auto Client Reconnect'."
-  },
   "dataSources": "`sourcetype=\"citrix:vda:events\"` and `sourcetype=\"citrix:broker:events\"` for `Session`, `WCF`, or connection reset messages; `index=netscaler` or `sourcetype=\"citrix:netscaler:syslog\"` for ICA/EDT drops on the gateway; optional `index=uberagent` for network and virtual channel health",
   "app": "Template for Citrix XenDesktop 7 (TA-XD7-Broker), NetScaler/ADC syslog TA, uberAgent UXM (Splunkbase 1448) optional",
   "spl": "index=xd (sourcetype=\"citrix:vda:events\" OR sourcetype=\"citrix:broker:events\") match(_raw, \"(?i)session reliability|reconnect|WCF|keep.?alive|auto.?client|ACR|ICA.*reset|edt|tcp.*(drop|reset)|udp\")\n| eval evt=if(match(_raw, \"(?i)reconnect|re.?establish|re.?connected|back online\"), \"reconnect\", if(match(_raw, \"(?i)disconnect|drop|reset|fail|unreachable\"), \"disrupt\", \"other\"))\n| where evt!=\"other\"\n| eval user=coalesce(user, UserName, ClientName)\n| bin _time span=5m\n| stats count, dc(user) as users by _time, evt, host, delivery_group\n| sort -_time, count",
-  "description": "Identifies UC-2.6.36 — Session, Reliability, and, Auto, Client — using `index=xd` sourcetype `citrix:vda:events`, grouped by `_time`, `evt`, `host`, `delivery_group`. Outputs `users` each `5m`; alert when configured threshold. Primary focus: Client Reconnect. Purpose-built for 'Session Reliability and Auto Client Reconnect' in Linux workflows.",
   "implementation": "Normalize VDA and broker time zones. For Citrix Cloud or hybrid, ensure universal forwarders label site id. Add optional `append` to NetScaler `citrix:netscaler:syslog` for the same time window. Compute reconnect success ratio: `reconnect` counts vs `disrupt` counts per 5m per delivery group, alert when disrupt exceeds baseline by 2x for 3 intervals.",
   "visualization": "Multi-series line (disrupt vs reconnect), Timeline (outages), Map or table of affected delivery groups per site.",
   "cimModels": [
@@ -46,7 +39,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `xd`** — Package managers spike `_time` metrics for 'Session Reliability and Auto Client Reconnect'. Correlate with apt/yum logs in the same `citrix:vda:events` window.\n\n2. **Nightly backup I/O on `_time`** — Predictable `dc` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `citrix:vda:events`** — Nagios/Zabbix polls `_time` and mimics sustained load without crossing capacity threshold.\n\n4. **New host onboarding** — `_time` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `_time`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

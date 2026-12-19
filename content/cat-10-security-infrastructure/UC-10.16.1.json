@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Attack Surface Change Trending' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_attack_surface_change_trending` (UC-10.16.1), SOC dashboard panel \"Security Infra — Attack Surface Change Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.16.1 positive (Attack, Surface, Change, Trending): ingest synthetic events into `index=main` sourcetype='qualys:asset' where `distinct_services`, `hosts_affected`, `peak_exposed_services` grouped by `_time` satisfies detection threshold for 'Attack Surface Change Trending'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.16.1 negative (Change Trending): ingest benign `main` / `qualys:asset` events where `_time` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Attack Surface Change Trending'."
-  },
   "dataSources": "`index=main` vuln scanner assets (`sourcetype=qualys*`, `nessus*`, `vuln:*`), optional `sourcetype=stash` nightly exposure summaries; `Intrusion_Detection` for correlated context Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Enterprise Security, Qualys/Nessus/Rapid7 TAs, Splunk Add-on for Tenable — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=main (sourcetype=\"qualys:asset\" OR sourcetype=\"tenable:nessus\" OR sourcetype=\"vuln:asset\")\n| eval port_key=coalesce(dest_port, port, listening_port)\n| eval svc_key=coalesce(protocol, \"tcp\") . \":\" . port_key\n| bin _time span=1d\n| stats dc(svc_key) as distinct_services dc(host) as hosts_affected by _time\n| timechart span=1w max(distinct_services) as peak_exposed_services max(hosts_affected) as hosts_with_exposure",
-  "description": "Identifies UC-10.16.1 — Attack, Surface, Change, Trending — using `index=main` sourcetype `qualys:asset`, grouped by `_time`. Outputs `distinct_services`, `hosts_affected`, `peak_exposed_services` each `1d`; alert when configured threshold. Primary focus: Change Trending. Purpose-built for 'Attack Surface Change Trending' in Security Infra workflows.",
   "implementation": "Normalize host and port fields per your scanner TA; backfill a KV store of first-seen `(host, port, protocol)` tuples and flag deltas as “new exposure.” Run weekly after patch cycles. Exclude approved scanner ranges from “new” logic. Join high-risk ports to a lookup for prioritization. Schedule the search after nightly import jobs complete.",
   "visualization": "Line chart (distinct services and hosts over time), single value (week-over-week delta), table (top new port/protocol pairs).",
   "cimModels": [],

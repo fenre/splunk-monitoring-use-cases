@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "IT Operations",
-  "exclusions": "Covers the detection logic documented for 'Cisco Secure Client / AnyConnect Posture Agent Heartbeat and Version Drift' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_cisco_secure_client_anyconnect_posture_agent_hea` (UC-17.1.54), SOC dashboard panel \"Network — Cisco Secure Client / AnyConnect Posture Agent Heartbeat and Version Drift\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
   "compliance": [
     {
       "regulation": "pci-dss",
@@ -49,14 +47,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-17.1.54 positive (Cisco, Secure, Client, AnyConnect, Posture): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `count` grouped by `endpoint_mac` satisfies `days_since_heartbeat` > 7 for 'Cisco Secure Client / AnyConnect Posture Agent Heartbeat and Version Drift'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.54 negative (Version Drift): ingest benign `nac` / `cisco:ise:syslog` events where `endpoint_mac` stays below `days_since_heartbeat` > 7, or exclude the test entity via `network_exception_register.csv`. Variant 5 confirms zero alert rows for 'Cisco Secure Client / AnyConnect Posture Agent Heartbeat and Version Drift'."
-  },
   "dataSources": "ISE syslog `index=nac sourcetype=cisco:ise:syslog` *Posture* category — codes `15050` (posture agent heartbeat), `15051` (posture agent version reported), `15052` (posture agent missing/timeout), `15053` (posture agent unsupported version), `15054` (posture agent stale config). Endpoint inventory feed from ISE OpenAPI `/api/v1/endpoint` polled hourly. Fields: `endpoint_mac`, `agent_version`, `agent_state`, `last_heartbeat`. Cisco Secure Endpoint API is the parallel feed.",
   "app": "`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)).",
   "spl": "(index=nac sourcetype=\"cisco:ise:syslog\" MessageCode IN (15050, 15051, 15052, 15053))\n  OR (index=nac sourcetype=\"cisco:ise:endpoint_inventory\")\n| stats count, latest(_time) as last_seen, latest(agent_version) as version, latest(agent_state) as state by endpoint_mac\n| eval days_since_heartbeat = round((now() - last_seen) / 86400, 1)\n| where days_since_heartbeat > 7 OR state==\"timeout\" OR like(version, \"4.10%\") OR like(version, \"4.9%\")",
-  "description": "Detects 'Cisco Secure Client / AnyConnect Posture Agent Heartbeat and Version Drift' patterns (UC-17.1.54) sourced from `index=nac` sourcetype `cisco:ise:syslog`. Threshold bundle: `days_since_heartbeat` > 7; aggregation grain: `endpoint_mac`; metrics: `count`. Watch terms: Cisco, Secure, Client, AnyConnect, Posture.",
   "implementation": "Confirm *Posture* category at INFO. Endpoint-inventory poller every 1h. Schedule the search daily at 06:00 UTC.",
   "visualization": "(1) Single value: endpoints with stale heartbeat. (2) Bar chart: agent version distribution. (3) Top-N: device-types missing agents.",
   "cimModels": [],
@@ -92,13 +85,11 @@
   "mitreAttack": [
     "N/A (agent fleet health — measures AnyConnect posture agent heartbeat, no attack mapping)"
   ],
-  "status": "verified",
-  "lastReviewed": "2026-05-06",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@splunk-monitoring-use-cases",
   "detailedImplementation": "Prerequisites\n• Cisco Secure Client / AnyConnect deployed to endpoints.\n• ISE *Posture* category at INFO.\n\nStep 1 — Configure data collection\nValidate event flow.\n\nStep 2 — Create the search\nSearch in `spl` field. Schedule daily.\n\nStep 3 — Validate\nProvoke as above.\n\nStep 4 — Operationalize\nDashboard \"ISE — Posture Agent Coverage\":\n• Single value: endpoints with stale heartbeat.\n• Version distribution.\n• Top-N missing.\n\nMonthly review: agent-coverage report.\n\nStep 5 — Troubleshooting\n• **High count of stale heartbeats** — Mass-decommission scenario; clean inventory.\n• **All on old version** — Agent-update mechanism broken.\n• **Heartbeat events absent** — *Posture* category at WARN.\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (`Splunk Add-on for Cisco Identity Services` ([Splunkbase 1915](https://splunkbase.splunk.com/app/1915)).). Enable the modular input or HEC token that writes sourcetype=cisco:ise:syslog, cisco:ise:endpoint_inventory into nac. Default poll interval 300–900 seconds unless the vendor API rate-limits lower. Grant the ingestion role `list_inputs` and `search` on the target index.\n\nStep 2 — Create the search and alert\n\nSchedule the SPL with earliest=-24h@h and throttle per entity to avoid duplicate pages. Document tunable macros in the comment header. Understanding this SPL: filters in the first pipeline reduce license cost; stats/timechart aggregates define the alert grain; joins/lookups enrich owner or asset metadata for routing.\n\nStep 3 — Validate\n\nCompare `| tstats count where index=... sourcetype=...` against the vendor admin UI inventory count (+/-5%). Spot-check two known entities for field presence (`days_since_heartbeat, endpoint_mac`). Run `timechart count span=1h` over 7 days to find ingestion gaps longer than two poll intervals.\n\nStep 4 — Operationalize\n\nAdd a dashboard row with single-value KPI tiles, a 24-hour timechart, and a drilldown table mirroring the SPL output columns. Route critical severity to the platform on-call channel; route warning to the service owner from the lookup.\n\nStep 5 — Troubleshooting\n\nNo events: verify forwarder connectivity, HEC token ACLs, and that the modular input appears in `index=_internal source=*splunkd*`. NULL fields: check props/transforms order and TA version. Fewer results than expected: confirm index allow-lists on the search head role and that `_time` uses the correct timezone. API errors: inspect splunkd.log for HTTP 401/429 from the vendor endpoint configured in inputs.conf.\n",
   "grandmaExplanation": "Each company computer runs a small program that tells ISE 'I'm OK'. We watch for computers that have stopped saying 'I'm OK' for over a week — they may be off, retired, or compromised.",
   "prerequisiteUseCases": [],

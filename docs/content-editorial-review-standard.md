@@ -61,7 +61,7 @@ After each review batch, run:
 ```text
 audit-uc-structure --full
 audit-content-quality --files ... --severity fail
-audit-template-provenance --files ... --check --max-any 0
+audit-template-text --check
 audit-gold-profile-v2 --files ...
 audit-spl-hallucinations
 audit-spl-references --check

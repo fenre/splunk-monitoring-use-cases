@@ -29,8 +29,7 @@ Why dataclass + TypedDict instead of Pydantic
 =============================================
 
 The runtime ``dependencies`` block in :file:`pyproject.toml` is empty
-by design — :doc:`/docs/adr/0004-stdlib-only-build` (the
-"stdlib-only build pipeline" ADR) means a fresh CI runner can produce
+by design: the build pipeline is stdlib-only, so a fresh CI runner can produce
 ``dist/`` without ``pip install`` of any third-party package. Adding
 :mod:`pydantic` as a runtime dependency would violate that contract.
 Validation against the JSON schema remains the job of
@@ -56,8 +55,7 @@ Stability
 This module is **stability: provisional** — the typed surface may grow
 new attributes as more fields graduate from "occasionally accessed
 dict key" to "type-checked first-class property". Removing or
-renaming an existing attribute requires a major version bump per
-:doc:`/docs/schema-versioning`.
+renaming an existing attribute requires a major version bump.
 """
 
 from __future__ import annotations

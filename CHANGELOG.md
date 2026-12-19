@@ -12,6 +12,236 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+### Honesty
+
+- **Generated text is gone from `description`, `value`, `evidence`, `exclusions`
+  and `controlTest`.** Wording written by the retired generators (the scheduled
+  window and "Purpose-built for" descriptions, "Covers the detection logic
+  documented for" exclusions, the audit-evidence export sentences, "Variant N"
+  and "Replay sample" control tests, value sentences built from the title and
+  UC id) was removed from the main catalogue. That is 9,811 descriptions,
+  3,066 values, 7,461 evidence, 7,427 exclusions and 9,780 control tests, in
+  9,831 sidecars. Nothing was rewritten in its place, so most use cases now
+  have no `description`. Category 25 was not touched.
+- **The 67 starter-pack use cases that lost their description have a new,
+  hand-written one**, written from the SPL and saying only what the search
+  does. `UC-5.9.9` says it charts a trend and applies no threshold.
+- **The fields are optional everywhere.** A use case with none of the five
+  fields builds, renders and validates; the page, the markdown twin and the
+  JSON twin leave the section out instead of showing a placeholder.
+- **A CI gate keeps the wording out.** `audit-template-text --check` fails when
+  any of the five fields matches a known generator family, or when a
+  `description` or `value` cites its own UC id.
+- **Removed `audit-template-provenance`.** It only ranked a burndown of the
+  template text that no longer exists. `audit-template-text` replaces it.
+
+## [9.2.0] - 2026-12-19
+
+### Honesty
+
+- **The catalogue no longer calls itself "curated" or "production-ready".**
+  Nobody has reviewed most of these use cases, so the README, `AGENTS.md`,
+  `ai.txt`, the site page, the API description, `llms.txt` and the generated
+  category and use-case pages say "catalog" and "example SPL" instead.
+- **Use-case counts are written by the build, not by hand.** The README,
+  `AGENTS.md`, `docs/DESIGN.md`, the API pages and the site's description
+  text carried counts that had drifted (16,644, 7,300+, 6,400+ against a real
+  16,726). The site page now takes the count from the catalogue when it is
+  built, and the repository docs give no number.
+- **The site and `llms.txt` say how much has been tested.** The home page
+  states how many use cases have sample events to test against, and
+  `llms.txt` lists that number and the number of `status: verified` use cases.
+- **`status: verified` is defined as what it should mean:** a named person
+  (GitHub handle in `reviewer`) checked the SPL against real or sample data on
+  the date in `lastReviewed`. `community` is written by a contributor and not
+  independently checked; `draft` is incomplete or generated.
+- A new check, `python -m splunk_uc audit-trust-markers --check`, fails when a
+  public file hard-codes a use-case count or calls the catalogue curated or
+  production-ready.
+- **No use case claims a named reviewer any more.** The 3,522 reviewer values
+  were not people: panel and team names, maintainer groups, and agent labels.
+  Those reviewers, and the `lastReviewed` dates recorded with them, are
+  removed. The 1,263 use cases marked `verified` and the 1,813 marked
+  `community` with such a reviewer are now `draft`. The `verified` count is
+  **0**. It rises again only when a named person checks a use case against
+  data and records the date.
+- **Compliance coverage moved, and the reason is the draft cap.** A draft use
+  case now counts at the same 0.5 cap as `community`, where before it counted
+  for nothing. Global clause coverage is now 97.5 % (it was 92.6 %), but most of
+  that rests on unverified content at half weight. Assurance-adjusted coverage
+  fell from 70.5 % to 48.1 %. Clause coverage on its own says little now; read
+  the assurance figure.
+- **Clause gap report uses the same draft cap.** `audit-compliance-gaps` now
+  counts a draft use case as covering its clause, at 0.5, as the coverage audit
+  does. Drafts are still listed separately in `draft_uc_ids`. Before, the gap
+  report counted drafts as covering nothing, so the two reports disagreed.
+- **ESCU attribution.** `data/escu-attribution.json` lists the use cases whose
+  SPL matches a Splunk Security Content detection exactly (1,752 at upstream
+  commit `1d523b3`), plus 115 that copy the generic ESCU risk drill-down search,
+  55 whose SPL is at least 90 % similar to the same-titled detection, and 100
+  that use an ESCU macro or link research.splunk.com without a matching search
+  (attributed by maintainer decision). 102 title-only matches below 90 %
+  similarity and 5 matches to deprecated detections are listed as not attributed.
+  Only the 1,752 exact matches gained a `research.splunk.com` reference; each
+  link was checked on 2026-12-19 (page resolved and titled with the detection
+  name).
+- **Licence and attribution.** `LEGAL.md` section 3.7 credits Splunk Security
+  Content (Apache 2.0). `third-party/splunk-security-content/` ships the upstream
+  `LICENSE` unchanged and a `NOTICE.md` quoting upstream's copyright line. The
+  upstream repository has no NOTICE file, so none is reproduced.
+
+### Tooling
+
+- **`python -m splunk_uc honesty-report`** prints how much of what the use
+  cases claim has actually been checked: how many `description`, `value`,
+  `evidence`, `exclusions` and `controlTest` fields are generated template
+  text (by pattern), how many `grandmaExplanation` fields are stock
+  sentences, the `status` and `reviewer` mix, how many `verified` use cases
+  name a real person and a date (none today), how many use cases have
+  sample data, how many use ESCU macros, and whether the use-case counts
+  stated in the README and docs match the real count. It is read-only and
+  runs weekly as a report; category 25 is shown on its own line. This is the
+  baseline for the clean-up that follows.
+
+### Breaking changes
+
+- **The Non-technical / Technical toggle is gone.** The site has one view,
+  with the plain language next to the technical detail:
+  - use-case cards show the plain-language sentence (`ge`) instead of the
+    value line; the value stays in the detail panel;
+  - home cards show each category's plain-language summary, and category
+    pages show it under the heading;
+  - subcategories carry a plain-language description, and regulation
+    subcategories link to their compliance story;
+  - search matches the plain-language sentence.
+- **Removed:** `non-technical-view.js`, `data/non-technical-view.json`,
+  `generate-non-technical-view`, `audit-non-technical-sync`, the
+  "Non-technical view sync" and "Non-technical view JS syntax" gates,
+  `docs/non-technical-view.md` and the `non-technical-sync` rule.
+- **`generate-grandma-explanations` is removed.** Authors write
+  `grandmaExplanation`. `audit-uc-structure` now rejects query syntax in it:
+  backticked field names, SPL, tstats, sourcetype, CIM, `index=`, HEC,
+  ATT&CK technique IDs and add-on package names. `make sync-generated` only
+  rewrites equipment tags, and its content gate is renamed "Equipment tags
+  are current". `docs/grandma-explanations.md` is folded into
+  `docs/use-case-fields.md`.
+- **Compliance story payloads** drop `narrativeRef` and the narrative's
+  `name` and `matchedBy` fields.
+- **`_category.json` loses `useCaseCount` and `bucketKey`**, and a use
+  case's `subcategory` no longer accepts the `22.3#1` form. The build now
+  fails when a subcategory is listed twice or a use case's subcategory is
+  not listed.
+
+### Changed
+
+- The plain-language text moved into the source files. `_category.json`
+  gains `plainLanguage` and, on subcategories, `description` and `links`;
+  regulation narratives moved to `data/regulations.json` under `narrative`.
+  `catalog-index.json` carries them as `plain`, `desc` and `links`.
+- Nine more regulations have a compliance-story narrative: API RP 1164,
+  CCPA/CPRA, DO-326A, EU AML, EU CRA, France LPM, IEC 61511, and the TSA
+  pipeline and surface directives.
+- Eleven plain-language sentences in category 22 that contained field names
+  or "HEC" are rewritten in plain words.
+- The dead markdown loader and the helpers only it used are gone from
+  `tools/build/enrichment.py` (about 1,060 lines). The built site is
+  unchanged.
+
+### Fixed
+
+- **Category 22 shows each subcategory once.** DORA, ISO 27001, SOC 2,
+  PCI DSS and SOX were listed twice with the same use cases, fifteen
+  themes were split into "— additional UCs" headings, and 22.50-22.63
+  showed empty named headings next to unnamed copies holding their use
+  cases. Each is one subcategory again; use-case IDs are unchanged.
+- Fifteen subcategories in categories 2, 9, 10, 11, 12, 14, 15 and 16 had
+  no name on the site. They are now listed in their `_category.json`
+  (Proxmox VE, OpenStack, SonicWall Firewalls and others).
+
+## [9.1.0] - 2026-12-18
+
+### Breaking changes
+
+Everything removed in this release stays in the git history.
+
+- **Each use case's full sidecar is published once.**
+  `/uc/UC-X.Y.Z/index.json` carries it under `useCase`, in place of the
+  abbreviated `fields` (twin version 3.0.0); build-derived values stay in
+  `/catalog.json` and `/api/cat-N.json`. `/api/v1/compliance/ucs/<id>.json`
+  (16,700 files) is gone; `/api/v1/compliance/ucs/index.json` stays and
+  links each entry to its twin.
+- **Fewer files on the site.** `/provenance.json` (the catalog page keeps
+  using `/provenance.js`), `/api/shortlinks.json` (it was empty),
+  `/reports/perf-a11y.json` and `/metrics.json` are no longer published, nor
+  are the site copies of the repository files removed below.
+- **`/browse/` forwards to `/`.** It was a second copy of the catalog page;
+  old links, including their hash, still work.
+- **Deploys are no longer Sigstore-signed and releases attach no files.**
+  `/integrity.json` still lists the SHA-256 of every published file.
+- **Review sign-offs and the signed mapping ledger are gone:** the peer,
+  legal, SME and Splunkbase sign-off files, `data/provenance/mapping-ledger.json`,
+  their schemas, audits and review guides.
+- **Citation footers are gone** from the docs, with the bibliography in
+  `data/source-*.json`, the footer and backlink generators and the source
+  link checker. The doc URL, regulation and vendor-name sweeps are gone too.
+- **Telemetry is gone:** the `metrics.json` build stage and
+  `data/metrics-history/`, build telemetry, the stewardship digest,
+  `data/baselines/`, the coverage ratchet (and `pytest-cov`), the licence
+  inventory, weekly evidence signing and the byte-budget checker.
+- **Removed commands.** `generate-mapping-ledger`, `audit-mapping-ledger`,
+  `generate-evidence-signatures`,
+  `audit-evidence-signatures`, `generate-stewardship-digest`,
+  `audit-coverage-budget`, `audit-license-inventory`,
+  `generate-observability-metrics`, `audit-spl-duplicates`,
+  `audit-openapi-drift`, `audit-exclusions-coverage`,
+  `audit-spl-anti-patterns`, `audit-cost-coverage`, `audit-vendor-changelog`,
+  `add-vendor-changelog-entry`, `generate-rag-chunks`, `generate-dashboards`,
+  `generate-alert-actions`, `audit-splunkbase-ids`,
+  `generate-splunkbase-mappings` and `inventory-ucs`, with their data
+  (`data/inventory/`, `data/vendor-changelog/`, `data/spl-anti-patterns*.json`)
+  and templates. The `preflight`, `preflight-fast`, `preflight-check`,
+  `snapshot-metrics`, `audit-metrics-snapshot` and `stewardship-digest` make
+  targets are gone; `make sync-generated` now covers only the equipment tags
+  and plain-language explanations written into sidecars.
+- **Schema governance is gone:** the schema-diff and URL-freeze gates, the
+  per-schema changelogs, the `x-stability`, `x-since` and `x-changelog`
+  annotations, and the schemas nothing validated against
+  (`cisco-portfolio`, `id-ledger-collisions`, `per-regulation-phase3.2`,
+  `uc-id-migration`). `data/splunk-products.json` loses its unused `exports`
+  flag.
+- **Process docs are gone:** the rollback playbook, migration logs, scripts
+  taxonomy, schema-versioning guide and every ADR except 0016 and 0017. The
+  standing decisions are listed in `docs/DESIGN.md` §15.
+- **The LLM review pipeline is gone:** the runner, prompts, routing and
+  calibration code, the 1,190-file ledger under `reports/uc-review/`, the
+  rubric, the findings page, the `uc-review-*` make targets and the
+  `review-prompt` and `generate-uc-review-report` commands.
+  `audit-text-quality` stays as a gate and no longer writes a ledger.
+
+### Changed
+
+- `make build` runs the same four steps as CI (catalog, rollups, `api/v1`,
+  full site); CI and the weekly Lighthouse run call it. `make ci` runs the
+  build, the unit tests and every gate group.
+- Gates in a group run in parallel. A CI run now takes about 3 minutes.
+- The nightly workflow runs only the two-build reproducibility check.
+- `docs/architecture.md`, `docs/url-scheme.md` and `docs/api-versioning.md`
+  describe what the build produces and how the API changes, instead of files
+  and policies that did not exist.
+- The build no longer writes and then deletes a 155 MB `data.js`.
+
+### Fixed
+
+- Static use-case pages keep field names that sit inside bold or italic
+  text. A bold label around an inline code field previously dropped the
+  field name and left a stray `0`.
+- The docs page's links to the changelog, roadmap, contributing guide,
+  security policy, legal notice, code of conduct and codebase diagram now
+  open; those files were never published.
+- The NIS2 no-gap matrix gains a row for Art.29(4), which UC-22.2.44 cites,
+  and NIS2-MX-004 gets a valid plan value. `audit-nis2-no-gap` now runs in the
+  content gates.
+
 ## [9.0.0] - 2026-12-18
 
 ### Breaking changes

@@ -82,8 +82,7 @@ from .parse_content import Catalog
 SHARD_COUNT = 32
 """Total number of shards. Must equal the value in vocab.json. Bumping
 this breaks every cached shard at the client. Sized so the largest shard
-stays well under the ``search-shard`` gzip budget in budgets.json; at 16
-the largest shard crossed it."""
+stays under about 350 KiB gzipped; at 16 the largest shard went over."""
 
 MIN_TOKEN_LEN = 3
 MAX_TOKEN_LEN = 30
@@ -101,6 +100,7 @@ DF=4000 ≈ 62% of corpus."""
 SEARCHABLE_FIELDS: tuple[str, ...] = (
     "n",      # name
     "v",      # value/why-it-matters
+    "ge",     # plain-language explanation
     "d",      # data sources
     "t",      # apps/TAs
     "q",      # full SPL search

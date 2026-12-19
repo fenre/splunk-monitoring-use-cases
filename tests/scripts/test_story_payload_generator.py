@@ -42,6 +42,7 @@ def fake_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path) -> pathli
     (repo / "api" / "v1" / "compliance" / "clauses").mkdir(parents=True)
     (repo / "api" / "v1" / "compliance" / "story").mkdir(parents=True)
     (repo / "docs" / "evidence-packs").mkdir(parents=True)
+    (repo / "data" / "regulations.json").write_text('{"frameworks": []}', encoding="utf-8")
 
     monkeypatch.setattr(sp, "REPO_ROOT", repo)
     monkeypatch.setattr(sp, "REGULATIONS_PATH", repo / "data" / "regulations.json")
@@ -195,114 +196,20 @@ class TestUcSortKey:
 # ---------------------------------------------------------------------------
 
 
-class TestLoadCat22Areas:
-    def test_returns_empty_when_source_missing(self, fake_repo: pathlib.Path) -> None:
-        assert sp.load_cat22_areas() == {}
-
-    def test_parses_areas_with_optional_fields(self, fake_repo: pathlib.Path) -> None:
-        src = fake_repo / "non-technical-view.js"
-        src.write_text(
-            'var NON_TECHNICAL = {\n'
-            '  "22": {\n'
-            '    areas: [\n'
-            '      { name: "GDPR compliance", whatItIs: "EU privacy law", '
-            'whoItAffects: "Any org processing EU data", '
-            'splunkValue: "Detection + evidence", '
-            'primer: "docs/regulatory-primer.md#gdpr", '
-            'evidencePack: "docs/evidence-packs/gdpr.md" },\n'
-            '      { name: "Quick name only" },\n'
-            '    ],\n'
-            '  },\n'
-            '  "23": { areas: [] }\n'
-            '};\n',
+class TestLoadNarratives:
+    def test_keys_by_framework_id_and_skips_missing(self, fake_repo: pathlib.Path) -> None:
+        sp.REGULATIONS_PATH.write_text(
+            json.dumps(
+                {
+                    "frameworks": [
+                        {"id": "gdpr", "narrative": {"whatItIs": "EU privacy law."}},
+                        {"id": "sox-itgc"},
+                    ]
+                }
+            ),
             encoding="utf-8",
         )
-        areas = sp.load_cat22_areas()
-        assert "gdpr compliance" in areas
-        gdpr = areas["gdpr compliance"]
-        assert gdpr["whatItIs"] == "EU privacy law"
-        assert gdpr["primer"] == "docs/regulatory-primer.md#gdpr"
-        # Optional fields default to None on the bare entry.
-        assert areas["quick name only"]["whatItIs"] is None
-
-    def test_falls_back_to_window_open_ended_when_no_closing_marker(
-        self, fake_repo: pathlib.Path
-    ) -> None:
-        src = fake_repo / "non-technical-view.js"
-        src.write_text(
-            'var NON_TECHNICAL = {\n'
-            '  "22": {\n'
-            '    areas: [\n'
-            '      { name: "Only-One" }\n'
-            '    ]\n'
-            '  }\n'
-            '};\n',
-            encoding="utf-8",
-        )
-        areas = sp.load_cat22_areas()
-        assert "only-one" in areas
-
-    def test_returns_empty_when_cat22_marker_missing(
-        self, fake_repo: pathlib.Path
-    ) -> None:
-        src = fake_repo / "non-technical-view.js"
-        src.write_text(
-            'var NON_TECHNICAL = { "21": {}, "23": {} };', encoding="utf-8"
-        )
-        assert sp.load_cat22_areas() == {}
-
-    def test_skips_lines_without_name_marker(self, fake_repo: pathlib.Path) -> None:
-        src = fake_repo / "non-technical-view.js"
-        src.write_text(
-            'var NON_TECHNICAL = {\n'
-            '  "22": {\n'
-            '    areas: [\n'
-            '      "ignored-line",\n'
-            # A line that contains "name:" but no quoted value — the
-            # inner regex must fail and the parser bails out.
-            '      // todo: rename: this area later\n'
-            '      { name: "Real" },\n'
-            '    ]\n'
-            '  },\n'
-            '  "23": {}\n'
-            '};\n',
-            encoding="utf-8",
-        )
-        areas = sp.load_cat22_areas()
-        assert "real" in areas
-
-
-class TestNarrativeForRegulation:
-    def test_manual_map_hit(self) -> None:
-        areas = {"gdpr compliance": {"name": "GDPR compliance"}}
-        rec = sp.narrative_for_regulation("gdpr", "GDPR", areas)
-        assert rec == {"name": "GDPR compliance", "matchedBy": "manual-map"}
-
-    def test_manual_map_miss_falls_to_fuzzy(self) -> None:
-        areas = {"general data protection": {"name": "General Data Protection"}}
-        rec = sp.narrative_for_regulation("zzz", "data", areas)
-        assert rec is not None
-        assert rec["matchedBy"] == "fuzzy-shortname"
-
-    def test_returns_none_when_nothing_matches(self) -> None:
-        areas = {"hipaa": {"name": "HIPAA"}}
-        assert sp.narrative_for_regulation("zzz", "totally-unrelated", areas) is None
-
-    def test_manual_map_with_missing_area_falls_to_fuzzy(self) -> None:
-        # "gdpr" is mapped to "GDPR compliance" but only "GDPR something"
-        # is in areas — manual-map miss → fuzzy on the short name.
-        areas = {"gdpr something": {"name": "GDPR something"}}
-        rec = sp.narrative_for_regulation("gdpr", "gdpr", areas)
-        assert rec is not None
-        assert rec["matchedBy"] == "fuzzy-shortname"
-
-
-class TestNarrativeSlug:
-    def test_lowercases_and_collapses_nonalnum(self) -> None:
-        assert sp._narrative_slug("GDPR Compliance!") == "gdpr-compliance"
-
-    def test_empty_when_only_punctuation(self) -> None:
-        assert sp._narrative_slug("---!!!") == ""
+        assert sp.load_narratives() == {"gdpr": {"whatItIs": "EU privacy law."}}
 
 
 # ---------------------------------------------------------------------------
@@ -964,7 +871,7 @@ class TestBuildStory:
     def test_story_has_all_blocks(self, fake_repo: pathlib.Path) -> None:
         story = sp.build_story(
             self._bare_reg(),
-            areas={},
+            narratives={},
             uc_index={"1.1.1": {"title": "Encryption UC", "criticality": "high"}},
             generated_at="2026-01-01T00:00:00Z",
             api_version="v1",
@@ -972,24 +879,21 @@ class TestBuildStory:
         )
         assert story["regulationId"] == "gdpr"
         assert story["narrative"] is None
-        assert story["narrativeRef"] is None
         assert story["buyer"]["coverageHeadline"]
         assert len(story["auditor"]) == 1
         assert story["implementer"]["quickStartPlaybook"]
         assert story["relatedEndpoints"]["regulation"].endswith("/gdpr.json")
 
-    def test_narrative_ref_uses_slug(self, fake_repo: pathlib.Path) -> None:
-        areas = {"gdpr compliance": {"name": "GDPR Compliance!"}}
+    def test_narrative_by_regulation_id(self, fake_repo: pathlib.Path) -> None:
         story = sp.build_story(
             self._bare_reg(),
-            areas=areas,
+            narratives={"gdpr": {"whatItIs": "EU privacy law."}},
             uc_index={},
             generated_at="2026-01-01T00:00:00Z",
             api_version="v1",
             catalogue_version="9.9.9",
         )
-        assert story["narrative"] is not None
-        assert story["narrativeRef"] == "non-technical-view.js#cat-22/area/gdpr-compliance"
+        assert story["narrative"] == {"whatItIs": "EU privacy law."}
 
     def test_nis2_attaches_deep_coverage(self, fake_repo: pathlib.Path) -> None:
         sp.NIS2_MATRIX_PATH.write_text(
@@ -1005,7 +909,7 @@ class TestBuildStory:
         reg = self._bare_reg("nis2")
         story = sp.build_story(
             reg,
-            areas={},
+            narratives={},
             uc_index={},
             generated_at="2026-01-01T00:00:00Z",
             api_version="v1",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD Service Principal Enumeration' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_service_principal_enumeration` (UC-10.7.161), SOC dashboard panel \"Security Infra — Azure AD Service Principal Enumeration\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.161 positive (Azure, Service, Principal, Enumeration): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD Service Principal Enumeration'. Validate filter `normalized_risk_object IN (\"$user_id$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.161 negative (Principal Enumeration): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'Azure AD Service Principal Enumeration'."
-  },
   "dataSources": "Azure Active Directory MicrosoftGraphActivityLogs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` category IN (MicrosoftGraphActivityLogs) TERM(servicePrincipals)\n  | fillnull\n  | rex field=\"properties.requestUri\" \"https\\:\\/\\/graph.microsoft.com\\/beta\\/servicePrincipals\\/(?P<servicePrincipalb>.*?)\\/\"\n  | rex field=\"properties.requestUri\" \"https\\:\\/\\/graph.microsoft.com\\/v1.0\\/servicePrincipals\\/(?P<servicePrincipalv1>.*?)\\/\"\n  | eval spn=coalesce(servicePrincipalb,servicePrincipalv1)\n  | fillnull\n  | stats count min(_time) as _time dc(spn) as spn_count values(user_id) as user_id\n    BY dest user src\n       vendor_account vendor_product signature\n  | where spn_count>9\n  | `azure_ad_service_principal_enumeration_filter`",
-  "description": "Identifies when Principal Enumeration criteria fire for 'Azure AD Service Principal Enumeration' (UC-10.7.161) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$user_id$\") starthoursago=168`. Eliminates manual hunting for UC-10.7.161 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Azure Active Directory MicrosoftGraphActivityLogs ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://splunk.github.io/splunk-add-on-for-microsoft-cloud-services/Install",
       "url": "https://splunk.github.io/splunk-add-on-for-microsoft-cloud-services/Install/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD Service Principal Enumeration",
+      "url": "https://research.splunk.com/cloud/3f0647ce-add5-4436-8039-cbd1abe74563/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.161** — 'Azure AD Service Principal Enumeration' / Principal Enumeration may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, Service, Principal, Enumeration. Bound by filter `normalized_risk_object IN (\"$user_id$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.161; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Principal Enumeration.\n\n4. **Macro or lookup drift** — ES update reclassifies Principal Enumeration rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

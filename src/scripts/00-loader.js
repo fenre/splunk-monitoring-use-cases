@@ -23,7 +23,7 @@
 (function() {
   if (typeof window === "undefined") return;
 
-  // Root-absolute so the SPA works from any depth (e.g. /browse/, /embed/...).
+  // Root-absolute so the SPA works from any depth (e.g. /embed/...).
   // Override via window.__CATALOG_API_BASE if hosting under a non-root prefix.
   var API_BASE = (typeof window.__CATALOG_API_BASE === "string" && window.__CATALOG_API_BASE)
     ? window.__CATALOG_API_BASE.replace(/\/+$/, "")
@@ -99,7 +99,10 @@
 
     var cats = (idx.categories || []).map(function(c) {
       return { i: c.i, n: c.n, s: (c.subs || []).map(function(s) {
-        return { i: s.i, n: s.n, u: [] };
+        var sub = { i: s.i, n: s.n, u: [] };
+        if (s.desc) sub.desc = s.desc;
+        if (s.links) sub.links = s.links;
+        return sub;
       }) };
     });
     var catById = {};
@@ -166,22 +169,6 @@
     var stubCat = (window.DATA || []).find(function(c) { return c.i === catId; });
     if (!stubCat) return;
 
-    // cat-22 (regulatory compliance) intentionally emits duplicate sub
-    // entries on the same id (e.g. "22.3" appears twice — DORA core +
-    // DORA-extended-clauses). _populateGlobalsFromIndex resolves those
-    // down to ONE canonical bucket per id (last-write-wins via
-    // subIndex[]), so the merge has to mirror that: build the lookup
-    // keyed by sub.i (last wins), seed _ucMap once per *bucket*, walk
-    // every fullSub against the canonical bucket, and only delete
-    // _ucMap in a single final pass after all of catFull.s has been
-    // processed. The previous implementation deleted _ucMap inside
-    // the catFull.s loop, which crashed on the second occurrence of a
-    // duplicate sub id (the same stubSub then had _ucMap === undefined
-    // and `stubSub._ucMap[fullUC.i]` threw). The crash rejected the
-    // lazy-load promise and the detail panel never re-rendered the
-    // heavy fields (SPL, implementation, references) for any UC under
-    // the duplicated subcategory — the symptom users hit when they
-    // clicked through to a UC from compliance-story.html.
     var stubSubMap = {};
     stubCat.s.forEach(function(sub) {
       stubSubMap[sub.i] = sub;

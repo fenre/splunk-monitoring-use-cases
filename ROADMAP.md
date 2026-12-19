@@ -6,6 +6,38 @@
 
 ## Current release
 
+**v9.2.0 — One view, checked numbers** *(shipped 2026-12-19)*
+
+Theme: **plain language next to the technical detail for everyone, and no
+claim the build does not check.**
+
+### Shipped outcomes
+
+- **One view:** the Non-technical toggle is gone. Use-case cards show the plain-language sentence, categories and subcategories carry plain-language text, regulation subcategories link to their compliance story, and search matches the plain wording.
+- **Authors write the plain-language sentence:** the generator is gone, and `audit-uc-structure` rejects query syntax in it.
+- **One heading per subcategory:** category 22's duplicated and split subcategories are merged, fifteen unnamed subcategories have names, and the build fails on a duplicated or unlisted subcategory.
+- **Honest wording and counts:** the site no longer calls the catalog curated or production-ready, use-case counts come from the build, and `honesty-report` and `audit-trust-markers` keep it that way.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.2.0 release entry.
+
+---
+
+## Previous releases
+
+**v9.1.0 — Less machinery (16,726 use cases)** *(shipped 2026-12-18)*
+
+Theme: **keep what builds, checks and publishes the catalog; remove what
+nothing ran or read.**
+
+### Shipped outcomes
+
+- **Removed:** review sign-offs and the signed mapping ledger, doc citation footers, the doc sweeps, telemetry (metrics snapshots, stewardship digest, baselines, coverage ratchet, licence inventory, evidence signing), schema governance, the LLM review pipeline, 13 unused commands, and process docs with 15 ADRs.
+- **One build, faster CI:** `make build` is the build CI runs, gates run in parallel, and a CI run takes about 3 minutes.
+- **Smaller site:** each use case's full sidecar is published once, in its page twin; `/browse/` forwards to `/`; `provenance.json` and the per-UC compliance copies are gone.
+- **Docs match the build:** `architecture.md`, `url-scheme.md` and `api-versioning.md` describe what the site serves and how the API changes.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.1.0 release entry.
+
 **v9.0.0 — A smaller catalog repository (16,726 use cases)** *(shipped 2026-12-18)*
 
 Theme: **the repository holds the catalog and the tools that build and
@@ -18,10 +50,6 @@ check it; everything else moved out.**
 - **Release notes come from `CHANGELOG.md`** at build time, and `prepare-release` keeps `VERSION`, `CITATION.cff`, `openapi.yaml` and `regulations.html` in step.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the breaking changes and the full v9.0.0 release entry.
-
----
-
-## Previous releases
 
 **v8.28.0 — Cisco portfolio, review corrections, and guided onboarding (16,731 use cases)** *(shipped 2026-11-04)*
 
@@ -887,7 +915,7 @@ package is the single Python surface.
 - **76 deliberate Python files** remain in `scripts/` — underscore-
   prefixed one-shots, content-burndown helpers, gitignored Splunk-
   deployment generators, doc generators. All catalogued in
-  [`docs/scripts-taxonomy.md`](docs/scripts-taxonomy.md).
+  `docs/scripts-taxonomy.md` (since removed).
 - **F1 / F2 / F3 / F4 / F6 / F7 / F9 / F11 / F15** from the
   `Repo Health Check plan` all
   resolved at v8.2.0 (with F7 closed 2026-05-12).

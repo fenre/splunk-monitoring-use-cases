@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kerberos Pre-Authentication Flag Disabled with PowerShell' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kerberos_pre_authentication_flag_disabled_with_p` (UC-10.7.335), SOC dashboard panel \"Security Infra — Kerberos Pre-Authentication Flag Disabled with PowerShell\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.335 positive (Kerberos, Pre, Authentication, Flag, Disabled): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kerberos Pre-Authentication Flag Disabled with PowerShell'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.335 negative (with PowerShell): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 6 confirms zero alert rows for 'Kerberos Pre-Authentication Flag Disabled with PowerShell'."
-  },
   "dataSources": "Powershell Script Block Logging 4104 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`powershell` EventCode=4104 (ScriptBlockText = \"*Set-ADAccountControl*\" AND ScriptBlockText=\"*DoesNotRequirePreAuth:$true*\")\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest signature signature_id\n       user_id vendor_product EventID\n       Guid Opcode Name\n       Path ProcessID ScriptBlockId\n       ScriptBlockText\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `kerberos_pre_authentication_flag_disabled_with_powershell_filter`",
-  "description": "Detects with PowerShell anomalies for UC-10.7.335 with window `the scheduled window` on datamodel `Risk.All_Risk`. Combines `firstTime`, `lastTime` by `normalized_risk_object` and compares against 168h lookback. Mapped to keywords Kerberos, Pre, Authentication, Flag, Disabled for dashboard routing.",
-  "value": "Alerting on Kerberos, Pre, Authentication, Flag, Disabled through UC-10.7.335 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Powershell Script Block Logging 4104 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -43,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Kerberos Pre-Authentication Flag Disabled with PowerShell",
+      "url": "https://research.splunk.com/endpoint/59b51620-94c9-11ec-b3d5-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.7.335** — 'Kerberos Pre-Authentication Flag Disabled with PowerShell' / with PowerShell may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Kerberos, Pre, Authentication, Flag, Disabled. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.335; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for with PowerShell.\n\n4. **Macro or lookup drift** — ES update reclassifies with PowerShell rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

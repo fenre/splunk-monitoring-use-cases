@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the PSD2 programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with PSD2 control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "psd2",
@@ -26,14 +24,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.22.5 positive (Biometric, SCA, Attempt, and, Liveness): ingest synthetic events into `index=payments` sourcetype='psd2:sca' where `ch`, `psu` grouped by `aspsp_id`, `sca_dim` satisfies `authn` > 100, `delta` > 5, or `delta` < -5 for 'Biometric SCA Attempt and Liveness Failure Monitoring'. Validate lookup `psd2_sca_baseline.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.22.5 negative (Failure Monitoring): ingest benign `payments` / `psd2:sca` events where `aspsp_id`, `sca_dim` stays below `authn` > 100, `delta` > 5, or `delta` < -5, or exclude the test entity via `compliance_exception_register.csv`. Variant 10 confirms zero alert rows for 'Biometric SCA Attempt and Liveness Failure Monitoring'."
-  },
   "dataSources": "`index=payments` `sourcetype=psd2:sca` — aspsp_id, psu_id, challenge, sca_exemption, outcome, authentication_method",
   "app": "Splunk Enterprise Security (263), Splunk Common Information Model Add-on (1621) (Splunkbase)",
   "spl": "index=payments sourcetype=\"psd2:sca\" earliest=-24h\n| eval sca_dim=\"biometric\"\n| eval challenge_flag=if(challenge=\"true\" OR challenge=\"1\",1,0)\n| stats count as authn, sum(eval(outcome=\"success\")) as ok, sum(challenge_flag) as ch, dc(psu_id) as psu by aspsp_id, sca_dim\n| lookup psd2_sca_baseline.csv aspsp_id OUTPUT challenge_rate_baseline AS baseline\n| eval challenge_rate=round(100*ch/authn,3)\n| eval delta=round(challenge_rate-baseline,3)\n| eval uc_id=\"22.22.5\"\n| where authn>100 AND (delta>5 OR delta<-5)\n| table uc_id, aspsp_id, sca_dim, authn, challenge_rate, baseline, delta",
-  "description": "Detects UC-22.22.5 — Biometric, SCA, Attempt, and, Liveness — using `index=payments` sourcetype `psd2:sca`, grouped by `aspsp_id`, `sca_dim`. Outputs `ch`, `psu` each `the scheduled window`; alert when `authn` > 100, `delta` > 5, or `delta` < -5. Filter chain includes lookup `psd2_sca_baseline.csv`. Purpose-built for 'Biometric SCA Attempt and Liveness Failure Monitoring' in Compliance workflows.",
   "implementation": "(1) Normalize field extractions and CIM tags; (2) schedule hourly or near-real-time; (3) route alerts to SOC/compliance queues; (4) export evidence packs for supervisory review. Indexes required: `index=payments`; Sourcetypes: `sourcetype=psd2:sca`, `sourcetype=psd2:sca``; Lookups: `psd2_sca_baseline`, `psd2_sca_baseline.csv`.",
   "visualization": "Time chart (challenge_rate), Bar chart (delta by aspsp_id), Table (top outliers)",
   "cimModels": [],
@@ -69,12 +62,11 @@
     "sca_dim",
     "uc_id"
   ],
-  "lastReviewed": "2026-04-22",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "Compliance SME Panel",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

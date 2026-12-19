@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Exploit Public Facing Application via Apache Commons Text' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_exploit_public_facing_application_via_apache_com` (UC-10.6.154), SOC dashboard panel \"Security Infra — Exploit Public Facing Application via Apache Commons Text\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.154 positive (Exploit, Public, Facing, Application, via): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Exploit Public Facing Application via Apache Commons Text'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.154 negative (Commons Text): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Exploit Public Facing Application via Apache Commons Text'."
-  },
   "dataSources": "Nginx Access Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Web\n  WHERE Web.http_method IN (POST, GET)\n  BY Web.src Web.status Web.uri_path\n     Web.dest Web.http_method Web.uri_query\n     Web.http_user_agent\n| `drop_dm_object_name(\"Web\")`\n| eval utf=if(like(lower(uri_query),\"%:utf-8:http%\"),2,0)\n| eval lookup = if(like(lower(uri_query), \"%url%\") OR like(lower(uri_query), \"%dns%\") OR like(lower(uri_query), \"%script%\"),2,0)\n| eval other_lookups = if(like(lower(uri_query), \"%env%\") OR like(lower(uri_query), \"%file%\") OR like(lower(uri_query), \"%getRuntime%\") OR like(lower(uri_query), \"%java%\") OR like(lower(uri_query), \"%localhost%\") OR like(lower(uri_query), \"%properties%\") OR like(lower(uri_query), \"%resource%\") OR like(lower(uri_query), \"%sys%\") OR like(lower(uri_query), \"%xml%\") OR like(lower(uri_query), \"%base%\"),1,0)\n| addtotals fieldname=Score utf lookup other_lookups\n| fields Score, src, dest, status, uri_query, uri_path, http_method, http_user_agent firstTime lastTime\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| where Score >= 3\n| `exploit_public_facing_application_via_apache_commons_text_filter`",
-  "description": "Identifies UC-10.6.154 — Exploit, Public, Facing, Application, via — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Exploit Public Facing Application via Apache Commons Text' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Nginx Access ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -51,6 +44,11 @@
       "title": "https://medium.com/geekculture/text4shell-exploit-walkthrough-ebc02a01f035",
       "url": "https://medium.com/geekculture/text4shell-exploit-walkthrough-ebc02a01f035",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Exploit Public Facing Application via Apache Commons Text",
+      "url": "https://research.splunk.com/web/19a481e0-c97c-4d14-b1db-75a708eb592e/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.6.154** — 'Exploit Public Facing Application via Apache Commons Text' / Commons Text may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Exploit, Public, Facing, Application, via. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.154; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Commons Text.\n\n4. **Macro or lookup drift** — ES update reclassifies Commons Text rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

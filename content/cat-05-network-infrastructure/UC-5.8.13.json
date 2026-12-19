@@ -8,16 +8,10 @@
     "Configuration"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Network Device Inventory and Change Audit (Meraki)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_network_device_inventory_and_change_audit_meraki` (UC-5.8.13), SOC dashboard panel \"Operations — Network Device Inventory and Change Audit (Meraki)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.8.13 positive (Network, Device, Inventory, and, Change): ingest synthetic events into `index=meraki` sourcetype='meraki:devices' where `inventory_count` grouped by `productType`, `model`, `networkId`, `networkName` satisfies -1d for 'Network Device Inventory and Change Audit (Meraki)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.8.13 negative (Audit (Meraki)): ingest benign `meraki` / `meraki:devices` events where `productType`, `model`, `networkId`, `networkName` stays below -1d, or exclude the test entity via `ops_exception_register.csv`. Variant 1 confirms zero alert rows for 'Network Device Inventory and Change Audit (Meraki)'."
-  },
   "dataSources": "Splunk_TA_cisco_meraki (Splunkbase #5580): Devices input (sourcetype=meraki:devices) for inventory, and Audit input (sourcetype=meraki:audit, daily) for organization configuration changes.",
   "app": "`Cisco Meraki Add-on for Splunk` (Splunkbase 5580)",
   "spl": "index=meraki sourcetype=\"meraki:devices\" earliest=-1d\n| stats dc(serial) as inventory_count\n         by productType, model, networkId\n| append [\n    search index=meraki sourcetype=\"meraki:audit\" earliest=-7d\n        (action=\"add\" OR action=\"remove\" OR action=\"update\")\n    | stats count as change_events,\n            values(adminName) as changed_by,\n            values(label) as targets\n             by networkName, page\n    | sort - change_events\n  ]\n| sort productType model",
-  "description": "Surfaces Audit (Meraki) activity in UC-5.8.13 ('Network Device Inventory and Change Audit (Meraki)') from `index=meraki` sourcetype `meraki:devices`. Rolls up `inventory_count` by `productType`, `model`, `networkId`, `networkName` across `the scheduled window` and pages when -1d. Covers Network, Device, Inventory, and, Change. Operations operators treat UC-5.8.13 as the canonical signal.",
+  "description": "Counts Meraki devices by product type, model and network over the last day, and appends the audit-log add, remove and update actions of the last seven days by network and page, with the admins and targets involved.",
   "implementation": "1. Enable the Devices and Audit inputs in Splunk_TA_cisco_meraki. 2. The Devices input gives current inventory grouped by productType (wireless/switch/appliance/camera/sensor/cellularGateway) and model. 3. The Audit input emits one event per configuration change with adminName, page, label, action (add/remove/update), networkName, ts. 4. To detect device additions/removals specifically, filter page='Inventory' or page='Devices'. 5. Schedule a daily report comparing current inventory against the previous snapshot stored in a summary index for delta tracking.",
   "visualization": "Inventory summary table; device count by type pie chart; change log timeline.",
   "cimModels": [],

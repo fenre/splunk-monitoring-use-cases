@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Log4Shell CVE-2021-44228 Exploitation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_log4shell_cve_2021_44228_exploitation` (UC-10.6.55), SOC dashboard panel \"Security Infra — Log4Shell CVE-2021-44228 Exploitation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.55 positive (Log4Shell, CVE, 2021, 44228, Exploitation): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Log4Shell CVE-2021-44228 Exploitation'. Validate filter `normalized_risk_object IN (\"$risk_object$\") starthoursago=16`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.55 negative (44228 Exploitation): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Log4Shell CVE-2021-44228 Exploitation'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` min(_time) as firstTime max(_time) as lastTime sum(All_Risk.calculated_risk_score) as risk_score, count(All_Risk.calculated_risk_score) as risk_event_count, values(All_Risk.annotations.mitre_attack.mitre_tactic_id) as annotations.mitre_attack.mitre_tactic_id, dc(All_Risk.annotations.mitre_attack.mitre_tactic_id) as mitre_tactic_id_count, values(All_Risk.annotations.mitre_attack.mitre_technique_id) as annotations.mitre_attack.mitre_technique_id, dc(All_Risk.annotations.mitre_attack.mitre_technique_id) as mitre_technique_id_count, values(All_Risk.tag) as tag, values(source) as source, dc(source) as source_count FROM datamodel=Risk.All_Risk\n  WHERE All_Risk.analyticstories=\"Log4Shell CVE-2021-44228\" All_Risk.risk_object_type=\"system\"\n  BY All_Risk.risk_object All_Risk.risk_object_type All_Risk.annotations.mitre_attack.mitre_tactic\n| `drop_dm_object_name(All_Risk)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| where source_count >= 2\n| `log4shell_cve_2021_44228_exploitation_filter`",
-  "description": "Identifies 'Log4Shell CVE-2021-44228 Exploitation' (UC-10.6.55) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$risk_object$\") starthoursago=16` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Log4Shell, CVE, 2021, 44228, Exploitation. Focuses on 44228 Exploitation behaviour so security infra teams can triage UC-10.6.55 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Log4Shell CVE-2021-44228 Exploitation",
+      "url": "https://research.splunk.com/endpoint/9be30d80-3a39-4df9-9102-64a467b24eac/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.6.55** — 'Log4Shell CVE-2021-44228 Exploitation' / 44228 Exploitation may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Log4Shell, CVE, 2021, 44228, Exploitation. Bound by filter `normalized_risk_object IN (\"$risk_object$\") starthoursago=16`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.55; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for 44228 Exploitation.\n\n4. **Macro or lookup drift** — ES update reclassifies 44228 Exploitation rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -10,17 +10,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Retail and E-Commerce",
-  "exclusions": "Covers the detection logic documented for 'Foot Traffic Analytics' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_foot_traffic_analytics` (UC-21.6.4), SOC dashboard panel \"Operations — Foot Traffic Analytics\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.6.4 positive (Foot, Traffic, Analytics): ingest synthetic events into `index=retail` sourcetype='foottraffic:sensor' where `entries`, `exits`, `med_ent` grouped by `store_id`, `zone_id`, `_time`, `dow` satisfies `med_ent` > 0, `ratio` < 0.5, or `ratio` > 1.8 for 'Foot Traffic Analytics'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.6.4 negative (Traffic Analytics): ingest benign `retail` / `foottraffic:sensor` events where `store_id`, `zone_id`, `_time`, `dow` stays below `med_ent` > 0, `ratio` < 0.5, or `ratio` > 1.8, or exclude the test entity via `ops_exception_register.csv`. Variant 15 confirms zero alert rows for 'Foot Traffic Analytics'."
-  },
   "dataSources": "`index=retail` `sourcetype=\"foottraffic:sensor\"` (store_id, zone_id, inbound_count, outbound_count) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Retail IoT / people-counting platform via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=retail sourcetype=\"foottraffic:sensor\"\n| eval net_flow=inbound_count-outbound_count\n| bin _time span=1h\n| stats sum(inbound_count) as entries, sum(outbound_count) as exits by store_id, zone_id, _time\n| eval dow=strftime(_time,\"%w\"), hr=strftime(_time,\"%H\")\n| eventstats median(entries) as med_ent by store_id, zone_id, dow, hr\n| eval ratio=if(med_ent>0, entries/med_ent, null)\n| where ratio < 0.5 OR ratio > 1.8\n| table _time, store_id, zone_id, entries, exits, med_ent, ratio",
-  "description": "Surfaces UC-21.6.4 — Foot, Traffic, Analytics — using `index=retail` sourcetype `foottraffic:sensor`, grouped by `store_id`, `zone_id`, `_time`, `dow`. Outputs `entries`, `exits`, `med_ent` each `1h`; alert when `med_ent` > 0, `ratio` < 0.5, or `ratio` > 1.8. Primary focus: Traffic Analytics. Purpose-built for 'Foot Traffic Analytics' in Operations workflows.",
-  "value": "Operations and risk leaders in Retail and E-Commerce use signals from Foot Traffic Analytics to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Align counts to store local time and exclude maintenance windows via a lookup. Compare same day-of-week baselines; investigate zones with sudden drops (blocked sensor) or spikes (configuration error). **Domain context:** People-counting is used for labor scheduling and lease performance—GDPR/CCPA may apply if combined with identifiers; use aggregates only. **Splunk:** `eventstats median` needs several weeks of history for stable `med_ent` per `dow`/`hr`.",
   "visualization": "Time chart (entries by zone), Heatmap (store × hour), Bar chart (week-over-week delta).",
   "cimModels": [],

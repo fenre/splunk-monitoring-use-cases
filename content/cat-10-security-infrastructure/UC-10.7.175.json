@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cloud Compute Instance Created In Previously Unused Region' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cloud_compute_instance_created_in_previously_unu` (UC-10.7.175), SOC dashboard panel \"Security Infra — Cloud Compute Instance Created In Previously Unused Region\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.175 positive (Cloud, Compute, Instance, Created, Previously): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cloud Compute Instance Created In Previously Unused Region'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.175 negative (Unused Region): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Cloud Compute Instance Created In Previously Unused Region'."
-  },
   "dataSources": "AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats earliest(_time) as firstTime latest(_time) as lastTime values(All_Changes.object_id) as dest, count FROM datamodel=Change\n  WHERE All_Changes.action=created\n  BY All_Changes.vendor_region, All_Changes.user\n| `drop_dm_object_name(\"All_Changes\")`\n| lookup local=t previously_seen_cloud_regions vendor_region as vendor_region OUTPUTNEW firstTimeSeen, enough_data\n| eventstats max(enough_data) as enough_data\n| where enough_data=1\n| eval firstTimeSeenRegion=min(firstTimeSeen)\n| where isnull(firstTimeSeenRegion) OR firstTimeSeenRegion > relative_time(now(), \"-24h@h\")\n| table firstTime, user, dest, count , vendor_region\n| `security_content_ctime(firstTime)`\n| `cloud_compute_instance_created_in_previously_unused_region_filter`",
-  "description": "Alerts on UC-10.7.175 for Cloud, Compute, Instance, Created, Previously over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Supports repeatable security infra triage for 'Cloud Compute Instance Created In Previously Unused Region'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cloud Compute Instance Created In Previously Unused Region",
+      "url": "https://research.splunk.com/cloud/fa4089e2-50e3-40f7-8469-d2cc1564ca59/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.175** — 'Cloud Compute Instance Created In Previously Unused Region' / Unused Region may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cloud, Compute, Instance, Created, Previously. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.175; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Unused Region.\n\n4. **Macro or lookup drift** — ES update reclassifies Unused Region rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -1,7 +1,7 @@
 name: Weekly maintenance
 
 # One weekly run of the maintenance jobs: link check, regulatory
-# change-watch, Lighthouse and the Splunkbase sync.
+# change-watch, Lighthouse, the Splunkbase sync and the honesty report.
 # The last job writes one tracking issue (label `weekly-maintenance`):
 # it is opened or updated when a job fails or finds something, and
 # closed when a run is clean.
@@ -149,8 +149,7 @@ jobs:
           install-deps: "false"
 
       - name: Build dist/
-        run: |
-          PYTHONPATH=src python3 tools/build/build.py --out dist --reproducible
+        run: make build
 
       - name: Resolve audit URL override (if any)
         id: urls
@@ -256,6 +255,32 @@ jobs:
           name: splunkbase-catalog-sync
           path: sync.log
           if-no-files-found: ignore
+
+  # Report only: not in the tracking issue's `needs`, never fails the run.
+  honesty-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: ./.github/actions/setup-python
+
+      - name: Honesty report
+        run: |
+          set +e
+          PYTHONPATH=src python3 -m splunk_uc honesty-report > honesty.txt 2>&1
+          code=$?
+          cat honesty.txt
+          {
+            echo "## Honesty report"
+            [ "$code" = "0" ] || echo "honesty-report exited ${code}; output below may be incomplete."
+            echo '```'
+            cat honesty.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
 
   report:
     needs: [link-check, regulatory-watch, lighthouse, splunkbase-app-status, splunkbase-sync]

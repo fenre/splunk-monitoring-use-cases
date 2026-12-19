@@ -8,16 +8,9 @@
     "Compliance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Escalation Path Audit' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_escalation_path_audit` (UC-16.1.22), SOC dashboard panel \"Operations — Escalation Path Audit\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-16.1.22 positive (Escalation, Path, Audit): ingest synthetic events into `index=itsm` sourcetype='snow:incident:audit' where `values` grouped by `number` satisfies `hops` > 4 for 'Escalation Path Audit'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-16.1.22 negative (Path Audit): ingest benign `itsm` / `snow:incident:audit` events where `number` stays below `hops` > 4, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'Escalation Path Audit'."
-  },
   "dataSources": "Incident history / audit (`sourcetype=snow:incident:audit`) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk_TA_snow` — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=itsm sourcetype=\"snow:incident:audit\" field_name=\"assignment_group\"\n| eval from_group=old_value, to_group=new_value\n| eval step=from_group.\"->\".to_group\n| stats values(step) as escalation_path, count as hops by number\n| join max=1 number [ search index=itsm sourcetype=\"snow:incident\" priority IN (1,2) earliest=-90d | fields number, priority ]\n| where hops>4\n| table number, priority, escalation_path, hops",
-  "description": "Surfaces UC-16.1.22 — Escalation, Path, Audit — using `index=itsm` sourcetype `snow:incident:audit`, grouped by `number`. Outputs `values` each `the scheduled window`; alert when `hops` > 4. Primary focus: Path Audit. Purpose-built for 'Escalation Path Audit' in Operations workflows.",
   "implementation": "Build assignment hop strings from audit `old_value`/`new_value`. Flag incidents with excessive hops for P1/P2 (policy threshold). Optionally `lookup escalation_policy.csv` with first/last hop pairs for stricter audits. Adjust field names to match `sys_audit` extractions.",
   "visualization": "Table (unexpected paths), Sankey (escalation flow), Single value (audit exceptions).",
   "cimModels": [],

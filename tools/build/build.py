@@ -176,7 +176,7 @@ def _stage_exports(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
 def _stage_meta(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
     t0 = time.monotonic()
     # ``render_legacy_artifacts`` emits the SSOT-derived
-    # ``catalog.json`` / ``data.js`` / ``llms.txt`` / ``llm.txt`` /
+    # ``catalog.json`` / ``llms.txt`` / ``llm.txt`` /
     # ``llms-full.txt`` directly into ``out_dir`` so the public site
     # never serves a stale repo-root copy. Must run before
     # ``render_meta`` so the SPA's ``catalog.json`` is in place when
@@ -244,10 +244,8 @@ def _copy_project_assets(out: Path) -> None:
     the repo as committed files.
 
     Excludes: source-only directories (.git, tools, scripts, src, content,
-    mcp, .github, .cursor), the UC review ledger (reports/uc-review — it
-    stays in the repo and is not part of the published site), build
-    outputs (dist), and anything the v7 render stages own
-    (api/cat-*.json, api/catalog-index.json).
+    .github, .cursor), build outputs (dist), and anything the render stages
+    own (api/cat-*.json, api/catalog-index.json).
     """
     skip_dirs = {
         ".git",
@@ -263,7 +261,6 @@ def _copy_project_assets(out: Path) -> None:
         "dist",
         "tools",
         "scripts",
-        "uc-review",
         "mcp",
         "src",
         "content",
@@ -291,9 +288,9 @@ def _copy_project_assets(out: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         if fname == "index.html":
-            browse_dst = out / "browse" / "index.html"
-            browse_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, browse_dst)
+            browse = out / "browse" / "index.html"
+            browse.parent.mkdir(parents=True, exist_ok=True)
+            browse.write_text(_BROWSE_REDIRECT, encoding="utf-8")
 
     # Content directories the site serves directly.
     for dname in _PROJECT_CONTENT_DIRS:
@@ -329,9 +326,7 @@ _PROJECT_STATIC_FILES = (
     "graph.html",
     "docs.html",
     "guide-reader.js",
-    "non-technical-view.js",
     "docs-uc-map.js",
-    "provenance.json",
     "provenance.js",
     "mitre_techniques.json",
     "recently-added.json",
@@ -356,12 +351,28 @@ _PROJECT_STATIC_FILES = (
     ".nojekyll",
     "CNAME",
 )
-# ``catalog.json`` / ``data.js`` / ``llms.txt`` / ``llm.txt`` /
+# ``catalog.json`` / ``llms.txt`` / ``llm.txt`` /
 # ``llms-full.txt`` are emitted from the SSOT by
 # ``render_legacy_artifacts.render`` (invoked by the ``meta`` stage), so
 # they are intentionally **not** copied from the repo root. The legacy
 # ``use-cases/`` markdown corpus was retired in v8.2.0 and is no longer
 # shipped.
+
+# Old /browse/ links forward to the catalog page at the site root, keeping
+# any search and hash.
+_BROWSE_REDIRECT = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Splunk Monitoring Use Cases</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="../">
+<script>location.replace("../" + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0; url=../">
+</head>
+<body><p><a href="../">Open the catalog</a></p></body>
+</html>
+"""
 
 _PROJECT_CONTENT_DIRS = (
     "api",
@@ -379,26 +390,6 @@ _PROJECT_CONTENT_DIRS = (
 )
 
 
-def _looks_like_ssg_landing(path: Path) -> bool:
-    """Detect the SSG landing page at dist/index.html via a small fingerprint.
-
-    The landing template emits the marker class 'cta primary' inside the
-    hero block and links into /browse/. The legacy SPA does not carry the
-    'cta primary' marker. A false positive is harmless because the
-    html_rewrite stage is idempotent.
-
-    We read up to 64 KiB to span the inline critical CSS that the landing
-    page emits in <head> before the hero markup. The whole landing page
-    target is <30 KiB but inline CSS pushes the marker past the 8 KiB
-    sniff window used by smaller files.
-    """
-    try:
-        head = path.read_text(encoding="utf-8", errors="ignore")[:65536]
-    except OSError:
-        return False
-    return ('class="cta primary"' in head) and ("/browse/" in head)
-
-
 def _site_base_path() -> str:
     """Extract the URL path prefix from the SITE_URL env var or render_pages default.
 
@@ -411,91 +402,55 @@ def _site_base_path() -> str:
     return urlparse(site_url).path.rstrip("/")
 
 
+def _fill_count_placeholders(html: str, catalog: parse_content.Catalog) -> str:
+    """Write the real use-case and tested counts into the source page.
+
+    The page carries ``@@UC_COUNT@@`` and ``@@TESTED_COUNT@@`` instead of
+    numbers, so a count in the page can never go stale.
+    """
+    return html.replace("@@UC_COUNT@@", f"{catalog.uc_count:,}").replace(
+        "@@TESTED_COUNT@@", f"{catalog.tested_count:,}"
+    )
+
+
 def _stage_html_rewrite(opts: BuildOptions, catalog: parse_content.Catalog) -> None:
-    """Rewrite the SPA HTML to load fingerprinted bundles via root-absolute URLs.
+    """Point the SPA at its fingerprinted bundles and inject the release notes.
 
-    Operates on ``dist/browse/index.html`` (the relocated SPA) when the
-    SSG landing owns ``dist/index.html``; falls back to the legacy
-    location for byte-identical transitional builds.
-
-    Runs after ``_stage_public`` (which mirrored the source
-    ``index.html``) and after ``_stage_assets`` (which fingerprinted the
-    bundles and stashed their names on ``catalog.asset_hashes``).
-
-    Two surgical edits:
-
-    1. The first ``<style>...</style>`` block (a placeholder in the
-       source page) is replaced with a short ``<style>`` containing
-       the critical above-the-fold CSS (tokens + base reset) followed by
-       a preload link to the fingerprinted bundle, and a ``<noscript>``
-       fallback for users without JS.
-    2. The trailing bare ``<script>...</script>`` block (also a
-       placeholder) is replaced with a single
-       ``<script defer src="assets/app.<hash>.js"></script>``. The
-       upstream ``<script src="data.js">`` etc. tags are left intact so
-       the v6 data layer keeps working through the transition.
-
-    No-ops if the bundles are not present (e.g. ``--only meta``).
+    Runs after ``_stage_public`` (which copied the source ``index.html``)
+    and after ``_stage_assets`` (which fingerprinted the bundles and stashed
+    their names on ``catalog.asset_hashes``). The source page holds a
+    placeholder ``<style>`` and ``<script>``; they are replaced with the
+    critical CSS plus a link to the CSS bundle, and a ``defer`` link to the
+    JS bundle.
     """
     t0 = time.monotonic()
     css_name = catalog.asset_hashes.get("styles_css")
     js_name = catalog.asset_hashes.get("app_js")
-    if not css_name and not js_name:
-        _log("html_rewrite skipped (no bundled assets)")
+    index_path = opts.out_dir / "index.html"
+    if not index_path.exists():
+        _log("html_rewrite skipped (no index.html)")
         return
 
-    base_path = _site_base_path()
-    changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-
-    # Process every SPA copy: the root and the /browse/ alias.
-    candidates = [
-        opts.out_dir / "index.html",
-        opts.out_dir / "browse" / "index.html",
-    ]
-    total_saved = 0
-    rewrote = 0
-    for index_path in candidates:
-        if not index_path.exists():
-            continue
-        # Skip if this is the SSG landing (not the SPA).
-        if _looks_like_ssg_landing(index_path):
-            continue
-
-        html = index_path.read_text(encoding="utf-8")
-        original_size = len(html)
-        use_root_abs = index_path.parent != opts.out_dir
-        if css_name:
-            html = _swap_inline_style(
-                html, css_name, catalog.critical_css, root_abs=use_root_abs, base_path=base_path
-            )
-        if js_name:
-            html = _swap_inline_script(html, js_name, root_abs=use_root_abs, base_path=base_path)
-        html = _drop_legacy_data_script(html)
-        html = release_notes.inject(html, changelog)
-        if base_path:
-            html = _inject_base_path_config(html, base_path)
-        if use_root_abs:
-            html = _rewrite_relative_refs_to_root_abs(html, base_path=base_path)
+    html = index_path.read_text(encoding="utf-8")
+    original_size = len(html)
+    html = _fill_count_placeholders(html, catalog)
+    if not (css_name or js_name):
         index_path.write_text(html, encoding="utf-8")
-        total_saved += original_size - len(html)
-        rewrote += 1
-
-    # The legacy build.py mirror may have put a copy of data.js back into
-    # dist/. Now that nothing references it, evict it so we don't ship the
-    # 39 MB payload behind everyone's back.
-    legacy_data_js = opts.out_dir / "data.js"
-    if legacy_data_js.exists():
-        legacy_data_js.unlink()
-
-    _log(
-        f"html_rewrite: {rewrote} SPA copies processed ({total_saved / 1024:.1f} KiB saved)",
-        t0,
-    )
+        _log("html_rewrite: counts only (no bundled assets)", t0)
+        return
+    if css_name:
+        html = _swap_inline_style(html, css_name, catalog.critical_css)
+    if js_name:
+        html = _swap_inline_script(html, js_name)
+    html = release_notes.inject(html, (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    base_path = _site_base_path()
+    if base_path:
+        html = _inject_base_path_config(html, base_path)
+    index_path.write_text(html, encoding="utf-8")
+    _log(f"html_rewrite: index.html ({(original_size - len(html)) / 1024:.1f} KiB saved)", t0)
 
 
-def _swap_inline_style(
-    html: str, css_name: str, critical_css: str, *, root_abs: bool = False, base_path: str = ""
-) -> str:
+def _swap_inline_style(html: str, css_name: str, critical_css: str) -> str:
     """Replace the first ``<style>...</style>`` block with bundle refs."""
     start = html.find("<style>")
     if start == -1:
@@ -504,19 +459,16 @@ def _swap_inline_style(
     if end == -1:
         return html
     end += len("</style>")
-    href_prefix = f"{base_path}/assets/" if root_abs else "assets/"
     replacement = (
         f"<style>{critical_css}</style>\n"
-        f'<link rel="preload" href="{href_prefix}{css_name}" as="style" '
+        f'<link rel="preload" href="assets/{css_name}" as="style" '
         f"onload=\"this.onload=null;this.rel='stylesheet'\">\n"
-        f'<noscript><link rel="stylesheet" href="{href_prefix}{css_name}"></noscript>'
+        f'<noscript><link rel="stylesheet" href="assets/{css_name}"></noscript>'
     )
     return html[:start] + replacement + html[end:]
 
 
-def _swap_inline_script(
-    html: str, js_name: str, *, root_abs: bool = False, base_path: str = ""
-) -> str:
+def _swap_inline_script(html: str, js_name: str) -> str:
     """Replace the bare ``<script>...</script>`` block with one ``defer`` link.
 
     Anchors on ``<script>\\n`` (with newline) to skip the inline
@@ -531,8 +483,7 @@ def _swap_inline_script(
     if end == -1:
         return html
     end += len("</script>")
-    src_prefix = f"{base_path}/assets/" if root_abs else "assets/"
-    replacement = f'<script defer src="{src_prefix}{js_name}"></script>'
+    replacement = f'<script defer src="assets/{js_name}"></script>'
     return html[:start] + replacement + html[end:]
 
 
@@ -546,8 +497,7 @@ def _inject_base_path_config(html: str, base_path: str) -> str:
     (e.g. ``/splunk-monitoring-use-cases``), so the overrides are needed.
 
     Also exposes ``window.__SITE_BASE_PATH`` so SPA code that builds
-    links programmatically can produce a root-absolute URL that
-    survives being served from ``/browse/``.
+    links programmatically can produce a root-absolute URL.
     """
     if not base_path:
         return html
@@ -565,85 +515,6 @@ def _inject_base_path_config(html: str, base_path: str) -> str:
     if idx == -1:
         return html
     return html[:idx] + config_script + html[idx:]
-
-
-# The v6 ``data.js`` global (window.DATA, EQUIPMENT, CAT_META, …) is
-# replaced by ``api/catalog-index.json`` plus on-demand ``api/cat-N.json``.
-# Strip the legacy script tag so browsers don't fetch a 39 MB JS file
-# that no longer exists in dist/. Idempotent — safe to call when the tag
-# is already absent.
-_DATA_JS_TAG = '<script src="data.js"></script>\n'
-
-
-def _drop_legacy_data_script(html: str) -> str:
-    if _DATA_JS_TAG in html:
-        html = html.replace(_DATA_JS_TAG, "", 1)
-    # Be lenient about whitespace/newline variants.
-    no_newline = '<script src="data.js"></script>'
-    if no_newline in html:
-        html = html.replace(no_newline, "", 1)
-    return html
-
-
-_RELATIVE_REWRITES = (
-    re.compile(r'href="(api/[^"#?]+)"'),
-    re.compile(r'src="(api/[^"#?]+)"'),
-    re.compile(r'href="(assets/[^"#?]+)"'),
-    re.compile(r'src="(assets/[^"#?]+)"'),
-    re.compile(r'href="(content/[^"#?]+)"'),
-    re.compile(r'href="(schemas/[^"#?]+)"'),
-    re.compile(r'href="(docs/[^"#?]+)"'),
-    re.compile(r'href="(data/[^"#?]+)"'),
-    re.compile(r'href="(samples/[^"#?]+)"'),
-    re.compile(r'href="(reports/[^"#?]+)"'),
-)
-_TOPLEVEL_FILE_REWRITES = (
-    # Legacy companion scripts the SPA loads via relative <script src>.
-    re.compile(r'src="(provenance\.[^"#?]+)"'),
-    re.compile(r'src="(non-technical-view\.js)"'),
-    re.compile(r'src="(mitre_techniques\.json)"'),
-    re.compile(r'src="(recently-added\.json)"'),
-    re.compile(r'src="(docs-uc-map\.js)"'),
-    # Legacy companion files exposed via <link rel=alternate|preload|...>.
-    re.compile(r'href="(provenance\.[^"#?]+)"'),
-    re.compile(r'href="(scorecard\.[^"#?]+)"'),
-    re.compile(r'href="(sitemap\.xml)"'),
-    re.compile(r'href="(llms\.txt)"'),
-    re.compile(r'href="(llms-full\.txt)"'),
-    re.compile(r'href="(openapi\.yaml)"'),
-    re.compile(r'href="(manifest\.json)"'),
-    re.compile(r'href="(catalog\.json)"'),
-    re.compile(r'href="(robots\.txt)"'),
-    re.compile(r'href="(favicon\.(?:ico|svg))"'),
-    re.compile(r'href="(icon(?:-\d+)?\.(?:svg|png))"'),
-    re.compile(r'href="(og-image(?:-\d+)?\.png)"'),
-    re.compile(r'href="(docs\.html)"'),
-    re.compile(r'href="(guide-reader\.html[^"]*)"'),
-)
-
-
-def _rewrite_relative_refs_to_root_abs(html: str, *, base_path: str = "") -> str:
-    """Rewrite relative href/src refs in the SPA to root-absolute paths.
-
-    The legacy SPA was authored as a single-page document at the site
-    root, so its asset and API references are relative ('assets/foo',
-    'api/bar.json'). After relocation to /browse/ those refs would
-    resolve to /browse/assets/foo, which 404s. We rewrite them to
-    '{base_path}/assets/foo' and '{base_path}/api/bar.json' so the SPA
-    works from any depth, including GitHub Pages project subpaths.
-
-    Only rewrites refs that look like first-party paths under known
-    top-level directories. Absolute URLs, fragments, mailto:, and
-    template strings are left alone.
-    """
-    prefix = base_path or ""
-    for pat in _RELATIVE_REWRITES:
-        attr_kind = "src" if pat.pattern.startswith("src=") else "href"
-        html = pat.sub(lambda m, k=attr_kind, p=prefix: f'{k}="{p}/' + m.group(1) + '"', html)
-    for pat in _TOPLEVEL_FILE_REWRITES:
-        attr_kind = "src" if pat.pattern.startswith("src=") else "href"
-        html = pat.sub(lambda m, k=attr_kind, p=prefix: f'{k}="{p}/' + m.group(1) + '"', html)
-    return html
 
 
 def _stage_integrity(opts: BuildOptions) -> None:

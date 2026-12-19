@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Remote Desktop Network Traffic' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_remote_desktop_network_traffic` (UC-10.3.672), SOC dashboard panel \"Security Infra — Remote Desktop Network Traffic\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.672 positive (Remote, Desktop, Network, Traffic): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Remote Desktop Network Traffic'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.672 negative (Network Traffic): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 5 confirms zero alert rows for 'Remote Desktop Network Traffic'."
-  },
   "dataSources": "Zeek Conn Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Network_Traffic\n  WHERE All_Traffic.dest_port=3389\n    AND\n    All_Traffic.dest_category!=common_rdp_destination\n    AND\n    All_Traffic.src_category!=common_rdp_source\n    AND\n    All_Traffic.action=\"allowed\"\n  BY All_Traffic.src All_Traffic.dest All_Traffic.dest_port\n     All_Traffic.dest_ip All_Traffic.dvc All_Traffic.src_ip\n     All_Traffic.src_port All_Traffic.vendor_product\n| `drop_dm_object_name(\"All_Traffic\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `remote_desktop_network_traffic_filter`",
-  "description": "Identifies 'Remote Desktop Network Traffic' patterns (UC-10.3.672) sourced from datamodel `Risk.All_Risk`. Threshold bundle: 168h lookback; aggregation grain: `normalized_risk_object`; metrics: `firstTime`, `lastTime`. Enrichment path: filter `normalized_risk_object IN (\"$src$\") starthoursago=168`.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Zeek Conn ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Remote Desktop Network Traffic",
+      "url": "https://research.splunk.com/network/272b8407-842d-4b3d-bead-a704584003d3/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.3.672** — 'Remote Desktop Network Traffic' / Network Traffic may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Remote, Desktop, Network, Traffic. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.672; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Network Traffic.\n\n4. **Macro or lookup drift** — ES update reclassifies Network Traffic rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

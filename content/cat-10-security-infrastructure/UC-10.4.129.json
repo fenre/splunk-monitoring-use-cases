@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Office Product Dropped Uncommon File' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_office_product_dropped_uncommon_file` (UC-10.4.129), SOC dashboard panel \"Security Infra — Windows Office Product Dropped Uncommon File\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.129 positive (Windows, Office, Product, Dropped, Uncommon): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Office Product Dropped Uncommon File'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.129 negative (Uncommon File): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Windows Office Product Dropped Uncommon File'."
-  },
   "dataSources": "Sysmon EventID 1 AND Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count FROM datamodel=Endpoint.Processes\n  WHERE `process_office_products`\n  BY _time span=1h Processes.action\n     Processes.dest Processes.original_file_name Processes.parent_process\n     Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id\n     Processes.parent_process_name Processes.parent_process_path Processes.process\n     Processes.process_exec Processes.process_guid Processes.process_hash\n     Processes.process_id Processes.process_integrity_level Processes.process_name\n     Processes.process_path Processes.user Processes.user_id\n     Processes.vendor_product\n| `drop_dm_object_name(Processes)`\n| join process_guid, _time [\n| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Filesystem\n  WHERE Filesystem.file_name IN (\"*.dll\", \"*.exe\", \"*.js\", \"*.pif\", \"*.ps1\", \"*.scr\", \"*.vbe\", \"*.vbs\")\n  BY _time span=1h Filesystem.dest\n     Filesystem.file_create_time Filesystem.file_name Filesystem.process_guid\n     Filesystem.file_path\n| `drop_dm_object_name(Filesystem)`\n| fields _time dest file_create_time file_name file_path process_name process_path process process_guid]\n| dedup file_create_time\n| table dest, process_name, process, file_create_time, file_name, file_path, process_guid\n| `windows_office_product_dropped_uncommon_file_filter`",
-  "description": "Alerts on UC-10.4.129 — Windows, Office, Product, Dropped, Uncommon — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Office Product Dropped Uncommon File' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 1 AND Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://www.trustwave.com/en-us/resources/blogs/spiderlabs-blog",
       "url": "https://www.trustwave.com/en-us/resources/blogs/spiderlabs-blog/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Office Product Dropped Uncommon File",
+      "url": "https://research.splunk.com/endpoint/7ac0fced-9eae-4381-a748-90dcd1aa9393/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.4.129** — 'Windows Office Product Dropped Uncommon File' / Uncommon File may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Office, Product, Dropped, Uncommon. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.129; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Uncommon File.\n\n4. **Macro or lookup drift** — ES update reclassifies Uncommon File rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

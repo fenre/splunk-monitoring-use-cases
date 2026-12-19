@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Group Policy Object Created' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_group_policy_object_created` (UC-10.2.118), SOC dashboard panel \"Security Infra — Windows Group Policy Object Created\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.118 positive (Windows, Group, Policy, Object, Created): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Group Policy Object Created'. Validate filter `normalized_risk_object IN (\"$User$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.118 negative (Object Created): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Windows Group Policy Object Created'."
-  },
   "dataSources": "Windows Event Log Security 5136, Windows Event Log Security 5137 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=5137 OR (EventCode=5136 AttributeValue!=\"New Group Policy Object\" AND (AttributeLDAPDisplayName=displayName OR AttributeLDAPDisplayName=gPCFileSysPath) ) ObjectClass=groupPolicyContainer\n  | stats values(AttributeValue) as details values(SubjectUserSid) as User values(ObjectDN) as ObjectDN\n    BY ObjectGUID Computer dest\n  | eval GPO_Name = mvindex(details, 0)\n  | eval GPO_Path = mvindex(details, 1)\n  | fields - details\n  | `windows_group_policy_object_created_filter`",
-  "description": "Detects UC-10.2.118 — Windows, Group, Policy, Object, Created — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$User$\") starthoursago=168`. Purpose-built for 'Windows Group Policy Object Created' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 5136, Windows Event Log Security 5137 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -52,6 +45,11 @@
       "title": "https://www.varonis.com/blog/group-policy-objects",
       "url": "https://www.varonis.com/blog/group-policy-objects",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Group Policy Object Created",
+      "url": "https://research.splunk.com/endpoint/23add2a8-ea22-4fd4-8bc0-8c0b822373a1/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.2.118** — 'Windows Group Policy Object Created' / Object Created may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Group, Policy, Object, Created. Bound by filter `normalized_risk_object IN (\"$User$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.118; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Object Created.\n\n4. **Macro or lookup drift** — ES update reclassifies Object Created rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

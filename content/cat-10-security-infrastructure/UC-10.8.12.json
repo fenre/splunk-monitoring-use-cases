@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Detect Certipy File Modifications' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_detect_certipy_file_modifications` (UC-10.8.12), SOC dashboard panel \"Security Infra — Detect Certipy File Modifications\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.8.12 positive (Detect, Certipy, File, Modifications): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Detect Certipy File Modifications'. Validate filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.8.12 negative (File Modifications): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Detect Certipy File Modifications'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Filesystem\n  WHERE Filesystem.file_name IN (\"*_certipy.zip\",\"*_certipy.txt\", \"*_certipy.json\", \"*.ccache\")\n  BY Filesystem.action Filesystem.dest Filesystem.file_access_time\n     Filesystem.file_create_time Filesystem.file_hash Filesystem.file_modify_time\n     Filesystem.file_name Filesystem.file_path Filesystem.file_acl\n     Filesystem.file_size Filesystem.process_guid Filesystem.process_id\n     Filesystem.user Filesystem.vendor_product\n| `drop_dm_object_name(Filesystem)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `detect_certipy_file_modifications_filter`",
-  "description": "Surfaces UC-10.8.12 — Detect, Certipy, File, Modifications — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Purpose-built for 'Detect Certipy File Modifications' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Detect Certipy File Modifications",
+      "url": "https://research.splunk.com/endpoint/7e3df743-b1d8-4631-8fa8-bd5819688876/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.8.12** — 'Detect Certipy File Modifications' / File Modifications may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Detect, Certipy, File, Modifications. Bound by filter `normalized_risk_object IN (\"$dest$\", \"$user$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.8.12; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for File Modifications.\n\n4. **Macro or lookup drift** — ES update reclassifies File Modifications rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

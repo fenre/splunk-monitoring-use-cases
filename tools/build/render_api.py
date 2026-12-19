@@ -6,14 +6,11 @@ Owns ``dist/api/``:
 * ``catalog-index.json``  (UC stubs for browse bootstrap; lazy-loads cat-N.json)
 * ``cat-N.json``          (per-category lazy payload; emitted by legacy build today)
 * ``manifest.json``       (global path index for machine consumers)
-* ``shortlinks.json``     (``/v/{shortid}/`` map)
 * ``v1/...``              (versioned API, semver-stable)
 * ``v2/...``              (reserved)
 
-Every JSON file SHOULD validate against its declared schema (see
-docs/schema-versioning.md). Validation failure is currently a warning to
-keep the v7.0 transition unblocked; CI gates promote it to a hard error
-once the schema is marked ``stable``.
+Every JSON file SHOULD validate against its declared schema. Validation
+failure is a warning.
 
 v7.0-dev behaviour
 ------------------
@@ -26,7 +23,6 @@ adds the v7-native artefacts on top:
 * ``api/catalog-index.json`` — light bootstrap payload (~5 MB JSON,
   ~750 KB gzipped). Replaces the inline ``data.js`` global.
 * ``api/manifest.json``      — machine-friendly path index.
-* ``api/shortlinks.json``    — placeholder; populated when /v/ ships.
 """
 
 from __future__ import annotations
@@ -127,7 +123,6 @@ def render(catalog: Catalog, out_dir: Path, *, reproducible: bool = False) -> No
     _write_category_index(catalog, api_dir, reproducible=reproducible)
     _write_category_shards(catalog, api_dir, reproducible=reproducible)
     _write_path_manifest(catalog, api_dir, reproducible=reproducible)
-    _write_shortlinks_placeholder(api_dir, reproducible=reproducible)
 
 
 # ---------------------------------------------------------------------------
@@ -243,11 +238,12 @@ def _write_catalog_index(catalog: Catalog, api_dir: Path, *, reproducible: bool)
                 sub_uc_count += 1
             cat_uc_count += sub_uc_count
             sub_count += 1
-            sub_summaries.append({
-                "i": sub_id,
-                "n": sub.get("n", ""),
-                "ucs": sub_uc_count,
-            })
+            summary: dict[str, Any] = {"i": sub_id, "n": sub.get("n", ""), "ucs": sub_uc_count}
+            if sub.get("desc"):
+                summary["desc"] = sub["desc"]
+            if sub.get("links"):
+                summary["links"] = sub["links"]
+            sub_summaries.append(summary)
 
         cat_entry: dict[str, Any] = {
             "i": cat_id,
@@ -260,6 +256,8 @@ def _write_catalog_index(catalog: Catalog, api_dir: Path, *, reproducible: bool)
             cat_entry["icon"] = meta["icon"]
         if meta.get("desc"):
             cat_entry["desc"] = meta["desc"]
+        if meta.get("plain"):
+            cat_entry["plain"] = meta["plain"]
         if meta.get("quick"):
             cat_entry["quick"] = meta["quick"]
         categories_index.append(cat_entry)
@@ -434,7 +432,7 @@ def _count_ucs_per_regulation(catalog: Catalog) -> dict[str, int]:
 
 
 # ---------------------------------------------------------------------------
-# manifest.json + shortlinks.json
+# manifest.json
 # ---------------------------------------------------------------------------
 
 def _write_path_manifest(catalog: Catalog, api_dir: Path, *, reproducible: bool) -> None:
@@ -495,22 +493,6 @@ def _write_path_manifest(catalog: Catalog, api_dir: Path, *, reproducible: bool)
     out_path = api_dir / "manifest.json"
     out_path.write_text(
         json.dumps(manifest, ensure_ascii=False, sort_keys=reproducible, indent=2)
-        + "\n",
-        encoding="utf-8",
-    )
-
-
-def _write_shortlinks_placeholder(api_dir: Path, *, reproducible: bool) -> None:
-    out_path = api_dir / "shortlinks.json"
-    if out_path.exists():
-        return
-    payload = {
-        "$schema": "/schemas/v2/shortlinks.schema.json",
-        "version": "2.0.0",
-        "shortlinks": {},
-    }
-    out_path.write_text(
-        json.dumps(payload, ensure_ascii=False, sort_keys=reproducible, indent=2)
         + "\n",
         encoding="utf-8",
     )

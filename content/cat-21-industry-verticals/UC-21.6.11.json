@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Security",
   "industry": "Retail and E-Commerce",
-  "exclusions": "Covers the detection logic documented for 'Loss Prevention Camera System Uptime' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_loss_prevention_camera_system_uptime` (UC-21.6.11), SOC dashboard panel \"Operations — Loss Prevention Camera System Uptime\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.6.11 positive (Loss, Prevention, Camera, System, Uptime): ingest synthetic events into `index=retail` sourcetype='camera:status' where `up_frac` grouped by `store_id`, `camera_id` satisfies `frame_age` < 60, `bitrate_kbps` > 100, or `uptime_pct` < 99 for 'Loss Prevention Camera System Uptime'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.6.11 negative (System Uptime): ingest benign `retail` / `camera:status` events where `store_id`, `camera_id` stays below `frame_age` < 60, `bitrate_kbps` > 100, or `uptime_pct` < 99, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'Loss Prevention Camera System Uptime'."
-  },
   "dataSources": "`index=retail` `sourcetype=\"camera:status\"` (store_id, camera_id, stream_state, bitrate_kbps, last_frame_epoch) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "VMS health feed via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=retail sourcetype=\"camera:status\"\n| eval frame_age=now()-last_frame_epoch\n| eval up=if(lower(stream_state)=\"up\" AND frame_age < 60 AND bitrate_kbps > 100, 1, 0)\n| stats avg(up) as up_frac by store_id, camera_id\n| eval uptime_pct=round(up_frac*100,2)\n| where uptime_pct < 99\n| table store_id, camera_id, uptime_pct",
-  "description": "Detects UC-21.6.11 — Loss, Prevention, Camera, System, Uptime — using `index=retail` sourcetype `camera:status`, grouped by `store_id`, `camera_id`. Outputs `up_frac` each `the scheduled window`; alert when `frame_age` < 60, `bitrate_kbps` > 100, or `uptime_pct` < 99. Primary focus: System Uptime. Purpose-built for 'Loss Prevention Camera System Uptime' in Operations workflows.",
-  "value": "Operations and risk leaders in Retail and E-Commerce use signals from Loss Prevention Camera System Uptime to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Poll or stream VMS health every minute; normalize `stream_state` vocabulary. Exclude planned maintenance windows via lookup. Escalate to LP and facilities when entire aisles show degraded uptime. **Domain context:** Video retention policies (e.g. 30–90 days) are separate from stream health—health proves capability to capture, not retention compliance. **Splunk:** Bitrate thresholds vary by resolution/codec—tune `bitrate_kbps` per camera model.",
   "visualization": "Heatmap (camera × hour uptime), Table (worst cameras), Single value (stores below target).",
   "cimModels": [],

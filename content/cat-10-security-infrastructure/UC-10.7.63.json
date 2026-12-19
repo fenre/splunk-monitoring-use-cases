@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'PingID New MFA Method After Credential Reset' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_pingid_new_mfa_method_after_credential_reset` (UC-10.7.63), SOC dashboard panel \"Security Infra — PingID New MFA Method After Credential Reset\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.63 positive (PingID, New, MFA, Method, After): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'PingID New MFA Method After Credential Reset'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.63 negative (Credential Reset): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'PingID New MFA Method After Credential Reset'."
-  },
   "dataSources": "PingID Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`pingid`\n\"result.message\" = \"*Device Paired*\"\n\n| rex field=result.message \"Device (Unp)?(P)?aired (?<device_extract>.+)\"\n| eval src = coalesce('resources{}.ipaddress','resources{}.devicemodel')\n\n| eval user = upper('actors{}.name')\n| eval reason = 'result.message'\n| eval object=CASE(ISNOTNULL('resources{}.devicemodel'),'resources{}.devicemodel',true(),device_extract)\n| eval action=CASE(match('result.message',\"Device Paired*\"),\"created\",match('result.message', \"Device Unpaired*\"),\"deleted\")\n\n| stats count min(_time) as firstTime, max(_time) as lastTime, values(reason) as reason by src,user,action,object\n\n```Standardizes user field by removing NetBIOS and email from reported user name```\n\n| eval join_user = replace(user, \"^[^\\x5c]*\\x5c|@.*$\", \"\")\n| join type=outer max=0 join_user [\n    | search `wineventlog_security` EventID IN(4723,4724)\n    | eval PW_Change_Time = _time\n    ```Standardizes user field by removing NetBIOS and email from reported user name```\n    | eval join_user = replace(upper(user), \"^[^\\x5c]*\\x5c|@.*$\", \"\")\n    | fields join_user,src_user,EventID,PW_Change_Time\n]\n\n| eval timeDiffRaw = round(lastTime - PW_Change_Time)\n| eval timeDiff = replace(tostring(abs(timeDiffRaw) ,\"duration\"),\"(\\d*)\\+*(\\d+):(\\d+):(\\d+)\",\"\\2 hours \\3 minutes\")\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `security_content_ctime(PW_Change_Time)`\n\n| where timeDiffRaw > 0 AND timeDiffRaw < 3600\n| dedup src, user, action, object, lastTime sortby +timeDiffRaw\n| fields - join_user\n\n| `pingid_new_mfa_method_after_credential_reset_filter`",
-  "description": "Monitors UC-10.7.63 — PingID, New, MFA, Method, After — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'PingID New MFA Method After Credential Reset' in Security Infra workflows.",
   "implementation": "Target environment must ingest Windows Event Log and PingID(PingOne) data sources. Specifically from logs from Active Directory Domain Controllers and JSON logging from a PingID(PingOne) enterprise environment, either via Webhook or Push Subscription.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://attack.mitre.org/techniques/T1556/006",
       "url": "https://attack.mitre.org/techniques/T1556/006/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: PingID New MFA Method After Credential Reset",
+      "url": "https://research.splunk.com/application/2fcbce12-cffa-4c84-b70c-192604d201d0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.7.63** — 'PingID New MFA Method After Credential Reset' / Credential Reset may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: PingID, New, MFA, Method, After. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.63; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Credential Reset.\n\n4. **Macro or lookup drift** — ES update reclassifies Credential Reset rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

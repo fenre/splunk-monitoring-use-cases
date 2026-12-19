@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Get-DomainTrust with PowerShell Script Block' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_get_domaintrust_with_powershell_script_block` (UC-10.2.46), SOC dashboard panel \"Security Infra — Get-DomainTrust with PowerShell Script Block\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.46 positive (Get, DomainTrust, with, PowerShell, Script): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Get-DomainTrust with PowerShell Script Block'. Validate filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.46 negative (Script Block): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Get-DomainTrust with PowerShell Script Block'."
-  },
   "dataSources": "Powershell Script Block Logging 4104 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`powershell` EventCode=4104 ScriptBlockText = \"*get-domaintrust*\"\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest signature signature_id\n       user_id vendor_product EventID\n       Guid Opcode Name\n       Path ProcessID ScriptBlockId\n       ScriptBlockText\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `get_domaintrust_with_powershell_script_block_filter`",
-  "description": "Identifies UC-10.2.46 — Get, DomainTrust, with, PowerShell, Script — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Purpose-built for 'Get-DomainTrust with PowerShell Script Block' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Powershell Script Block Logging 4104 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -47,6 +40,11 @@
       "title": "https://www.crowdstrike.com/blog/investigating-powershell-command-and-script-logging",
       "url": "https://www.crowdstrike.com/blog/investigating-powershell-command-and-script-logging/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Get-DomainTrust with PowerShell Script Block",
+      "url": "https://research.splunk.com/endpoint/89275e7e-0548-11ec-bf75-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.2.46** — 'Get-DomainTrust with PowerShell Script Block' / Script Block may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Get, DomainTrust, with, PowerShell, Script. Bound by filter `normalized_risk_object IN (\"$user_id$\", \"$dest$\") starthours`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.46; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Script Block.\n\n4. **Macro or lookup drift** — ES update reclassifies Script Block rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

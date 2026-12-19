@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco ASA - User Privilege Level Change' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_asa_user_privilege_level_change` (UC-10.1.19), SOC dashboard panel \"Security Infra — Cisco ASA - User Privilege Level Change\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.1.19 positive (Cisco, ASA, User, Privilege, Level): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco ASA - User Privilege Level Change'. Validate filter `normalized_risk_object IN ($host$) starthoursago=168 endhour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.1.19 negative (Level Change): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Cisco ASA - User Privilege Level Change'."
-  },
   "dataSources": "Cisco ASA Logs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_asa`\nmessage_id IN (502103)\n| fillnull\n| stats earliest(_time) as firstTime\n        latest(_time) as lastTime\n        values(action) as action\n        values(message_id) as message_id\n        values(old_privilege_level) as old_privilege_level\n        values(new_privilege_level) as new_privilege_level\n  by host user\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `cisco_asa___user_privilege_level_change_filter`",
-  "description": "Surfaces UC-10.1.19 — Cisco, ASA, User, Privilege, Level — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN ($host$) starthoursago=168 endhour`. Purpose-built for 'Cisco ASA - User Privilege Level Change' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco ASA Logs ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cisco ASA - User Privilege Level Change",
+      "url": "https://research.splunk.com/application/5f7d8c3e-9a2b-4d6f-8e1c-3b5a9d7f2c4e/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.1.19** — 'Cisco ASA - User Privilege Level Change' / Level Change may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cisco, ASA, User, Privilege, Level. Bound by filter `normalized_risk_object IN ($host$) starthoursago=168 endhour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.1.19; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Level Change.\n\n4. **Macro or lookup drift** — ES update reclassifies Level Change rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

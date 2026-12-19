@@ -10,8 +10,7 @@ both speak to "what ships to the end user":
    (a developer accidentally inlines a large payload, a
    merge conflict duplicates a script block, someone checks in a huge
    SVG) break that experience silently.  Each critical asset has a
-   byte budget.  Overruns are reported nightly and never fail a pull
-   request.
+   byte budget.  Overruns are reported and never fail the run.
 
 2. **Accessibility (axe-core under jsdom).**  The project is marketed
    as the "international gold standard for logging and compliance
@@ -125,13 +124,8 @@ _PERF_BUDGETS: list[PerfBudget] = [
             "provenance metadata is being duplicated across UCs."
         ),
     },
-    # The three entries below moved from project-root paths to ``dist/``
-    # in P1 step 5c (2026-05-09): per ADR-0009 the SSOT-derived dist
-    # copies are authoritative, and the project-root copies are scheduled
-    # for `git rm` once consumer-fallback paths have soaked one release.
-    # Auditing the dist/ copies is the right call because that's what
-    # GitHub Pages serves to end users — the project-root copies were
-    # only ever a development-tree convenience.
+    # The entries below audit the dist/ copies: that is what GitHub Pages
+    # serves.
     {
         "file": "dist/llms.txt",
         "budget_bytes": 20_480,  # 20 KiB
@@ -140,9 +134,7 @@ _PERF_BUDGETS: list[PerfBudget] = [
             "llms.txt is the compact AI-agent discovery manifest. "
             "Per the llms.txt spec this is intended to fit in a model's "
             "short-term context window, so the budget is deliberately "
-            "small to catch accidental promotion from llms-full.txt. "
-            "Path moved from project-root to dist/ in P1 step 5c "
-            "(ADR-0009)."
+            "small to catch accidental promotion from llms-full.txt."
         ),
     },
     {
@@ -215,10 +207,8 @@ def _evaluate_budgets(budgets: list[PerfBudget]) -> tuple[list[dict[str, Any]], 
     """Return ``(records, hard_failures)``.
 
     Every field on the record is either a string or an integer — we do
-    not emit floating-point values.  The report is consumed cross-
-    language (Node drift test under ``tests/a11y/perfa11y.test.mjs``)
-    and Python's ``json.dumps(55.0)`` produces ``"55.0"`` while
-    JavaScript's ``JSON.stringify(55.0)`` produces ``"55"`` — floats
+    not emit floating-point values.  Python's ``json.dumps(55.0)``
+    produces ``"55.0"`` while JavaScript's ``JSON.stringify(55.0)`` produces ``"55"`` — floats
     that happen to have a zero fractional part therefore break the
     byte-equality contract.  Consumers that need percentage headroom
     derive it on the fly from ``headroom_bytes / budget_bytes``.  The

@@ -44,7 +44,7 @@ Why these tests are cheap
 -------------------------
 
 No build-pipeline runs, no JSON Schema validation libraries (stdlib
-only per ADR-0004), no fixture generation. Each test reads one or two
+only), no fixture generation. Each test reads one or two
 JSON files, builds a ``set``, and compares against the TypedDict
 ``__annotations__`` dict — total runtime well under 200 ms.
 """
@@ -141,12 +141,8 @@ def _collect_keys(items, attribute=None):
 def test_catalog_typed_dicts_match_real_payload(types_module):
     """Every key in ``catalog.json`` has a matching TypedDict field.
 
-    Reads ``dist/catalog.json`` as the ground-truth wire format (per
-    ADR-0009 the SSOT-derived dist copy is authoritative as of P1 step
-    5b, 2026-05-08). The legacy project-root ``catalog.json`` is used
-    as a fallback only for the brief P1 step 5c transition window
-    (one release of consumer-fallback exercise before the legacy file
-    is finally `git rm`-ed). When neither exists the test skips —
+    Reads ``dist/catalog.json`` as the ground-truth wire format, with a
+    project-root ``catalog.json`` as fallback. When neither exists the test skips —
     that's the post-deletion expected state and the build pipeline
     itself is exercised by ``tests/build/test_render_legacy_artifacts.py``.
     """

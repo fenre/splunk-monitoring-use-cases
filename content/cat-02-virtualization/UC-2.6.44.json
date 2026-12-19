@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'VDA Disk IOPS and Write Cache Utilization' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_vda_disk_iops_and_write_cache_utilization` (UC-2.6.44), SOC dashboard panel \"Linux — VDA Disk IOPS and Write Cache Utilization\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.44 positive (VDA, Disk, IOPS, and, Write): ingest synthetic events into `index=uberagent` sourcetype='uberAgent:Volume:DiskPerformance' where `read_iops`, `write_iops`, `pct_busy` grouped by `host`, `VolumeName`, `_time` satisfies `write_cache_util` > 80, `read_iops` > 20000, `write_iops` > 15000, or `pct_busy` > 85 for 'VDA Disk IOPS and Write Cache Utilization'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.44 negative (Cache Utilization): ingest benign `uberagent` / `uberAgent:Volume:DiskPerformance` events where `host`, `VolumeName`, `_time` stays below `write_cache_util` > 80, `read_iops` > 20000, `write_iops` > 15000, or `pct_busy` > 85, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 5 confirms zero alert rows for 'VDA Disk IOPS and Write Cache Utilization'."
-  },
   "dataSources": "`index=uberagent` `sourcetype=\"uberAgent:Volume:DiskPerformance\"` (per-volume read/write IOPS, queue depth, percent busy); `index=xd` `sourcetype=\"citrix:vda:events\"` for MCS or image management cache overflow and RAM cache handoff messages; optional `sourcetype=\"citrix:pvs:stream\"` for PVS write-cache percent when you run Provisioning Services",
   "app": "uberAgent UXM (Splunkbase 1448) — recommended for disk and volume metrics; plus Universal Forwarder for `citrix:vda:events` if you stream VDA service events",
   "spl": "index=uberagent sourcetype=\"uberAgent:Volume:DiskPerformance\"\n| where match(VolumeName, \"Cache|WCD|MCS|WriteCache|PVS|Differencing\", \"i\") OR 1=1\n| bin _time span=15m\n| stats avg(ReadIops) as read_iops, avg(WriteIops) as write_iops, avg(PercentDiskTime) as pct_busy, latest(WriteCacheUtilizationPct) as write_cache_util by host, VolumeName, _time\n| where write_cache_util > 80 OR read_iops > 20000 OR write_iops > 15000 OR pct_busy > 85\n| table _time, host, VolumeName, read_iops, write_iops, pct_busy, write_cache_util",
-  "description": "Detects 'VDA Disk IOPS and Write Cache Utilization' patterns (UC-2.6.44) sourced from `index=uberagent` sourcetype `uberAgent:Volume:DiskPerformance`. Threshold bundle: `write_cache_util` > 80, `read_iops` > 20000, `write_iops` > 15000, or `pct_busy` > 85; aggregation grain: `host`, `VolumeName`, `_time`; metrics: `read_iops`, `write_iops`, `pct_busy`. Watch terms: VDA, Disk, IOPS, and, Write.",
   "implementation": "Deploy uberAgent on session hosts. Confirm `uberAgent:Volume:DiskPerformance` (or the equivalent volume performance sourcetype in your build) lands in `index=uberagent`. Add optional scripted or log collection for VDA and PVS cache messages into `index=xd`. Create rolling baselines per hardware tier. Alert when write-cache use crosses a two-tier threshold (for example, 60% warning, 80% critical) or when IOPS and disk busy time together indicate saturation. Group by host and catalog to find mis-sized machines.",
   "visualization": "Timechart of read/write IOPS and disk busy %, single value for max write-cache use in fleet, table of worst hosts with volume name and cache utilization.",
   "cimModels": [],
@@ -44,7 +37,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `uberagent`** — Package managers spike `host` metrics for 'VDA Disk IOPS and Write Cache Utilization'. Correlate with apt/yum logs in the same `uberAgent:Volume:DiskPerformance` window.\n\n2. **Nightly backup I/O on `host`** — Predictable `avg` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `uberAgent:Volume:DiskPerformance`** — Nagios/Zabbix polls `host` and mimics sustained load without crossing `write_cache_util` > 80.\n\n4. **New host onboarding** — `host` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `host`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

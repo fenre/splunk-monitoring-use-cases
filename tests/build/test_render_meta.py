@@ -380,13 +380,14 @@ class TestWriteSitemap:
         for shard in shards:
             assert shard.name in idx_body
 
-    def test_pages_sitemap_includes_landing_browse_regulation_api(
+    def test_pages_sitemap_lists_root_regulation_api(
         self, catalog: Catalog, out_dir: Path
     ) -> None:
         M._write_sitemap(catalog, out_dir, reproducible=True)
         body = (out_dir / "sitemap-pages.xml").read_text(encoding="utf-8")
-        for path in ("/", "/browse/", "/regulation/", "/api/"):
+        for path in ("/", "/regulation/", "/api/"):
             assert f"<loc>{M.SITE_URL}{path}</loc>" in body
+        assert f"<loc>{M.SITE_URL}/browse/</loc>" not in body
 
     def test_categories_use_filename_slug(
         self, catalog: Catalog, out_dir: Path

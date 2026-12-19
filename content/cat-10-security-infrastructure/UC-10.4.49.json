@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Concurrent Sessions From Different Ips' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_concurrent_sessions_from_different_ips` (UC-10.4.49), SOC dashboard panel \"Security Infra — O365 Concurrent Sessions From Different Ips\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.49 positive (O365, Concurrent, Sessions, From, Different): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Concurrent Sessions From Different Ips'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.49 negative (Different Ips): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'O365 Concurrent Sessions From Different Ips'."
-  },
   "dataSources": "O365 UserLoggedIn Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=AzureActiveDirectory Operation=UserLoggedIn\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime values(src) as src\n    BY signature dest user\n       vendor_account vendor_product SessionId\n  | where mvcount(src) > 1\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_concurrent_sessions_from_different_ips_filter`",
-  "description": "Detects 'O365 Concurrent Sessions From Different Ips' (UC-10.4.49) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\") starthoursago=168` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: O365, Concurrent, Sessions, From, Different. Focuses on Different Ips behaviour so security infra teams can triage UC-10.4.49 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires O365 UserLoggedIn ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Concurrent Sessions From Different Ips",
+      "url": "https://research.splunk.com/cloud/58e034de-1f87-4812-9dc3-a4f68c7db930/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.4.49** — 'O365 Concurrent Sessions From Different Ips' / Different Ips may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Concurrent, Sessions, From, Different. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.49; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Different Ips.\n\n4. **Macro or lookup drift** — ES update reclassifies Different Ips rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

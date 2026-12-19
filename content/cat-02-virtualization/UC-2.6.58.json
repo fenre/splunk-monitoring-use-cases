@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Citrix Analytics for Performance Data Export' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_citrix_analytics_for_performance_data_export` (UC-2.6.58), SOC dashboard panel \"Linux — Citrix Analytics for Performance Data Export\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.58 positive (Citrix, Analytics, for, Performance, Data): ingest synthetic events into `index=citrix` sourcetype='citrix:analytics:performance' where `count` grouped by `reason`, `user_principal` satisfies `score` > 0, `score` < 70, `rtt` > 300, or `logon` > 15000 for 'Citrix Analytics for Performance Data Export'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.58 negative (Data Export): ingest benign `citrix` / `citrix:analytics:performance` events where `reason`, `user_principal` stays below `score` > 0, `score` < 70, `rtt` > 300, or `logon` > 15000, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 11 confirms zero alert rows for 'Citrix Analytics for Performance Data Export'."
-  },
   "dataSources": "`index=citrix` `sourcetype=\"citrix:analytics:performance\"` with `session_id`, `user_principal`, `ux_score`, `logon_duration_ms`, `ica_rtt`, `vda_name`, `machine_event_type` from the Citrix Analytics for Performance data export via Citrix Analytics Add-on for Splunk (Splunkbase 6280); optional join to `sourcetype=\"citrix:vda:events\"` for on-host correlation",
   "app": "Citrix Analytics Add-on for Splunk (Splunkbase 6280)",
   "spl": "index=citrix sourcetype=\"citrix:analytics:performance\"\n| eval score=tonumber(coalesce(ux_score, user_experience_score, session_score, -1))\n| eval rtt=tonumber(coalesce(ica_rtt, round_trip_ms, 0))\n| eval logon=tonumber(coalesce(logon_duration_ms, logon_ms, 0))\n| where (score>0 AND score<70) OR rtt>300 OR logon>15000\n| eval reason=case(score>0 AND score<70, \"low_ux_score\", rtt>300, \"high_ica_rtt\", logon>15000, \"slow_logon\", true(), \"other\")\n| timechart span=1h count by reason, user_principal\n| fillnull value=0",
-  "description": "Monitors UC-2.6.58 — Citrix, Analytics, for, Performance, Data — using `index=citrix` sourcetype `citrix:analytics:performance`, grouped by `reason`, `user_principal`. Outputs `count` each `1h`; alert when `score` > 0, `score` < 70, `rtt` > 300, or `logon` > 15000. Primary focus: Data Export. Purpose-built for 'Citrix Analytics for Performance Data Export' in Linux workflows.",
   "implementation": "Complete Citrix Cloud onboarding for Analytics, enable the Performance export, and install Splunkbase 6280 on a test search head. Map exported fields to a stable schema: prefer `user_principal` and `session_id` as join keys. Build baseline weekly medians of UX score and logon time per app group. Alert on a sustained drop in median score (for example 15 points for two hours) or on percentile shifts of ICA RTT. Route reports to EUC and network teams. Mask or hash identifiers if exports leave regulated regions. Keep raw exports within retention that matches your DLP policy.",
   "visualization": "Time chart of median UX score by delivery group; scatter of logon time versus ICA RTT; table of worst sessions in the last hour with drill to machine name and region.",
   "cimModels": [],
@@ -44,7 +37,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `citrix`** — Package managers spike `reason` metrics for 'Citrix Analytics for Performance Data Export'. Correlate with apt/yum logs in the same `citrix:analytics:performance` window.\n\n2. **Nightly backup I/O on `reason`** — Predictable `count` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `citrix:analytics:performance`** — Nagios/Zabbix polls `reason` and mimics sustained load without crossing `score` > 0.\n\n4. **New host onboarding** — `reason` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `reason`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

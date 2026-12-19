@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Access LSASS Memory for Dump Creation' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_access_lsass_memory_for_dump_creation` (UC-10.7.249), SOC dashboard panel \"Security Infra — Access LSASS Memory for Dump Creation\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.249 positive (Access, LSASS, Memory, for, Dump): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Access LSASS Memory for Dump Creation'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.249 negative (Dump Creation): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Access LSASS Memory for Dump Creation'."
-  },
   "dataSources": "Sysmon EventID 10 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon` EventCode=10 TargetImage=*lsass.exe CallTrace=*dbgcore.dll* OR CallTrace=*dbghelp.dll*\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY CallTrace EventID GrantedAccess\n       Guid Opcode ProcessID\n       SecurityID SourceImage SourceProcessGUID\n       SourceProcessId TargetImage TargetProcessGUID\n       TargetProcessId UserID dest\n       granted_access parent_process_exec parent_process_guid\n       parent_process_id parent_process_name parent_process_path\n       process_exec process_guid process_id\n       process_name process_path signature\n       signature_id user_id vendor_product\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `access_lsass_memory_for_dump_creation_filter`",
-  "description": "Identifies Dump Creation activity in UC-10.7.249 ('Access LSASS Memory for Dump Creation') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Security Infra operators treat UC-10.7.249 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 10 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Access LSASS Memory for Dump Creation",
+      "url": "https://research.splunk.com/endpoint/fb4c31b0-13e8-4155-8aa5-24de4b8d6717/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.249** — 'Access LSASS Memory for Dump Creation' / Dump Creation may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Access, LSASS, Memory, for, Dump. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.249; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Dump Creation.\n\n4. **Macro or lookup drift** — ES update reclassifies Dump Creation rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

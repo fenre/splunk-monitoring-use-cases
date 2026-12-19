@@ -136,7 +136,7 @@ The following are **domain-agnostic** and work unchanged in any fork:
 - The three-part ID scheme (`UC-X.Y.Z`) and the permanent-identity ledger ([ADR-0016](adr/0016-permanent-uc-identifiers.md), `data/id-ledger.json`).
 - The virtualised list in `index.html`.
 - The `api/cat-N.json` + `llms*.txt` output.
-- The CI audits: `audit_uc_ids.py`, `audit_uc_structure.py`, `audit_non_technical_sync.py`, `audit_links.py`, `audit_catalog_schema.py`.
+- The CI audits: `audit_uc_ids.py`, `audit_uc_structure.py`, `audit_links.py`, `audit_catalog_schema.py`.
 - The version check (`VERSION` + `CHANGELOG.md`, via `prepare-release --check`) and its CI gate.
 - The release-notes regeneration from CHANGELOG.
 
@@ -329,7 +329,7 @@ pages:
 
 The single biggest long-term risk for a replicated fork is **drift between the design document and the code**. The upstream repo mitigates this with:
 
-- A CI drift gate (`make sync-generated-check`) that fails if any committed generated file would change. Your fork should inherit this.
+- A CI check (`make sync-generated-check`) that fails if a generated field in a committed sidecar would change. Your fork should inherit this.
 - An ADR workflow that requires a new ADR for any change that contradicts an existing ADR.
 - A single `VERSION` file as the source of truth, with CI enforcing triple-sync (`VERSION` ↔ top `CHANGELOG.md` entry ↔ top release-notes block).
 

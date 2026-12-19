@@ -8,7 +8,7 @@ every downstream audit's test suite.
 
 Tests pin every documented contract:
 
-* Module-level constants ``REPO`` walks 3 parents up per ADR-0009,
+* Module-level constants ``REPO`` walks 3 parents up,
   ``CONTENT == REPO/content``.
 * ``iter_uc_sidecars`` matrix (empty dir → no yields; sorted order;
   non-dict JSON skipped; malformed JSON skipped; OSError on open

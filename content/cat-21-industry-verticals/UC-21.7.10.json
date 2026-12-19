@@ -10,17 +10,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Aviation",
-  "exclusions": "Covers the detection logic documented for 'Airport SCADA Alarm Monitoring' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_airport_scada_alarm_monitoring` (UC-21.7.10), SOC dashboard panel \"Operations — Airport SCADA Alarm Monitoring\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.7.10 positive (Airport, SCADA, Alarm, Monitoring): ingest synthetic events into `index=airport` sourcetype='airport:scada' where `distinct_points` grouped by `subsystem`, `_time` satisfies `open_alarms` > 10 for 'Airport SCADA Alarm Monitoring'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.7.10 negative (Alarm Monitoring): ingest benign `airport` / `airport:scada` events where `subsystem`, `_time` stays below `open_alarms` > 10, or exclude the test entity via `ops_exception_register.csv`. Variant 15 confirms zero alert rows for 'Airport SCADA Alarm Monitoring'."
-  },
   "dataSources": "`index=airport` `sourcetype=\"airport:scada\"` (subsystem, alarm_id, priority, ack_state, description) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Airport SCADA historian / alarm export via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=airport sourcetype=\"airport:scada\"\n| where lower(ack_state)!=\"acked\" AND priority IN (\"1\",\"2\",\"critical\",\"high\")\n| bin _time span=5m\n| stats count as open_alarms, dc(alarm_id) as distinct_points by subsystem, _time\n| where open_alarms > 10\n| table _time, subsystem, open_alarms, distinct_points",
-  "description": "Alerts on UC-21.7.10 — Airport, SCADA, Alarm, Monitoring — using `index=airport` sourcetype `airport:scada`, grouped by `subsystem`, `_time`. Outputs `distinct_points` each `5m`; alert when `open_alarms` > 10. Primary focus: Alarm Monitoring. Purpose-built for 'Airport SCADA Alarm Monitoring' in Operations workflows.",
-  "value": "Operations and risk leaders in Aviation use signals from Airport SCADA Alarm Monitoring to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Normalize priority enumerations across subsystems. Route critical unacked alarms to facilities NOC; use dedup keys on `alarm_id` to avoid double counting. Pair with maintenance windows lookup to suppress expected noise. **Domain context:** Airport SCADA spans jet bridges, baggage, HVAC, fuel—subsystem taxonomy should map to runbooks for IROPS. **Splunk:** `lower(ack_state)!=\"acked\"` may miss variants (`Acknowledged`); use `match` or lookup normalization.",
   "visualization": "Timeline (alarm bursts), Bar chart (open alarms by subsystem), Single value (unacked critical count).",
   "cimModels": [],

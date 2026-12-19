@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Unusual NTLM Authentication Users By Source' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_unusual_ntlm_authentication_users_by_sou` (UC-10.7.657), SOC dashboard panel \"Security Infra — Windows Unusual NTLM Authentication Users By Source\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.657 positive (Windows, Unusual, NTLM, Authentication, Users): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Unusual NTLM Authentication Users By Source'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.657 negative (By Source): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 4 confirms zero alert rows for 'Windows Unusual NTLM Authentication Users By Source'."
-  },
   "dataSources": "NTLM Operational 8004, NTLM Operational 8005, NTLM Operational 8006 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`ntlm_audit`\nEventCode = 8004\nSChannelName=*\nWorkstationName=*\n\n```CIM alignment, remove leading \\\\ from some auth attempts```\n| eval src = replace(WorkstationName,\"\\\\\\\\\",\"\")\n| eval dest = SChannelName, user = UserName\n\n``` Remove NTLM auths to self, improves accuracy for certain applications```\n| where SChannelName!=src\n\n| stats count min(_time) as firstTime\n              max(_time) as lastTime\n              dc(eval(upper(user))) as unique_count by src\n| eventstats avg(unique_count) as unique_avg\n             stdev(unique_count) as unique_std\n\n``` adjust formula for sensitivity```\n| eval upperBound_unique=(1+unique_avg+unique_std*3)\n\n| eval isOutlier=CASE(unique_count > upperBound_unique, 1, true(), 0)\n| where isOutlier==1\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_unusual_ntlm_authentication_users_by_source_filter`",
-  "description": "Detects risk tied to Windows, Unusual, NTLM, Authentication, Users through UC-10.7.657 on datamodel `Risk.All_Risk`. Summarises `firstTime`, `lastTime` grouped by `normalized_risk_object` across `the scheduled window` before applying 168h lookback. Operators tune 'Windows Unusual NTLM Authentication Users By Source' using UC-10.7.657 runbook steps.",
   "implementation": "The following analytic requires that NTLM Operational logs to be imported from the environment Domain Controllers. This requires configuration of specific auditing settings, see Microsoft references for further guidance. This analytic is specific to EventID 8004~8006.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -47,6 +40,11 @@
       "title": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nrpc/4d1235e3-2c96-4e9f-a147-3cb338a0d09f",
       "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nrpc/4d1235e3-2c96-4e9f-a147-3cb338a0d09f",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Unusual NTLM Authentication Users By Source",
+      "url": "https://research.splunk.com/endpoint/80fcc4d4-fd90-488e-b55a-4e7190ae6ce2/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.7.657** — 'Windows Unusual NTLM Authentication Users By Source' / By Source may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Unusual, NTLM, Authentication, Users. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.657; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for By Source.\n\n4. **Macro or lookup drift** — ES update reclassifies By Source rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

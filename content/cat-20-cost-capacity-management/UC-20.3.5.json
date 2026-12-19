@@ -9,16 +9,9 @@
     "Cost"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Multi-Year Contract Consumption Trending' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_multi_year_contract_consumption_trending` (UC-20.3.5), SOC dashboard panel \"Operations — Multi-Year Contract Consumption Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.3.5 positive (Multi, Year, Contract, Consumption, Trending): ingest synthetic events into `index=cloud_billing` sourcetype='aws:billing:cur' where `monthly_spend`, `ytd_spend` grouped by `contract_id`, `_time` satisfies detection threshold for 'Multi-Year Contract Consumption Trending'. Validate lookup `contract_commitments`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.3.5 negative (Consumption Trending): ingest benign `cloud_billing` / `aws:billing:cur` events where `contract_id`, `_time` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 5 confirms zero alert rows for 'Multi-Year Contract Consumption Trending'."
-  },
   "dataSources": "`sourcetype=aws:billing:cur`, `sourcetype=license:usage` Collected via Splunk Add-on for Amazon Web Services (Splunkbase 1876) modular input or scripted poll into the index named in the SPL.",
   "app": "AWS/GCP/Azure EA billing, custom commitment tracker — Splunk Add-on for Amazon Web Services (Splunkbase 1876)",
   "spl": "index=cloud_billing sourcetype=\"aws:billing:cur\"\n| eval spend=tonumber(lineItem_UnblendedCost)\n| eval contract_id=coalesce(agreement_id,license_pool_id)\n| bin _time span=1mon\n| stats sum(spend) as monthly_spend by contract_id, _time\n| sort contract_id, _time\n| streamstats sum(monthly_spend) as ytd_spend by contract_id\n| lookup contract_commitments contract_id OUTPUT commit_total_usd\n| eval pct_consumed=round(100*ytd_spend/nullif(commit_total_usd,0),1)\n| table contract_id, _time, ytd_spend, pct_consumed",
-  "description": "Identifies 'Multi-Year Contract Consumption Trending' patterns (UC-20.3.5) sourced from `index=cloud_billing` sourcetype `aws:billing:cur`. Threshold bundle: configured threshold; aggregation grain: `contract_id`, `_time`; metrics: `monthly_spend`, `ytd_spend`. Enrichment path: lookup `contract_commitments`.",
   "implementation": "Map invoices and usage lines to enterprise agreement IDs. Compare cumulative spend to committed totals and contract term. Project end-of-term position with linear or seasonal fit. Alert if consumption is off pace vs. expected curve.",
   "visualization": "Line chart (% consumed vs time), Gauge (YTD vs commit), Table (contract status).",
   "cimModels": [],

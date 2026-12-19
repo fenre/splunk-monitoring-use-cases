@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Gsuite Suspicious Shared File Name' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_gsuite_suspicious_shared_file_name` (UC-10.4.35), SOC dashboard panel \"Security Infra — Gsuite Suspicious Shared File Name\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.35 positive (Gsuite, Suspicious, Shared, File, Name): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Gsuite Suspicious Shared File Name'. Validate filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.35 negative (File Name): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Gsuite Suspicious Shared File Name'."
-  },
   "dataSources": "G Suite Drive Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`gsuite_drive` parameters.owner_is_team_drive=false \"parameters.doc_title\" IN (\"*dhl*\", \"* ups *\", \"*delivery*\", \"*parcel*\", \"*label*\", \"*invoice*\", \"*postal*\", \"*fedex*\", \"* usps *\", \"* express *\", \"*shipment*\", \"*Banking/Tax*\",\"*shipment*\", \"*new order*\") parameters.doc_type IN (\"document\",\"pdf\", \"msexcel\", \"msword\", \"spreadsheet\", \"presentation\")\n  | rex field=parameters.owner \"[^@]+@(?<source_domain>[^@]+)\"\n  | rex field=parameters.target_user \"[^@]+@(?<dest_domain>[^@]+)\"\n  | where not source_domain=\"internal_test_email.com\" and dest_domain=\"internal_test_email.com\"\n  | eval phase=\"plan\"\n  | eval severity=\"low\"\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY email parameters.owner parameters.target_user\n       parameters.doc_title parameters.doc_type phase\n       severity\n  | rename parameters.target_user AS user\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `gsuite_suspicious_shared_file_name_filter`",
-  "description": "Alerts on UC-10.4.35 — Gsuite, Suspicious, Shared, File, Name — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Purpose-built for 'Gsuite Suspicious Shared File Name' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires G Suite Drive ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Gsuite Suspicious Shared File Name",
+      "url": "https://research.splunk.com/cloud/07eed200-03f5-11ec-98fb-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.4.35** — 'Gsuite Suspicious Shared File Name' / File Name may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Gsuite, Suspicious, Shared, File, Name. Bound by filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.35; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for File Name.\n\n4. **Macro or lookup drift** — ES update reclassifies File Name rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

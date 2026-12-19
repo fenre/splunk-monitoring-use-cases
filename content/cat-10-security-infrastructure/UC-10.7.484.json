@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Chrome Auto-Update Disabled via Registry' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_chrome_auto_update_disabled_via_registry` (UC-10.7.484), SOC dashboard panel \"Security Infra — Windows Chrome Auto-Update Disabled via Registry\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.484 positive (Windows, Chrome, Auto, Update, Disabled): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Chrome Auto-Update Disabled via Registry'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.484 negative (via Registry): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Windows Chrome Auto-Update Disabled via Registry'."
-  },
   "dataSources": "Sysmon EventID 13 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Endpoint.Registry\n\nwhere Registry.registry_path = \"*\\\\Google\\\\Update*\"\n      AND\n      (\n        Registry.registry_value_name = \"DisableAutoUpdateChecksCheckboxValue\"\n        Registry.registry_value_data = 0x00000001\n      )\n      OR\n      (\n        Registry.registry_value_name  IN (\n          \"AutoUpdateCheckPeriodMinutes\",\n          \"Update{8A69D345-D564-463C-AFF1-A69D9E530F96}\",\n          \"UpdateDefault\"\n        )\n        Registry.registry_value_data = 0x00000000\n      )\n\nby Registry.action Registry.dest Registry.process_guid Registry.process_id\n   Registry.registry_hive Registry.registry_path Registry.registry_key_name\n   Registry.registry_value_data Registry.registry_value_name\n   Registry.registry_value_type Registry.status Registry.user Registry.vendor_product\n\n| `drop_dm_object_name(Registry)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_chrome_auto_update_disabled_via_registry_filter`",
-  "description": "Monitors UC-10.7.484 for Windows, Chrome, Auto, Update, Disabled over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Supports repeatable security infra triage for 'Windows Chrome Auto-Update Disabled via Registry'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 13 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Chrome Auto-Update Disabled via Registry",
+      "url": "https://research.splunk.com/endpoint/619eac6c-0f03-4699-ae29-5f337877bcf9/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.484** — 'Windows Chrome Auto-Update Disabled via Registry' / via Registry may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Chrome, Auto, Update, Disabled. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.484; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for via Registry.\n\n4. **Macro or lookup drift** — ES update reclassifies via Registry rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Detect Software Download To Network Device' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_detect_software_download_to_network_device` (UC-10.7.693), SOC dashboard panel \"Security Infra — Detect Software Download To Network Device\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.693 positive (Detect, Software, Download, Network, Device): ingest synthetic events into `index=network_traffic` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port` satisfies detection threshold for 'Detect Software Download To Network Device'. Validate macro `detect_software_download_to_network_device_filter`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.693 negative (Network Device): ingest benign `network_traffic` / `target_sourcetype` events where `All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Detect Software Download To Network Device'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Network_Traffic\n      WHERE (\n            All_Traffic.transport=udp\n            AND\n            All_Traffic.dest_port=69\n        )\n        OR (All_Traffic.transport=tcp AND All_Traffic.dest_port=21) OR (All_Traffic.transport=tcp AND All_Traffic.dest_port=22) AND All_Traffic.dest_category!=common_software_repo_destination AND All_Traffic.src_category=network OR All_Traffic.src_category=router OR All_Traffic.src_category=switch\n      BY All_Traffic.src All_Traffic.dest All_Traffic.dest_port\n    | `drop_dm_object_name(\"All_Traffic\")`\n    | `security_content_ctime(firstTime)`\n    | `security_content_ctime(lastTime)`\n    | `detect_software_download_to_network_device_filter`",
-  "description": "Alerts on UC-10.7.693 — Detect, Software, Download, Network, Device — using datamodel `Network_Traffic`, grouped by `All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `detect_software_download_to_network_device_filter`. Purpose-built for 'Detect Software Download To Network Device' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -46,6 +39,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Detect Software Download To Network Device",
+      "url": "https://research.splunk.com/network/cc590c66-f65f-48f2-986a-4797244762f8/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.7.693** — Vendor macro `detect_software_download_to_network_device_filter` changes `firstTime`, `lastTime` on `All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port` for 'Detect Software Download To Network Device' without a real endpoint incident. Uses macro `detect_software_download_to_network_device_filter`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Network_Traffic`** — Upgrade to the Endpoint datamodel TA renames ``All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port``; baseline ``firstTime`, `lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `network_traffic`** — Red-team replays 'Detect Software Download To Network Device' detections from exercise hosts in `datamodel=Network_Traffic` during scheduled pen-test window.\n\n4. **EDR bulk install on ``All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port``** — Mass ``firstTime`, `lastTime`` spike during agent rollout mimics 'Detect Software Download To Network Device'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``All_Traffic.src`, `All_Traffic.dest`, `All_Traffic.dest_port``, `search_name`, `valid_until`.",

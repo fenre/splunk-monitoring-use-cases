@@ -11,7 +11,7 @@ Use cases in this repo support the following optional fields. All are optional u
 | Criticality | **Criticality:** | 🔴 Critical, 🟠 High, 🟡 Medium, 🟢 Low |
 | Difficulty | **Difficulty:** | 🟢 Beginner, 🔵 Intermediate, 🟠 Advanced, 🔴 Expert |
 | Value | **Value:** | Why the use case matters. Optional: a use case with no authored value omits the key rather than carrying generated filler. The value must be at least 20 characters when present. |
-| Grandma explanation | **Grandma explanation:** | Optional, v7.1+. Per-UC plain-language "explain it to my grandma" summary in `we` voice: 20–400 chars, no Splunk / SPL / CIM / MITRE / TA / add-on acronyms, no index / sourcetype / tstats, no regulation clause numbers. Authored in the JSON sidecar as `grandmaExplanation` (the markdown-line form is optional). Rendered as the primary UC text across the non-technical view (UC cards, search results, subcategory lists, recently-added, and the top of the UC detail panel). Populated by `python -m splunk_uc generate-grandma-explanations` (legacy `python3 -m splunk_uc generate-grandma-explanations` shim still works during soak) from the existing title/description/value copy; CI enforces that every UC has it via `python -m splunk_uc generate-grandma-explanations --check`. See [docs/grandma-explanations.md](grandma-explanations.md) for authoring and tone rules. |
+| Plain-language sentence | **Grandma explanation:** | Required. Stored as `grandmaExplanation` (key `ge` in `catalog.json`). Shown on every use-case card and at the top of the detail panel, and searchable. See [Plain-language sentence](#plain-language-sentence). |
 | App/TA | **App/TA:** | Splunk Add-ons or apps. |
 | Data Sources | **Data Sources:** | Log/metric sources. |
 | SPL | **SPL:** | Splunk search (in a ```spl block). |
@@ -27,6 +27,15 @@ Use cases in this repo support the following optional fields. All are optional u
 | CIM SPL | **CIM SPL:** | tstats/accelerated query (optional). Requires the listed CIM models to be populated and accelerated. |
 | Monitoring type | **Monitoring type:** | Availability, Performance, Security, etc. (comma-separated). |
 
+## Plain-language sentence
+
+The author writes `grandmaExplanation` for a reader who does not know Splunk:
+
+- **Voice:** "we" ("We watch…", "We tell you when…"), never "this use case".
+- **Length:** one to three sentences, 20–400 characters. The build rejects anything outside that range.
+- **Plain words:** no query syntax. `audit-uc-structure` rejects backticked field names, SPL, tstats, sourcetype, CIM, `index=`, HEC, ATT&CK technique IDs and add-on package names. Leave out regulation clause numbers and acronyms a non-specialist would not know.
+- **Concrete:** "We watch your Linux servers and tell you when one is running out of disk." says more than "We watch systems and detect problems."
+
 ## Splunk product (optional, uc.schema 1.9.0+)
 
 Every UC is implemented in one or more Splunk products. Products are defined once in [`data/splunk-products.json`](../data/splunk-products.json) (schema [`schemas/splunk-products.schema.json`](../schemas/splunk-products.schema.json)); see [ADR-0017](adr/0017-splunk-product-per-use-case.md).
@@ -36,7 +45,7 @@ Every UC is implemented in one or more Splunk products. Products are defined onc
 | Products | `products` | Product ids, primary first. Omit for the registry's `defaultProduct` (the Splunk platform: SPL on Splunk Enterprise / Splunk Cloud Platform). The primary product decides which fields are required (`requires`), which field changes count as a new detection in the identifier ledger (`fingerprintFields`), and which section heading the gold profile expects in `detailedImplementation` (`qualityProfile.implementSection`). |
 | Product artifacts | `productArtifacts` | Configuration that implements the UC in a non-SPL product. Each item: `product` (one of `products`), `type` (one of that product's `artifactTypes`), `language` (`signalflow`, `spl`, `python`, `json`, `yaml`, `text`), `title`, `body`, and an optional `docsUrl`. Rendered as copyable code blocks on the UC page and markdown twin. |
 
-`spl` and `cimModels` are required only when the primary product lists them in `requires`. SPL audits, saved-search exports, and dashboard generation run only for UCs whose products enable them in the registry.
+`spl` and `cimModels` are required only when the primary product lists them in `requires`. SPL audits run only for UCs whose products enable them in the registry.
 
 ## SPL variants (optional, uc.schema 1.10.0+)
 
@@ -73,13 +82,15 @@ A use case keeps one id and one default search (`spl`). `splVariants` holds anot
 
 To clear a flag, replace the text with prose that is specific to the use case, or remove the field.
 
+`description`, `value`, `evidence`, `exclusions` and `controlTest` are optional. When a use case has no text for one of them, the field is left out of the sidecar and nothing is shown in its place. `audit-template-text --check` fails CI when any of the five carries wording a retired generator wrote (the families are in `FIELD_TEMPLATE_PATTERNS`, plus a `description` or `value` that cites its own UC id). Category 25 is not checked.
+
 ## Quality metadata (optional, v5.1+)
 
 These fields support the repository's quality and freshness tracking. They are **optional today** but CI will warn when they are missing and may gate new UCs in future versions.
 
 | Field | Markdown key | Description |
 |-------|----------------|-------------|
-| Status | **Status:** | One of `verified` (production-ready), `community` (contributed, unreviewed), `draft` (work in progress). Default `community` when absent. |
+| Status | **Status:** | One of `verified` (a named person, by GitHub handle in `reviewer`, checked the SPL against real or sample data on the date in `lastReviewed`; both fields are required), `community` (written by a contributor, not independently checked), `draft` (incomplete or generated). Absent means no claim is made. |
 | Last reviewed | **Last reviewed:** | ISO date `YYYY-MM-DD`. Shown on the dashboard as a freshness chip (green ≤6 mo, amber 6–12 mo, red >12 mo). |
 | Splunk versions | **Splunk versions:** | Versions the use case is known to work on, e.g. `9.2+`, `9.3+`, `Cloud`. |
 | Reviewer | **Reviewer:** | GitHub handle of the last reviewer, or `N/A`. |
@@ -161,7 +172,7 @@ Wave counts are printed in the build summary (e.g. `Waves: crawl=120, walk=85, r
 
 ## Cost impact (optional, v1.8+)
 
-Structured metadata for ranking or filtering UCs by Splunk licensing impact. All sub-fields are optional; **`cost.tier`** is the primary coverage key tracked by `python -m splunk_uc audit-cost-coverage`. Values are hand-authored (no generator for v1). Per-region pricing and FX rates are intentionally out of scope.
+Structured metadata for ranking or filtering UCs by Splunk licensing impact. All sub-fields are optional; **`cost.tier`** is the primary key. Values are hand-authored (no generator for v1). Per-region pricing and FX rates are intentionally out of scope.
 
 | Field | JSON key | Description |
 |-------|----------|-------------|

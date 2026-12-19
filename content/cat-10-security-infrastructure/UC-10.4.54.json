@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Email Access By Security Administrator' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_email_access_by_security_administrator` (UC-10.4.54), SOC dashboard panel \"Security Infra — O365 Email Access By Security Administrator\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.54 positive (O365, Email, Access, Security, Administrator): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Email Access By Security Administrator'. Validate filter `normalized_risk_object IN (\"$user$\", \"$src_user$\") starthour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.54 negative (Security Administrator): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 6 confirms zero alert rows for 'O365 Email Access By Security Administrator'."
-  },
   "dataSources": "Office 365 Universal Audit Log Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=SecurityComplianceCenter Operation=AdminMailAccess\n  | rename InternetMessageId as signature_id, UserId as src_user\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY signature dest user\n       src vendor_account vendor_product\n       src_user signature_id\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `o365_email_access_by_security_administrator_filter`",
-  "description": "Surfaces Security Administrator anomalies for UC-10.4.54 with window `the scheduled window` on datamodel `Risk.All_Risk`. Combines `firstTime`, `lastTime` by `normalized_risk_object` and compares against 168h lookback. Mapped to keywords O365, Email, Access, Security, Administrator for dashboard routing.",
-  "value": "Alerting on O365, Email, Access, Security, Administrator through UC-10.4.54 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Office 365 Universal Audit Log ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -43,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Email Access By Security Administrator",
+      "url": "https://research.splunk.com/cloud/c6998a30-fef4-4e89-97ac-3bb0123719b4/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.4.54** — 'O365 Email Access By Security Administrator' / Security Administrator may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Email, Access, Security, Administrator. Bound by filter `normalized_risk_object IN (\"$user$\", \"$src_user$\") starthour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.54; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Security Administrator.\n\n4. **Macro or lookup drift** — ES update reclassifies Security Administrator rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

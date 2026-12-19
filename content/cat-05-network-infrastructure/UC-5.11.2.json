@@ -9,16 +9,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Interface Error and Discard Streaming' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_interface_error_and_discard_streaming` (UC-5.11.2), SOC dashboard panel \"Operations — Interface Error and Discard Streaming\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.11.2 positive (Interface, Error, and, Discard, Streaming): ingest synthetic events into `index=gnmi_metrics` sourcetype='target_sourcetype' where `count` grouped by `host`, `name` satisfies `err_rate` > 0, `fcs_rate` > 0, or `discard_rate` > 10 for 'Interface Error and Discard Streaming'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.11.2 negative (Discard Streaming): ingest benign `gnmi_metrics` / `target_sourcetype` events where `host`, `name` stays below `err_rate` > 0, `fcs_rate` > 0, or `discard_rate` > 10, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Interface Error and Discard Streaming'."
-  },
   "dataSources": "gNMI path: `/interfaces/interface/state/counters` (in-errors, out-errors, in-discards, out-discards, in-fcs-errors), Telegraf metric: `openconfig_interfaces` — sourcetype context: `telegraf:gnmi` / HEC to metrics index, or `telegraf:cisco_telemetry_mdt` on Cisco MDT; align with your TA props. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Telegraf (`inputs.gnmi` plugin) → Splunk HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| mstats rate_avg(\"openconfig_interfaces.in_errors\") AS err_rate, rate_avg(\"openconfig_interfaces.in_fcs_errors\") AS fcs_rate, rate_avg(\"openconfig_interfaces.out_discards\") AS discard_rate WHERE index=gnmi_metrics BY host, name span=1m\n| where err_rate > 0 OR fcs_rate > 0 OR discard_rate > 10\n| table _time, host, name, err_rate, fcs_rate, discard_rate\n| sort -fcs_rate",
-  "description": "Identifies UC-5.11.2 — Interface, Error, and, Discard, Streaming — using `index=gnmi_metrics` sourcetype `configured sourcetype`, grouped by `host`, `name`. Outputs `count` each `1m`; alert when `err_rate` > 0, `fcs_rate` > 0, or `discard_rate` > 10. Primary focus: Discard Streaming. Purpose-built for 'Interface Error and Discard Streaming' in Operations workflows.",
   "implementation": "Subscribe to `/interfaces/interface/state/counters` at 30s sample intervals. Use `rate_avg()` to convert cumulative counters to per-second rates. Alert on any non-zero FCS error rate (indicates physical-layer problems). Alert on discard rates exceeding baseline (indicates congestion or QoS policy drops). Correlate with optic health (UC-5.11.5) for root cause.",
   "visualization": "Line chart (error rates over time), Table (interfaces with active errors), Heatmap (errors across fabric).",
   "cimModels": [

@@ -27,7 +27,7 @@ flowchart LR
     end
 
     subgraph app["Runtime"]
-        BROW["/browse/ SPA"]
+        BROW["/ catalog SPA"]
         LOADER["Loader fetches API"]
     end
 
@@ -182,7 +182,7 @@ sequenceDiagram
     participant Build as tools/build/build.py
     participant Dist as dist/api/*.json
     participant User
-    participant SPA as /browse/
+    participant SPA as / (catalog SPA)
 
     Author->>JSON: Edit UC JSON + category metadata
     Author->>Build: Run make build

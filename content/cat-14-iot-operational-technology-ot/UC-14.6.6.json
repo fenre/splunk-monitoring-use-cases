@@ -11,8 +11,6 @@
   ],
   "splunkPillar": "Security",
   "industry": "Manufacturing",
-  "exclusions": "Covers the detection logic documented for 'Modbus Register Value Change Tracking' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_modbus_register_value_change_tracking` (UC-14.6.6), SOC dashboard panel \"Operations — Modbus Register Value Change Tracking\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
   "compliance": [
     {
       "regulation": "iec-62443",
@@ -112,14 +110,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-14.6.6 positive (Modbus, Register, Value, Change, Tracking): ingest synthetic events into `index=ot` sourcetype='zeek:modbus_detailed:json' where `count` grouped by `reg_key` satisfies detection threshold for 'Modbus Register Value Change Tracking'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.6.6 negative (Change Tracking): ingest benign `ot` / `zeek:modbus_detailed:json` events where `reg_key` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 13 confirms zero alert rows for 'Modbus Register Value Change Tracking'."
-  },
   "dataSources": "`index=ot` `sourcetype=\"zeek:modbus_detailed:json\"` (`func`, `address`, `unit`, `request_values`, `response_values`, `matched`, `network_direction`)",
   "app": "TA for Zeek (Splunkbase 5466), Corelight App for Splunk (Splunkbase 3884)",
   "spl": "index=ot sourcetype=\"zeek:modbus_detailed:json\" matched=true\n| where func IN (\"0x06\",\"6\",\"0x10\",\"16\")\n| eval reg_key=destination_h.\"|\".unit.\"|\".address\n| sort 0 reg_key _time\n| streamstats window=2 global=f earliest(response_values) as earlier_resp latest(response_values) as later_resp by reg_key\n| where isnotnull(earlier_resp) AND mvjoin(earlier_resp,\",\")!=mvjoin(later_resp,\",\")\n| table _time source_h destination_h unit address func earlier_resp later_resp request_values",
-  "description": "Identifies UC-14.6.6 — Modbus, Register, Value, Change, Tracking — using `index=ot` sourcetype `zeek:modbus_detailed:json`, grouped by `reg_key`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Change Tracking. Purpose-built for 'Modbus Register Value Change Tracking' in Operations workflows.",
   "implementation": "Deploy Zeek with ICSNPP-Modbus on taps near RTUs; ensure `request_values`/`response_values` are indexed. Focus on critical register ranges from asset documentation; schedule correlation with historian trends for validation.",
   "visualization": "Table (register_key, old vs new values), Timeline (changes), Line chart (change rate per hour).",
   "cimModels": [],

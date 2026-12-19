@@ -24,8 +24,7 @@
 // the Phase 4.5 QA gate).
 //
 // Pre-v8.2.0 this test walked the legacy ``use-cases/cat-*/uc-*.json``
-// sidecar tree. That corpus was retired in v8.2.0 (see
-// docs/migration-status.md) and the JSON SSOT now lives under
+// sidecar tree. That corpus was retired in v8.2.0 and the JSON SSOT now lives under
 // ``content/cat-NN-<slug>/UC-X.Y.Z.json``.
 
 import test from 'node:test';

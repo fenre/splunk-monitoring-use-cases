@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Remote Desktop Network Bruteforce Attempt' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_remote_desktop_network_bruteforce_attemp` (UC-10.2.168), SOC dashboard panel \"Security Infra — Windows Remote Desktop Network Bruteforce Attempt\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.2.168 positive (Windows, Remote, Desktop, Network, Bruteforce): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Remote Desktop Network Bruteforce Attempt'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.2.168 negative (Bruteforce Attempt): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'Windows Remote Desktop Network Bruteforce Attempt'."
-  },
   "dataSources": "Sysmon EventID 3 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count, min(_time) as firstTime, max(_time) as lastTime values(Al_Traffic.src_port) as src_port FROM datamodel=Network_Traffic\n  WHERE (\n        All_Traffic.app=rdp\n        OR\n        All_Traffic.dest_port=3389\n    )\n  BY All_Traffic.action All_Traffic.app All_Traffic.dest\n     All_Traffic.dest_ip All_Traffic.dest_port All_Traffic.direction\n     All_Traffic.dvc All_Traffic.protocol All_Traffic.protocol_version\n     All_Traffic.src All_Traffic.src_ip All_Traffic.transport\n     All_Traffic.user All_Traffic.vendor_product\n| `drop_dm_object_name(\"All_Traffic\")`\n| eval duration=lastTime-firstTime\n| where count > 10 AND duration < 3600\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_remote_desktop_network_bruteforce_attempt_filter`",
-  "description": "Surfaces UC-10.2.168 — Windows, Remote, Desktop, Network, Bruteforce — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Remote Desktop Network Bruteforce Attempt' in Security Infra workflows.",
-  "value": "Alerting on Windows, Remote, Desktop, Network, Bruteforce through UC-10.2.168 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 3 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -43,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Remote Desktop Network Bruteforce Attempt",
+      "url": "https://research.splunk.com/network/908bf0d5-0983-4afd-b6a4-e9eb5d361a7d/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.2.168** — 'Windows Remote Desktop Network Bruteforce Attempt' / Bruteforce Attempt may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Remote, Desktop, Network, Bruteforce. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.2.168; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Bruteforce Attempt.\n\n4. **Macro or lookup drift** — ES update reclassifies Bruteforce Attempt rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_nvm_rundll32_abuse_of_mshtml_dll_for_paylo` (UC-10.7.266), SOC dashboard panel \"Security Infra — Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.266 positive (Cisco, NVM, Rundll32, Abuse, MSHTML.DLL): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.266 negative (Payload Download): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 6 confirms zero alert rows for 'Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download'."
-  },
   "dataSources": "Cisco Network Visibility Module Flow Data Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_network_visibility_module_flowdata`\nprocess_name = \"rundll32.exe\"\nprocess_arguments = \"*mshtml*\"\nprocess_arguments IN (\"*135*\", \"*RunHTMLApplication*\")\n| stats count min(_time) as firstTime max(_time) as lastTime\n        values(parent_process_arguments) as parent_process_arguments\n        values(process_arguments) as process_arguments\n        values(parent_process_hash) as parent_process_hash\n        values(process_hash) as process_hash\n        values(module_name_list) as module_name_list\n        values(module_hash_list) as module_hash_list\n        values(dest_port) as dest_port\n        values(aliul) as additional_logged_in_users_list\n        values(dest_hostname) as dest_hostname\n        by src dest parent_process_path parent_process_integrity_level process_path process_name process_integrity_level process_id transport\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| table\n  parent_process_integrity_level parent_process_path parent_process_arguments parent_process_hash\n  process_integrity_level process_path process_name process_arguments process_hash process_id\n  additional_logged_in_users_list module_name_list module_hash_list\n  src dest_hostname dest dest_port transport firstTime lastTime\n| `cisco_nvm___rundll32_abuse_of_mshtml_dll_for_payload_download_filter`",
-  "description": "Alerts on Payload Download anomalies for UC-10.7.266 with window `the scheduled window` on datamodel `Risk.All_Risk`. Combines `firstTime`, `lastTime` by `normalized_risk_object` and compares against 168h lookback. Mapped to keywords Cisco, NVM, Rundll32, Abuse, MSHTML.DLL for dashboard routing.",
-  "value": "Alerting on Cisco, NVM, Rundll32, Abuse, MSHTML.DLL through UC-10.7.266 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco Network Visibility Module Flow Data ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -48,6 +40,11 @@
       "title": "http://hyp3rlinx.altervista.org/advisories/MICROSOFT_WINDOWS_DEFENDER_DETECTION_BYPASS.txt",
       "url": "http://hyp3rlinx.altervista.org/advisories/MICROSOFT_WINDOWS_DEFENDER_DETECTION_BYPASS.txt",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download",
+      "url": "https://research.splunk.com/endpoint/18f0d27d-569e-4bc4-96e1-09b214fa73c0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.7.266** — 'Cisco NVM - Rundll32 Abuse of MSHTML.DLL for Payload Download' / Payload Download may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cisco, NVM, Rundll32, Abuse, MSHTML.DLL. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.266; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Payload Download.\n\n4. **Macro or lookup drift** — ES update reclassifies Payload Download rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

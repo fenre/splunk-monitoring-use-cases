@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows SharePoint Spinstall0 GET Request' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_sharepoint_spinstall0_get_request` (UC-10.6.190), SOC dashboard panel \"Security Infra — Windows SharePoint Spinstall0 GET Request\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.190 positive (Windows, SharePoint, Spinstall0, GET, Request): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows SharePoint Spinstall0 GET Request'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.190 negative (GET Request): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Windows SharePoint Spinstall0 GET Request'."
-  },
   "dataSources": "Suricata Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats count min(_time) as firstTime max(_time) as lastTime FROM datamodel=Web\n  WHERE Web.url=\"*/_layouts/15/spinstall0.aspx*\" Web.http_method=\"GET\"\n  BY Web.url Web.src Web.dest\n     Web.status Web.http_user_agent Web.url_length\n     sourcetype\n| `drop_dm_object_name(\"Web\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_sharepoint_spinstall0_get_request_filter`",
-  "description": "Identifies UC-10.6.190 — Windows, SharePoint, Spinstall0, GET, Request — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows SharePoint Spinstall0 GET Request' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Suricata ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "https://splunkbase.splunk.com/app/3185",
       "url": "https://splunkbase.splunk.com/app/3185",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows SharePoint Spinstall0 GET Request",
+      "url": "https://research.splunk.com/web/ac490de2-ee39-421c-b61b-1c4005dde427/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.6.190** — 'Windows SharePoint Spinstall0 GET Request' / GET Request may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, SharePoint, Spinstall0, GET, Request. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.190; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for GET Request.\n\n4. **Macro or lookup drift** — ES update reclassifies GET Request rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -34,7 +34,7 @@ Every architectural claim in this document is linked to a concrete file in the r
 
 ## 1. Purpose and scope
 
-The product is a curated, machine-readable, versioned catalog of IT monitoring and detection use cases, together with a static single-page web dashboard and a set of downstream integrations (Splunk TA, ITSI content pack, Enterprise Security content pack, OpenAPI feed, LLM-readable indices).
+The product is a machine-readable, versioned catalog of IT monitoring and detection use cases, together with a static single-page web dashboard and a set of downstream integrations (Splunk TA, ITSI content pack, Enterprise Security content pack, OpenAPI feed, LLM-readable indices).
 
 The current scope is Splunk-native content: use cases implemented on the Splunk platform carry a ready-to-run SPL query, CIM data model mappings where applicable, and a TA/App reference; use cases implemented in another Splunk product (for example Splunk Agent Observability) carry that product's configuration in `productArtifacts` instead of SPL (see [ADR-0017](adr/0017-splunk-product-per-use-case.md)). The same information architecture, build pipeline, and runtime are deliberately designed to carry a non-Splunk payload (KQL for Sentinel, DQL for Datadog, SignalFlow for Splunk Observability Cloud, YARA-L for Chronicle) without structural changes; see [§14 Replication guide](#14-replication-guide).
 
@@ -240,7 +240,6 @@ If there is no sensible CIM data model, use `- **CIM Models:** N/A` and omit the
 - The SPL fenced block must immediately follow the `- **SPL:**` line. Intervening prose breaks the parser.
 - Multi-model CIM lists are comma-separated: `- **CIM Models:** Authentication, Change`.
 - MITRE IDs that do not match `T\d{4}(\.\d{3})?` are dropped silently. This is a deliberate defence against typos; fix the typo, don't work around the regex.
-- The [`non-technical-view.js`](../non-technical-view.js) file must have an entry for every category and every subcategory referenced in markdown. [`python3 -m splunk_uc audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) enforces this.
 
 ### 5.6 Implementation ordering
 
@@ -273,9 +272,8 @@ The full curator rubric, legal syntax, and downstream surfaces are documented in
 
 ### 6.1 Inputs
 
-- `content/cat-*/UC-*.json` and `content/cat-*/_category.json` (canonical UC + category metadata).
+- `content/cat-*/UC-*.json` and `content/cat-*/_category.json` (canonical UC + category metadata, including the plain-language category and subcategory text).
 - `content/INDEX.md` where present (supplementary metadata).
-- `non-technical-view.js` (plain-language outcomes per category; validated, not always emitted inline).
 - `data/` (regulations, crosswalks, inventory, provenance, etc.).
 - `schemas/` (JSON Schema for UCs and emitted artefacts).
 - `src/` (styles, scripts) and `public/` (static assets copied verbatim).
@@ -287,10 +285,10 @@ All generated site files are written under `dist/` (see [docs/architecture.md](a
 
 | Path | Consumer | Content |
 |---|---|---|
-| `dist/api/catalog-index.json` | `/browse/` SPA | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for 16,644+ UCs) |
+| `dist/api/catalog-index.json` | Catalog page (SPA at `/`) | Stub index for bootstrap + globals (`catMeta`, `catGroups`, `equipment`, stubs for every UC) |
 | `dist/api/cat-N.json` | SPA + integrations | Full category slice (lazy-loaded) |
 | `dist/api/v1/*.json` | HTTP clients | Versioned catalog, compliance, manifest, recommender, JSON-LD |
-| `dist/browse/`, `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
+| `dist/uc/`, `dist/category/` | Browsers | Static HTML + paired JSON |
 | `dist/catalog.json` | Bulk consumers | Full catalog tree (when enabled for release) |
 | `dist/llms.txt`, `dist/llms-full.txt` | AI agents | llms.txt convention exports |
 | `dist/sitemap*.xml` | Crawlers | Canonical URLs |
@@ -349,7 +347,7 @@ flowchart LR
     integrator["Integrator<br/>script"]
 
     repo -- "on push (ci.yml)" --> pages
-    pages -- "/browse/ + /api/catalog-index.json" --> browser
+    pages -- "/ + /api/catalog-index.json" --> browser
     pages -- "llms.txt / llms-full.txt" --> bot
     pages -- "catalog.json / api/v1/*.json" --> integrator
 ```
@@ -358,14 +356,13 @@ The production site is **GitHub Pages** serving the contents of `dist/` from `ma
 
 ### 7.2 Dashboard architecture
 
-The interactive catalog browser (`dist/browse/`) ships as static HTML plus fingerprinted JavaScript. At runtime the bundled loader (`src/scripts/00-loader.js`) fetches `/api/catalog-index.json`, reconstructs the in-memory catalog graph (`DATA`, `CAT_META`, `CAT_GROUPS`, `EQUIPMENT`, …), and lazy-loads `/api/cat-N.json` (and richer `/api/v1/*` surfaces) when a user opens a category or UC. **There is no monolithic `data.js` in the v7 deployment.**
+The interactive catalog browser (`dist/index.html`) ships as static HTML plus fingerprinted JavaScript. At runtime the bundled loader (`src/scripts/00-loader.js`) fetches `/api/catalog-index.json`, reconstructs the in-memory catalog graph (`DATA`, `CAT_META`, `CAT_GROUPS`, `EQUIPMENT`, …), and lazy-loads `/api/cat-N.json` (and richer `/api/v1/*` surfaces) when a user opens a category or UC. **There is no monolithic `data.js` in the v7 deployment.**
 
 Renders also include:
 
 - A filter strip (pillar / criticality / difficulty / monitoring type / regulation / sort).
-- A virtualised list — required because the catalog is **16,644** use cases.
+- A virtualised list — required because the catalog has more than sixteen thousand use cases.
 - A deep-link router: `#uc-10.1.5`, `#c-10`, `#s-10.1`, `#q=ransomware`.
-- Release-notes and non-technical / executive views driven by the same static bundle + injected scripts (`non-technical-view.js` where applicable).
 
 ### 7.3 Customisation points without forking
 
@@ -377,7 +374,6 @@ Renders also include:
 
 | Path | Purpose |
 |---|---|
-| `dist/dashboards/` | Per-UC Classic Simple XML and Dashboard Studio scaffolds written by `python -m splunk_uc generate-dashboards`; importable into a live Splunk instance. Generated locally, not tracked. |
 | [`eventgen_data/`](../eventgen_data/) | Sample events + manifest for driving Cribl Stream Datagen / Splunk HEC against representative UCs |
 | [`tools/`](../tools/) | Generic standalone utilities that don't belong in `scripts/` |
 
@@ -397,9 +393,7 @@ Audits are Python modules under [`src/splunk_uc/audits/`](../src/splunk_uc/audit
 | [`audit-uc-structure`](../src/splunk_uc/audits/uc_structure.py) | Required fields present; enum values valid; SPL fenced block present |
 | [`audit-catalog-schema`](../src/splunk_uc/audits/catalog_schema.py) | `catalog.json` shape: categories, subcategories, required keys, enum values (including per-UC `wv` / `pre` shape and the top-level `implementationRoadmap` object) |
 | `python -m splunk_uc audit-prerequisites` ([`src/splunk_uc/audits/prerequisites.py`](../src/splunk_uc/audits/prerequisites.py), v6.1+) | UC implementation-ordering graph: rejects unknown prereq ids, self-references, duplicates, and cycles (iterative DFS); warns on wave monotonicity; emits a deterministic graph audit report at `reports/prerequisites-audit.json` that CI diffs under `--check`. See [implementation-ordering.md](implementation-ordering.md). |
-| [`audit-non-technical-sync`](../src/splunk_uc/audits/non_technical_sync.py) | Every category+subcategory in markdown has a `non-technical-view.js` entry with exactly 3 UC refs; referenced UC IDs exist |
 | [`audit-spl-hallucinations`](../src/splunk_uc/audits/spl_hallucinations.py) | SPL commands, eval functions, `tstats` datamodel paths, unknown commands, `IN` wildcard misuse |
-| [`audit-splunkbase-ids`](../src/splunk_uc/audits/splunkbase_ids.py) | Splunkbase app ID references cross-checked for consistent app naming |
 | [`audit-links`](../src/splunk_uc/audits/links.py) | HTTP HEAD every external URL; report broken |
 | [`audit-quality-metadata`](../src/splunk_uc/audits/quality_metadata.py) (v5.1+) | Coverage % of `Status:`, `Last reviewed:`, `Splunk versions:`, `Reviewer:`, `References:`, `Known false positives:` |
 | [`audit-splunk-cloud-compat`](../src/splunk_uc/audits/splunk_cloud_compat.py) (v6.0) | Flags SPL commands restricted on Splunk Cloud |
@@ -411,14 +405,13 @@ The PR workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs o
 Representative gates (read `gates.py` for the full list):
 
 1. UC ID audit (`audit-uc-ids` + `data/id-ledger.json`)
-2. UC structure audit (`audit-uc-structure --full`)
-3. Non-technical view sync (`audit-non-technical-sync`)
-4. Version consistency (`prepare-release --check`)
-5. Catalog / schema audits (`audit-catalog-schema`, `tools/audits/schema_diff.py`)
-6. Prerequisite graph audit (`audit-prerequisites --check`, through `make sync-generated-check`)
-7. Quality metadata coverage (`audit-quality-metadata`)
-8. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml` (with a report-only byte-budget check); Lighthouse runs in `weekly.yml`.
-9. Generated-artefact drift — `make sync-generated-check` in the `audits-build` job fails when a committed generated file is stale.
+2. UC structure audit (`audit-uc-structure --full`), including no query syntax in the plain-language sentence
+3. Version consistency (`prepare-release --check`)
+4. Catalog schema audit (`audit-catalog-schema`)
+5. Prerequisite graph audit (`audit-prerequisites`, during `make build`)
+6. Quality metadata coverage (`audit-quality-metadata`)
+7. Accessibility (axe-core) in the `frontend` job. The reproducibility double build runs in `build-reproducibility.yml`; Lighthouse runs in `weekly.yml`.
+8. Equipment tags — the content gate fails when the equipment tags in `content/` are out of date.
 
 On every push to `main`, the `deploy` job in `ci.yml` publishes `dist/` to GitHub Pages.
 
@@ -482,7 +475,7 @@ Maintainers always ask the user/PM before bumping. Never pick a version autonomo
 
 ### 10.3 CI freshness gate
 
-On every PR, CI runs `make sync-generated-check` and fails if tracked generated files drift. The remediation is `make sync-generated` (or `make preflight` for every committed derived artefact), then commit the regenerated outputs.
+Generated reports are not committed; `make build` writes them. The only generated values in git are fields the generators write into `content/` sidecars: on every PR the content gates fail if those are stale, and `make sync-generated` rewrites them.
 
 ---
 
@@ -534,7 +527,7 @@ Non-trivial architectural changes are captured as ADRs under [`docs/adr/`](adr/)
 ### 12.2 Performance
 
 - Cold loads fetch `catalog-index.json` (~hundreds of KB gzipped) plus sharded search JSON — not a single 30+ MB script.
-- **Virtualised list** keeps interactive browsing responsive across **16,644** UCs.
+- **Virtualised list** keeps interactive browsing responsive across the whole catalog.
 - Full-text search uses MiniSearch shards loaded from `/assets/search-shard-*.json`; merge cost scales with shard count, not a monolithic dump.
 - `api/cat-N.json` shards limit payload size for programmatic consumers who only need one category.
 
@@ -629,29 +622,27 @@ When you fork this project:
 3. Update `window.SITE_CUSTOM.siteRepoUrl` (or the `SITE` defaults in `src/scripts/01-state.js`).
 4. Replace category metadata in `content/cat-*/_category.json` + [`content/INDEX.md`](../content/INDEX.md) as needed.
 5. Replace vendor/equipment metadata loaded by the parser (see `_load_equipment` in [`tools/build/parse_content.py`](../tools/build/parse_content.py)).
-6. Maintain your catalog under `content/cat-*/UC-*.json`; keep identifiers permanent per [ADR-0016](adr/0016-permanent-uc-identifiers.md) (this repository ships **16,644** active UCs).
+6. Maintain your catalog under `content/cat-*/UC-*.json`; keep identifiers permanent per [ADR-0016](adr/0016-permanent-uc-identifiers.md) (the count is generated at build time).
 7. Keep `VERSION`, `CHANGELOG.md`, and release notes HTML in sync.
 
 ---
 
 ## 15. Decision log
 
-Architecture Decision Records live under [`docs/adr/`](adr/). Each ADR follows the [MADR 3.0](https://adr.github.io/madr/) template.
+Standing decisions:
+
+- The site is static: a single-page app on GitHub Pages with no back end.
+- The build pipeline and audits use the Python standard library only.
+- The JSON sidecars under `content/` are the source of truth for use cases.
+- Each constant has one home (Python or JSON); JavaScript copies are generated.
+- `samples/` holds raw-event SPL fixtures and `sample-data/` holds compliance-evidence fixtures in the `positive` / `negative` shape.
+
+Decisions with their own record under [`docs/adr/`](adr/):
 
 | ID | Title | Status |
 |---|---|---|
-| [ADR-0001](adr/0001-markdown-as-source-of-truth.md) | Markdown as source of truth for UC content | Superseded by ADR-0007 |
-| [ADR-0002](adr/0002-static-single-page-app.md) | Static single-page app with no back-end | Accepted |
-| [ADR-0003](adr/0003-single-catalog-json-plus-per-category-api.md) | Emit both a single `catalog.json` and per-category `api/cat-N.json` | Accepted |
-| [ADR-0004](adr/0004-python-stdlib-only.md) | Python stdlib only for build and audits | Accepted |
 | [ADR-0016](adr/0016-permanent-uc-identifiers.md) | Permanent UC identifiers with append-only ledger | Accepted |
-| [ADR-0006](adr/0006-single-file-design-doc.md) | Single-file DESIGN.md, split by section only if any section exceeds ~1,500 words | Accepted |
-| [ADR-0007](adr/0007-json-as-source-of-truth.md) | JSON sidecars as source of truth for UC content | Accepted (supersedes ADR-0001) |
-| [ADR-0008](adr/0008-canonical-constants.md) | Every constant has exactly one home (Python or JSON), JS twins are generated | Accepted |
-| [ADR-0009](adr/0009-generated-artefact-policy.md) | Generated artefacts are uncommitted by default; published via Pages or Releases with provenance | Accepted |
-| [ADR-0010](adr/0010-sample-and-sample-data-co-exist.md) | `samples/` and `sample-data/` are separate, complementary regimes (closes F22) | Accepted |
-| [ADR-0011](adr/0011-schema-lineage-governance.md) | Schema lineage governance — ratify the lifecycle contract (closes F23) | Accepted |
-| [ADR-0012](adr/0012-sample-data-canonical-shape.md) | `sample-data/` canonical shape is the top-level `positive` / `negative` array (closes F22 follow-on) | Accepted |
+| [ADR-0017](adr/0017-splunk-product-per-use-case.md) | Record the Splunk product each use case is implemented in, through a product registry | Accepted |
 
 ---
 

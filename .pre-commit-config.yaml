@@ -13,9 +13,9 @@
 # Hooks are intentionally fast (<5s on a typical PR). Heavyweight checks
 # (full audits, build regeneration, link-check) live in CI.
 #
-# A pre-push hook (``make preflight-fast``, ~30s) additionally catches the
-# most common "stale generated artefact" failures before they cost a CI
-# round-trip. It only runs on ``git push`` (not every commit). Register
+# A pre-push hook (``make sync-generated-check``, ~5s) catches stale
+# generated sidecar fields before they cost a CI round-trip. It only runs
+# on ``git push`` (not every commit). Register
 # both stages once with:
 #
 #     pre-commit install --hook-type pre-commit --hook-type pre-push
@@ -92,12 +92,9 @@ repos:
         pass_filenames: true
 
   # ---------- Local: pre-push drift guard ----------
-  # The single most common CI failure on this repo is a stale committed
-  # *generated* artefact (cascade reports, non-technical-view.js). This
-  # hook runs the ~30s ``make preflight-fast`` subset on ``git push`` so
-  # that class of failure is caught before a CI round-trip. The full
-  # drift sweep (build, api/v1, perf/a11y, oscal, version-matrix, …)
-  # stays in CI and in the on-demand ``make preflight-check``.
+  # Fails the push when a generated sidecar field (equipment tags,
+  # plain-language explanations) is out of date. ``make ci`` runs
+  # everything CI runs.
   #
   # Only fires at the pre-push stage; commits stay fast. Register it with
   # ``pre-commit install --hook-type pre-push`` (``make bootstrap`` does
@@ -105,9 +102,9 @@ repos:
   # actionable guidance if not.
   - repo: local
     hooks:
-      - id: preflight-fast
-        name: Cascade + legacy-emit drift guard (pre-push, ~30s)
-        entry: make preflight-fast
+      - id: sync-generated-check
+        name: Generated sidecar fields are current (pre-push)
+        entry: make sync-generated-check
         language: system
         stages: [pre-push]
         pass_filenames: false

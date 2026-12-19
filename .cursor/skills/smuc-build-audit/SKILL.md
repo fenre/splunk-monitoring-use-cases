@@ -2,7 +2,7 @@
 name: smuc-build-audit
 description: >-
   Run the catalogue build and audit gates before a PR: make build, make audit,
-  sync-generated drift, SPL hallucinations/references, UC structure, gold
+  generated sidecar fields, SPL hallucinations/references, UC structure, gold
   profile. Use when validating changes, fixing CI failures, regenerating
   generated artefacts, or the user mentions make audit, sync-generated, or
   pre-PR checks.
@@ -16,35 +16,20 @@ Canonical CLI: `PYTHONPATH=src python3 -m splunk_uc <verb>` (Makefile sets this)
 
 ```
 Task progress:
-- [ ] 1. make build
-- [ ] 2. make audit  (or targeted verbs for the changed surface)
-- [ ] 3. make sync-generated-check
-- [ ] 4. If drift: make sync-generated && stage regenerated files
-- [ ] 5. Focused pytest when tooling changed
+- [ ] 1. make build   (the same build CI runs)
+- [ ] 2. make audit   (lint and content gates, or targeted verbs below)
+- [ ] 3. If "Generated sidecar fields are current" fails: make sync-generated, stage the sidecars
+- [ ] 4. Focused pytest when tooling changed
 ```
 
 ```bash
 make build
 make audit
-make sync-generated-check
-# on failure:
+# when generated sidecar fields are stale:
 make sync-generated
 git add -A && git diff --staged   # review; commit only if user asked
 
-PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
-```
-
-## Reproduce `audits-build` drift locally
-
-`audits-build` unpacks the `catalog-dist` artifact before
-`make sync-generated-check`. That tarball carries generated
-`docs/evidence-packs/`, which changes `scripts/generate_doc_references.py` output
-(related-doc links in APA footers). A bare tree can pass
-`scripts/generate_doc_references.py --check` while CI fails.
-
-```bash
-make build    # or: gh run download <run-id> -n catalog-dist && tar -xzf catalog-dist.tar.gz
-make sync-generated-check
+make test
 ```
 
 ## Target audits by change type
@@ -53,22 +38,21 @@ make sync-generated-check
 |---|---|
 | UC JSON | `audit-uc-structure --full`, `audit-content-quality`, `audit-gold-profile-v2`, `audit-spl-hallucinations`, `audit-spl-references --check` |
 | SPL only | `audit-spl-grammar`, `audit-spl-hallucinations`, `audit-spl-references --check`, `audit-escu-drilldown-spl --check` |
-| Prerequisites / wave | `audit-prerequisites --check` |
+| Prerequisites / wave | `audit-prerequisites` |
 | Equipment / Cisco tags | `audit-equipment-app-map --check`, `audit-cisco-tag-evidence --check` |
 | Compliance mappings | `audit-compliance-mappings`, `audit-regulation-alignment` |
 | ID add/remove | `generate-id-ledger --check`, `audit-uc-ids` |
-| Non-technical copy | `audit-non-technical-sync` |
+| Category / subcategory text | `audit-catalog-schema` after `make build` |
 
 ## Full suite
 
 ```bash
-make ci   # long: drift, unit tests and every CI gate
+make ci   # long: build, unit tests and every CI gate
 ```
 
 ## Never hand-edit
 
-`dist/**`, `catalog.json`, `api/`, `non-technical-view.js`,
-`data/spl-reference.local.json`, auto-generated doc footers.
+`dist/**`, `catalog.json`, `api/`, `data/spl-reference.local.json`.
 
 Change the **generator** or source; let CI / `sync-generated` emit artefacts.
 

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco Secure Firewall - Malware File Downloaded' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_secure_firewall_malware_file_downloaded` (UC-10.1.58), SOC dashboard panel \"Security Infra — Cisco Secure Firewall - Malware File Downloaded\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.1.58 positive (Cisco, Secure, Firewall, Malware, File): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco Secure Firewall - Malware File Downloaded'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.1.58 negative (File Downloaded): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Cisco Secure Firewall - Malware File Downloaded'."
-  },
   "dataSources": "Cisco Secure Firewall Threat Defense File Event Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_secure_firewall` EventType=FileEvent SHA_Disposition=\"Malware\" FileDirection=\"Download\"\n| lookup local=t cisco_secure_firewall_filetype_lookup Name as FileType OUTPUT Description\n| stats count min(_time) as firstTime max(_time) as lastTime\n        values(uri) as uri\n        values(ClientApplication) as ClientApplication\n        values(file_hash) as file_hash\n        by FileDirection dest src dest_port FileType app file_name ThreatName Description\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| table firstTime lastTime src dest dest_port FileDirection FileType Description uri file_name file_hash app ClientApplication ThreatName SHA_Disposition\n| `cisco_secure_firewall___malware_file_downloaded_filter`",
-  "description": "Identifies UC-10.1.58 — Cisco, Secure, Firewall, Malware, File — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Purpose-built for 'Cisco Secure Firewall - Malware File Downloaded' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file hash entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco Secure Firewall Threat Defense File Event ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -44,6 +37,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cisco Secure Firewall - Malware File Downloaded",
+      "url": "https://research.splunk.com/network/3cc93f52-5aa6-4b7f-83b9-3430b1436813/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.1.58** — 'Cisco Secure Firewall - Malware File Downloaded' / File Downloaded may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cisco, Secure, Firewall, Malware, File. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.1.58; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for File Downloaded.\n\n4. **Macro or lookup drift** — ES update reclassifies File Downloaded rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

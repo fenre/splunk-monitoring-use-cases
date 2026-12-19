@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD New Custom Domain Added' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_new_custom_domain_added` (UC-10.7.150), SOC dashboard panel \"Security Infra — Azure AD New Custom Domain Added\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.150 positive (Azure, New, Custom, Domain, Added): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD New Custom Domain Added'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.150 negative (Domain Added): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Azure AD New Custom Domain Added'."
-  },
   "dataSources": "Azure Active Directory Add unverified domain Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` operationName=\"Add unverified domain\" properties.result=success\n  | rename properties.* as *\n  | rename targetResources{}.displayName as domain\n  | rename userAgent as user_agent\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest user src\n       vendor_account vendor_product user_agent\n       domain signature\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `azure_ad_new_custom_domain_added_filter`",
-  "description": "Monitors UC-10.7.150 for Azure, New, Custom, Domain, Added over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Supports repeatable security infra triage for 'Azure AD New Custom Domain Added'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Azure Active Directory Add unverified domain ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -52,6 +45,11 @@
       "title": "https://attack.mitre.org/techniques/T1484/002",
       "url": "https://attack.mitre.org/techniques/T1484/002/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD New Custom Domain Added",
+      "url": "https://research.splunk.com/cloud/30c47f45-dd6a-4720-9963-0bca6c8686ef/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.7.150** — 'Azure AD New Custom Domain Added' / Domain Added may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, New, Custom, Domain, Added. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.150; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Domain Added.\n\n4. **Macro or lookup drift** — ES update reclassifies Domain Added rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

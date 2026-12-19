@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Suspicious Named Pipe' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_suspicious_named_pipe` (UC-10.7.642), SOC dashboard panel \"Security Infra — Windows Suspicious Named Pipe\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.642 positive (Windows, Suspicious, Named, Pipe): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Suspicious Named Pipe'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.642 negative (Named Pipe): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Windows Suspicious Named Pipe'."
-  },
   "dataSources": "Sysmon EventID 17, Sysmon EventID 18 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon`\nEventCode IN (17, 18)\nNOT process_path IN (\n    \"*:\\\\Program Files \\(x86\\)\\\\Adobe*\",\n    \"*:\\\\Program Files \\(x86\\)\\\\Google*\",\n    \"*:\\\\Program Files \\(x86\\)\\\\Microsoft*\",\n    \"*:\\\\Program Files\\\\Adobe*\",\n    \"*:\\\\Program Files\\\\Google*\",\n    \"*:\\\\Program Files\\\\Microsoft*\",\n    \"*:\\\\Windows\\\\system32\\\\SearchIndexer.exe\",\n    \"*:\\\\Windows\\\\System32\\\\svchost.exe\",\n    \"*:\\\\Windows\\\\SystemApps\\\\Microsoft*\",\n    \"*\\\\Amazon\\\\SSM\\\\Instance*\",\n    \"*\\\\AppData\\\\Local\\\\Google*\",\n    \"*\\\\AppData\\\\Local\\\\Kingsoft\\\\*\",\n    \"*\\\\AppData\\\\Local\\\\Microsoft*\",\n    \"System\",\n)\n\n| stats min(_time) as firstTime max(_time) as lastTime\n  count by dest dvc process_exec process_guid process_id process_path\n           pipe_name user_id process_name signature signature_id vendor_product\n\n| lookup local=t suspicious_named_pipes suspicious_pipe_name AS pipe_name OUTPUT tool, type, description\n| where isnotnull(tool)\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_suspicious_named_pipe_filter`",
-  "description": "Alerts on UC-10.7.642 — Windows, Suspicious, Named, Pipe — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Suspicious Named Pipe' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 17, Sysmon EventID 18 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Suspicious Named Pipe",
+      "url": "https://research.splunk.com/endpoint/3a76d52f-a007-4a65-a37d-f313c2c83f31/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.642** — 'Windows Suspicious Named Pipe' / Named Pipe may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Suspicious, Named, Pipe. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.642; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Named Pipe.\n\n4. **Macro or lookup drift** — ES update reclassifies Named Pipe rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'System Processes Run From Unexpected Locations' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_system_processes_run_from_unexpected_locations` (UC-10.3.360), SOC dashboard panel \"Security Infra — System Processes Run From Unexpected Locations\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.360 positive (System, Processes, Run, From, Unexpected): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'System Processes Run From Unexpected Locations'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.360 negative (Unexpected Locations): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'System Processes Run From Unexpected Locations'."
-  },
   "dataSources": "Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime max(_time) as lastTime\n  FROM datamodel=Endpoint.Processes where\n  NOT Processes.process_path IN (\n    \"*:\\\\$WINDOWS.~BT\\\\*\",\n    \"*:\\\\$WinREAgent\\\\*\",\n    \"*:\\\\Program Files \\(x86\\)\\\\Windows Kits\\\\10\\\\App Certification Kit\\\\*\",\n    \"*:\\\\Windows\\\\SoftwareDistribution\\\\*\",\n    \"*:\\\\Windows\\\\System32\\\\*\",\n    \"*:\\\\Windows\\\\SystemTemp\\\\*\",\n    \"*:\\\\Windows\\\\SysWOW64\\\\*\",\n    \"*:\\\\Windows\\\\uus\\\\*\",\n    \"*:\\\\Windows\\\\WinSxS\\\\*\"\n  )\nby Processes.action Processes.dest Processes.original_file_name Processes.parent_process\n   Processes.parent_process_exec Processes.parent_process_guid Processes.parent_process_id\n   Processes.parent_process_name Processes.parent_process_path Processes.process\n   Processes.process_exec Processes.process_guid Processes.process_hash\n   Processes.process_id Processes.process_integrity_level Processes.process_name\n   Processes.process_path Processes.user Processes.user_id Processes.vendor_product\n| `drop_dm_object_name(\"Processes\")`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| lookup local=t update=true is_windows_system_file filename as process_name OUTPUT systemFile\n| search systemFile=true\n| `system_processes_run_from_unexpected_locations_filter`",
-  "description": "Detects UC-10.3.360 for System, Processes, Run, From, Unexpected over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Supports repeatable security infra triage for 'System Processes Run From Unexpected Locations'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 1, Windows Event Log Security 4688, CrowdStrike ProcessRollup2 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: System Processes Run From Unexpected Locations",
+      "url": "https://research.splunk.com/endpoint/a34aae96-ccf8-4aef-952c-3ea21444444d/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.3.360** — 'System Processes Run From Unexpected Locations' / Unexpected Locations may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: System, Processes, Run, From, Unexpected. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.360; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Unexpected Locations.\n\n4. **Macro or lookup drift** — ES update reclassifies Unexpected Locations rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

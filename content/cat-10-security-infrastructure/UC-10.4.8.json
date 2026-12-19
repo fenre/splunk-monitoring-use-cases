@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Email Attachments With Lots Of Spaces' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_email_attachments_with_lots_of_spaces` (UC-10.4.8), SOC dashboard panel \"Security Infra — Email Attachments With Lots Of Spaces\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.8 positive (Email, Attachments, With, Lots, Spaces): ingest synthetic events into `index=email` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id` satisfies `space_ratio` >= 0.1 for 'Email Attachments With Lots Of Spaces'. Validate macro `email_attachments_with_lots_of_spaces_filter`, filter `space_ratio >= 0.1`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.8 negative (Of Spaces): ingest benign `email` / `target_sourcetype` events where `All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id` stays below `space_ratio` >= 0.1, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Email Attachments With Lots Of Spaces'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count values(All_Email.recipient) as recipient_address min(_time) as firstTime max(_time) as lastTime FROM datamodel=Email\n      WHERE All_Email.file_name=\"*\"\n      BY All_Email.src_user, All_Email.file_name All_Email.message_id\n    | `security_content_ctime(firstTime)`\n    | `security_content_ctime(lastTime)`\n    | `drop_dm_object_name(\"All_Email\")`\n    | eval space_ratio = (mvcount(split(file_name,\" \"))-1)/len(file_name)\n    | search space_ratio >= 0.1\n    | rex field=recipient_address \"(?<recipient_user>.*)@\"\n    | `email_attachments_with_lots_of_spaces_filter`",
-  "description": "Alerts on Of Spaces activity in UC-10.4.8 ('Email Attachments With Lots Of Spaces') from datamodel `Email`. Rolls up `firstTime`, `lastTime` by `All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id` across `the scheduled window` and pages when `space_ratio` >= 0.1. Uses macro `email_attachments_with_lots_of_spaces_filter`, filter `space_ratio >= 0.1`. Security Infra operators treat UC-10.4.8 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Email Attachments With Lots Of Spaces",
+      "url": "https://research.splunk.com/application/56e877a6-1455-4479-ada6-0550dc1e22f8/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.4.8** — Vendor macro `email_attachments_with_lots_of_spaces_filter` changes `firstTime`, `lastTime` on `All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id` for 'Email Attachments With Lots Of Spaces' without a real endpoint incident. Uses macro `email_attachments_with_lots_of_spaces_filter`, filter `space_ratio >= 0.1`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Email`** — Upgrade to the Endpoint datamodel TA renames ``All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id``; baseline ``firstTime`, `lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `email`** — Red-team replays 'Email Attachments With Lots Of Spaces' detections from exercise hosts in `datamodel=Email` during scheduled pen-test window.\n\n4. **EDR bulk install on ``All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id``** — Mass ``firstTime`, `lastTime`` spike during agent rollout mimics 'Email Attachments With Lots Of Spaces'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``All_Email.src_user`, `All_Email.file_name`, `All_Email.message_id``, `search_name`, `valid_until`.",

@@ -9,8 +9,7 @@ what gets deployed to GitHub Pages.
 
 For the build *pipeline* (stages, dependencies, perf budgets), see
 [Architecture](architecture.md). For the *contract* governing each
-artefact, see [API Versioning](api-versioning.md) and
-[Schema Versioning](schema-versioning.md).
+artefact, see [API Versioning](api-versioning.md).
 
 ## Build pipeline overview
 
@@ -44,7 +43,7 @@ suppresses non-deterministic output (timestamps in HTML comments) and asserts by
 | `dist/assets/<image|font>` | Fingerprinted media. |
 | `dist/assets/search-vocab.json` | Search index vocabulary (MiniSearch tokens). |
 | `dist/assets/search-shard-NN.json` | Sharded inverted index. |
-| `dist/browse/index.html` | Mirror of the SPA at `/browse/`. |
+| `dist/browse/index.html` | Redirect to the site root, the old address of the catalog page. |
 
 ## Per-UC twins
 
@@ -53,11 +52,8 @@ For every `UC-X.Y.Z`:
 | Path | Format | Purpose |
 |---|---|---|
 | `dist/uc/UC-X.Y.Z/index.html` | HTML | Static SSG page (humans + crawlers). |
-| `dist/uc/UC-X.Y.Z/index.json` | JSON | Machine-readable twin (~2 KB). |
+| `dist/uc/UC-X.Y.Z/index.json` | JSON | Machine-readable twin: page links, category, and the full sidecar under `useCase`. |
 | `dist/uc/UC-X.Y.Z/uc.md` | Markdown | LLM-friendly twin, stamped with `Last-modified` + `Catalogue-version`. |
-| `dist/uc/UC-X.Y.Z/index.jsonld` | JSON-LD | Linked-data twin. |
-| `dist/uc/UC-X.Y.Z/component-definition.json` | OSCAL | OSCAL Component Definition. |
-| `dist/uc/UC-X.Y.Z/stix.json` | STIX 2.1 | Cyber-threat-intelligence twin (when MITRE present). |
 
 For embedding patterns, see [Embedding](embedding.md).
 
@@ -92,7 +88,7 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/api/v1/compliance/regulations/<id>{,@<version>}.json` | Per-regulation drill. |
 | `dist/api/v1/compliance/clauses/index.json` | Per-clause reverse index (consumed by [Clause Navigator](clause-navigator-guide.md)). |
 | `dist/api/v1/compliance/story/<id>.json` | Per-regulation narrative (consumed by [Compliance Story](compliance-story-guide.md)). |
-| `dist/api/v1/compliance/ucs/<id>.json` | Per-UC compliance roll-up. |
+| `dist/api/v1/compliance/ucs/index.json` | Compliance-tagged UCs, each linking to its UC twin. |
 | `dist/api/v1/oscal/{index,catalogs/<id>,component-definitions/<uc>}.json` | OSCAL artefacts. |
 | `dist/api/v1/mitre/{index,techniques,coverage,d3fend}.json` | MITRE ATT&CK and D3FEND. See [MITRE ATT&CK Mapping](mitre-attack-mapping.md). |
 | `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices (sourcetype, CIM model, app and Splunkbase id to UC ids). See also [CIM Models Inventory](cim-models-inventory.md). |
@@ -144,8 +140,7 @@ through to `dist/`:
 
 `index.html`, `scorecard.html`, `scorecard.json`, `graph.html` (redirect), `docs.html`, `clause-navigator.html`,
 `compliance-story.html`, `regulatory-primer.html`, `api-docs.html`,
-`non-technical-view.js`, `docs-uc-map.js`, `provenance.json`,
-`provenance.js`, `mitre_techniques.json`, `recently-added.json`,
+`docs-uc-map.js`, `provenance.js`, `mitre_techniques.json`, `recently-added.json`,
 `AGENTS.md`, `AGENTS-EXAMPLES.md`, `ai.txt`, icons, `catalog.json`
 (second path), and a few others.
 

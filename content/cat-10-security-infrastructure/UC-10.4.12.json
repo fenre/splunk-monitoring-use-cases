@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'M365 Copilot Application Usage Pattern Anomalies' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_m365_copilot_application_usage_pattern_anomalies` (UC-10.4.12), SOC dashboard panel \"Security Infra — M365 Copilot Application Usage Pattern Anomalies\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.12 positive (M365, Copilot, Application, Usage, Pattern): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'M365 Copilot Application Usage Pattern Anomalies'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.12 negative (Pattern Anomalies): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'M365 Copilot Application Usage Pattern Anomalies'."
-  },
   "dataSources": "M365 Copilot Graph API Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`m365_copilot_graph_api` (appDisplayName=\"*Copilot*\" OR appDisplayName=\"M365ChatClient\" OR appDisplayName=\"OfficeAIAppChatCopilot\") | eval user = userPrincipalName | stats count as events,\n    dc(location.city) as cities_count,\n    values(location.city) as city_list,\n    dc(location.countryOrRegion) as countries_count,\n    values(location.countryOrRegion) as country_list,\n    dc(ipAddress) as ip_count,\n    values(ipAddress) as ip_addresses,\n    dc(appDisplayName) as app_count,\n    values(appDisplayName) as apps_used,\n    dc(resourceDisplayName) as resource_count,\n    values(resourceDisplayName) as resources_accessed,\n    min(_time) as first_seen,\n    max(_time) as last_seen\n    by user\n| eval days_active = round((last_seen - first_seen)/86400, 1) | eval first_seen = strftime(first_seen, \"%Y-%m-%d %H:%M:%S\") | eval last_seen = strftime(last_seen, \"%Y-%m-%d %H:%M:%S\") | eval events_per_day = if(days_active > 0, round(events/days_active, 2), events) | where cities_count > 1 OR events_per_day > 100 OR app_count > 2 | sort -events_per_day, -countries_count | `m365_copilot_application_usage_pattern_anomalies_filter`",
-  "description": "Detects 'M365 Copilot Application Usage Pattern Anomalies' (UC-10.4.12) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\") starthoursago=168` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: M365, Copilot, Application, Usage, Pattern. Focuses on Pattern Anomalies behaviour so security infra teams can triage UC-10.4.12 without ad-hoc log review.",
   "implementation": "This detection requires ingesting M365 Copilot access logs via the Splunk Add-on for Microsoft Office 365. Configure the add-on to collect Azure AD Sign-in logs (AuditLogs.SignIns) through the Graph API data input. Ensure proper authentication and permissions are configured to access sign-in audit logs. The `m365_copilot_graph_api` macro should be defined to filter for sourcetype o365:graph:api da…",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: M365 Copilot Application Usage Pattern Anomalies",
+      "url": "https://research.splunk.com/application/e3308b0c-d1a1-40d5-9486-4500f0d34731/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.4.12** — 'M365 Copilot Application Usage Pattern Anomalies' / Pattern Anomalies may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: M365, Copilot, Application, Usage, Pattern. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.12; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Pattern Anomalies.\n\n4. **Macro or lookup drift** — ES update reclassifies Pattern Anomalies rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Zoom High Video Latency' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_zoom_high_video_latency` (UC-10.7.66), SOC dashboard panel \"Security Infra — Zoom High Video Latency\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.66 positive (Zoom, High, Video, Latency): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Zoom High Video Latency'. Validate filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.66 negative (Video Latency): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Zoom High Video Latency'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`zoom_index` | spath \"payload.object.participant.qos{}.type\" | search \"payload.object.participant.qos{}.type\"=video_input | rename payload.object.participant.qos{}.details.avg_latency as avg_latency \"payload.object.participant.qos{}.details.latency\" as latency payload.object.participant.email as email | rex field=avg_latency \"(?<average_latency>\\d+) ms\" | rex field=latency \"(?<overall_latency>\\d+) ms\" | search email=\"*\" | table email overall_latency latency avg_latency average_latency _raw | stats latest(overall_latency) as overall_latency by email _raw | where overall_latency>300 | `zoom_high_video_latency_filter`",
-  "description": "Monitors UC-10.7.66 — Zoom, High, Video, Latency — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Purpose-built for 'Zoom High Video Latency' in Security Infra workflows.",
   "implementation": "The analytic leverages Zoom logs to be ingested using Splunk Connect for Zoom (https://splunkbase.splunk.com/app/4961)",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Zoom High Video Latency",
+      "url": "https://research.splunk.com/application/6ad6b548-adfa-452c-aa77-9ff94877e832/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.66** — 'Zoom High Video Latency' / Video Latency may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Zoom, High, Video, Latency. Bound by filter `normalized_risk_object IN (\"$email$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.66; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Video Latency.\n\n4. **Macro or lookup drift** — ES update reclassifies Video Latency rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

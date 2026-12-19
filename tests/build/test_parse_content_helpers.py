@@ -291,9 +291,7 @@ class TestLoadCategoriesFromContentEdgeCases:
         assert len(cat.categories) == 1
         assert len(cat.categories[0]["s"][0]["u"]) == 0
 
-    def test_uc_with_unknown_subcategory_creates_stub(self, tmp_path):
-        # UC's natural id prefix doesn't match any declared sub →
-        # auto-stub bucket created (line 363-365).
+    def test_uc_with_unknown_subcategory_fails(self, tmp_path):
         content = tmp_path / "content"
         content.mkdir()
         d = content / "cat-99-test"
@@ -304,7 +302,7 @@ class TestLoadCategoriesFromContentEdgeCases:
                     "id": 99,
                     "name": "Test",
                     "slug": "cat-99-test",
-                    # Only declares 99.1 — UC-99.5.1 will fall to auto-stub.
+                    # Only declares 99.1, not the 99.5 that UC-99.5.1 needs.
                     "subcategories": [{"id": "99.1", "name": "Sub"}],
                 }
             ),
@@ -331,11 +329,26 @@ class TestLoadCategoriesFromContentEdgeCases:
             encoding="utf-8",
         )
         cat = parse_content.empty(project_root=tmp_path)
-        parse_content._load_categories_from_content(cat, tmp_path, reproducible=False)
-        # Two subcategories now: declared "99.1" + auto-stub "99.5".
-        sub_ids = [s["i"] for s in cat.categories[0]["s"]]
-        assert "99.1" in sub_ids
-        assert "99.5" in sub_ids
+        with pytest.raises(ValueError, match="subcategory 99.5 is not listed"):
+            parse_content._load_categories_from_content(cat, tmp_path, reproducible=False)
+
+    def test_subcategory_listed_twice_fails(self, tmp_path):
+        d = tmp_path / "content" / "cat-99-test"
+        d.mkdir(parents=True)
+        (d / "_category.json").write_text(
+            json.dumps(
+                {
+                    "id": 99,
+                    "name": "Test",
+                    "slug": "cat-99-test",
+                    "subcategories": [{"id": "99.1", "name": "A"}, {"id": "99.1", "name": "B"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        cat = parse_content.empty(project_root=tmp_path)
+        with pytest.raises(ValueError, match="subcategory 99.1 is listed twice"):
+            parse_content._load_categories_from_content(cat, tmp_path, reproducible=False)
 
     def test_reproducible_sorts_categories_by_i(self, tmp_path):
         # ``reproducible=True`` triggers a sort by category id (line 382-383).

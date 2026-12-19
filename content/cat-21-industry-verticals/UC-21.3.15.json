@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Healthcare",
-  "exclusions": "Covers the detection logic documented for 'Medication Administration Record Reconciliation' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_medication_administration_record_reconciliation` (UC-21.3.15), SOC dashboard panel \"Operations — Medication Administration Record Reconciliation\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.3.15 positive (Medication, Administration, Record, Reconciliation): ingest synthetic events into `index=healthcare` sourcetype='mar:record' where `count` grouped by `issue`, `med_name` satisfies `late_min` > 60, or `late_min` < -30 for 'Medication Administration Record Reconciliation'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.3.15 negative (Record Reconciliation): ingest benign `healthcare` / `mar:record` events where `issue`, `med_name` stays below `late_min` > 60, or `late_min` < -30, or exclude the test entity via `ops_exception_register.csv`. Variant 8 confirms zero alert rows for 'Medication Administration Record Reconciliation'."
-  },
   "dataSources": "`index=healthcare` `sourcetype=\"mar:record\"` fields `order_id`, `med_name`, `scheduled_time`, `admin_time`, `admin_status` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "EHR MAR/pharmacy integration via HL7 or HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=healthcare sourcetype=\"mar:record\"\n| eval late_min=round((admin_time-scheduled_time)/60,1)\n| eval issue=case(\n    admin_status=\"missed\", \"missed\",\n    admin_status=\"held\", \"held\",\n    late_min > 60, \"late\",\n    late_min < -30, \"early\",\n    true(), \"on_time\")\n| where issue!=\"on_time\"\n| stats count by issue, med_name\n| sort - count\n| table issue, med_name, count",
-  "description": "Surfaces UC-21.3.15 — Medication, Administration, Record, Reconciliation — using `index=healthcare` sourcetype `mar:record`, grouped by `issue`, `med_name`. Outputs `count` each `the scheduled window`; alert when `late_min` > 60, or `late_min` < -30. Primary focus: Record Reconciliation. Purpose-built for 'Medication Administration Record Reconciliation' in Operations workflows.",
-  "value": "Operations and risk leaders in Healthcare use signals from Medication Administration Record Reconciliation to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Parse MAR events from EHR. Compare scheduled vs actual administration times. Flag missed, held, and significantly late administrations. Report to nursing leadership and pharmacy for investigation. **Domain context:** MAR variance is a patient safety signal; align with ISMP guidelines and high-alert medication lists. **Splunk:** Use `lookup` for high-alert meds; avoid exposing patient identifiers in shared dashboards.",
   "visualization": "Pie chart (issue distribution), Table (top discrepancies by medication), Timeline (missed doses).",
   "cimModels": [],

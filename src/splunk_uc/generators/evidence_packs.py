@@ -1000,7 +1000,7 @@ def _render_markdown_pack(
         f"- [`api/v1/compliance/regulations/{reg_id}.json`](../../api/v1/compliance/regulations/{reg_id}.json) — regulation metadata and per-version coverage metrics"
     )
     lines.append(
-        "- [`api/v1/compliance/ucs/`](../../api/v1/compliance/ucs/index.json) — individual UC sidecars"
+        "- [`api/v1/compliance/ucs/index.json`](../../api/v1/compliance/ucs/index.json) — compliance-tagged UCs, each linking to its full sidecar"
     )
     lines.append(
         "- [`api/v1/compliance/coverage.json`](../../api/v1/compliance/coverage.json) — global coverage snapshot"
@@ -1101,8 +1101,8 @@ def _render_json_twin(
     # table: only UCs that map to at least one *commonClauses* entry
     # (exact clause match). UCs that tag sub-clauses not in
     # commonClauses are excluded here so this count matches section 3
-    # of the markdown pack. The full UC tagging set is recoverable via
-    # api/v1/compliance/ucs/*.json.
+    # of the markdown pack. The full UC tagging set is in each UC's
+    # /uc/UC-<id>/index.json.
     covered_uc_ids: set[str] = set()
     for clause in coverage.get("clauses") or []:
         for uid in clause.get("uc_ids") or []:

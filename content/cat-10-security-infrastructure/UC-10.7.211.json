@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'GitHub Organizations Disable Classic Branch Protection Rule' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_github_organizations_disable_classic_branch_prot` (UC-10.7.211), SOC dashboard panel \"Security Infra — GitHub Organizations Disable Classic Branch Protection Rule\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.211 positive (GitHub, Organizations, Disable, Classic, Branch): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'GitHub Organizations Disable Classic Branch Protection Rule'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.211 negative (Protection Rule): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'GitHub Organizations Disable Classic Branch Protection Rule'."
-  },
   "dataSources": "GitHub Organizations Audit Logs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`github_organizations` vendor_action=protected_branch.destroy\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY actor, actor_id, actor_ip,\n       actor_is_bot, actor_location.country_code, business,\n       business_id, org, org_id,\n       repo, repo_id, user_agent,\n       vendor_action, name\n  | eval user=actor\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `github_organizations_disable_classic_branch_protection_rule_filter`",
-  "description": "Monitors UC-10.7.211 — GitHub, Organizations, Disable, Classic, Branch — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'GitHub Organizations Disable Classic Branch Protection Rule' in Security Infra workflows.",
-  "value": "Alerting on GitHub, Organizations, Disable, Classic, Branch through UC-10.7.211 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to HTTP user agent entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires GitHub Organizations Audit Logs ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -43,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: GitHub Organizations Disable Classic Branch Protection Rule",
+      "url": "https://research.splunk.com/cloud/33cffee0-41ee-402e-a238-d37825f2d788/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.7.211** — 'GitHub Organizations Disable Classic Branch Protection Rule' / Protection Rule may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: GitHub, Organizations, Disable, Classic, Branch. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.211; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Protection Rule.\n\n4. **Macro or lookup drift** — ES update reclassifies Protection Rule rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

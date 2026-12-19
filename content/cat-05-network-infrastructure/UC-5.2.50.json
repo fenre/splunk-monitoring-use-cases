@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Check Point CoreXL CPU Distribution (Check Point)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_check_point_corexl_cpu_distribution_check_point` (UC-5.2.50), SOC dashboard panel \"Operations — Check Point CoreXL CPU Distribution (Check Point)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.2.50 positive (Check, Point, CoreXL, CPU, Distribution): ingest synthetic events into `index=firewall` sourcetype='cp_log' where `avg_cpu`, `max_cpu`, `gw_avg` grouped by `gw`, `core_id` satisfies `imbalance` > 30, or `max_cpu` > 85 for 'Check Point CoreXL CPU Distribution (Check Point)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.2.50 negative ((Check Point)): ingest benign `firewall` / `cp_log` events where `gw`, `core_id` stays below `imbalance` > 30, or `max_cpu` > 85, or exclude the test entity via `ops_exception_register.csv`. Variant 7 confirms zero alert rows for 'Check Point CoreXL CPU Distribution (Check Point)'."
-  },
   "dataSources": "`sourcetype=cp_log` (performance logs), `fw ctl multik stat` via scripted input Indexes: firewall. Sourcetypes: cp_log. Key fields: core_id, gw, imbalance, max_cpu. Validate field extraction in Search before saving the alert; compare event counts to the vendor admin console.",
   "app": "`Splunk_TA_checkpoint` (Splunkbase 5402), Check Point App for Splunk (Splunkbase 4293), CCX Add-on for Checkpoint Smart-1 Cloud (Splunkbase 7259)",
   "spl": "index=firewall sourcetype=\"cp_log\" earliest=-4h\n| where match(lower(product),\"(?i)corexl|multik|fw_worker\")\n| eval gw=coalesce(orig, src, hostname)\n| eval core_id=coalesce(core_id, fw_instance, worker_id)\n| eval cpu_pct=coalesce(cpu_usage, cpu_pct, cpu_util)\n| stats avg(cpu_pct) as avg_cpu max(cpu_pct) as max_cpu by gw, core_id\n| eventstats avg(avg_cpu) as gw_avg by gw\n| eval imbalance=round(max_cpu - gw_avg, 1)\n| where imbalance > 30 OR max_cpu > 85\n| sort -imbalance",
-  "description": "Alerts on UC-5.2.50 — Check, Point, CoreXL, CPU, Distribution — using `index=firewall` sourcetype `cp_log`, grouped by `gw`, `core_id`. Outputs `avg_cpu`, `max_cpu`, `gw_avg` each `the scheduled window`; alert when `imbalance` > 30, or `max_cpu` > 85. Primary focus: (Check Point). Purpose-built for 'Check Point CoreXL CPU Distribution (Check Point)' in Operations workflows.",
   "implementation": "Use `fw ctl multik stat` via scripted input (interval 300s) to capture per-core connection counts and CPU. Parse core ID and utilization. Alert when any single core exceeds 85% while the gateway average is below 50% — classic imbalance. Correlate with `fwaccel` to identify non-accelerated heavy flows. Tune CoreXL instance count and affinity after analysis.",
   "visualization": "Bar chart (CPU per core), Heatmap (core × time), Table (imbalanced gateways), Line chart (max core CPU trend).",
   "cimModels": [],

@@ -8,16 +8,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'IGEL Device Unscheduled Reboot Detection' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_igel_device_unscheduled_reboot_detection` (UC-2.5.8), SOC dashboard panel \"Linux — IGEL Device Unscheduled Reboot Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.5.8 positive (IGEL, Device, Unscheduled, Reboot, Detection): ingest synthetic events into `index=endpoint` sourcetype='igel:os:syslog' where `count` grouped by `host`, `target]` satisfies detection threshold for 'IGEL Device Unscheduled Reboot Detection'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.5.8 negative (Reboot Detection): ingest benign `endpoint` / `igel:os:syslog` events where `host`, `target]` stays below detection threshold, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 2 confirms zero alert rows for 'IGEL Device Unscheduled Reboot Detection'."
-  },
   "dataSources": "`index=endpoint` `sourcetype=\"igel:os:syslog\"` fields `host`, `process`, `message` Collected via Splunk Add-on for Unix and Linux (Splunkbase 833) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk syslog input (TCP/TLS) receiving IGEL OS rsyslog — Splunk Add-on for Unix and Linux (Splunkbase 833)",
   "spl": "index=endpoint sourcetype=\"igel:os:syslog\" process=\"kernel\" (\"Linux version\" OR \"Booting\" OR \"Command line:\")\n| stats count as boot_events, earliest(_time) as first_boot, latest(_time) as last_boot by host\n| join type=left host [search index=endpoint sourcetype=\"igel:ums:security\" event_type=\"*reboot*\" OR event_type=\"*restart*\" | stats latest(_time) as scheduled_reboot by target]\n| eval unscheduled=if(isnull(scheduled_reboot) OR last_boot > scheduled_reboot + 600, \"Yes\", \"No\")\n| where unscheduled=\"Yes\"\n| eval last_boot_fmt=strftime(last_boot, \"%Y-%m-%d %H:%M:%S\")\n| table host, last_boot_fmt, boot_events\n| sort -boot_events",
-  "description": "Alerts on UC-2.5.8 for IGEL, Device, Unscheduled, Reboot, Detection over `index=endpoint` sourcetype `igel:os:syslog` with thresholds configured threshold. Groups `count` by `host`, `target]` each `the scheduled window`. Centered on Reboot Detection indicators. Supports repeatable linux triage for 'IGEL Device Unscheduled Reboot Detection'.",
   "implementation": "IGEL OS kernel boot messages appear in syslog when the device starts. Cross-reference boot events against UMS security audit logs for administrator-initiated reboot commands. Boots that occur without a matching reboot command within a 10-minute window are classified as unscheduled. Alert when a single device has more than 3 unscheduled reboots in 24 hours (possible hardware failure) or when more than 5 devices at the same site reboot unexpectedly within 30 minutes (possible power event).",
   "visualization": "Table (devices with unscheduled reboots), Timechart (reboot events over time), Single value (unscheduled reboot count last 24h).",
   "cimModels": [],

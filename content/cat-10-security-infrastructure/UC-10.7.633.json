@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows SQL Server Critical Procedures Enabled' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_sql_server_critical_procedures_enabled` (UC-10.7.633), SOC dashboard panel \"Security Infra — Windows SQL Server Critical Procedures Enabled\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.633 positive (Windows, SQL, Server, Critical, Procedures): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows SQL Server Critical Procedures Enabled'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.633 negative (Procedures Enabled): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Windows SQL Server Critical Procedures Enabled'."
-  },
   "dataSources": "Windows Event Log Application 15457 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_application` EventCode=15457\n  | rex field=EventData_Xml \"<Data>(?<config_name>[^<]+)</Data><Data>(?<old_value>[^<]+)</Data><Data>(?<new_value>[^<]+)</Data>\"\n  | where config_name IN (\"Ad Hoc Distributed Queries\", \"external scripts enabled\", \"Ole Automation Procedures\", \"clr enabled\", \"clr strict security\")\n  | rename host as dest\n  | eval change_type=case( old_value=\"0\" AND new_value=\"1\", \"enabled\", old_value=\"1\" AND new_value=\"0\", \"disabled\", true(), \"modified\" )\n  | eval risk_score=case( change_type=\"enabled\", 90, change_type=\"disabled\", 60, true(), 70 )\n  | eval risk_message=\"SQL Server critical procedure \".config_name.\" was \".change_type.\" on host \".dest.\", which may indicate attempts to gain code execution or perform reconnaissance\"\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest EventCode config_name\n       change_type risk_message risk_score\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `windows_sql_server_critical_procedures_enabled_filter`",
-  "description": "Surfaces UC-10.7.633 — Windows, SQL, Server, Critical, Procedures — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows SQL Server Critical Procedures Enabled' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to entity entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Application 15457 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -52,6 +45,11 @@
       "title": "https://www.netspi.com/blog/technical-blog/adversary-simulation/attacking-sql-server-clr-assemblies",
       "url": "https://www.netspi.com/blog/technical-blog/adversary-simulation/attacking-sql-server-clr-assemblies/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows SQL Server Critical Procedures Enabled",
+      "url": "https://research.splunk.com/endpoint/d0434864-b043-41e3-8c08-30e53605e9cb/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.7.633** — 'Windows SQL Server Critical Procedures Enabled' / Procedures Enabled may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, SQL, Server, Critical, Procedures. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.633; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Procedures Enabled.\n\n4. **Macro or lookup drift** — ES update reclassifies Procedures Enabled rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

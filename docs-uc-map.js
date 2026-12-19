@@ -35,24 +35,6 @@ var DOC_UC_MAP = {
   "docs/architecture.md": {
     title: "Architecture"
   },
-  "docs/adr/0001-markdown-as-source-of-truth.md": {
-    title: "ADR-0001: Markdown as Source of Truth"
-  },
-  "docs/adr/0002-static-single-page-app.md": {
-    title: "ADR-0002: Static Single-Page App"
-  },
-  "docs/adr/0003-single-catalog-json-plus-per-category-api.md": {
-    title: "ADR-0003: Single catalog.json + Per-Category API"
-  },
-  "docs/adr/0004-python-stdlib-only.md": {
-    title: "ADR-0004: Python stdlib Only"
-  },
-  "docs/adr/0005-uc-id-x-y-z-scheme.md": {
-    title: "ADR-0005: UC-ID X.Y.Z Scheme"
-  },
-  "docs/adr/0006-single-file-design-doc.md": {
-    title: "ADR-0006: Single-File Design Doc"
-  },
   "docs/adr/README.md": {
     title: "ADR Index"
   },
@@ -69,9 +51,6 @@ var DOC_UC_MAP = {
   "docs/category-files-and-names.md": {
     title: "Category Files & Names"
   },
-  "docs/grandma-explanations.md": {
-    title: "Plain-Language Explanations"
-  },
   "docs/implementation-ordering.md": {
     title: "Implementation Ordering (Crawl/Walk/Run)",
     ucs: ["1.1.1", "1.1.2", "5.1.1", "13.1.1"]
@@ -83,9 +62,6 @@ var DOC_UC_MAP = {
   },
   "docs/api-versioning.md": {
     title: "API Versioning"
-  },
-  "docs/schema-versioning.md": {
-    title: "Schema Versioning"
   },
   "docs/url-scheme.md": {
     title: "URL Scheme"
@@ -1562,12 +1538,6 @@ var DOC_UC_MAP = {
   "docs/uc-quality-mandate.md": {
     title: "Use Case Quality Mandate"
   },
-  "docs/uc-text-review-rubric.md": {
-    title: "UC Text-Quality Review Rubric"
-  },
-  "docs/uc-review-findings.md": {
-    title: "UC Text-Quality Review Findings"
-  },
 
   /* ── Replication ─────────────────────────────────────────────────────── */
   "docs/replication-guide.md": {
@@ -1578,17 +1548,9 @@ var DOC_UC_MAP = {
 
   /* ── Product Overview ───────────────────────────────────────────────── */
 
-  /* ── Migration & Release Reports ─────────────────────────────────────── */
-  "docs/uc-migration-report.md": {
-    title: "UC Migration Report"
-  },
-
   /* ── Catalog User Guides (v8.2+) ─────────────────────────────────────── */
   "docs/site-user-guide.md": {
     title: "Site User Guide"
-  },
-  "docs/non-technical-view.md": {
-    title: "Non-technical View"
   },
   "docs/inventory-and-sizing.md": {
     title: "Inventory & Sizing",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Event Log Cleared' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_event_log_cleared` (UC-10.7.518), SOC dashboard panel \"Security Infra — Windows Event Log Cleared\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.518 positive (Windows, Event, Log, Cleared): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Event Log Cleared'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.518 negative (Log Cleared): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Windows Event Log Cleared'."
-  },
   "dataSources": "Windows Event Log Security 1102, Windows Event Log System 104 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "(`wineventlog_security` EventCode=1102)\nOR\n(`wineventlog_system` EventCode=104)\n| stats count min(_time) as firstTime max(_time) as lastTime\n  by action change_type dest dvc object_category signature_id status user vendor_product object EventCode\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_event_log_cleared_filter`",
-  "description": "Surfaces UC-10.7.518 — Windows, Event, Log, Cleared — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Event Log Cleared' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 1102, Windows Event Log System 104 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://github.com/redcanaryco/atomic-red-team/blob/master/atomics",
       "url": "https://github.com/redcanaryco/atomic-red-team/blob/master/atomics/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Event Log Cleared",
+      "url": "https://research.splunk.com/endpoint/ad517544-aff9-4c96-bd99-d6eb43bfbb6a/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.518** — 'Windows Event Log Cleared' / Log Cleared may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Event, Log, Cleared. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.518; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Log Cleared.\n\n4. **Macro or lookup drift** — ES update reclassifies Log Cleared rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

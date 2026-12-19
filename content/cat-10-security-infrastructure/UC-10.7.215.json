@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kubernetes Abuse of Secret by Unusual Location' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kubernetes_abuse_of_secret_by_unusual_location` (UC-10.7.215), SOC dashboard panel \"Security Infra — Kubernetes Abuse of Secret by Unusual Location\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.215 positive (Kubernetes, Abuse, Secret, Unusual, Location): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kubernetes Abuse of Secret by Unusual Location'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.215 negative (Unusual Location): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Kubernetes Abuse of Secret by Unusual Location'."
-  },
   "dataSources": "Kubernetes Audit Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`kube_audit` objectRef.resource=secrets verb=get\n  | iplocation sourceIPs{}\n  | fillnull\n  | search NOT `kube_allowed_locations`\n  | stats count\n    BY objectRef.name objectRef.namespace objectRef.resource\n       requestReceivedTimestamp requestURI responseStatus.code\n       sourceIPs{} stage user.groups{}\n       user.uid user.username userAgent\n       verb City Country\n  | rename sourceIPs{} as src_ip, user.username as user\n  | `kubernetes_abuse_of_secret_by_unusual_location_filter`",
-  "description": "Monitors UC-10.7.215 — Kubernetes, Abuse, Secret, Unusual, Location — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Kubernetes Abuse of Secret by Unusual Location' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Kubernetes Audit ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Kubernetes Abuse of Secret by Unusual Location",
+      "url": "https://research.splunk.com/cloud/40a064c1-4ec1-4381-9e35-61192ba8ef82/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.215** — 'Kubernetes Abuse of Secret by Unusual Location' / Unusual Location may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Kubernetes, Abuse, Secret, Unusual, Location. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.215; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Unusual Location.\n\n4. **Macro or lookup drift** — ES update reclassifies Unusual Location rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

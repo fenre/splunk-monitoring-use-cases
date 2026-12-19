@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'ASL AWS Defense Evasion Stop Logging Cloudtrail' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_asl_aws_defense_evasion_stop_logging_cloudtrail` (UC-10.7.78), SOC dashboard panel \"Security Infra — ASL AWS Defense Evasion Stop Logging Cloudtrail\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.78 positive (ASL, AWS, Defense, Evasion, Stop): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'ASL AWS Defense Evasion Stop Logging Cloudtrail'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.78 negative (Logging Cloudtrail): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'ASL AWS Defense Evasion Stop Logging Cloudtrail'."
-  },
   "dataSources": "ASL AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`amazon_security_lake` api.operation=StopLogging\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY actor.user.uid api.operation api.service.name\n       http_request.user_agent src_endpoint.ip actor.user.account.uid\n       cloud.provider cloud.region\n  | rename actor.user.uid as user api.operation as action api.service.name as dest http_request.user_agent as user_agent src_endpoint.ip as src actor.user.account.uid as vendor_account cloud.provider as vendor_product cloud.region as vendor_region\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `asl_aws_defense_evasion_stop_logging_cloudtrail_filter`",
-  "description": "Alerts on when Logging Cloudtrail criteria fire for 'ASL AWS Defense Evasion Stop Logging Cloudtrail' (UC-10.7.78) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Eliminates manual hunting for UC-10.7.78 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires ASL AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: ASL AWS Defense Evasion Stop Logging Cloudtrail",
+      "url": "https://research.splunk.com/cloud/0b78a8f9-1d31-4d23-85c8-56ad13d5b4c1/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.78** — 'ASL AWS Defense Evasion Stop Logging Cloudtrail' / Logging Cloudtrail may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: ASL, AWS, Defense, Evasion, Stop. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.78; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Logging Cloudtrail.\n\n4. **Macro or lookup drift** — ES update reclassifies Logging Cloudtrail rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

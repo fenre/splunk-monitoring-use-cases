@@ -8,16 +8,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Citrix Endpoint Management App Distribution Failures' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_citrix_endpoint_management_app_distribution_fail` (UC-2.6.66), SOC dashboard panel \"Linux — Citrix Endpoint Management App Distribution Failures\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.66 positive (Citrix, Endpoint, Management, App, Distribution): ingest synthetic events into `index=xd` sourcetype='citrix:endpoint:app:deploy' where `count` grouped by `cat`, `plat` satisfies detection threshold for 'Citrix Endpoint Management App Distribution Failures'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.66 negative (Distribution Failures): ingest benign `xd` / `citrix:endpoint:app:deploy` events where `cat`, `plat` stays below detection threshold, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 7 confirms zero alert rows for 'Citrix Endpoint Management App Distribution Failures'."
-  },
   "dataSources": "`index=xd` `sourcetype=\"citrix:endpoint:app:deploy\"` with `app_id`, `app_name`, `action` (`install`/`update`), `outcome`, `error_category` (`VPP`, `app_store`, `enterprise`, `mdm_push`), `device_platform`, `user_id`, `vpp_code` when available Note: field names in SPL are suggested conventions for custom ingestion; actual field names depend on your parsing configuration in props.conf/transforms.conf.",
   "app": "No official Splunk TA for Citrix Endpoint Management. Ingest via syslog from XenMobile Server, or use the Citrix Analytics Add-on for Splunk (Splunkbase 6280) which imports CEM risk indicators from Citrix Analytics for Security. For on-premises XenMobile, forward syslog and JMX metrics via Universal Forwarder. Suggested custom sourcetypes follow the `citrix:endpoint:*` convention.",
   "spl": "index=xd sourcetype=\"citrix:endpoint:app:deploy\" outcome!=\"success\"\n| eval cat=lower(coalesce(error_category, failure_bucket, app_source, \"unknown\"))\n| eval app=coalesce(app_name, app_id, \"unknown\")\n| eval plat=coalesce(device_platform, os_type, \"unknown\")\n| where like(cat, \"%vpp%\") OR like(cat, \"%app%store%\") OR like(cat, \"%enterprise%\") OR like(cat, \"%push%\") OR isnotnull(vpp_code)\n| timechart span=1h count by cat, plat\n| fillnull value=0",
-  "description": "Monitors UC-2.6.66 — Citrix, Endpoint, Management, App, Distribution — using `index=xd` sourcetype `citrix:endpoint:app:deploy`, grouped by `cat`, `plat`. Outputs `count` each `1h`; alert when configured threshold. Primary focus: Distribution Failures. Purpose-built for 'Citrix Endpoint Management App Distribution Failures' in Linux workflows.",
   "implementation": "Ingest CEM app deployment or command-result logs. Tag errors into coarse buckets (VPP, public store, enterprise/internal). Mask user identifiers in shared dashboards. Alert when failures for a specific `app_id` cross a threshold in two consecutive hours, or when VPP-scoped errors exceed the prior week at the same time of day. Keep a runbook for common codes (license exhausted, not compatible OS, app removed from store). Pair with app owners so version bumps are not silent. Rate-limit noisy beta cohorts in test rings.",
   "visualization": "Stacked area of failures by error bucket; top failing apps table; link from `vpp_code` to Apple’s code reference where applicable.",
   "cimModels": [
@@ -46,7 +39,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `xd`** — Package managers spike `cat` metrics for 'Citrix Endpoint Management App Distribution Failures'. Correlate with apt/yum logs in the same `citrix:endpoint:app:deploy` window.\n\n2. **Nightly backup I/O on `cat`** — Predictable `count` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `citrix:endpoint:app:deploy`** — Nagios/Zabbix polls `cat` and mimics sustained load without crossing capacity threshold.\n\n4. **New host onboarding** — `cat` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `cat`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

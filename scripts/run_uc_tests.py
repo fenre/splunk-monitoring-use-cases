@@ -63,9 +63,7 @@ from samples_index import _load_yaml, scan_samples, _load_catalog_ids  # noqa: E
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = REPO_ROOT / "samples"
-# Per ADR-0009 + P1 step 5c, dist/catalog.json is the SSOT-authoritative
-# copy. Prefer dist/, fall back to project root for the one-release
-# transition window.
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 _CATALOG_DIST = REPO_ROOT / "dist" / "catalog.json"
 _CATALOG_LEGACY = REPO_ROOT / "catalog.json"
 CATALOG_PATH = _CATALOG_DIST if _CATALOG_DIST.exists() else _CATALOG_LEGACY

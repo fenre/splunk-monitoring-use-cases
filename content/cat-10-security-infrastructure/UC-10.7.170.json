@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Azure AD User ImmutableId Attribute Updated' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_azure_ad_user_immutableid_attribute_updated` (UC-10.7.170), SOC dashboard panel \"Security Infra — Azure AD User ImmutableId Attribute Updated\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.170 positive (Azure, User, ImmutableId, Attribute, Updated): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Azure AD User ImmutableId Attribute Updated'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.170 negative (Attribute Updated): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Azure AD User ImmutableId Attribute Updated'."
-  },
   "dataSources": "Azure Active Directory Update user Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`azure_monitor_aad` operationName=\"Update user\" properties.targetResources{}.modifiedProperties{}.displayName=SourceAnchor\n  | rename properties.* as *\n  | rename initiatedBy.user.userPrincipalName as initiatedBy\n  | rename targetResources{}.modifiedProperties{}.newValue as modifiedProperties\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest user src\n       vendor_account vendor_product initiatedBy\n       signature\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `azure_ad_user_immutableid_attribute_updated_filter`",
-  "description": "Surfaces Attribute Updated activity in UC-10.7.170 ('Azure AD User ImmutableId Attribute Updated') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Security Infra operators treat UC-10.7.170 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Azure Active Directory Update user ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -52,6 +45,11 @@
       "title": "https://attack.mitre.org/techniques/T1098",
       "url": "https://attack.mitre.org/techniques/T1098/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Azure AD User ImmutableId Attribute Updated",
+      "url": "https://research.splunk.com/cloud/0c0badad-4536-4a84-a561-5ff760f3c00e/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.170** — 'Azure AD User ImmutableId Attribute Updated' / Attribute Updated may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Azure, User, ImmutableId, Attribute, Updated. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.170; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Attribute Updated.\n\n4. **Macro or lookup drift** — ES update reclassifies Attribute Updated rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

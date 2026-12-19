@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kerberos Pre-Authentication Flag Disabled in UserAccountControl' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kerberos_pre_authentication_flag_disabled_in_use` (UC-10.7.334), SOC dashboard panel \"Security Infra — Kerberos Pre-Authentication Flag Disabled in UserAccountControl\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.334 positive (Kerberos, Pre, Authentication, Flag, Disabled): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kerberos Pre-Authentication Flag Disabled in UserAccountControl'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.334 negative (in UserAccountControl): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Kerberos Pre-Authentication Flag Disabled in UserAccountControl'."
-  },
   "dataSources": "Windows Event Log Security 4738 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=4738 UserAccountControl=\"*%%2096*\" | rename TargetUserName as user, SubjectUserName as actor | stats count earliest(_time) as firstTime latest(_time) as lastTime by actor, user, dest | `security_content_ctime(firstTime)` | `security_content_ctime(lastTime)` | `kerberos_pre_authentication_flag_disabled_in_useraccountcontrol_filter`",
-  "description": "Alerts on 'Kerberos Pre-Authentication Flag Disabled in UserAccountControl' (UC-10.7.334) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\") starthoursago=168` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Kerberos, Pre, Authentication, Flag, Disabled. Focuses on in UserAccountControl behaviour so security infra teams can triage UC-10.7.334 without ad-hoc log review.",
   "implementation": "To successfully implement this search, you need to be ingesting Domain Controller events. The Advanced Security Audit policy setting `User Account Management` within `Account Management` needs to be enabled.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Kerberos Pre-Authentication Flag Disabled in UserAccountControl",
+      "url": "https://research.splunk.com/endpoint/0cb847ee-9423-11ec-b2df-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.334** — 'Kerberos Pre-Authentication Flag Disabled in UserAccountControl' / in UserAccountControl may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Kerberos, Pre, Authentication, Flag, Disabled. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.334; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for in UserAccountControl.\n\n4. **Macro or lookup drift** — ES update reclassifies in UserAccountControl rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

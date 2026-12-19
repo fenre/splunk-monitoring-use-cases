@@ -8,16 +8,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Check Point SecureXL Acceleration Status (Check Point)' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_check_point_securexl_acceleration_status_check_p` (UC-5.2.49), SOC dashboard panel \"Operations — Check Point SecureXL Acceleration Status (Check Point)\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-5.2.49 positive (Check, Point, SecureXL, Acceleration, Status): ingest synthetic events into `index=firewall` sourcetype='cp_log' where `total` grouped by `gw`, `path` satisfies `pct` > 20 for 'Check Point SecureXL Acceleration Status (Check Point)'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-5.2.49 negative ((Check Point)): ingest benign `firewall` / `cp_log` events where `gw`, `path` stays below `pct` > 20, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'Check Point SecureXL Acceleration Status (Check Point)'."
-  },
   "dataSources": "`sourcetype=cp_log` (performance/system logs), `fwaccel` CLI output via scripted input",
   "app": "`Splunk_TA_checkpoint` (Splunkbase 5402), Check Point App for Splunk (Splunkbase 4293), CCX Add-on for Checkpoint Smart-1 Cloud (Splunkbase 7259)",
   "spl": "index=firewall sourcetype=\"cp_log\" earliest=-24h\n| where match(lower(product),\"(?i)securexl|fwaccel\") OR match(lower(logdesc),\"(?i)accel|template|f2f|medium.path|pxl\")\n| eval gw=coalesce(orig, src, hostname)\n| eval path=case(\n    match(lower(_raw),\"(?i)accel|template\"),\"accelerated\",\n    match(lower(_raw),\"(?i)medium.path|pxl\"),\"medium_path\",\n    match(lower(_raw),\"(?i)f2f|slow|firewall.path\"),\"slow_path\",\n    1=1,\"unknown\")\n| stats count by gw, path\n| eventstats sum(count) as total by gw\n| eval pct=round(100*count/total,1)\n| where path!=\"accelerated\" AND pct>20",
-  "description": "Monitors UC-5.2.49 — Check, Point, SecureXL, Acceleration, Status — using `index=firewall` sourcetype `cp_log`, grouped by `gw`, `path`. Outputs `total` each `the scheduled window`; alert when `pct` > 20. Primary focus: (Check Point). Purpose-built for 'Check Point SecureXL Acceleration Status (Check Point)' in Operations workflows.",
   "implementation": "Use `fwaccel stat` and `fwaccel conns` via scripted input on the gateway (every 5 min) or parse SecureXL log messages from system events. Baseline accelerated vs slow-path ratio per gateway. Alert when slow-path percentage exceeds 30% sustained for 1 hour. Correlate with policy install events (UC-5.2.48) — new rules with unsupported features often shift traffic to slow path. Report on acceleration trends after blade enablement changes.",
   "visualization": "Pie chart (accelerated vs medium vs slow path), Line chart (acceleration ratio over time), Table (gateways with low acceleration), Bar chart (slow-path reasons).",
   "cimModels": [],

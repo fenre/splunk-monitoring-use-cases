@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Healthcare",
-  "exclusions": "Covers the detection logic documented for 'Patient Flow and Bed Management Analytics' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_patient_flow_and_bed_management_analytics` (UC-21.3.11), SOC dashboard panel \"Operations — Patient Flow and Bed Management Analytics\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.3.11 positive (Patient, Flow, and, Bed, Management): ingest synthetic events into `index=healthcare` sourcetype='adtflow:event' where `beds_used` grouped by `unit`, `_time` satisfies detection threshold for 'Patient Flow and Bed Management Analytics'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.3.11 negative (Management Analytics): ingest benign `healthcare` / `adtflow:event` events where `unit`, `_time` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 11 confirms zero alert rows for 'Patient Flow and Bed Management Analytics'."
-  },
   "dataSources": "`index=healthcare` `sourcetype=\"adtflow:event\"` fields `unit`, `event_type`, `bed_id`, `patient_class` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "ADT feed via HL7 or HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=healthcare sourcetype=\"adtflow:event\"\n| where event_type IN (\"admit\", \"transfer\", \"discharge\")\n| bin _time span=1h\n| stats dc(bed_id) as beds_used, sum(eval(if(event_type=\"admit\",1,0))) as admits, sum(eval(if(event_type=\"discharge\",1,0))) as discharges by unit, _time\n| eval net_flow=admits-discharges\n| table _time, unit, beds_used, admits, discharges, net_flow",
-  "description": "Monitors UC-21.3.11 — Patient, Flow, and, Bed, Management — using `index=healthcare` sourcetype `adtflow:event`, grouped by `unit`, `_time`. Outputs `beds_used` each `1h`; alert when configured threshold. Primary focus: Management Analytics. Purpose-built for 'Patient Flow and Bed Management Analytics' in Operations workflows.",
-  "value": "Operations and risk leaders in Healthcare use signals from Patient Flow and Bed Management Analytics to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Ingest ADT (Admit-Discharge-Transfer) HL7 messages. Calculate real-time census by unit. Track length of stay distributions and boarding times. Support capacity planning. **Domain context:** ADT feeds drive bed management and surge planning; HL7 v2 ADT^Axx messages must be de-duplicated (ACK/re-send storms). **Splunk:** Use message control ID in `props` to drop duplicates; PHI handling—minimize patient identifiers in analytics indexes.",
   "visualization": "Stacked area (census by unit), Line chart (admits vs discharges), Table (units at capacity).",
   "cimModels": [],

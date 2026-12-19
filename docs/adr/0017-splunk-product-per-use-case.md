@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-28
 - **Deciders:** Repository maintainers
-- **Builds on:** [ADR-0016](0016-permanent-uc-identifiers.md) (identity fingerprint), [ADR-0015](0015-cost-field-group.md) (optional field-group checklist)
+- **Builds on:** [ADR-0016](0016-permanent-uc-identifiers.md) (identity fingerprint)
 
 ## Context
 
@@ -50,10 +50,9 @@ read only through `splunk_uc.products`. Each row holds:
 
 | Attribute | Used by |
 |---|---|
-| `id`, `name`, `shortName`, `docsUrl` | UC pages, SPA badge, MCP payload |
+| `id`, `name`, `shortName`, `docsUrl` | UC pages, SPA badge |
 | `requires` | `audit-uc-structure` and gold tiers (fields the primary product makes mandatory) |
-| `audits` | Lift-loop SPL-token and sourcetype checks |
-| `exports` (`savedSearches`, `dashboards`) | Recommender app saved searches, alert-action templates, dashboard generator |
+| `audits` | Build quality score, gold-profile sourcetype checks, product-fit audit |
 | `fingerprintFields` | `data/id-ledger.json` content fingerprint |
 | `qualityProfile.implementSection` | Gold step-2 heading (e.g. "Create the search and alert" vs "Create the detector") |
 | `artifactTypes` | Allowed `productArtifacts[].type` values |
@@ -93,9 +92,9 @@ searches or dashboards.
 product means a registry row plus a schema enum entry; a test keeps the two in
 lockstep.
 
-## Checklist (following ADR-0015)
+## Checklist
 
-- Schema: [`schemas/uc.schema.json`](../../schemas/uc.schema.json) 1.9.0, changelog [`schemas/changelogs/uc.md`](../../schemas/changelogs/uc.md)
+- Schema: [`schemas/uc.schema.json`](../../schemas/uc.schema.json)
 - Types: [`tools/build/models.py`](../../tools/build/models.py), [`src/splunk_uc/models/use_case.py`](../../src/splunk_uc/models/use_case.py)
 - Registry accessor: [`src/splunk_uc/products.py`](../../src/splunk_uc/products.py)
 - Field reference: [`docs/use-case-fields.md`](../use-case-fields.md), [`docs/catalog-schema.md`](../catalog-schema.md)

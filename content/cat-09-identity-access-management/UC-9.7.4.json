@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Service Account Usage Trending' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_service_account_usage_trending` (UC-9.7.4), SOC dashboard panel \"IAM — Service Account Usage Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.7.4 positive (Service, Account, Usage, Trending): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `service_auth_volume` grouped by `_time`, `Authentication.user` satisfies -90d for 'Service Account Usage Trending'. Validate macro `summariesonly`, lookup `service_accounts.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.7.4 negative (Usage Trending): ingest benign `authentication` / `target_sourcetype` events where `_time`, `Authentication.user` stays below -90d, or exclude the test entity via `iam_exception_register.csv`. Variant 0 confirms zero alert rows for 'Service Account Usage Trending'."
-  },
   "dataSources": "`Authentication` data model; `service_accounts.csv` lookup (`Account_Name`, `account_type`) or naming convention `svc_*` / `service_*` Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Common Information Model (CIM), Splunk Add-on for Microsoft Windows (`Splunk_TA_windows`) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `summariesonly` count\n  from datamodel=Authentication.Authentication\n  where earliest=-90d@d latest=@d\n  by _time span=1d Authentication.user\n| lookup service_accounts.csv Account_Name AS \"Authentication.user\" OUTPUT account_type\n| eval is_service=if(account_type=\"service\" OR match(lower('Authentication.user'),\"^(svc|service)[-_].*\"),1,0)\n| where is_service=1\n| timechart span=1d sum(count) as service_auth_volume\n| trendline sma7(service_auth_volume) as svc_sma7\n| predict service_auth_volume as svc_forecast algorithm=LLP future_timespan=14",
-  "description": "Monitors 'Service Account Usage Trending' (UC-9.7.4) using datamodel `Authentication.Authentication` via macro `summariesonly`, lookup `service_accounts.csv` by aggregating `service_auth_volume` grouped by `_time`, `Authentication.user` over `1d` and alerting when -90d. Keywords: Service, Account, Usage, Trending. Focuses on Usage Trending behaviour so iam teams can triage UC-9.7.4 without ad-hoc log review.",
   "implementation": "Populate the lookup from AD and cloud app registrations; treat unknown machine accounts carefully. Baseline expected daily volume per account in a separate panel if volumes differ widely. Alert when a low-volume account crosses its historical band or when the aggregate trend jumps after no change tickets. Cross-check with password last set and owner field.",
   "visualization": "Line chart with SMA and forecast; small multiples per high-risk service account if volume allows.",
   "cimModels": [

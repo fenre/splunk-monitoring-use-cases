@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'GitHub Enterprise Register Self Hosted Runner' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_github_enterprise_register_self_hosted_runner` (UC-10.7.205), SOC dashboard panel \"Security Infra — GitHub Enterprise Register Self Hosted Runner\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.205 positive (GitHub, Enterprise, Register, Self, Hosted): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'GitHub Enterprise Register Self Hosted Runner'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.205 negative (Hosted Runner): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'GitHub Enterprise Register Self Hosted Runner'."
-  },
   "dataSources": "GitHub Enterprise Audit Logs Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`github_enterprise` action=enterprise.register_self_hosted_runner\n  | fillnull\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY actor, actor_id, actor_is_bot,\n       actor_location.country_code, business, business_id,\n       user_agent, action\n  | eval user=actor\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `github_enterprise_register_self_hosted_runner_filter`",
-  "description": "Identifies UC-10.7.205 — GitHub, Enterprise, Register, Self, Hosted — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'GitHub Enterprise Register Self Hosted Runner' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to HTTP user agent entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires GitHub Enterprise Audit Logs ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: GitHub Enterprise Register Self Hosted Runner",
+      "url": "https://research.splunk.com/cloud/b27685a2-8826-4123-ab78-2d9d0d419ed0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.7.205** — 'GitHub Enterprise Register Self Hosted Runner' / Hosted Runner may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: GitHub, Enterprise, Register, Self, Hosted. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.205; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Hosted Runner.\n\n4. **Macro or lookup drift** — ES update reclassifies Hosted Runner rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

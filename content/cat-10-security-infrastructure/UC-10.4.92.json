@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 Multiple Users Failing To Authenticate From Ip' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_multiple_users_failing_to_authenticate_from` (UC-10.4.92), SOC dashboard panel \"Security Infra — O365 Multiple Users Failing To Authenticate From Ip\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.92 positive (O365, Multiple, Users, Failing, Authenticate): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 Multiple Users Failing To Authenticate From Ip'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.92 negative (From Ip): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'O365 Multiple Users Failing To Authenticate From Ip'."
-  },
   "dataSources": "O365 UserLoginFailed Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity` Workload=AzureActiveDirectory Operation=UserLoginFailed ErrorNumber=50126\n  | bucket span=5m _time\n  | fillnull\n  | stats dc(user) as unique_accounts values(user) as user values(LogonError) as LogonError values(signature) as signature values(UserAgent) as user_agent values(dest) as dest\n    BY _time src vendor_account\n       vendor_product\n  | where unique_accounts > 10\n  | `o365_multiple_users_failing_to_authenticate_from_ip_filter`",
-  "description": "Monitors UC-10.4.92 — O365, Multiple, Users, Failing, Authenticate — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'O365 Multiple Users Failing To Authenticate From Ip' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to IP address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires O365 UserLoginFailed ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://learn.microsoft.com/azure/active-directory/reports-monitoring/reference-sign-ins-error-codes",
       "url": "https://learn.microsoft.com/azure/active-directory/reports-monitoring/reference-sign-ins-error-codes",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 Multiple Users Failing To Authenticate From Ip",
+      "url": "https://research.splunk.com/cloud/8d486e2e-3235-4cfe-ac35-0d042e24ecb4/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.4.92** — 'O365 Multiple Users Failing To Authenticate From Ip' / From Ip may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, Multiple, Users, Failing, Authenticate. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.92; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for From Ip.\n\n4. **Macro or lookup drift** — ES update reclassifies From Ip rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

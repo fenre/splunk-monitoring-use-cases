@@ -73,8 +73,7 @@ def test_vocabulary_matches_uc_schema_enum() -> None:
     assert schema_enum == vocab_tokens, (
         f"Schema enum and vocabulary tokens drifted: "
         f"schema={schema_enum!r}, vocab={vocab_tokens!r}. "
-        "Update both surfaces together (see "
-        "schemas/changelogs/uc.md entry 1.7.1)."
+        "Update both surfaces together."
     )
     assert "9.2+" in vocab
     cloud = vocab["Cloud"]

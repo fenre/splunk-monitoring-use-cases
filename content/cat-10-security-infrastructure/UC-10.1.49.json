@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cisco Secure Firewall - Connection to File Sharing Domain' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cisco_secure_firewall_connection_to_file_sharing` (UC-10.1.49), SOC dashboard panel \"Security Infra — Cisco Secure Firewall - Connection to File Sharing Domain\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.1.49 positive (Cisco, Secure, Firewall, Connection, File): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cisco Secure Firewall - Connection to File Sharing Domain'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.1.49 negative (Sharing Domain): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'Cisco Secure Firewall - Connection to File Sharing Domain'."
-  },
   "dataSources": "Cisco Secure Firewall Threat Defense Connection Event Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cisco_secure_firewall`\naction IN (\"Trust\", \"Allow\", \"allowed\")\nEventType=ConnectionEvent\n[\n    | inputlookup file_sharing_domains_lookup\n    | table domain\n    | rename domain as url\n]\n\n| lookup local=t file_sharing_domains_lookup domain as url OUTPUT description\n\n| where match(url, \"(?i)\\b\".description.\"\\b\")\n\n| stats count min(_time) as firstTime\n              max(_time) as lastTime\n              values(src_port) as src_port\n              values(dest) as dest\n              values(dest_port) as dest_port\n              values(rule) as rule\n              values(url) as url\n              values(EVE_Process) as EVE_Process\n\n  by src transport action\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `cisco_secure_firewall___connection_to_file_sharing_domain_filter`",
-  "description": "Identifies UC-10.1.49 for Cisco, Secure, Firewall, Connection, File over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Supports repeatable security infra triage for 'Cisco Secure Firewall - Connection to File Sharing Domain'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to URL entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Cisco Secure Firewall Threat Defense Connection Event ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -44,6 +37,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cisco Secure Firewall - Connection to File Sharing Domain",
+      "url": "https://research.splunk.com/network/f7e5e792-d907-46c1-a58e-4ff974dc462a/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.1.49** — 'Cisco Secure Firewall - Connection to File Sharing Domain' / Sharing Domain may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cisco, Secure, Firewall, Connection, File. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.1.49; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Sharing Domain.\n\n4. **Macro or lookup drift** — ES update reclassifies Sharing Domain rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

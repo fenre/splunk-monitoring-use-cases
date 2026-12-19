@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Rundll32 Create Remote Thread To A Process' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_rundll32_create_remote_thread_to_a_process` (UC-10.3.299), SOC dashboard panel \"Security Infra — Rundll32 Create Remote Thread To A Process\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.299 positive (Rundll32, Create, Remote, Thread, Process): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Rundll32 Create Remote Thread To A Process'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.299 negative (A Process): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Rundll32 Create Remote Thread To A Process'."
-  },
   "dataSources": "Sysmon EventID 8 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`sysmon`\nEventCode=8\nSourceImage=\"*\\\\rundll32.exe\"\nTargetImage = \"*.exe\"\n| stats count min(_time) as firstTime\n              max(_time) as lastTime\n              values(NewThreadId) as \"NewThreadId\"\n              values(StartAddress) as \"StartAddress\"\n  by dest signature_id signature\n     SourceProcessGuid SourceProcessId SourceImage\n     TargetProcessGuid TargetProcessId TargetImage\n     StartModule StartFunction vendor_product\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `rundll32_create_remote_thread_to_a_process_filter`",
-  "description": "Monitors UC-10.3.299 — Rundll32, Create, Remote, Thread, Process — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Rundll32 Create Remote Thread To A Process' in Security Infra workflows.",
   "implementation": "To successfully implement this search, you need to be ingesting logs with the SourceImage, TargetImage, and EventCode executions from your endpoints related to create remote thread or injecting codes. If you are using Sysmon, you must have at least version 6.0.4 of the Sysmon TA.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Rundll32 Create Remote Thread To A Process",
+      "url": "https://research.splunk.com/endpoint/2dbeee3a-f067-11eb-96c0-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.3.299** — 'Rundll32 Create Remote Thread To A Process' / A Process may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Rundll32, Create, Remote, Thread, Process. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.299; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for A Process.\n\n4. **Macro or lookup drift** — ES update reclassifies A Process rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

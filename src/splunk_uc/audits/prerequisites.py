@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
 """Audit the implementation-ordering graph encoded in catalog.json.
 
-This is the CI-side enforcement gate that complements the in-build
-validator in ``build.py::validate_prerequisites``.  Where the build
-script reads parsed UC structures in memory and warns on graph shape,
-this audit reads the *committed* ``catalog.json`` artefact directly so
-that:
+It reads the built ``catalog.json`` directly so that:
 
 * Hand-edits to ``catalog.json`` (which should never happen, but do)
   are caught even if the catalogue was not regenerated.
@@ -49,9 +45,7 @@ from typing import Any
 REPO_ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
-# Per ADR-0009 + P1 step 5c, dist/catalog.json is the SSOT-authoritative
-# copy. Prefer dist/, fall back to project root for the one-release
-# transition window.
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 _CATALOG_DIST = os.path.join(REPO_ROOT, "dist", "catalog.json")
 _CATALOG_LEGACY = os.path.join(REPO_ROOT, "catalog.json")
 CATALOG_PATH = _CATALOG_DIST if os.path.exists(_CATALOG_DIST) else _CATALOG_LEGACY

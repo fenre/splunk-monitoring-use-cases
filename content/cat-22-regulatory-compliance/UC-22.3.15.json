@@ -27,15 +27,9 @@
       "provenance": "maintainer"
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.3.15 positive (DORA, ICT, Access, Control, and): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `src_count`, `dest_count` grouped by `Authentication.user`, `Authentication.app` satisfies `src_count` > 5 for 'DORA ICT Access Control and Authentication Monitoring'. Validate macro `summariesonly`, lookup `dora_critical_systems.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.3.15 negative (Authentication Monitoring): ingest benign `authentication` / `target_sourcetype` events where `Authentication.user`, `Authentication.app` stays below `src_count` > 5, or exclude the test entity via `compliance_exception_register.csv`. Variant 14 confirms zero alert rows for 'DORA ICT Access Control and Authentication Monitoring'."
-  },
   "dataSources": "Identity provider audit logs (Okta, Entra ID), PAM session recordings (CyberArk), MFA challenge events, and network access control system logs with authentication metadata",
   "app": "Splunk Enterprise Security (Splunkbase 263), Splunk Add-on for Microsoft Windows (Splunkbase 742), Splunk Add-on for Microsoft Cloud Services (Splunkbase 3110)",
   "spl": "| tstats `summariesonly` count dc(Authentication.src) as src_count dc(Authentication.dest) as dest_count\n  from datamodel=Authentication.Authentication\n  where Authentication.action=\"success\"\n  by Authentication.user Authentication.app span=1d\n| rename Authentication.* as *\n| lookup dora_critical_systems.csv system_name AS dest OUTPUT critical_function\n| where isnotnull(critical_function)\n| eval risk_signals=mvappend(\n    if(src_count > 5, \"MULTI_LOCATION\", null()),\n    if(match(lower(user),\"(?i)shared|generic|test|admin[0-9]\"), \"SHARED_ACCOUNT\", null()),\n    if(match(lower(app),\"(?i)password|basic|ntlm\") AND NOT match(lower(app),\"(?i)mfa|2fa|cert|kerberos\"), \"WEAK_AUTH\", null()))\n| where isnotnull(risk_signals)\n| table user, app, critical_function, count, src_count, dest_count, risk_signals\n| sort - count",
-  "description": "Identifies UC-22.3.15 — DORA, ICT, Access, Control, and — using datamodel `Authentication.Authentication`, grouped by `Authentication.user`, `Authentication.app`. Outputs `src_count`, `dest_count` each `1d`; alert when `src_count` > 5. Filter chain includes macro `summariesonly`, lookup `dora_critical_systems.csv`. Purpose-built for 'DORA ICT Access Control and Authentication Monitoring' in Compliance workflows.",
-  "value": "Alerting on DORA, ICT, Access, Control, and through UC-22.3.15 reduces audit findings, regulatory gaps, and attestation delays by surfacing `src_count`, `dest_count` early.",
   "implementation": "(1) Ensure CIM Authentication data model is populated from domain controllers, IdPs, and cloud auth sources; (2) tag critical ICT systems in `dora_critical_systems.csv`; (3) alert on shared accounts accessing critical functions; (4) detect authentication without MFA for privileged operations; (5) report access control compliance to management body; (6) correlate with HR data for joiner/mover/leaver validation. Indexes required: `index=auth`, `index=azure`, `index=windows`.",
   "visualization": "Table (access control risks), Bar chart (risks by type), Single value (shared account usage), Heatmap (user × critical system access).",
   "cimModels": [
@@ -72,12 +66,11 @@
     "src_count",
     "user"
   ],
-  "lastReviewed": "2026-04-22",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "@dora-evidence-pack-maintainers",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

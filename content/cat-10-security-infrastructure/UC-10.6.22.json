@@ -8,17 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'AWS ECR Container Scanning Findings Medium' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_aws_ecr_container_scanning_findings_medium` (UC-10.6.22), SOC dashboard panel \"Security Infra — AWS ECR Container Scanning Findings Medium\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.22 positive (AWS, ECR, Container, Scanning, Findings): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'AWS ECR Container Scanning Findings Medium'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.22 negative (Findings Medium): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 14 confirms zero alert rows for 'AWS ECR Container Scanning Findings Medium'."
-  },
   "dataSources": "AWS CloudTrail DescribeImageScanFindings Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`cloudtrail` eventSource=ecr.amazonaws.com eventName=DescribeImageScanFindings\n  | spath path=responseElements.imageScanFindings.findings{} output=findings\n  | mvexpand findings\n  | spath input=findings\n  | search severity=MEDIUM\n  | rename name as finding_name, description as finding_description, requestParameters.imageId.imageDigest as imageDigest, requestParameters.repositoryName as repository\n  | rename user_name as user\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY signature dest user\n       user_agent src vendor_account\n       vendor_region vendor_product finding_name\n       finding_description imageDigest repository\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `aws_ecr_container_scanning_findings_medium_filter`",
-  "description": "Surfaces UC-10.6.22 — AWS, ECR, Container, Scanning, Findings — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'AWS ECR Container Scanning Findings Medium' in Security Infra workflows.",
-  "value": "Alerting on AWS, ECR, Container, Scanning, Findings through UC-10.6.22 reduces missed threat campaigns, control regressions, and SOC SLA breaches by surfacing `firstTime`, `lastTime` early.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail DescribeImageScanFindings ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +34,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: AWS ECR Container Scanning Findings Medium",
+      "url": "https://research.splunk.com/cloud/0b80e2c8-c746-4ddb-89eb-9efd892220cf/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Content or macro drift for UC-10.6.22** — 'AWS ECR Container Scanning Findings Medium' / Findings Medium may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: AWS, ECR, Container, Scanning, Findings. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.22; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Findings Medium.\n\n4. **Macro or lookup drift** — ES update reclassifies Findings Medium rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

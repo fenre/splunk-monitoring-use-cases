@@ -21,7 +21,6 @@ The header is sticky and stays in view as you scroll.
 | **Catalog / Documentation / Graph** | Switches between the three principal sites: this catalogue (`index.html`), the [documentation wiki](../docs.html), and the [knowledge graph](knowledge-graph-guide.md). |
 | **Equipment** dropdown | Filters use cases by what hardware/vendor you have. See [Inventory & Sizing](inventory-and-sizing.md). |
 | **My Inventory** | Opens the equipment-selection modal. Selections persist across visits in `localStorage`. |
-| **Non-technical / Technical** | Audience toggle. See [Non-technical view](non-technical-view.md) for what changes. |
 | 🔍 **Mobile search** | Compact search input on small screens. |
 | **? How to use** | In-app help overlay with five tabs (Web / API / AI / Packs / Tools). |
 
@@ -147,7 +146,7 @@ The detail panel sections (in order):
 9. **CIM**, **App/TA**, **equipment / models**, **premium apps**, **required fields**, **schema** — wire-up reference data.
 10. **SPL / tstats / script** with **Copy** buttons.
 11. **Implementation** + **Detailed implementation** + **Known false positives** + **References**.
-12. **Visualization** + optional Splunkbase app screenshots / non-technical viz mockups.
+12. **Visualization** + optional Splunkbase app screenshots.
 13. **Telco use case** narrative when present.
 14. **Related documentation** chips — pulled from [`docs-uc-map.js`](../docs-uc-map.js) and link straight into the doc wiki.
 15. **Report issue on GitHub** — opens a pre-filled issue against the right file.

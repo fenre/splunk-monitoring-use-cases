@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Gsuite Email Suspicious Subject With Attachment' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_gsuite_email_suspicious_subject_with_attachment` (UC-10.4.31), SOC dashboard panel \"Security Infra — Gsuite Email Suspicious Subject With Attachment\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.31 positive (Gsuite, Email, Suspicious, Subject, With): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Gsuite Email Suspicious Subject With Attachment'. Validate filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.31 negative (With Attachment): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Gsuite Email Suspicious Subject With Attachment'."
-  },
   "dataSources": "G Suite Gmail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`gsuite_gmail` num_message_attachments > 0 subject IN (\"*dhl*\", \"* ups *\", \"*delivery*\", \"*parcel*\", \"*label*\", \"*invoice*\", \"*postal*\", \"* fedex *\", \"* usps *\", \"* express *\", \"*shipment*\", \"*Banking/Tax*\",\"*shipment*\", \"*new order*\") attachment{}.file_extension_type IN (\"doc\", \"docx\", \"xls\", \"xlsx\", \"ppt\", \"pptx\", \"pdf\", \"zip\", \"rar\", \"html\",\"htm\",\"hta\")\n  | rex field=source.from_header_address \"[^@]+@(?<source_domain>[^@]+)\"\n  | rex field=destination{}.address \"[^@]+@(?<dest_domain>[^@]+)\"\n  | where not source_domain=\"internal_test_email.com\" and dest_domain=\"internal_test_email.com\"\n  | eval phase=\"plan\"\n  | eval severity=\"medium\"\n  | stats count min(_time) as firstTime max(_time) as lastTime values(attachment{}.file_extension_type) as email_attachments, values(attachment{}.sha256) as attachment_sha256, values(payload_size) as payload_size\n    BY destination{}.service num_message_attachments subject\n       destination{}.address source.address phase\n       severity\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `gsuite_email_suspicious_subject_with_attachment_filter`",
-  "description": "Detects UC-10.4.31 — Gsuite, Email, Suspicious, Subject, With — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Purpose-built for 'Gsuite Email Suspicious Subject With Attachment' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to email address entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires G Suite Gmail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Gsuite Email Suspicious Subject With Attachment",
+      "url": "https://research.splunk.com/cloud/8ef3971e-00f2-11ec-b54f-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.4.31** — 'Gsuite Email Suspicious Subject With Attachment' / With Attachment may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Gsuite, Email, Suspicious, Subject, With. Bound by filter `normalized_risk_object IN (\"$destination{}.address$\") starth`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.31; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for With Attachment.\n\n4. **Macro or lookup drift** — ES update reclassifies With Attachment rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

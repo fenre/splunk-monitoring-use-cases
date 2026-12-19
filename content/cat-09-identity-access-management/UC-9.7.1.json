@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Authentication Volume Trending' only. Does not replace full SIEM correlation, IdP cloud-native analytics, or regulatory attestation. Entities listed in `iam_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `iam_authentication_volume_trending` (UC-9.7.1), SOC dashboard panel \"IAM — Authentication Volume Trending\", and weekly export to `index=audit_evidence` sourcetype=csv:iam_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-9.7.1 positive (Authentication, Volume, Trending): ingest synthetic events into `index=authentication` sourcetype='target_sourcetype' where `sum` grouped by `_time`, `Authentication.action`, `action` satisfies -90d for 'Authentication Volume Trending'. Validate macro `summariesonly`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-9.7.1 negative (Volume Trending): ingest benign `authentication` / `target_sourcetype` events where `_time`, `Authentication.action`, `action` stays below -90d, or exclude the test entity via `iam_exception_register.csv`. Variant 10 confirms zero alert rows for 'Authentication Volume Trending'."
-  },
   "dataSources": "`Authentication` data model (accelerated); underlying `sourcetype` values such as `WinEventLog:Security`, `azure:aad:signin`, `Okta:im` / `OktaIM2`, `duo` (normalized to CIM Authentication) Collected via Splunk Add-on for Microsoft Windows (Splunkbase 742) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Common Information Model (CIM), Splunk Add-on for Microsoft Windows (`Splunk_TA_windows`), Splunk Add-on for Microsoft Cloud Services (`Splunk_TA_microsoft-cloudservices`), Okta Add-on for Splunk — Splunk Add-on for Microsoft Windows (Splunkbase 742)",
   "spl": "| tstats `summariesonly` count\n  from datamodel=Authentication.Authentication\n  where earliest=-90d@d latest=@d\n  by _time span=1d Authentication.action\n| rename \"Authentication.action\" as action\n| timechart span=1d sum(count) by action\n| trendline sma7(success) as success_sma7 sma7(failure) as failure_sma7\n| predict failure as failure_forecast algorithm=LLP future_timespan=7",
-  "description": "Alerts on UC-9.7.1 — Authentication, Volume, Trending — using datamodel `Authentication.Authentication`, grouped by `_time`, `Authentication.action`, `action`. Outputs `sum` each `1d`; alert when -90d. Filter chain includes macro `summariesonly`. Purpose-built for 'Authentication Volume Trending' in IAM workflows.",
   "implementation": "Accelerate the Authentication data model and confirm identity sources are tagged to CIM. Schedule the search over `-90d` with daily `span` for executive and SOC review dashboards. Treat a rising failure trend with flat success as password-spray or IdP issues; rising both may indicate bulk user or application changes. Tune out known maintenance windows with a time-bound macro if needed.",
   "visualization": "Multi-series line or area chart (success vs failure vs SMA); optional overlay for short-term forecast.",
   "cimModels": [

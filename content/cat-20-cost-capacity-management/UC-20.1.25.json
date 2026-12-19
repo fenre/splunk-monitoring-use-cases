@@ -9,16 +9,9 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'NAT Gateway and VPC Endpoint Egress Cost Concentration' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_nat_gateway_and_vpc_endpoint_egress_cost_concent` (UC-20.1.25), SOC dashboard panel \"Operations — NAT Gateway and VPC Endpoint Egress Cost Concentration\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-20.1.25 positive (NAT, Gateway, and, VPC, Endpoint): ingest synthetic events into `index=cloud_billing` sourcetype='aws:billing:cur' where `nat_vpc_cost`, `usage_qty` grouped by `lineItem_UsageAccountId`, `lineItem_UsageType`, `resource` satisfies -30d for 'NAT Gateway and VPC Endpoint Egress Cost Concentration'. Validate filter `lineItem_ProductCode=\"AmazonEC2\" (lineItem_UsageType=\"NatGat`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-20.1.25 negative (Cost Concentration): ingest benign `cloud_billing` / `aws:billing:cur` events where `lineItem_UsageAccountId`, `lineItem_UsageType`, `resource` stays below -30d, or exclude the test entity via `ops_exception_register.csv`. Variant 7 confirms zero alert rows for 'NAT Gateway and VPC Endpoint Egress Cost Concentration'."
-  },
   "dataSources": "`index=cloud_billing` `sourcetype=\"aws:billing:cur\"` Collected via Splunk Add-on for Amazon Web Services (Splunkbase 1876) modular input or scripted poll into the index named in the SPL.",
   "app": "`Splunk Add-on for AWS`, VPC Flow Logs (optional correlation) — Splunk Add-on for Amazon Web Services (Splunkbase 1876)",
   "spl": "index=cloud_billing sourcetype=\"aws:billing:cur\" earliest=-30d\n| eval cost=tonumber(lineItem_UnblendedCost)\n| search lineItem_ProductCode=\"AmazonEC2\" (lineItem_UsageType=\"NatGateway*\" OR lineItem_UsageType=\"VpcEndpoint*\")\n| eval resource=coalesce(lineItem_ResourceId, resourceId)\n| stats sum(cost) as nat_vpc_cost sum(lineItem_UsageAmount) as usage_qty by lineItem_UsageAccountId, lineItem_UsageType, resource\n| sort -nat_vpc_cost\n| head 50",
-  "description": "Identifies UC-20.1.25 — NAT, Gateway, and, VPC, Endpoint — using `index=cloud_billing` sourcetype `aws:billing:cur`, grouped by `lineItem_UsageAccountId`, `lineItem_UsageType`, `resource`. Outputs `nat_vpc_cost`, `usage_qty` each `the scheduled window`; alert when -30d. Filter chain includes filter `lineItem_ProductCode=\"AmazonEC2\" (lineItem_UsageType=\"NatGat`. Purpose-built for 'NAT Gateway and VPC Endpoint Egress Cost Concentration' in Operations workflows.",
   "implementation": "(1) Tag NAT gateways and endpoints with owning application. (2) Join top resources to flow log aggregates if available. (3) Prioritize architecture reviews for the top 10 resources by trailing 30-day cost.",
   "visualization": "Table (top NAT/VPC-endpoint resources), Bar chart (cost by usage type), Pie chart (share by account).",
   "cimModels": [],

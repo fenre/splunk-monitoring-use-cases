@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Kerberos Service Ticket Request Using RC4 Encryption' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_kerberos_service_ticket_request_using_rc4_encryp` (UC-10.7.336), SOC dashboard panel \"Security Infra — Kerberos Service Ticket Request Using RC4 Encryption\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.336 positive (Kerberos, Service, Ticket, Request, Using): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Kerberos Service Ticket Request Using RC4 Encryption'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.336 negative (RC4 Encryption): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 11 confirms zero alert rows for 'Kerberos Service Ticket Request Using RC4 Encryption'."
-  },
   "dataSources": "Windows Event Log Security 4769 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=4769 ServiceName=\"*$\" (TicketOptions=0x40810000 OR TicketOptions=0x40800000 OR TicketOptions=0x40810010) TicketEncryptionType=0x17\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY dest, service, service_id,\n       TicketEncryptionType, TicketOptions\n  | `security_content_ctime(lastTime)`\n  | `security_content_ctime(firstTime)`\n  | `kerberos_service_ticket_request_using_rc4_encryption_filter`",
-  "description": "Monitors UC-10.7.336 — Kerberos, Service, Ticket, Request, Using — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Kerberos Service Ticket Request Using RC4 Encryption' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4769 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -47,6 +40,11 @@
       "title": "https://en.hackndo.com/kerberos-silver-golden-tickets",
       "url": "https://en.hackndo.com/kerberos-silver-golden-tickets/",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Kerberos Service Ticket Request Using RC4 Encryption",
+      "url": "https://research.splunk.com/endpoint/7d90f334-a482-11ec-908c-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.336** — 'Kerberos Service Ticket Request Using RC4 Encryption' / RC4 Encryption may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Kerberos, Service, Ticket, Request, Using. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.336; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for RC4 Encryption.\n\n4. **Macro or lookup drift** — ES update reclassifies RC4 Encryption rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

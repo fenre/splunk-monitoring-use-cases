@@ -204,6 +204,17 @@ class TestRenderMarkdown:
         assert "<strong>bold</strong>" in out
         assert "<em>italic</em>" in out
 
+    def test_bold_keeps_nested_inline_code(self):
+        out = h.render_markdown("**Events but no `cpu_load_percent`:**")
+        assert "<strong>Events but no <code>cpu_load_percent</code>:</strong>" in out
+        assert "\x00" not in out
+        assert "Events but no 0:" not in out
+
+    def test_italic_keeps_nested_inline_code(self):
+        out = h.render_markdown("*see `cpu=all`*")
+        assert "<em>see <code>cpu=all</code></em>" in out
+        assert "\x00" not in out
+
     def test_autolink(self):
         out = h.render_markdown("Visit https://splunk.com today.")
         assert 'href="https://splunk.com"' in out
@@ -294,14 +305,6 @@ class TestJsonldBuilders:
         assert [el["url"] for el in out["mainEntity"]["itemListElement"]] == [
             "/a/", "/b/"
         ]
-
-    def test_website_payload(self):
-        out = h.jsonld_website(
-            name="X", description="Y", url="https://example.com",
-        )
-        assert out["@type"] == "WebSite"
-        assert out["alternateName"] == "Splunk UCs"
-        assert "potentialAction" in out
 
     def test_script_emits_one_script_per_payload(self):
         payloads = [

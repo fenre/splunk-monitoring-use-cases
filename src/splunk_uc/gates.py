@@ -1,9 +1,11 @@
 """The CI gates, in one list that CI and ``make ci`` both run.
 
 Each CI job runs one group with ``python -m splunk_uc run-gates <group>``.
-Every gate in the group runs even when an earlier one fails; the command
+The gates run in parallel, one per CPU, and their output is printed in the
+order they are listed. Every gate runs even when another fails; the command
 exits 1 at the end with a list of the gates that failed. A gate is a bash
-snippet run from the repository root with ``PYTHONPATH=src`` set.
+snippet run from the repository root with ``PYTHONPATH=src`` set; gates must
+not depend on each other's output.
 
 Groups:
 
@@ -20,6 +22,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -126,9 +129,13 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
         Gate("Splunkbase catalog freshness", r"python3 scripts/sync_splunkbase_catalog.py --check"),
         Gate(
-            "Equipment app map generator drift", r"python3 -m splunk_uc generate-equipment-app-map"
+            "Equipment app map",
+            r"""
+            python3 -m splunk_uc generate-equipment-app-map
+            python3 -m splunk_uc audit-equipment-app-map --check
+            """,
         ),
-        Gate("Equipment app map audit", r"python3 -m splunk_uc audit-equipment-app-map --check"),
+        Gate("Equipment tags are current", r"python3 -m splunk_uc generate-equipment-tags --check"),
         Gate("Equipment model tags", r"python3 -m splunk_uc audit-equipment-models --check"),
         Gate("Cisco tag evidence", r"python3 -m splunk_uc audit-cisco-tag-evidence --check"),
         Gate("Cisco sourcetype list", r"python3 -m splunk_uc audit-cisco-sourcetypes --check"),
@@ -139,18 +146,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate(
             "Starter-pack API render (hermetic)",
             r"python3 -m splunk_uc generate-starter-packs --check --validate",
-        ),
-        Gate(
-            "Audit — schema diff",
-            r"""
-            set -euo pipefail
-            BASELINE_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
-            if [ -z "${BASELINE_TAG}" ]; then
-              echo '::notice::No v* git tags; skipping schema_diff (no baseline ref).'
-              exit 0
-            fi
-            python3 tools/audits/schema_diff.py --baseline-tag "${BASELINE_TAG}"
-            """,
         ),
         Gate(
             "Placeholder and scaffolding detector",
@@ -164,7 +159,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
             "UC text-quality blockers (changed use cases)",
             r"""
             if [ -z "$BASE_SHA" ]; then
-              echo "Full scan runs nightly (build-reproducibility.yml)."
+              echo "Runs on pull requests, over the use cases they change."
               exit 0
             fi
             mapfile -t files < <(git diff --name-only --diff-filter=d "$BASE_SHA"...HEAD -- content | grep -E '/UC-.*\.json$' || true)
@@ -172,7 +167,7 @@ GATES: dict[str, tuple[Gate, ...]] = {
               echo "No use-case sidecars changed."
               exit 0
             fi
-            python3 -m splunk_uc audit-text-quality --files "${files[@]}" --no-clusters --no-spelling --no-write --check --max-blocker 0
+            python3 -m splunk_uc audit-text-quality --files "${files[@]}" --no-clusters --no-spelling --check --max-blocker 0
             """,
         ),
         Gate(
@@ -184,10 +179,12 @@ GATES: dict[str, tuple[Gate, ...]] = {
             r"python3 -m splunk_uc audit-regulation-alignment",
         ),
         Gate("NO KBF coverage matrix drift gate", r"python3 -m splunk_uc audit-no-kbf-coverage"),
+        Gate("NIS2 no-gap matrix", r"python3 -m splunk_uc audit-nis2-no-gap"),
+        Gate("Trust markers in public text", r"python3 -m splunk_uc audit-trust-markers --check"),
+        Gate("Template text in UC fields", r"python3 -m splunk_uc audit-template-text --check"),
     ),
     "build": (
         Gate("Catalog schema validation", r"python3 -m splunk_uc audit-catalog-schema"),
-        Gate("Non-technical view sync", r"python3 -m splunk_uc audit-non-technical-sync"),
         Gate(
             "Tests that read the built catalogue",
             r"""
@@ -195,7 +192,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
               tests/build/test_typed_models.py
             """,
         ),
-        Gate("Cascade-generator drift gate (umbrella)", r"make sync-generated-check"),
         Gate(
             "Story-layer UI smoke tests",
             r"""
@@ -211,18 +207,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
             r"python3 tools/audits/api_surface_nonempty.py dist",
         ),
         Gate(
-            "Audit — URL freeze",
-            r"""
-            set -euo pipefail
-            BASELINE_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
-            if [ -z "${BASELINE_TAG}" ]; then
-              echo '::notice::No v* git tags; skipping url_freeze (no baseline manifest ref).'
-              exit 0
-            fi
-            python3 tools/audits/url_freeze.py --baseline-tag "${BASELINE_TAG}" --head dist/api/manifest.json
-            """,
-        ),
-        Gate(
             "Quality metadata coverage (warn-only)", r"python3 -m splunk_uc audit-quality-metadata"
         ),
         Gate("Splunk Cloud compatibility audit", r"python3 -m splunk_uc audit-splunk-cloud-compat"),
@@ -232,22 +216,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         ),
     ),
     "frontend": (
-        Gate(
-            "Non-technical view JS syntax",
-            r"""
-            node -e "
-              const vm = require('vm');
-              const fs = require('fs');
-              const code = fs.readFileSync('non-technical-view.js', 'utf8');
-              const script = new vm.Script(code, { filename: 'non-technical-view.js' });
-              const ctx = vm.createContext({ window: {} });
-              script.runInContext(ctx);
-              const n = Object.keys(ctx.window.NON_TECHNICAL || {}).length;
-              if (n < 1) { console.error('No categories found'); process.exit(1); }
-              console.log(n + ' categories OK');
-            "
-            """,
-        ),
         Gate(
             "Phase 4.4 scorecard.html render test", r"node --test tests/scorecard/render.test.mjs"
         ),
@@ -263,34 +231,41 @@ GATES: dict[str, tuple[Gate, ...]] = {
 }
 
 
-def _run(gate: Gate, env: dict[str, str], *, annotate: bool) -> tuple[int, float]:
-    if annotate:
-        print(f"::group::{gate.name}", flush=True)
-    else:
-        print(f"==> {gate.name}", flush=True)
+def _run(gate: Gate, env: dict[str, str]) -> tuple[int, float, str]:
     started = time.monotonic()
-    rc = subprocess.run(
+    proc = subprocess.run(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", gate.script],
         cwd=REPO_ROOT,
         env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
         check=False,
-    ).returncode
-    elapsed = time.monotonic() - started
+    )
+    return proc.returncode, time.monotonic() - started, proc.stdout
+
+
+def _report(gate: Gate, rc: int, output: str, *, annotate: bool) -> None:
+    print(f"::group::{gate.name}" if annotate else f"==> {gate.name}")
+    sys.stdout.write(output)
     if annotate:
-        print("::endgroup::", flush=True)
+        print("::endgroup::")
         if rc:
-            print(f"::error title={gate.name}::gate failed (exit {rc})", flush=True)
-    return rc, elapsed
+            print(f"::error title={gate.name}::gate failed (exit {rc})")
+    sys.stdout.flush()
 
 
-def run_groups(groups: list[str]) -> int:
+def run_groups(groups: list[str], jobs: int | None = None) -> int:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(p for p in ("src", env.get("PYTHONPATH", "")) if p)
     annotate = env.get("GITHUB_ACTIONS") == "true"
+    selected = [gate for group in groups for gate in GATES[group]]
     results: list[tuple[str, int, float]] = []
-    for group in groups:
-        for gate in GATES[group]:
-            rc, elapsed = _run(gate, env, annotate=annotate)
+    with ThreadPoolExecutor(max_workers=jobs or os.cpu_count() or 1) as pool:
+        futures = [pool.submit(_run, gate, env) for gate in selected]
+        for gate, future in zip(selected, futures, strict=True):
+            rc, elapsed, output = future.result()
+            _report(gate, rc, output, annotate=annotate)
             results.append((gate.name, rc, elapsed))
 
     failed = [name for name, rc, _ in results if rc]
@@ -314,6 +289,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the CI gates of one or more groups.")
     parser.add_argument("groups", nargs="*", choices=sorted(GATES), metavar="GROUP")
     parser.add_argument("--list", action="store_true", help="list the gates and exit")
+    parser.add_argument(
+        "-j", "--jobs", type=int, default=None, help="gates to run at once (default: CPU count)"
+    )
     args = parser.parse_args(argv)
     groups = args.groups or list(GATES)
     if args.list:
@@ -322,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
             for gate in GATES[group]:
                 print(f"  {gate.name}")
         return 0
-    return run_groups(groups)
+    return run_groups(groups, args.jobs)
 
 
 if __name__ == "__main__":

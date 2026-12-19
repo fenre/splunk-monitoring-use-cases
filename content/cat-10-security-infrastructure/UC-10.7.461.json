@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD ServicePrincipalName Added To Domain Account' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_serviceprincipalname_added_to_domain_` (UC-10.7.461), SOC dashboard panel \"Security Infra — Windows AD ServicePrincipalName Added To Domain Account\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.461 positive (Windows, ServicePrincipalName, Added, Domain, Account): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD ServicePrincipalName Added To Domain Account'. Validate filter `normalized_risk_object IN (\"$ObjectDN$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.461 negative (Domain Account): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'Windows AD ServicePrincipalName Added To Domain Account'."
-  },
   "dataSources": "Windows Event Log Security 5136 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=5136 AttributeLDAPDisplayName=servicePrincipalName OperationType=\"%%14674\" ObjectClass=user | stats values(ObjectDN) as ObjectDN by _time, Computer, SubjectUserName, AttributeValue | rex field=ObjectDN \"^CN=(?P<user>[a-zA-Z0-9!#$%&'@^_{}~.-]+),\" | rename Computer as dest, SubjectUserName as src_user  | `windows_ad_serviceprincipalname_added_to_domain_account_filter`",
-  "description": "Surfaces UC-10.7.461 — Windows, ServicePrincipalName, Added, Domain, Account — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$ObjectDN$\") starthoursago=168`. Purpose-built for 'Windows AD ServicePrincipalName Added To Domain Account' in Security Infra workflows.",
   "implementation": "To successfully implement this search, you ned to be ingesting eventcode `5136`. The Advanced Security Audit policy setting `Audit Directory Services Changes` within `DS Access` needs to be enabled. Additionally, a SACL needs to be created for AD objects in order to ingest attribute modifications.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/t1208-kerberoasting",
       "url": "https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/t1208-kerberoasting",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD ServicePrincipalName Added To Domain Account",
+      "url": "https://research.splunk.com/endpoint/8a1259cb-0ea7-409c-8bfe-74bad89259f9/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.461** — 'Windows AD ServicePrincipalName Added To Domain Account' / Domain Account may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, ServicePrincipalName, Added, Domain, Account. Bound by filter `normalized_risk_object IN (\"$ObjectDN$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.461; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Domain Account.\n\n4. **Macro or lookup drift** — ES update reclassifies Domain Account rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

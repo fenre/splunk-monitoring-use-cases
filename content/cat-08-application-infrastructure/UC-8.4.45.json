@@ -9,16 +9,9 @@
     "Security"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'PHP-FPM HTTP Method Distribution from Access Log' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_php_fpm_http_method_distribution_from_access_log` (UC-8.4.45), SOC dashboard panel \"Operations — PHP-FPM HTTP Method Distribution from Access Log\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-8.4.45 positive (PHP, FPM, HTTP, Method, Distribution): ingest synthetic events into `index=web` sourcetype='phpfpm:access' where `count` grouped by `cs_method`, `pool` satisfies detection threshold for 'PHP-FPM HTTP Method Distribution from Access Log'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-8.4.45 negative (Access Log): ingest benign `web` / `phpfpm:access` events where `cs_method`, `pool` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Confirm zero alert rows for 'PHP-FPM HTTP Method Distribution from Access Log'."
-  },
   "dataSources": "Unexpected POST/PUT spikes can signal abuse or API misuse.",
   "app": "Splunk Universal Forwarder; optional Splunk Add-on for Unix and Linux (`Splunk_TA_nix`); custom `props.conf`/`transforms.conf` for `phpfpm:*` sourcetypes",
   "spl": "index=web sourcetype=\"phpfpm:access\"\n| stats count by cs_method, pool\n| sort - count",
-  "description": "Surfaces UC-8.4.45 — PHP, FPM, HTTP, Method, Distribution — using `index=web` sourcetype `phpfpm:access`, grouped by `cs_method`, `pool`. Outputs `count` each `the scheduled window`; alert when configured threshold. Primary focus: Access Log.",
   "implementation": "Use W3C-like access format with method field; extract `cs_method`.",
   "visualization": "Time series (pool utilization, queue, latency percentiles), single value alerts, top charts for scripts and methods.",
   "cimModels": [
@@ -50,12 +43,10 @@
   ],
   "knownFalsePositives": "1. **Maintenance window on `web` (UC-8.4.45)** — Planned work for 'PHP-FPM HTTP Method Distribution from Access Log' shifts `count` over `span=1h` while `cs_method`, `pool` remains in-scope.  Cross-check CMDB CHG.\n\n2. **Batch `count` on `phpfpm:access`** — Scheduled automation elevates `pool` without crossing configured threshold for UC-8.4.45. Compare `_time` minute against the job schedule.\n\n3. **Synthetic probe on `cs_method`, `pool`** — Health checks in `web` populate the same fields the SPL groups on. Exclude monitoring-tagged assets before paging.\n\n4. **Onboarding burst for `phpfpm:access`** — First 48h baseline for UC-8.4.45 on `cs_method` is unstable; window via `ops_exception_register.csv`.\n\n**Suppression mechanism:** `ops_exception_register.csv` keyed on `cs_method`, `exception_reason`, `valid_until`.",
   "status": "draft",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "catalog-team",
   "detailedImplementation": "Step 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk Universal Forwarder; optional Splunk Add-on for Unix and Linux (`Splunk_TA_nix`); custom `props.conf`/`transforms.conf` for `phpfpm:*` sourcetypes). Enable the modular input or HEC token that writes sourcetype=phpfpm:access into web. Default poll interval 300–900 seconds unless the vendor API rate-limits lower. Grant the ingestion role `list_inputs` and `search` on the target index.\n\nStep 2 — Create the search and alert\n\nSchedule the SPL with earliest=-24h@h and throttle per entity to avoid duplicate pages. Document tunable macros in the comment header. Understanding this SPL: filters in the first pipeline reduce license cost; stats/timechart aggregates define the alert grain; joins/lookups enrich owner or asset metadata for routing.\n\nStep 3 — Validate\n\nCompare `| tstats count where index=... sourcetype=...` against the vendor admin UI inventory count (+/-5%). Spot-check two known entities for field presence (`cs_method, pool`). Run `timechart count span=1h` over 7 days to find ingestion gaps longer than two poll intervals.\n\nStep 4 — Operationalize\n\nAdd a dashboard row with single-value KPI tiles, a 24-hour timechart, and a drilldown table mirroring the SPL output columns. Route critical severity to the platform on-call channel; route warning to the service owner from the lookup.\n\nStep 5 — Troubleshooting\n\nNo events: verify forwarder connectivity, HEC token ACLs, and that the modular input appears in `index=_internal source=*splunkd*`. NULL fields: check props/transforms order and TA version. Fewer results than expected: confirm index allow-lists on the search head role and that `_time` uses the correct timezone. API errors: inspect splunkd.log for HTTP 401/429 from the vendor endpoint configured in inputs.conf.",
   "grandmaExplanation": "We use this to support security and product teams with behavioral context.",
   "prerequisiteUseCases": [],

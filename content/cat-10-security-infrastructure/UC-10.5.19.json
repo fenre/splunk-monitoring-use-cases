@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Zscaler Virus Download threat blocked' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_zscaler_virus_download_threat_blocked` (UC-10.5.19), SOC dashboard panel \"Security Infra — Zscaler Virus Download threat blocked\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.5.19 positive (Zscaler, Virus, Download, threat, blocked): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Zscaler Virus Download threat blocked'. Validate filter `normalized_risk_object IN (\"$src$\", \"$user$\") starthoursago=`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.5.19 negative (threat blocked): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Zscaler Virus Download threat blocked'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`zscaler_proxy` action=blocked threatname!=\"None\" threatclass=Virus\n  | stats count min(_time) as firstTime max(_time) as lastTime\n    BY action deviceowner user\n       urlcategory url src\n       dest\n  | `security_content_ctime(firstTime)`\n  | `security_content_ctime(lastTime)`\n  | `zscaler_virus_download_threat_blocked_filter`",
-  "description": "Alerts on UC-10.5.19 — Zscaler, Virus, Download, threat, blocked — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\", \"$user$\") starthoursago=`. Purpose-built for 'Zscaler Virus Download threat blocked' in Security Infra workflows.",
   "implementation": "Deploy the detection from Splunk Security Essentials (ESCU) or the security_content repository. Ensure the required data sources (Various) are ingested and normalized. For Risk-based detections, Splunk Enterprise Security is required to populate the Risk datamodel and generate Notable events. Configure as a correlation search or saved search with alerting as needed.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -44,6 +37,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Zscaler Virus Download threat blocked",
+      "url": "https://research.splunk.com/web/aa19e627-d448-4a31-85cd-82068dec5691/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.5.19** — 'Zscaler Virus Download threat blocked' / threat blocked may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Zscaler, Virus, Download, threat, blocked. Bound by filter `normalized_risk_object IN (\"$src$\", \"$user$\") starthoursago=`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.5.19; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for threat blocked.\n\n4. **Macro or lookup drift** — ES update reclassifies threat blocked rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -28,10 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# Per ADR-0009, dist/catalog.json is the SSOT-authoritative copy. The
-# legacy project-root catalog.json is being retired in P1 step 5c. We
-# read from dist/ and fall back to the project-root copy only while
-# the legacy artefact is still in the tree (one transition release).
+# Prefer the built dist/catalog.json; fall back to a project-root copy.
 CATALOG_PATH_PRIMARY = REPO_ROOT / "dist" / "catalog.json"
 CATALOG_PATH_LEGACY = REPO_ROOT / "catalog.json"
 

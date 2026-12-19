@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'No Windows Updates in a time frame' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_no_windows_updates_in_a_time_frame` (UC-10.6.14), SOC dashboard panel \"Security Infra — No Windows Updates in a time frame\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.14 positive (Windows, Updates, time, frame): ingest synthetic events into `index=updates` sourcetype='target_sourcetype' where `lastTime` grouped by `Updates.dest`, `Updates.status`, `Updates.vendor_product` satisfies detection threshold for 'No Windows Updates in a time frame'. Validate macro `no_windows_updates_in_a_time_frame_filter`, filter `isOutlier=1`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.14 negative (time frame): ingest benign `updates` / `target_sourcetype` events where `Updates.dest`, `Updates.status`, `Updates.vendor_product` stays below detection threshold, or exclude the test entity via `soc_exception_register.csv`. Variant 8 confirms zero alert rows for 'No Windows Updates in a time frame'."
-  },
   "dataSources": "Various Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` max(_time) as lastTime FROM datamodel=Updates\n      WHERE Updates.status=Installed Updates.vendor_product=\"Microsoft Windows\"\n      BY Updates.dest Updates.status Updates.vendor_product\n    | rename Updates.dest as Host\n    | rename Updates.status as \"Update Status\"\n    | rename Updates.vendor_product as Product\n    | eval isOutlier=if(lastTime <= relative_time(now(), \"-60d@d\"), 1, 0)\n    | `security_content_ctime(lastTime)`\n    | search isOutlier=1\n    | rename lastTime as \"Last Update Time\",\n    | table Host, \"Update Status\", Product, \"Last Update Time\"\n    | `no_windows_updates_in_a_time_frame_filter`",
-  "description": "Surfaces UC-10.6.14 — Windows, Updates, time, frame — using datamodel `Updates`, grouped by `Updates.dest`, `Updates.status`, `Updates.vendor_product`. Outputs `lastTime` each `the scheduled window`; alert when configured threshold. Filter chain includes macro `no_windows_updates_in_a_time_frame_filter`, filter `isOutlier=1`. Purpose-built for 'No Windows Updates in a time frame' in Security Infra workflows.",
   "implementation": "ESCU Hunting detection — not designed for automated alerting. Run ad-hoc or on a low-frequency schedule from Splunk Enterprise Security for analyst-driven investigation. Requires Various ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "Splunk savedsearches.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: No Windows Updates in a time frame",
+      "url": "https://research.splunk.com/application/1a77c08c-2f56-409c-a2d3-7d64617edd4f/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ESCU content update for UC-10.6.14** — Vendor macro `no_windows_updates_in_a_time_frame_filter` changes `lastTime` on `Updates.dest`, `Updates.status`, `Updates.vendor_product` for 'No Windows Updates in a time frame' without a real endpoint incident. Uses macro `no_windows_updates_in_a_time_frame_filter`, filter `isOutlier=1`. Compare Content Management `lastModified`.\n\n2. **TA field alias drift on `Updates`** — Upgrade to the Endpoint datamodel TA renames ``Updates.dest`, `Updates.status`, `Updates.vendor_product``; baseline ``lastTime`` before re-enabling alerts.\n\n3. **Approved atomic test on `updates`** — Red-team replays 'No Windows Updates in a time frame' detections from exercise hosts in `datamodel=Updates` during scheduled pen-test window.\n\n4. **EDR bulk install on ``Updates.dest`, `Updates.status`, `Updates.vendor_product``** — Mass ``lastTime`` spike during agent rollout mimics 'No Windows Updates in a time frame'; suppress via `soc_exception_register.csv` keyed on deployment tag.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on ``Updates.dest`, `Updates.status`, `Updates.vendor_product``, `search_name`, `valid_until`.",

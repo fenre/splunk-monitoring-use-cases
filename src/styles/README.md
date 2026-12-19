@@ -14,7 +14,7 @@ stage swaps the source `index.html`'s placeholder `<style>` block for a
 | `01-tokens.css`        |  ~3 KB | CSS custom properties (`--brand-green`, …), dark + colour-blind themes |
 | `02-base.css`          |  ~0.5 KB | Reset, body defaults, `:focus-visible`, `<a>`, `<button>`  |
 | `03-components.css`    | ~55 KB | All component styles: header, sidebar, cards, panels, modals, tables |
-| `04-print.css`         |  ~0.7 KB | `@media print` overrides + non-technical-view modifiers     |
+| `04-print.css`         |  ~0.7 KB | `@media print` overrides                                    |
 | `05-helpers.css`       |  ~6.5 KB | Release-notes modal, help button/banner, help-tab content   |
 | `06-chrome.css`        |  ~6.7 KB | Browser chrome, scroll containment, layout glue for v7 shell |
 

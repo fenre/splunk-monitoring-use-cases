@@ -71,17 +71,17 @@ Optional: `mitreAttack`, `cimSpl`, `references`, `wave`, `prerequisiteUseCases`,
 ## Local validation before opening a PR
 
 ```bash
-make build                      # full site build
+make build                      # full site build, the same one CI runs
 make audit                      # the lint and content gates CI runs
-make sync-generated-check       # cascade-generator drift gate
-PYTHONPATH=src python3 -m pytest tests/build/ tests/scripts/ -q
+make test                       # the unit tests
+make ci                         # all of the above plus the build and frontend gates
 ```
 
-`make sync-generated-check` is the single drift gate that replaces 14 individual cascade-regen `--check` steps. If it fails, run `make sync-generated && git add -A && git diff --staged` and commit the regenerated files.
+If the "Generated sidecar fields are current" gate fails, run `make sync-generated` and commit the rewritten sidecars.
 
 ## CI overview
 
-Every push and PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): one `build` job, then `lint`, `unit-tests`, `audits-content`, `audits-build` and `frontend`. The detailed map is in [`docs/ci-architecture.md`](docs/ci-architecture.md); the umbrella drift gate sits at the top of `audits-content`.
+Every push and PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): one `build` job, then `lint`, `unit-tests`, `audits-content`, `audits-build` and `frontend`. The detailed map is in [`docs/ci-architecture.md`](docs/ci-architecture.md).
 
 A separate UC end-to-end job (`splunk-e2e` in [`ci.yml`](.github/workflows/ci.yml)) spins up Splunk Enterprise and replays every UC fixture; it requires two repo secrets (`UC_TEST_SPLUNK_PASSWORD`, `UC_TEST_HEC_TOKEN`) and short-circuits cleanly when they aren't present.
 
@@ -92,9 +92,7 @@ The canonical authoring surface for every use case is the JSON sidecar at
 `schemas/uc.schema.json`). Per-UC `.md` companions under `content/` were
 deleted in 2026-05-18 (F21 close); the LLM-friendly markdown twin is now
 emitted at build time only by `tools/build/templates/uc.py::render_markdown_twin`
-into `dist/uc/UC-X.Y.Z/uc.md`. See
-[`docs/adr/0007-json-as-source-of-truth.md`](docs/adr/0007-json-as-source-of-truth.md)
-for the contract.
+into `dist/uc/UC-X.Y.Z/uc.md`.
 
 ## Version bumps
 

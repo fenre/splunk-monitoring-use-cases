@@ -532,28 +532,6 @@ class TestUcsIndexPayload:
         assert out["items"][0]["id"] == "1.1.1"
 
 
-class TestUcDetailPayload:
-    def test_strips_private_fields_and_adds_meta(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
-        uc = {
-            "id": "3.1.1",
-            "title": "T",
-            "_category": 3,
-            "_sourcePath": "content/cat-03/UC-3.1.1.json",
-            "extra": {"k": "v"},
-        }
-        out = M._uc_detail_payload(uc)
-        assert "_category" not in out and "_sourcePath" not in out
-        assert out["extra"] == {"k": "v"}
-        assert out["_meta"]["sidecarEndpoint"].endswith("/ucs/3.1.1.json")
-        assert out["_meta"]["oscalEndpoint"].endswith(
-            "/oscal/component-definitions/3.1.1.json"
-        )
-        assert out["_meta"]["sourcePath"] == "content/cat-03/UC-3.1.1.json"
-
-
 # ---------------------------------------------------------------------------
 # _load_attack_techniques / _load_d3fend_mappings
 # ---------------------------------------------------------------------------

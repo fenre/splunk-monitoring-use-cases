@@ -9,16 +9,9 @@
     "Anomaly"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'Null-Rate and Completeness Anomaly' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_null_rate_and_completeness_anomaly` (UC-24.9.4), SOC dashboard panel \"Operations — Null-Rate and Completeness Anomaly\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-24.9.4 positive (Null, Rate, and, Completeness, Anomaly): ingest synthetic events into `index=dataops` sourcetype='dbx:warehouse_nullrates' where `avg_null`, `sd_null` grouped by `table_name`, `column_name` satisfies `null_pct` > 20 for 'Null-Rate and Completeness Anomaly'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-24.9.4 negative (Completeness Anomaly): ingest benign `dataops` / `dbx:warehouse_nullrates` events where `table_name`, `column_name` stays below `null_pct` > 20, or exclude the test entity via `ops_exception_register.csv`. Variant 12 confirms zero alert rows for 'Null-Rate and Completeness Anomaly'."
-  },
   "dataSources": "Monte Carlo incident webhooks (`montecarlo:incident`), Great Expectations `validation_result` JSON (`great_expectations:validation`), Soda scan results (`soda:scan`), dbt test failures, warehouse `INFORMATION_SCHEMA` freshness/volume probes via DB Connect. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Monte Carlo / Bigeye / Soda webhooks and REST APIs via HEC; Great Expectations and dbt test results via HEC scripted inputs; custom warehouse data-quality probes via Splunk DB Connect. — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=dataops sourcetype=dbx:warehouse_nullrates\n| stats latest(null_pct) as null_pct by table_name, column_name\n| eventstats avg(null_pct) as avg_null, stdev(null_pct) as sd_null by table_name, column_name\n| eval z=round((null_pct-avg_null)/sd_null,2)\n| where null_pct>20 AND z>3\n| sort - null_pct",
-  "description": "Detects UC-24.9.4 — Null, Rate, and, Completeness, Anomaly — using `index=dataops` sourcetype `dbx:warehouse_nullrates`, grouped by `table_name`, `column_name`. Outputs `avg_null`, `sd_null` each `the scheduled window`; alert when `null_pct` > 20. Primary focus: Completeness Anomaly. Purpose-built for 'Null-Rate and Completeness Anomaly' in Operations workflows.",
   "implementation": "Probe null rates via DB Connect; schedule daily; tune thresholds per column; alert on significant increases.",
   "visualization": "Table of columns by null rate, completeness trend.",
   "cimModels": [],

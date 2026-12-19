@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Curl Execution with Percent Encoded URL' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_curl_execution_with_percent_encoded_url` (UC-10.7.282), SOC dashboard panel \"Security Infra — Curl Execution with Percent Encoded URL\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.282 positive (Curl, Execution, with, Percent, Encoded): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Curl Execution with Percent Encoded URL'. Validate filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.282 negative (Encoded URL): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Curl Execution with Percent Encoded URL'."
-  },
   "dataSources": "CrowdStrike ProcessRollup2, Sysmon EventID 1, Sysmon for Linux EventID 1, Windows Event Log Security 4688 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\nfrom datamodel=Endpoint.Processes where\n(\n  Processes.process_name IN (\"curl.exe\", \"curl\")\n  OR\n  Processes.original_file_name=\"curl.exe\"\n)\nProcesses.process IN (\n  \"* --output *\",\n  \"* -o *\"\n)\nProcesses.process IN (\"*%*\")\nby Processes.action Processes.dest Processes.original_file_name\n   Processes.parent_process Processes.parent_process_exec\n   Processes.parent_process_guid Processes.parent_process_id\n   Processes.parent_process_name Processes.parent_process_path\n   Processes.process Processes.process_exec Processes.process_guid\n   Processes.process_hash Processes.process_id\n   Processes.process_integrity_level Processes.process_name\n   Processes.process_path Processes.user\n   Processes.user_id Processes.vendor_product\n\n| `drop_dm_object_name(Processes)`\n\n```\n  Count the number of % characters in the process command line.\n  Change this threshold based on your environment and tuning needs.\n```\n| eval percent_count = mvcount(split(process, \"%\")) - 1\n| where percent_count >= 3\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `curl_execution_with_percent_encoded_url_filter`",
-  "description": "Detects 'Curl Execution with Percent Encoded URL' (UC-10.7.282) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Curl, Execution, with, Percent, Encoded. Focuses on Encoded URL behaviour so security infra teams can triage UC-10.7.282 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to process entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires CrowdStrike ProcessRollup2, Sysmon EventID 1, Sysmon for Linux EventID 1, Windows Event Log Security 4688 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Curl Execution with Percent Encoded URL",
+      "url": "https://research.splunk.com/endpoint/9a8d5516-4c5e-11ef-9d42-acde48001122/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.282** — 'Curl Execution with Percent Encoded URL' / Encoded URL may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Curl, Execution, with, Percent, Encoded. Bound by filter `normalized_risk_object IN (\"$user$\", \"$dest$\") starthoursago`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.282; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Encoded URL.\n\n4. **Macro or lookup drift** — ES update reclassifies Encoded URL rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

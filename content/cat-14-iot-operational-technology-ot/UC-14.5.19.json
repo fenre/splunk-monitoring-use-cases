@@ -8,16 +8,9 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'MQTT Client Disconnect Reason Analysis' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `operational_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_mqtt_client_disconnect_reason_analysis` (UC-14.5.19), SOC dashboard panel \"Operations — MQTT Client Disconnect Reason Analysis\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-14.5.19 positive (MQTT, Client, Disconnect, Reason, Analysis): ingest synthetic events into `index=ot` sourcetype='hivemq:log' where `count` grouped by `category`, `client_id`, `host` satisfies detection threshold for 'MQTT Client Disconnect Reason Analysis'. Validate filter `disconnect OR DISCONNECT OR \"Client ID\"`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-14.5.19 negative (Reason Analysis): ingest benign `ot` / `hivemq:log` events where `category`, `client_id`, `host` stays below detection threshold, or exclude the test entity via `ops_exception_register.csv`. Variant 7 confirms zero alert rows for 'MQTT Client Disconnect Reason Analysis'."
-  },
   "dataSources": "`index=ot` `sourcetype=\"hivemq:log\"` client disconnect lines Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "HiveMQ Splunk Extension, HiveMQ broker logs — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=ot sourcetype=\"hivemq:log\"\n| search disconnect OR DISCONNECT OR \"Client ID\"\n| rex field=_raw \"(?i)client[_ ]?id[:=]\\s*(?<client_id>[^\\s,;]+)\"\n| eval category=case(\n    match(_raw,\"(?i)timeout|idle|keep.?alive\"), \"timeout\",\n    match(_raw,\"(?i)admin|kick|forced\"), \"admin_kick\",\n    match(_raw,\"(?i)reset|eof|closed\"), \"network_error\",\n    match(_raw,\"(?i)not.?authorized|bad.?user\"), \"auth_failure\",\n    true(), \"other\"\n  )\n| stats count by category, client_id, host\n| sort - count",
-  "description": "Identifies UC-14.5.19 — MQTT, Client, Disconnect, Reason, Analysis — using `index=ot` sourcetype `hivemq:log`, grouped by `category`, `client_id`, `host`. Outputs `count` each `the scheduled window`; alert when configured threshold. Filter chain includes filter `disconnect OR DISCONNECT OR \"Client ID\"`. Purpose-built for 'MQTT Client Disconnect Reason Analysis' in Operations workflows.",
   "implementation": "Align rex patterns with HiveMQ log format for your version. If reason codes are numeric, maintain a lookup mapping code to category. Filter out expected maintenance windows.",
   "visualization": "Bar chart (disconnects by category), Pie chart (category mix), Table (top client_ids), Timeline (disconnect bursts).",
   "cimModels": [],

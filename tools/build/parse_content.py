@@ -198,6 +198,11 @@ class Catalog:
     def uc_count(self) -> int:
         return sum(len(sub.get("u", [])) for cat in self.categories for sub in cat.get("s", []))
 
+    @property
+    def tested_count(self) -> int:
+        """Use cases with sample events to test against (``samples/UC-*/positive.log``)."""
+        return sum(1 for _ in (self.project_root / "samples").glob("UC-*/positive.log"))
+
     def iter_ucs(
         self,
     ) -> Iterator[tuple[CatalogCategory, CatalogSubcategory, CatalogUC]]:
@@ -261,14 +266,10 @@ def _load_categories(cat: Catalog, project_root: Path, *, reproducible: bool) ->
 def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproducible: bool) -> None:
     """Walk content/cat-NN-slug/ → emit short-key category records.
 
-    Behaviour parity with ``_load_categories_from_legacy``:
-
-    * The category record schema is identical
-      ({"i", "n", "s": [{"i", "n", "u": [...]}]}).
-    * Every UC dict is initialised with the same default short-keys
-      ``parse_category_file`` produces, so consumers calling
-      ``uc.get("kfp", "")`` etc. see the same shape.
-    * The same post-processor block runs at the end of each category
+    * Category records are ``{"i", "n", "s": [{"i", "n", "u": [...]}]}``.
+    * Every UC dict starts from the default short keys, so consumers
+      calling ``uc.get("kfp", "")`` etc. see the same shape.
+    * A post-processor runs at the end of each category
       (``is_escu_detection`` → ``escu`` / ``escu_rba`` / regenerated
       ``md``; equipment tagging from sidecar or TA string; ``sapp``;
       ``ta_link``; ``pillar``; ``premium``; ``regs``).
@@ -340,22 +341,14 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
             # ``content/`` and link straight at the per-UC sidecar.
             record["src"] = slug
 
-        # Build subcategory shells in the order ``_category.json``
-        # advertises them. A handful of legacy categories (notably
-        # cat-22) have two markdown sections sharing the same numerical
-        # id (e.g. '### 22.3 DORA' and '### 22.3 — DORA (extended
-        # clauses)'). We disambiguate them via an optional ``bucketKey``
-        # field on each sub entry (format ``"<id>#<n>"``, 1-indexed for
-        # the second and later occurrences). The sub record's public
-        # ``"i"`` always remains the bare public id so downstream
-        # renderers / schema validators see the same shape they did
-        # under the legacy loader.
+        # Subcategory shells, in the order ``_category.json`` lists them.
         sub_buckets: dict[str, dict[str, Any]] = {}
         for sub in meta.get("subcategories", []) or []:
             sub_id = sub.get("id")
             if not sub_id:
                 continue
-            bucket_key = sub.get("bucketKey") or sub_id
+            if sub_id in sub_buckets:
+                raise ValueError(f"{meta_path}: subcategory {sub_id} is listed twice")
             sub_record: dict[str, Any] = {
                 "i": sub_id,
                 "n": sub.get("name", ""),
@@ -363,19 +356,16 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
             }
             if sub.get("guide"):
                 sub_record["g"] = sub["guide"]
-            sub_buckets[bucket_key] = sub_record
+            if sub.get("description"):
+                sub_record["desc"] = sub["description"]
+            if sub.get("links"):
+                sub_record["links"] = sub["links"]
+            sub_buckets[sub_id] = sub_record
             record["s"].append(sub_record)
 
-        # Read every UC-X.Y.Z.json under this category and place it in
-        # the matching subcategory bucket. The bucket key is determined
-        # by ``canonical["subcategory"]`` when present (UC explicitly
-        # cross-listed — e.g. UC-4.4.32 → '4.5' — or filed under a
-        # disambiguated duplicate id — e.g. '22.3#1'); otherwise we
-        # fall back to the natural id prefix. UCs whose bucket isn't
-        # declared in _category.json get an auto-stub bucket so the
-        # build never silently drops a UC. The stub's public ``"i"``
-        # has any ``#<n>`` disambiguator stripped so it stays a valid
-        # ``^\d+\.\d+$`` id.
+        # Place every UC-X.Y.Z.json in its subcategory: the explicit
+        # ``subcategory`` when the UC is cross-listed (UC-4.4.32 lives
+        # under 4.5), otherwise its id prefix.
         uc_files = sorted(cat_dir.glob("UC-*.json"))
         score_misses: list[tuple[dict[str, Any], Path]] = []
         for uc_path in uc_files:
@@ -390,15 +380,14 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
                 continue
             explicit_sub = canonical.get("subcategory")
             if isinstance(explicit_sub, str) and explicit_sub.strip():
-                bucket_key = explicit_sub.strip()
+                sub_id = explicit_sub.strip()
             else:
-                bucket_key = ".".join(uc_id.split(".")[:2])
-            sub_record = sub_buckets.get(bucket_key)
+                sub_id = ".".join(uc_id.split(".")[:2])
+            sub_record = sub_buckets.get(sub_id)
             if sub_record is None:
-                public_sub_id = bucket_key.split("#", 1)[0]
-                sub_record = {"i": public_sub_id, "n": "", "u": []}
-                sub_buckets[bucket_key] = sub_record
-                record["s"].append(sub_record)
+                raise ValueError(
+                    f"{uc_path}: subcategory {sub_id} is not listed in {meta_path}"
+                )
             uc_short = _canonical_uc_to_legacy(canonical)
             if score_cache.covers(uc_path):
                 hit = score_cache.lookup(raw)
@@ -440,9 +429,8 @@ def _load_categories_from_content(cat: Catalog, project_root: Path, *, reproduci
 # Canonical → short-key conversion
 # ---------------------------------------------------------------------------
 
-# Empty-string defaults that ``parse_category_file`` initialises on every
-# UC dict. We mirror them so downstream code calling ``uc.get("v")``
-# (no default) continues to get ``""`` instead of ``None``.
+# Empty-string defaults on every UC dict, so downstream code calling
+# ``uc.get("v")`` (no default) gets ``""`` instead of ``None``.
 _LEGACY_STRING_DEFAULTS = (
     "c",
     "f",
@@ -467,13 +455,13 @@ _LEGACY_STRING_DEFAULTS = (
     "reviewed",
     "sver",
     "rby",
-    "ge",  # grandmaExplanation — plain-language summary for non-technical view
+    "ge",  # grandmaExplanation — plain-language summary
 )
 _LEGACY_LIST_DEFAULTS = ("mitre",)
 
 
 def _legacy_default_uc() -> dict[str, Any]:
-    """Return the same UC skeleton ``parse_category_file`` initialises."""
+    """Return the default UC skeleton."""
     out: dict[str, Any] = dict.fromkeys(_LEGACY_STRING_DEFAULTS, "")
     for key in _LEGACY_LIST_DEFAULTS:
         out[key] = []
@@ -664,8 +652,8 @@ def _canonical_uc_to_legacy(canonical: dict[str, Any]) -> dict[str, Any]:
         uc["gf"] = gf
 
     # prerequisiteUseCases → sorted, deduped list stored as "pre".
-    # Normalised to the canonical "UC-X.Y.Z" form. Validation (unknown
-    # ids, cycles) happens later in build.py::validate_prerequisites.
+    # Normalised to the canonical "UC-X.Y.Z" form. Unknown ids and cycles
+    # are reported by audit-prerequisites.
     if isinstance(canonical.get("prerequisiteUseCases"), list):
         pre = sorted(
             {
@@ -1306,8 +1294,7 @@ def _load_cat_meta(cat: Catalog, project_root: Path) -> None:
 def _load_cat_meta_from_content(cat: Catalog, project_root: Path) -> None:
     """Build ``cat_meta`` from per-category ``_category.json`` files.
 
-    Mirrors what ``parse_index_metadata`` returns for the cat_meta half
-    (icon/desc/quick). Quick-Start data is exposed via the per-category
+    Emits icon / desc / plain / quick per category. Quick-Start data is exposed via the per-category
     JSON's ``quickStart`` field; the renderers that need it should read
     it from there.
     """
@@ -1334,6 +1321,8 @@ def _load_cat_meta_from_content(cat: Catalog, project_root: Path) -> None:
             entry["icon"] = meta["icon"]
         if meta.get("description"):
             entry["desc"] = meta["description"]
+        if meta.get("plainLanguage"):
+            entry["plain"] = meta["plainLanguage"]
         if meta.get("quickTip"):
             entry["quick"] = meta["quickTip"]
         out[str(cid)] = entry

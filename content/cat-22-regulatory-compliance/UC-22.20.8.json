@@ -9,8 +9,6 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Excludes test/sandbox environments, pre-production systems, development instances without regulated data, and any systems formally documented as out-of-scope in the CMMC programme scope statement approved by the control owner.",
-  "evidence": "Saved search results archived to the `audit_evidence` index with CMMC control tagging; scheduled PDF/CSV exports for auditor consumption; Splunk dashboard screenshots with timestamp watermarks capturing control operating effectiveness over the review period.",
   "compliance": [
     {
       "regulation": "cmmc",
@@ -26,15 +24,9 @@
       "requires_sme_review": false
     }
   ],
-  "controlTest": {
-    "positiveScenario": "UC-22.20.8 positive (CMMC, SC.L2, 3.13.8, Cryptographic, protection): ingest synthetic events into `index=tls` sourcetype='target_sourcetype' where `weak_flows`, `unencrypted_flows`, `unique_dests` grouped by `src_ip`, `ssl_version` satisfies `weak_flows` > 0, or `unencrypted_flows` > 0 for 'CMMC SC.L2-3.13.8 — Cryptographic protection of CUI in transit'. Validate lookup `cui_network_segments.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-22.20.8 negative (in transit): ingest benign `tls` / `target_sourcetype` events where `src_ip`, `ssl_version` stays below `weak_flows` > 0, or `unencrypted_flows` > 0, or exclude the test entity via `compliance_exception_register.csv`. Variant 14 confirms zero alert rows for 'CMMC SC.L2-3.13.8 — Cryptographic protection of CUI in transit'."
-  },
   "dataSources": "Splunk Stream TCP (`stream:tcp`), Zeek/Bro SSL logs (`bro:ssl`, `zeek:ssl`), `cui_network_segments.csv` lookup",
   "app": "Splunk App for Stream (1809), Splunk Add-on for Zeek/Bro. (Splunkbase)",
   "spl": "index=tls sourcetype IN (\"stream:tcp\", \"bro:ssl\", \"zeek:ssl\") earliest=-24h\n| lookup cui_network_segments.csv dest_subnet OUTPUT cui_segment\n| where cui_segment=\"true\"\n| eval weak_cipher=if(match(cipher, \"(?i)(RC4|DES|3DES|NULL|EXPORT|anon)\") OR ssl_version IN (\"SSLv2\",\"SSLv3\",\"TLSv1\",\"TLSv1.0\",\"TLSv1.1\"), 1, 0)\n| eval no_encryption=if(isnull(cipher) OR cipher=\"none\", 1, 0)\n| stats count AS total_flows sum(weak_cipher) AS weak_flows sum(no_encryption) AS unencrypted_flows dc(dest_ip) AS unique_dests BY src_ip, ssl_version\n| where weak_flows > 0 OR unencrypted_flows > 0\n| sort - unencrypted_flows\n| table src_ip, ssl_version, total_flows, weak_flows, unencrypted_flows, unique_dests",
-  "description": "Detects UC-22.20.8 — CMMC, SC.L2, 3.13.8, Cryptographic, protection — using `index=tls` sourcetype `configured sourcetype`, grouped by `src_ip`, `ssl_version`. Outputs `weak_flows`, `unencrypted_flows`, `unique_dests` each `the scheduled window`; alert when `weak_flows` > 0, or `unencrypted_flows` > 0. Filter chain includes lookup `cui_network_segments.csv`. Purpose-built for 'CMMC SC.L2-3.13.8 — Cryptographic protection of CUI in transit' in Compliance workflows.",
-  "value": "Alerting on CMMC, SC.L2, 3.13.8, Cryptographic, protection through UC-22.20.8 reduces audit findings, regulatory gaps, and attestation delays by surfacing `weak_flows`, `unencrypted_flows`, `unique_dests` early.",
   "implementation": "(1) Verify data sources: Splunk Stream TCP (`stream:tcp`), Zeek/Bro SSL logs (`bro:ssl`, `zeek:ssl`), `cui_network_segments.csv` lookup; (2) Maintain CUI-scoped lookups; (3) Schedule search at compliance-aligned interval; (4) Route findings to ticketing queue; (5) Retain exports per records management policy.",
   "visualization": "Table of source IPs with weak/unencrypted flow counts. Pie chart of TLS version distribution. Single value for total unencrypted CUI flows.",
   "cimModels": [],
@@ -66,13 +58,11 @@
     "dest_subnet",
     "cui_segment"
   ],
-  "status": "verified",
-  "lastReviewed": "2026-04-22",
+  "status": "draft",
   "splunkVersions": [
     "9.2+",
     "Cloud"
   ],
-  "reviewer": "Compliance SME Panel",
   "premiumApps": [
     "Splunk Enterprise Security"
   ],

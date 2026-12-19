@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Geo-Impossible VPN Connections' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_geo_impossible_vpn_connections` (UC-17.2.14), SOC dashboard panel \"Network — Geo-Impossible VPN Connections\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-17.2.14 positive (Geo, Impossible, VPN, Connections): ingest synthetic events into `index=vpn` sourcetype='cisco:asa' where `count` grouped by `user` satisfies `gap_hrs` < 6 for 'Geo-Impossible VPN Connections'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.2.14 negative (VPN Connections): ingest benign `vpn` / `cisco:asa` events where `user` stays below `gap_hrs` < 6, or exclude the test entity via `network_exception_register.csv`. Variant 10 confirms zero alert rows for 'Geo-Impossible VPN Connections'."
-  },
   "dataSources": "VPN session connect with `src`, `user` Collected via Splunk Add-on for Cisco ASA (Splunkbase 1620) into the index named in the SPL.",
   "app": "`Splunk_TA_cisco-asa`, `Splunk_TA_paloalto` (GlobalProtect), GeoIP — Splunk Add-on for Cisco ASA (Splunkbase 1620)",
   "spl": "index=vpn sourcetype=\"cisco:asa\" action=\"session_connect\" earliest=-24h\n| iplocation src\n| eval country=Country\n| sort user _time\n| streamstats current=f last(_time) as prev_time last(Country) as prev_country by user\n| eval gap_hrs=round((_time-prev_time)/3600,2)\n| where isnotnull(prev_country) AND country!=prev_country AND gap_hrs < 6\n| table _time, user, prev_country, country, gap_hrs, src",
-  "description": "Surfaces UC-17.2.14 — Geo, Impossible, VPN, Connections — using `index=vpn` sourcetype `cisco:asa`, grouped by `user`. Outputs `count` each `the scheduled window`; alert when `gap_hrs` < 6. Primary focus: VPN Connections. Purpose-built for 'Geo-Impossible VPN Connections' in Network workflows.",
   "implementation": "Tune time window (e.g., 4–8h) and distance (optional `haversine` if lat/long from enriched data). Whitelist mobile users and split tunnel carrier NAT.",
   "visualization": "Table (impossible travel), Map (prev vs new), Single value (alerts / day).",
   "cimModels": [

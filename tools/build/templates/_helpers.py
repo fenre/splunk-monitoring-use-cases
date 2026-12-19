@@ -38,8 +38,8 @@ class RenderContext:
     site_name: str = "Splunk Monitoring Use Cases"
     site_short: str = "Splunk UCs"
     site_tagline: str = (
-        "Vendor-curated catalog of Splunk monitoring use cases — "
-        "production-ready SPL, dashboards, and compliance mappings."
+        "A catalog of Splunk monitoring use cases — "
+        "example SPL, dashboards, and compliance mappings."
     )
     asset_styles: str = ""  # styles.<hash>.css filename, set by render_pages
     asset_app_js: str = ""  # app.<hash>.js filename, set by render_pages
@@ -324,7 +324,17 @@ def _render_inline(text: str) -> str:
         idx = int(match.group(1))
         return placeholders[idx]
 
-    return re.sub(r"\x00(\d+)\x00", _restore, text)
+    # A later token can wrap an earlier placeholder, for example bold
+    # around inline code: **Events but no `cpu_load_percent`:**.
+    # One substitution restores only the outer token, so repeat until
+    # the inner placeholders are restored too.
+    pattern = re.compile(r"\x00(\d+)\x00")
+    for _ in range(len(placeholders) + 1):
+        restored = pattern.sub(_restore, text)
+        if restored == text:
+            break
+        text = restored
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -463,31 +473,6 @@ def jsonld_collection_page(
         },
     }
     return payload
-
-
-def jsonld_website(
-    *,
-    name: str,
-    description: str,
-    url: str,
-) -> dict[str, Any]:
-    """Build a schema.org WebSite payload (used by the landing page)."""
-    return {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        "name": name,
-        "alternateName": "Splunk UCs",
-        "description": description,
-        "url": url,
-        "potentialAction": {
-            "@type": "SearchAction",
-            "target": {
-                "@type": "EntryPoint",
-                "urlTemplate": f"{url}/browse/?q={{search_term_string}}",
-            },
-            "query-input": "required name=search_term_string",
-        },
-    }
 
 
 def jsonld_script(*payloads: dict[str, Any]) -> str:

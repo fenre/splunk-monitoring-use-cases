@@ -8,16 +8,9 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "exclusions": "Covers the detection logic documented for 'MCS Provisioning and Identity Disk Health' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `linux_capacity_exceptions.csv` during approved tests are excluded.",
-  "evidence": "Saved search `linux_mcs_provisioning_and_identity_disk_health` (UC-2.6.30), SOC dashboard panel \"Linux — MCS Provisioning and Identity Disk Health\", and weekly export to `index=audit_evidence` sourcetype=csv:linux_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-2.6.30 positive (MCS, Provisioning, and, Identity, Disk): ingest synthetic events into `index=xd` sourcetype='citrix:broker:events' where `fail_cnt`, `hosts` grouped by `_time`, `catalog_name`, `delivery_group` satisfies `evts` > 0, `fail_cnt` > 0, or `fail_rate` > 5 for 'MCS Provisioning and Identity Disk Health'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-2.6.30 negative (Disk Health): ingest benign `xd` / `citrix:broker:events` events where `_time`, `catalog_name`, `delivery_group` stays below `evts` > 0, `fail_cnt` > 0, or `fail_rate` > 5, or exclude the test entity via `linux_capacity_exceptions.csv`. Variant 1 confirms zero alert rows for 'MCS Provisioning and Identity Disk Health'."
-  },
   "dataSources": "`index=xd` `sourcetype=\"citrix:monitor:odata\"` (`Machines` / machine provisioning fields), `sourcetype=\"citrix:broker:events\"` for `ProvisioningTask` / prep failures, `sourcetype=\"citrix:vda:events\"` for identity or disk attach issues; `index=hyperv` or `index=vmware` optional for underlying snapshot/chain data if you collect it Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Citrix Monitor Service OData API, Template for Citrix XenDesktop 7 (TA-XD7-Broker), Citrix VDA/Monitor TA field mappings — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=xd (sourcetype=\"citrix:broker:events\" event_type=Provisioning* OR match(_raw, \"(?i)identity|prep|snapshot|MCS|Provision\"))\n     OR (sourcetype=\"citrix:monitor:odata\" (ODataEntity=Machines OR ODataEntity=Machine) match(_raw, \"(?i)identity|disk|provisioning|task\"))\n| eval fail=if(match(coalesce(result, ProvisioningState, State), \"(?i)fail|error\") OR match(_raw, \"(?i)identity.*(fail|error)|disk.*(fail|error)\"), 1, 0)\n| bin _time span=15m\n| stats count as evts, sum(fail) as fail_cnt, dc(host) as hosts, values(machine_name) as sample_machines by _time, catalog_name, delivery_group\n| eval fail_rate=if(evts>0, round(100*fail_cnt/evts,2), 0)\n| where fail_cnt>0 OR fail_rate > 5\n| table _time, catalog_name, delivery_group, evts, fail_cnt, fail_rate, hosts, sample_machines",
-  "description": "Monitors Disk Health activity in UC-2.6.30 ('MCS Provisioning and Identity Disk Health') from `index=xd` sourcetype `citrix:broker:events`. Rolls up `fail_cnt`, `hosts` by `_time`, `catalog_name`, `delivery_group` across `15m` and pages when `evts` > 0, `fail_cnt` > 0, or `fail_rate` > 5. Covers MCS, Provisioning, and, Identity, Disk. Linux operators treat UC-2.6.30 as the canonical signal.",
   "implementation": "Ingest broker provisioning and OData machine rows. Normalize `machine_name`, `catalog_name`, and task outcome fields. For snapshot chain bloat, use hypervisor or storage feeds if available; otherwise track prep duration percentiles. Alert on sustained fail rate, queue depth, or `identity`/`prep` error strings. Segment by delivery group to assign ownership.",
   "visualization": "Stacked area (fail count over time by catalog), Table (top failing prep reasons), Bar chart (on-demand vs power-managed pool sizes).",
   "cimModels": [
@@ -46,7 +39,6 @@
     }
   ],
   "knownFalsePositives": "1. **Patch Tuesday on `xd`** — Package managers spike `_time` metrics for 'MCS Provisioning and Identity Disk Health'. Correlate with apt/yum logs in the same `citrix:broker:events` window.\n\n2. **Nightly backup I/O on `_time`** — Predictable `sum` burst on fixed cron; compare `_time` minute before paging.\n\n3. **Synthetic probe on `citrix:broker:events`** — Nagios/Zabbix polls `_time` and mimics sustained load without crossing `evts` > 0.\n\n4. **New host onboarding** — `_time` baseline unstable first 48h after UF deploy.\n\n**Suppression mechanism:** `linux_capacity_exceptions.csv` keyed on `_time`, `valid_until`.",
-  "lastReviewed": "2026-04-24",
   "splunkVersions": [
     "9.2+",
     "Cloud"

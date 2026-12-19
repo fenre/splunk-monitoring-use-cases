@@ -9,17 +9,9 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Retail and E-Commerce",
-  "exclusions": "Covers the detection logic documented for 'Mobile POS Device Battery and Connectivity' only. Does not supplant cross-domain SIEM playbooks for unrelated domains or regulatory attestation. Entities listed in `ops_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `operations_mobile_pos_device_battery_and_connectivity` (UC-21.6.10), SOC dashboard panel \"Operations — Mobile POS Device Battery and Connectivity\", and weekly export to `index=audit_evidence` sourcetype=csv:ops_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-21.6.10 positive (Mobile, POS, Device, Battery, and): ingest synthetic events into `index=retail` sourcetype='mpos:device' where `max_age` grouped by `store_id`, `device_id` satisfies `battery_pct` < 20, `rssi_dbm` < -80, or `age_sec` > 300 for 'Mobile POS Device Battery and Connectivity'.  Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-21.6.10 negative (and Connectivity): ingest benign `retail` / `mpos:device` events where `store_id`, `device_id` stays below `battery_pct` < 20, `rssi_dbm` < -80, or `age_sec` > 300, or exclude the test entity via `ops_exception_register.csv`. Variant 3 confirms zero alert rows for 'Mobile POS Device Battery and Connectivity'."
-  },
   "dataSources": "`index=retail` `sourcetype=\"mpos:device\"` (device_id, store_id, battery_pct, rssi_dbm, last_seen_epoch) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "MDM / mPOS telemetry via HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "index=retail sourcetype=\"mpos:device\"\n| eval age_sec=now()-last_seen_epoch\n| eval at_risk=if(battery_pct < 20 OR rssi_dbm < -80 OR age_sec > 300, 1, 0)\n| where at_risk=1\n| stats latest(battery_pct) as batt, latest(rssi_dbm) as rssi, max(age_sec) as max_age by store_id, device_id\n| sort store_id, - max_age\n| table store_id, device_id, batt, rssi, max_age",
-  "description": "Detects when and Connectivity criteria fire for 'Mobile POS Device Battery and Connectivity' (UC-21.6.10) in `index=retail` sourcetype `mpos:device`. Pipeline aggregates `max_age` by `store_id`, `device_id` over `the scheduled window`. Alert logic enforces `battery_pct` < 20, `rssi_dbm` < -80, or `age_sec` > 300. Title terms: Mobile, POS, Device, Battery, and. Eliminates manual hunting for UC-21.6.10 conditions.",
-  "value": "Operations and risk leaders in Retail and E-Commerce use signals from Mobile POS Device Battery and Connectivity to move crews, budget, and customer or regulator communications while the situation is still controllable, so the organization steers from live telemetry rather than a post-incident report.",
   "implementation": "Ingest periodic telemetry from MDM or the payment app SDK. Map `device_id` to assigned associate in a lookup for dispatch. Exclude devices in charging cradles if `docked` is available. **Domain context:** mPOS reliability affects peak-hour throughput; PCI and labor policies may govern device reassignment workflows. **Splunk:** `now()-last_seen_epoch` on stale devices—confirm MDM poll interval to avoid false offline.",
   "visualization": "Table (at-risk devices), Histogram (battery distribution), Map (store locations if lat/long present).",
   "cimModels": [],

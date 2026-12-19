@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD SID History Attribute Modified' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_sid_history_attribute_modified` (UC-10.7.465), SOC dashboard panel \"Security Infra — Windows AD SID History Attribute Modified\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.465 positive (Windows, SID, History, Attribute, Modified): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD SID History Attribute Modified'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.465 negative (Attribute Modified): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 3 confirms zero alert rows for 'Windows AD SID History Attribute Modified'."
-  },
   "dataSources": "Windows Event Log Security 5136 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=5136 AttributeLDAPDisplayName=sIDHistory OperationType=\"%%14674\"\n  | stats values(ObjectDN) as ObjectDN\n    BY _time, Computer, SubjectUserName,\n       AttributeValue\n  | rename Computer as dest\n  | `windows_ad_sid_history_attribute_modified_filter`",
-  "description": "Monitors when Attribute Modified criteria fire for 'Windows AD SID History Attribute Modified' (UC-10.7.465) in datamodel `Risk.All_Risk`. Pipeline aggregates `firstTime`, `lastTime` by `normalized_risk_object` over `the scheduled window`. Alert logic enforces 168h lookback. SPL signature: filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Eliminates manual hunting for UC-10.7.465 conditions.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 5136 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://book.hacktricks.xyz/windows-hardening/active-directory-methodology/sid-history-injection",
       "url": "https://book.hacktricks.xyz/windows-hardening/active-directory-methodology/sid-history-injection",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD SID History Attribute Modified",
+      "url": "https://research.splunk.com/endpoint/1155e47d-307f-4247-beab-71071e3a458c/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Stale `$dest$` macro binding for UC-10.7.465** — 'Windows AD SID History Attribute Modified' / Attribute Modified may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, SID, History, Attribute, Modified. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.465; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Attribute Modified.\n\n4. **Macro or lookup drift** — ES update reclassifies Attribute Modified rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

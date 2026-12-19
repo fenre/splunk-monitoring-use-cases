@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD Same Domain SID History Addition' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_same_domain_sid_history_addition` (UC-10.7.459), SOC dashboard panel \"Security Infra — Windows AD Same Domain SID History Addition\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.459 positive (Windows, Same, Domain, SID, History): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD Same Domain SID History Addition'. Validate filter `normalized_risk_object IN (\"$src_user$\", \"$user$\") starthour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.459 negative (History Addition): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 15 confirms zero alert rows for 'Windows AD Same Domain SID History Addition'."
-  },
   "dataSources": "Windows Event Log Security 4742, Windows Event Log Security 4738 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` (EventCode=4742 OR EventCode=4738) NOT SidHistory IN (\"%%1793\", -) | rex field=SidHistory \"(^%{|^)(?P<SidHistoryMatch>.*)(\\-|\\\\\\)\" | rex field=TargetSid \"^(?P<TargetSidmatch>.*)(\\-|\\\\\\)\" | where SidHistoryMatch=TargetSidmatch OR SidHistoryMatch=TargetDomainName | rename TargetSid as userSid, TargetDomainName as userDomainName | table _time action status host user userSid userDomainName SidHistory Logon_ID src_user dest | `windows_ad_same_domain_sid_history_addition_filter`",
-  "description": "Monitors UC-10.7.459 — Windows, Same, Domain, SID, History — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src_user$\", \"$user$\") starthour`. Purpose-built for 'Windows AD Same Domain SID History Addition' in Security Infra workflows.",
   "implementation": "To successfully implement this search, you need to be ingesting eventcodes `4738` and `4742`. The Advanced Security Audit policy settings `Audit User Account Management` and  `Audit Computer Account Management` within `Account Management` all need to be enabled. SID resolution is not required..",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "https://book.hacktricks.xyz/windows-hardening/active-directory-methodology/sid-history-injection",
       "url": "https://book.hacktricks.xyz/windows-hardening/active-directory-methodology/sid-history-injection",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD Same Domain SID History Addition",
+      "url": "https://research.splunk.com/endpoint/5fde0b7c-df7a-40b1-9b3a-294c00f0289d/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.459** — 'Windows AD Same Domain SID History Addition' / History Addition may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Same, Domain, SID, History. Bound by filter `normalized_risk_object IN (\"$src_user$\", \"$user$\") starthour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.459; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for History Addition.\n\n4. **Macro or lookup drift** — ES update reclassifies History Addition rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

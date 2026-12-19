@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'O365 New MFA Method Registered' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_o365_new_mfa_method_registered` (UC-10.4.97), SOC dashboard panel \"Security Infra — O365 New MFA Method Registered\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.4.97 positive (O365, New, MFA, Method, Registered): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'O365 New MFA Method Registered'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.4.97 negative (Method Registered): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 2 confirms zero alert rows for 'O365 New MFA Method Registered'."
-  },
   "dataSources": "O365 Update user. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`o365_management_activity`\nWorkload=AzureActiveDirectory\nOperation=\"Update user.\"\n| eval propertyName = mvindex('ModifiedProperties{}.Name', 0)\n| search propertyName IN (\"StrongAuthenticationMethod\", \"StrongAuthenticationPhoneAppDetail\")\n| eval oldvalue = mvindex('ModifiedProperties{}.OldValue',0)\n| eval newvalue = mvindex('ModifiedProperties{}.NewValue',0)\n| rex field=newvalue max_match=0 \"(?i)(?<new_method_type>MethodType|DeviceName)\"\n| rex field=oldvalue max_match=0 \"(?i)(?<old_method_type>MethodType|DeviceName)\"\n| eval count_new_method_type = coalesce(mvcount(new_method_type), 0)\n| eval count_old_method_type = coalesce(mvcount(old_method_type), 0)\n| where count_new_method_type > count_old_method_type\n| fillnull\n| stats earliest(_time) as firstTime\n        latest(_time) as lastTime\n        values(propertyName) as propertyName\n  by user newvalue oldvalue vendor_account\n     vendor_product dest signature src\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `o365_new_mfa_method_registered_filter`",
-  "description": "Detects UC-10.4.97 for O365, New, MFA, Method, Registered over datamodel `Risk.All_Risk` with thresholds 168h lookback. Groups `firstTime`, `lastTime` by `normalized_risk_object` each `the scheduled window`. Differentiated by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Supports repeatable security infra triage for 'O365 New MFA Method Registered'.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires O365 Update user ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Enterprise Documentation",
       "url": "https://docs.splunk.com/Documentation/Splunk",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: O365 New MFA Method Registered",
+      "url": "https://research.splunk.com/cloud/4e12db1f-f7c7-486d-8152-a221cad6ac2b/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Red-team or atomic test for UC-10.4.97** — 'O365 New MFA Method Registered' / Method Registered may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: O365, New, MFA, Method, Registered. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.4.97; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Method Registered.\n\n4. **Macro or lookup drift** — ES update reclassifies Method Registered rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

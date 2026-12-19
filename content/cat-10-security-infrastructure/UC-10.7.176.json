@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cloud Compute Instance Created With Previously Unseen Instance Type' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cloud_compute_instance_created_with_previously_u` (UC-10.7.176), SOC dashboard panel \"Security Infra — Cloud Compute Instance Created With Previously Unseen Instance Type\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.176 positive (Cloud, Compute, Instance, Created, With): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cloud Compute Instance Created With Previously Unseen Instance Type'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.176 negative (Instance Type): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 13 confirms zero alert rows for 'Cloud Compute Instance Created With Previously Unseen Instance Type'."
-  },
   "dataSources": "AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats count earliest(_time) as firstTime\n               latest(_time) as lastTime\n               values(All_Changes.object_id) as dest\nFROM datamodel=Change WHERE\n\nAll_Changes.action=created\n\nBY All_Changes.Instance_Changes.instance_type All_Changes.user\n\n| `drop_dm_object_name(\"All_Changes\")`\n| `drop_dm_object_name(\"Instance_Changes\")`\n| where instance_type != \"unknown\"\n| lookup local=t previously_seen_cloud_compute_instance_types instance_type as instance_type OUTPUTNEW firstTimeSeen, enough_data\n| eventstats max(enough_data) as enough_data\n| where enough_data=1\n| eval firstTimeSeenInstanceType=min(firstTimeSeen)\n| where isnull(firstTimeSeenInstanceType) OR firstTimeSeenInstanceType > relative_time(now(), \"-24h@h\")\n| table firstTime, user, dest, count, instance_type\n| `security_content_ctime(firstTime)`\n| `cloud_compute_instance_created_with_previously_unseen_instance_type_filter`",
-  "description": "Detects UC-10.7.176 — Cloud, Compute, Instance, Created, With — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Cloud Compute Instance Created With Previously Unseen Instance Type' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk inputs.conf reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cloud Compute Instance Created With Previously Unseen Instance Type",
+      "url": "https://research.splunk.com/cloud/c6ddbf53-9715-49f3-bb4c-fb2e8a309cda/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Approved exercise replay for UC-10.7.176** — 'Cloud Compute Instance Created With Previously Unseen Instance Type' / Instance Type may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cloud, Compute, Instance, Created, With. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.176; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Instance Type.\n\n4. **Macro or lookup drift** — ES update reclassifies Instance Type rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows Kerberos Local Successful Logon' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_kerberos_local_successful_logon` (UC-10.3.503), SOC dashboard panel \"Security Infra — Windows Kerberos Local Successful Logon\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.3.503 positive (Windows, Kerberos, Local, Successful, Logon): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows Kerberos Local Successful Logon'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.3.503 negative (Successful Logon): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 9 confirms zero alert rows for 'Windows Kerberos Local Successful Logon'."
-  },
   "dataSources": "Windows Event Log Security 4624 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security`\nEventCode=4624\nLogonType=3\nAuthenticationPackageName=Kerberos\naction=success\nsrc=127.0.0.1\n\n| fillnull\n| stats count min(_time) as firstTime\n              max(_time) as lastTime\n  BY action app authentication_method\n     dest dvc process\n     process_id process_name process_path\n     signature signature_id src\n     src_port status subject\n     user user_group vendor_product\n\n| lookup local=t update=true domain_controllers sAMAccountName as dest OUTPUT isDC\n| where isnull(isDC)\n| fields - isDC\n\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_kerberos_local_successful_logon_filter`",
-  "description": "Monitors UC-10.3.503 — Windows, Kerberos, Local, Successful, Logon — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Purpose-built for 'Windows Kerberos Local Successful Logon' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 4624 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -45,6 +38,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows Kerberos Local Successful Logon",
+      "url": "https://research.splunk.com/endpoint/8309c3a8-4d34-48ae-ad66-631658214653/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.3.503** — 'Windows Kerberos Local Successful Logon' / Successful Logon may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Kerberos, Local, Successful, Logon. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.3.503; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Successful Logon.\n\n4. **Macro or lookup drift** — ES update reclassifies Successful Logon rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -12,8 +12,7 @@ name: CI
 # checks (lint, audits-content, audits-build, frontend).
 #
 # CodeQL, SARIF and Lighthouse run weekly. The reproducibility double
-# build stays in build-reproducibility.yml. On every Pages deploy,
-# Sigstore signs dist/integrity.json and dist/BUILD-INFO.json.
+# build stays in build-reproducibility.yml.
 
 on:
   pull_request:
@@ -43,9 +42,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pages: write
-      id-token: write
-      attestations: write
     outputs:
       uc-count: ${{ steps.summary.outputs.uc_count }}
       build-sha: ${{ steps.summary.outputs.sha }}
@@ -66,14 +62,6 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           install-audits: "true"
-          # The license inventory resolves every declared dependency.
-          install-extras: "audits,test,dev"
-
-      - name: Set up Node.js
-        # Root npm ci: axe-core and jsdom for perf + a11y.
-        uses: ./.github/actions/setup-node
-        with:
-          install-deps: "true"
 
       - name: Restore sidecar quality-score cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -83,36 +71,11 @@ jobs:
           restore-keys: |
             sidecar-quality-
 
-      # api/v1 generation order is load-bearing (issue #68).
-      # generate-api-surface reads dist/catalog.json. build.py mirrors
-      # api/ into dist/ and does not populate api/v1 itself. Order:
-      # parse+meta, generators, one full build, then compare catalogs.
-      - name: Write catalog.json (parse + meta only)
-        run: |
-          python3 tools/build/build.py --out dist --only parse meta --reproducible
-          test -s dist/catalog.json || { echo "::error::dist/catalog.json missing/empty after parse+meta — generators would emit empty api/v1 indexes (issue #68)"; exit 1; }
-          cp dist/catalog.json "$RUNNER_TEMP/catalog-parse-meta.json"
-
-      - name: Generate published rollups
-        # These files are gitignored. generate-api-surface reads the
-        # equipment app map and the compliance coverage report, so this
-        # step is before that regeneration. SOURCE_DATE_EPOCH is the
-        # HEAD commit time (set by setup-python). The full build copies
-        # the files into dist/.
-        run: make generate-published-rollups
-
-      - name: Regenerate api/v1/
-        run: make generate-api-v1
-
-      - name: Publish dist/ (one full build)
-        run: python3 tools/build/build.py --out dist --reproducible
-
-      - name: catalog.json matches the parse+meta output
-        run: |
-          if ! cmp -s "$RUNNER_TEMP/catalog-parse-meta.json" dist/catalog.json; then
-            echo "::error::dist/catalog.json differs from the catalog written by --only parse meta"
-            exit 1
-          fi
+      - name: Build the site
+        # make build: parse + meta, the published rollups and api/v1 from that
+        # catalog, then the full site. SOURCE_DATE_EPOCH is the HEAD commit
+        # time (set by setup-python).
+        run: make build
 
       - name: Guard — api/v1 recommender + equipment indexes are non-empty
         run: python3 tools/audits/api_surface_nonempty.py dist
@@ -157,18 +120,11 @@ jobs:
             reports/oscal-roundtrip.json \
             reports/prerequisites-audit.json \
             reports/sandbox-validation.json \
-            provenance.json \
             provenance.js \
             docs/provenance-coverage.md \
             scorecard.json \
             docs/scorecard.md \
-            docs/samples-coverage.md \
-            docs/uc-review-findings.md \
-            reports/uc-review/summary.json \
-            reports/uc-review/fix-queue.json \
-            reports/uc-review/human-lane.md \
-            reports/perf-a11y.json \
-            non-technical-view.js
+            docs/samples-coverage.md
 
       - name: Upload catalog build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -177,27 +133,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           path: catalog-dist.tar.gz
-
-      - name: Upload integrity manifest as workflow artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: integrity-manifest
-          path: |
-            dist/integrity.json
-            dist/BUILD-INFO.json
-          retention-days: 90
-
-      # One attestation covers both files. Verifiable with
-      #   gh attestation verify dist/integrity.json --owner <owner>
-      #   gh attestation verify dist/BUILD-INFO.json --owner <owner>
-      - name: Sign integrity manifest and BUILD-INFO (Sigstore via OIDC)
-        if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            dist/integrity.json
-            dist/BUILD-INFO.json
 
       # Same archive as actions/upload-pages-artifact, minus the per-file
       # -v log, uploaded with zip level 1. The action cannot set the
@@ -288,15 +223,7 @@ jobs:
         uses: ./.github/actions/setup-python
         with:
           install-audits: "true"
-          # PR-5 hotfix (2026-05-12): the audits-content unit-test pass loads
-          # ``tests/scripts/test_equipment_lib_properties.py`` which imports
-          # ``hypothesis`` for property-based testing. ``hypothesis`` (and the
-          # rest of the test stack: pytest, pytest-cov, pytest-asyncio, respx)
-          # is declared in pyproject.toml's ``[test]`` extras. Using the
-          # composite's ``install-extras`` input keeps the dependency
-          # declaration in pyproject.toml (single source of truth) instead of
-          # drifting through inline ``pip install pytest …`` lists. See
-          # docs/scripts-taxonomy.md §extras-management.
+          # The test stack is pyproject.toml's [test] extra.
           install-extras: "audits,test,dev"
 
       - name: Set up Node.js
@@ -306,32 +233,9 @@ jobs:
           install-deps: "false"
 
       - name: Unit tests (build pipeline + audits)
-        # pyproject.toml's [tool.pytest.ini_options] declares
-        # ``asyncio_mode``, so pytest-asyncio must be importable or
-        # pytest treats the option as an unknown-config warning →
-        # error (filterwarnings = ["error", ...]).
-        #
-        # Tests under ``tests/build/`` import the implementations from
-        # ``splunk_uc.generators``. Set
-        # ``PYTHONPATH=src`` so the package resolves without requiring
-        # ``pip install -e .`` here. This mirrors every other splunk_uc
-        # invocation in this workflow.
-        #
-        # Coverage and the per-file budget run nightly in
-        # build-reproducibility.yml. With xdist, --cov took 506s here.
-        #
-        # PR-5 hotfix (2026-05-12): test dependencies (pytest, pytest-cov,
-        # pytest-asyncio, hypothesis, respx) are now installed by the
-        # ``Set up Python`` step above via ``install-extras: "test"``. The
-        # previous inline ``pip install pytest pytest-cov pytest-asyncio``
-        # silently dropped ``hypothesis`` and broke property-based tests
-        # under ``tests/scripts/``.
         env:
           PYTHONPATH: src
-        # Coverage and its per-file budget run nightly. On this
-        # runner, pytest-xdist plus --cov took 506s against about a
-        # minute without coverage.
-        run: pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope -m "not nightly"
+        run: pytest tests/build/ tests/scripts/ tests/splunk_uc/ -q -n auto --dist loadscope
 
   # ============================================================================
   # Job 2: audits-content (~25 min budget)
@@ -339,19 +243,8 @@ jobs:
   # UC content audits. Reads sidecars and committed data only; it does
   # not generate the rollups. Steps that need dist/ or a generated file
   # run in audits-build, which downloads the artifact from the build job.
-  # The unit tests run in parallel in unit-tests.
-  #
-  # The 14 cascade-style "generator regeneration check" steps that used
-  # to fan out one CI step each were collapsed into a single umbrella
-  # step (``Cascade-generator drift gate (umbrella)`` → ``make
-  # sync-generated-check``) in PR-2 lean-mode (2026-05-17, drift ledger
-  # #20). When the umbrella fails, the log lists every drifting
-  # generator; recovery is ``make sync-generated && git add -A``
-  # locally.
-  #
-  # Most other failures in this job are "you edited a JSON sidecar but
-  # forgot to regenerate the report" — ``make build`` or the named
-  # generator without ``--check`` will fix it.
+  # The unit tests run in parallel in unit-tests. When "Generated sidecar
+  # fields are current" fails, run ``make sync-generated`` and commit.
   audits-content:
     name: audits-content
     runs-on: ubuntu-latest
@@ -360,8 +253,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history + tags so ``tools/audits/schema_diff.py`` can
-          # resolve a baseline git ref (see docs/schema-versioning.md).
+          # Full history: several gates diff against the pull request base.
           fetch-depth: 0
           # Commits and trees only (about 11 MB); blobs come on demand. A full
           # clone is 440 MB and took 40-60 s per job.
@@ -389,24 +281,13 @@ jobs:
           path: reports/compliance-coverage.json
           if-no-files-found: ignore
 
-      - name: Drift summary (on failure)
-        # Surfaces the recovery hint in the run's Job Summary so a red
-        # drift/audit run shows the fix at the TOP of the page instead of
-        # buried in step logs. Fires only when an earlier step in this job
-        # failed; pairs with the un-masked ``if: ${{ !cancelled() }}`` gates
-        # so all stale artefacts surface in one run.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
 
   # ============================================================================
   # Job 3: audits-build (~30 min budget)
   # ============================================================================
   # Downloads the catalog artifact from the build job. Does not run
   # tools/build/build.py. When this job fails, the most common cause is
-  # a missing regeneration commit. URL freeze and byte budget failures
-  # usually mean a deliberate URL change or asset bloat — see
-  # docs/url-scheme.md for the URL stability contract.
+  # a missing regeneration commit.
   audits-build:
     name: audits-build
     needs: build
@@ -416,8 +297,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history + tags so ``tools/audits/url_freeze.py`` can
-          # resolve a baseline tag.
+          # Full history, as in the build job, so dates read from git match.
           fetch-depth: 0
           # Commits and trees only (about 11 MB); blobs come on demand. A full
           # clone is 440 MB and took 40-60 s per job.
@@ -462,14 +342,6 @@ jobs:
           path: test-results/splunk-cloud-compat.json
           if-no-files-found: ignore
 
-      - name: Drift summary (on failure)
-        # See audits-content for rationale. audits-build is the job that
-        # runs the full build + byte-budget / URL-freeze / API-surface /
-        # Splunk-Cloud drift gates, so its red runs benefit most from a
-        # single recovery block in the Job Summary.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
 
   # ============================================================================
   # Job 4: frontend (~15 min budget)
@@ -520,44 +392,6 @@ jobs:
         # Render and QA checks over the built catalog, in src/splunk_uc/gates.py.
         run: PYTHONPATH=src python3 -m splunk_uc run-gates frontend
 
-      # ----- frontend artefact upload -----
-
-      - name: Upload Phase 4.5 QA reports
-        # Bundles the machine-readable reports produced by the Phase
-        # 4.5 QA gates — sandbox validation, ATT&CK simulation, OSCAL
-        # round-trip, and perf+a11y — into a single artifact. Peer
-        # and legal signoff files are also included (read from the
-        # repo; produced by ``audits-content``) so external reviewers
-        # can pull one artifact and reproduce the gate's decision
-        # without having to clone the repo. The Phase 5.4
-        # mapping-ledger is included as the single canonical provenance
-        # artefact; reviewers recomputing the merkle root against this
-        # file (or the release-stamped copy in dist/) can verify that
-        # every clause-level mapping is attested and that no mapping
-        # was added outside the approval flow.
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: qa-gates
-          path: |
-            reports/sandbox-validation.json
-            reports/attack-simulation.json
-            reports/oscal-roundtrip.json
-            reports/perf-a11y.json
-            data/provenance/sme-signoffs.json
-            data/provenance/mapping-ledger.json
-            data/regulations-watch.json
-            reports/regulatory-change-watch.json
-          if-no-files-found: ignore
-
-      - name: Drift summary (on failure)
-        # See audits-content for rationale. frontend runs the Phase 4.5
-        # Node drift guards (scorecard / sandbox / ATT&CK / OSCAL / perf+a11y)
-        # and the non-technical-view.js SOT guard, all un-masked, so a red
-        # run can carry several independent drift failures at once.
-        if: ${{ failure() }}
-        shell: bash
-        run: bash .github/scripts/drift-summary.sh "${{ github.job }}"
   deploy:
     # Waits only for the catalog build. Once main has been green for a
     # week, this job should also need the content checks:

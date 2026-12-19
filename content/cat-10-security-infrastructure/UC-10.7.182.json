@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Cloud Security Groups Modifications by User' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_cloud_security_groups_modifications_by_user` (UC-10.7.182), SOC dashboard panel \"Security Infra — Cloud Security Groups Modifications by User\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.182 positive (Cloud, Security, Groups, Modifications, User): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Cloud Security Groups Modifications by User'. Validate filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.182 negative (by User): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 7 confirms zero alert rows for 'Cloud Security Groups Modifications by User'."
-  },
   "dataSources": "AWS CloudTrail Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats dc(All_Changes.object) as unique_security_groups values(All_Changes.src) as src values(All_Changes.user_type) as user_type values(All_Changes.object_category) as object_category values(All_Changes.object) as objects values(All_Changes.action) as action  values(All_Changes.user_agent) as user_agent values(All_Changes.command) as command FROM datamodel=Change\n  WHERE All_Changes.object_category = \"security_group\" (All_Changes.action = modified\n    OR\n    All_Changes.action = deleted\n    OR\n    All_Changes.action = created)\n  BY All_Changes.user _time span=30m\n| `drop_dm_object_name(\"All_Changes\")`\n| eventstats avg(unique_security_groups) as avg_changes , stdev(unique_security_groups) as std_changes\n  BY user\n| eval upperBound=(avg_changes+std_changes*3)\n| eval isOutlier=if(unique_security_groups > 2 and unique_security_groups >= upperBound, 1, 0)\n| where isOutlier=1\n| `cloud_security_groups_modifications_by_user_filter`",
-  "description": "Monitors UC-10.7.182 — Cloud, Security, Groups, Modifications, User — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Purpose-built for 'Cloud Security Groups Modifications by User' in Security Infra workflows.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to user account entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires AWS CloudTrail ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Cloud Security Groups Modifications by User",
+      "url": "https://research.splunk.com/cloud/cfe7cca7-2746-4bdf-b712-b01ed819b9de/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **ES Notable merge artifact for UC-10.7.182** — 'Cloud Security Groups Modifications by User' / by User may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Cloud, Security, Groups, Modifications, User. Bound by filter `normalized_risk_object IN (\"$user$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.182; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for by User.\n\n4. **Macro or lookup drift** — ES update reclassifies by User rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows AD Suspicious Attribute Modification' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_ad_suspicious_attribute_modification` (UC-10.7.466), SOC dashboard panel \"Security Infra — Windows AD Suspicious Attribute Modification\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.7.466 positive (Windows, Suspicious, Attribute, Modification): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows AD Suspicious Attribute Modification'. Validate filter `normalized_risk_object IN (\"$src_user$\", \"$dest$\") starthour`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.7.466 negative (Attribute Modification): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 0 confirms zero alert rows for 'Windows AD Suspicious Attribute Modification'."
-  },
   "dataSources": "Windows Event Log Security 5136 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "`wineventlog_security` EventCode=5136 AttributeLDAPDisplayName IN (\"msDS-AllowedToDelegateTo\",\"msDS-AllowedToActOnBehalfOfOtherIdentity\",\"scriptPath\",\"msTSInitialProgram\") OperationType=%%14674  ```Changes to the attribute \"msDS-KeyCredentialLink\" are also worth moniroting, however tuning will need to be applied```\n  | table _time ObjectClass ObjectDN OpCorrelationID src_user SubjectLogonId DSName AttributeValue AttributeLDAPDisplayName\n  | rename SubjectLogonId as TargetLogonId, src_user as initiator, _time as eventTime\n  | appendpipe [\n  | map search=\"search `wineventlog_security` EventCode=4624 TargetLogonId=$TargetLogonId$\"]\n  | stats min(eventTime) as _time values(initiator) as src_user, values(DSName) as targetDomain, values(ObjectDN) as ObjectDN, values(ObjectClass) as ObjectClass, values(src_category) as src_category, values(src_ip) as src_ip values(LogonType) as LogonType values(AttributeValue) as AttributeValue values(AttributeLDAPDisplayName) as AttributeLDAPDisplayName\n    BY TargetLogonId\n  | rex field=ObjectDN \"^CN=(?P<cn>.*?),[A-Z]{2}\\=\"\n  | eval dest=if(ObjectClass=\"computer\",cn,null), user=if(ObjectClass=\"user\",cn,null)\n  | fields - cn\n  | `windows_ad_suspicious_attribute_modification_filter`",
-  "description": "Identifies 'Windows AD Suspicious Attribute Modification' (UC-10.7.466) using datamodel `Risk.All_Risk` via filter `normalized_risk_object IN (\"$src_user$\", \"$dest$\") starthour` by aggregating `firstTime`, `lastTime` grouped by `normalized_risk_object` over `the scheduled window` and alerting when 168h lookback. Keywords: Windows, Suspicious, Attribute, Modification. Focuses on Attribute Modification behaviour so security infra teams can triage UC-10.7.466 without ad-hoc log review.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to host or system entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Windows Event Log Security 5136 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -42,6 +35,11 @@
       "title": "Splunk Search Reference",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/What'sInThisManual",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows AD Suspicious Attribute Modification",
+      "url": "https://research.splunk.com/endpoint/5682052e-ce55-4f9f-8d28-59191420b7e0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Risk rule tuning for UC-10.7.466** — 'Windows AD Suspicious Attribute Modification' / Attribute Modification may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, Suspicious, Attribute, Modification. Bound by filter `normalized_risk_object IN (\"$src_user$\", \"$dest$\") starthour`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.7.466; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Attribute Modification.\n\n4. **Macro or lookup drift** — ES update reclassifies Attribute Modification rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Windows MOVEit Transfer Writing ASPX' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_windows_moveit_transfer_writing_aspx` (UC-10.6.101), SOC dashboard panel \"Security Infra — Windows MOVEit Transfer Writing ASPX\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.6.101 positive (Windows, MOVEit, Transfer, Writing, ASPX): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Windows MOVEit Transfer Writing ASPX'. Validate filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.6.101 negative (Writing ASPX): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 1 confirms zero alert rows for 'Windows MOVEit Transfer Writing ASPX'."
-  },
   "dataSources": "Sysmon EventID 11 Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly` count min(_time) as firstTime max(_time)\nas lastTime FROM datamodel=Endpoint.Filesystem where\n  Filesystem.file_path IN (\"*\\\\MOVEitTransfer\\\\wwwroot\\\\*\") AND\n  Filesystem.file_name IN(\"*.ashx\", \"*.asp*\")\nby Filesystem.action Filesystem.dest Filesystem.file_access_time Filesystem.file_create_time\nFilesystem.file_hash Filesystem.file_modify_time Filesystem.file_name Filesystem.file_path\nFilesystem.file_acl Filesystem.file_size Filesystem.process_guid Filesystem.process_id\nFilesystem.user Filesystem.vendor_product\n| `drop_dm_object_name(Filesystem)`\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `windows_moveit_transfer_writing_aspx_filter`",
-  "description": "Detects Writing ASPX activity in UC-10.6.101 ('Windows MOVEit Transfer Writing ASPX') from datamodel `Risk.All_Risk`. Rolls up `firstTime`, `lastTime` by `normalized_risk_object` across `the scheduled window` and pages when 168h lookback. Uses filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Security Infra operators treat UC-10.6.101 as the canonical signal.",
   "implementation": "ESCU Risk-Based Alerting detection. Enable in ES Content Management as a Correlation Search. Generates risk events attributed to file entities — Notable Events fire when an entity’s cumulative risk exceeds the configured threshold. Requires Sysmon EventID 11 ingested and CIM-normalized.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [],
@@ -41,6 +34,11 @@
       "title": "https://www.mandiant.com/resources/blog/zero-day-moveit-data-theft",
       "url": "https://www.mandiant.com/resources/blog/zero-day-moveit-data-theft",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Windows MOVEit Transfer Writing ASPX",
+      "url": "https://research.splunk.com/endpoint/c0ed2aca-5666-45b3-813f-ddfac3f3eda0/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **RBA aggregation window for UC-10.6.101** — 'Windows MOVEit Transfer Writing ASPX' / Writing ASPX may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Windows, MOVEit, Transfer, Writing, ASPX. Bound by filter `normalized_risk_object IN (\"$dest$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.6.101; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Writing ASPX.\n\n4. **Macro or lookup drift** — ES update reclassifies Writing ASPX rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

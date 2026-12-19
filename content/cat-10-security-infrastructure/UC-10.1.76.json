@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Protocol or Port Mismatch' only. Does not supplant organization-wide SIEM playbooks for unrelated threat classes or regulatory attestation. Entities listed in `soc_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `security_infra_protocol_or_port_mismatch` (UC-10.1.76), SOC dashboard panel \"Security Infra — Protocol or Port Mismatch\", and weekly export to `index=audit_evidence` sourcetype=csv:soc_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-10.1.76 positive (Protocol, Port, Mismatch): ingest synthetic events into `index=risk` sourcetype='target_sourcetype' where `firstTime`, `lastTime` grouped by `normalized_risk_object` satisfies 168h lookback for 'Protocol or Port Mismatch'. Validate filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-10.1.76 negative (Port Mismatch): ingest benign `risk` / `target_sourcetype` events where `normalized_risk_object` stays below 168h lookback, or exclude the test entity via `soc_exception_register.csv`. Variant 12 confirms zero alert rows for 'Protocol or Port Mismatch'."
-  },
   "dataSources": "Cisco Secure Firewall Threat Defense Connection Event Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Splunk Security Essentials / ESCU (Splunkbase 3449) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
   "spl": "| tstats `security_content_summariesonly`\n  count min(_time) as firstTime\n        max(_time) as lastTime\n\nfrom datamodel=Network_Traffic where\n\n(\n  All_Traffic.app=dns\n  NOT All_Traffic.dest_port IN (53)\n)\nOR\n(\n  All_Traffic.app IN (web-browsing, http)\n  NOT All_Traffic.dest_port IN (80, 8000, 8080)\n)\nOR\n(\n  All_Traffic.app=ssl\n  NOT All_Traffic.dest_port IN (443, 465, 993, 8443)\n)\nOR\n(\n  All_Traffic.app=smtp\n  NOT All_Traffic.dest_port IN (25, 587, 2525)\n)\n\nby All_Traffic.src_ip All_Traffic.dest_ip All_Traffic.app,\n   All_Traffic.dest_port All_Traffic.transport\n   All_Traffic.action All_Traffic.rule\n\n|`security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`\n| `drop_dm_object_name(\"All_Traffic\")`\n| `protocol_or_port_mismatch_filter`",
-  "description": "Identifies UC-10.1.76 — Protocol, Port, Mismatch — using datamodel `Risk.All_Risk`, grouped by `normalized_risk_object`. Outputs `firstTime`, `lastTime` each `the scheduled window`; alert when 168h lookback. Filter chain includes filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Purpose-built for 'Protocol or Port Mismatch' in Security Infra workflows.",
   "implementation": "Running this search properly requires a technology that can inspect network traffic and identify common protocols. Technologies such as Zeek, Cisco Secure Firewall or Palo Alto Networks firewalls are examples that will identify protocols via inspection, and not just assume a specific protocol based on the transport protocol and ports.",
   "visualization": "Table, Timeline (from ESCU).",
   "cimModels": [
@@ -55,6 +48,11 @@
       "title": "Splunk ES Content Management",
       "url": "https://docs.splunk.com/Documentation/ES/latest/Admin/ContentManagement",
       "retrieved": "2026-04-25"
+    },
+    {
+      "title": "Splunk Security Content: Protocol or Port Mismatch",
+      "url": "https://research.splunk.com/network/54dc1265-2f74-4b6d-b30d-49eb506a31b3/",
+      "retrieved": "2026-12-19"
     }
   ],
   "knownFalsePositives": "1. **Correlation deprioritisation for UC-10.1.76** — 'Protocol or Port Mismatch' / Port Mismatch may change `search_name` output on `normalized_risk_object` without a real incident. Keywords: Protocol, Port, Mismatch. Bound by filter `normalized_risk_object IN (\"$src$\") starthoursago=168`. Compare ES Content Management release timestamp.\n\n2. **Sibling rule interference** — Parent risk object absorbs child findings for UC-10.1.76; `normalized_risk_object` count drops while cumulative score remains high.\n\n3. **Approved exercise replay** — `risk_search` against `$dest$` lab host in `index=risk` during scheduled pen-test for Port Mismatch.\n\n4. **Macro or lookup drift** — ES update reclassifies Port Mismatch rows; suppress via `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.\n\n**Suppression mechanism:** `soc_exception_register.csv` keyed on `normalized_risk_object`, `search_name`, `valid_until`.",

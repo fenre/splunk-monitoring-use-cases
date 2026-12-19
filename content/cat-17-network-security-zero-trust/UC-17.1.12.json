@@ -8,16 +8,9 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "exclusions": "Covers the detection logic documented for 'Rogue Device Detection' only. Does not replace full NAC policy design or firewall rule authoring or regulatory attestation. Entities listed in `network_exception_register.csv` during approved tests are excluded.",
-  "evidence": "Saved search `network_rogue_device_detection` (UC-17.1.12), SOC dashboard panel \"Network — Rogue Device Detection\", and weekly export to `index=audit_evidence` sourcetype=csv:network_controls.",
-  "controlTest": {
-    "positiveScenario": "UC-17.1.12 positive (Rogue, Device, Detection): ingest synthetic events into `index=nac` sourcetype='cisco:ise:syslog' where `count` grouped by `mac`, `switch`, `location` satisfies `count` >= 3 for 'Rogue Device Detection'. Validate lookup `corp_device_inventory.csv`. Run the saved search and confirm at least one alertable row.",
-    "negativeScenario": "UC-17.1.12 negative (Device Detection): ingest benign `nac` / `cisco:ise:syslog` events where `mac`, `switch`, `location` stays below `count` >= 3, or exclude the test entity via `network_exception_register.csv`. Variant 3 confirms zero alert rows for 'Rogue Device Detection'."
-  },
   "dataSources": "ISE authentication logs, profiling Collected via Splunk Add-on for Cisco Identity Services (Splunkbase 1915) into the index named in the SPL.",
   "app": "`Splunk_TA_cisco-ise`, `TA-cisco_ios`, HPE Aruba CX syslog — Splunk Add-on for Cisco Identity Services (Splunkbase 1915)",
   "spl": "index=nac sourcetype=\"cisco:ise:syslog\" earliest=-24h\n| eval mac=upper(replace(endpoint_mac,\":\",\"-\"))\n| lookup corp_device_inventory.csv mac OUTPUT asset_tag\n| where isnull(asset_tag) AND match(auth_status,\"(?i)success|pass\")\n| stats count by mac, switch, location\n| where count>=3\n| sort -count",
-  "description": "Surfaces when Device Detection criteria fire for 'Rogue Device Detection' (UC-17.1.12) in `index=nac` sourcetype `cisco:ise:syslog`. Pipeline aggregates `count` by `mac`, `switch`, `location` over `the scheduled window`. Alert logic enforces `count` >= 3. SPL signature: lookup `corp_device_inventory.csv`. Eliminates manual hunting for UC-17.1.12 conditions.",
   "implementation": "Maintain `corp_device_inventory.csv` from MDM/CMDB (MAC, owner). Tune minimum event count to reduce noise. Correlate with port-security and DHCP snooping if available.",
   "visualization": "Table (unknown MACs), Bar chart (rogue events by site), Timeline (first seen).",
   "cimModels": [

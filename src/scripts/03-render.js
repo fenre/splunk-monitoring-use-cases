@@ -20,12 +20,27 @@ function renderUCListRow(uc) {
   html += '</div>';
   return html;
 }
+function plainLanguageBlock(text) {
+  if (!text) return '';
+  return '<div class="c-plain"><span class="c-plain-label">In plain language</span>' + esc(text) + '</div>';
+}
+function subcatPlainHtml(sc) {
+  var html = '';
+  if (sc.desc) html += '<p class="c-subcat-desc">' + esc(sc.desc) + '</p>';
+  if (sc.links && sc.links.length) {
+    html += '<div class="c-subcat-links">';
+    sc.links.forEach(function(l) { html += '<a href="' + esc(docLinkHref(l.href)) + '">' + esc(l.label) + ' &rarr;</a>'; });
+    html += '</div>';
+  }
+  return html;
+}
 function renderUCCard(uc) {
   var html = '<div class="uc-card uc-clickable" data-uc-id="' + esc(uc.i) + '">';
   html += '<div class="uc-card-top">' + ucCritDotHtml(uc.c) + '<div style="flex:1;min-width:0"><span class="uc-card-title">' + esc(uc.n) + '</span><div style="margin-top:3px"><span class="uc-card-id">UC-' + esc(uc.i) + '</span></div></div>';
   html += diffBadge(uc.f) + productBadge(uc);
   html += '</div>';
-  if (uc.v) html += '<p class="uc-card-val">' + esc(stripMd(uc.v)) + '</p>';
+  var cardText = uc.ge || uc.v;
+  if (cardText) html += '<p class="uc-card-val">' + esc(stripMd(cardText)) + '</p>';
   var ta = (uc.t || '').replace(/`/g, '');
   var cimModels = Array.isArray(uc.a) ? uc.a : null;
   var mtypes = Array.isArray(uc.mtype) ? uc.mtype : null;
@@ -290,7 +305,9 @@ function renderOverview() {
   var visibleCats = visibleCategories();
   var totalSubs = visibleSubcatCount();
   var quickWins = filtered.filter(function(e) { return e.uc.f === 'beginner' && (e.uc.c === 'critical' || e.uc.c === 'high'); }).length;
-  var intro = (SITE.heroIntro || '').replace('{useCases}', filtered.length).replace('{categories}', visibleCats.length);
+  var testedMeta = document.querySelector('meta[name="uc-tested-count"]');
+  var tested = testedMeta ? testedMeta.getAttribute('content') : '0';
+  var intro = (SITE.heroIntro || '').replace('{useCases}', filtered.length).replace('{categories}', visibleCats.length).replace('{tested}', tested);
 
   var html = renderFunStuffHiddenNotice();
   html += '<div class="c-kpi-strip">';
@@ -478,7 +495,7 @@ function renderOverview() {
       var meta = CAT_META[cat.i] || {};
       html += '<div class="c-cat-card" onclick="selectCat(' + cat.i + ')"><div class="c-cat-card-head"><div class="c-cat-card-icon">' + si(meta.icon || 'globe') + '</div><div><div class="c-cat-card-title">' + esc(cat.n) + '</div>';
       html += '<div class="c-cat-card-num">' + disp + ' use cases · ' + cat.s.length + ' subcategories</div></div></div>';
-      html += '<div class="c-cat-card-desc">' + esc(stripMd(meta.desc || '')) + '</div>';
+      html += '<div class="c-cat-card-desc">' + esc(stripMd(meta.plain || meta.desc || '')) + '</div>';
       var ovDeep = 0, ovDSum = 0, ovDN = 0;
       cat.s.forEach(function(sc) { sc.u.forEach(function(u) { if (u._qt === 'gold') ovDeep++; if (typeof u._qs === 'number') { ovDSum += u._qs; ovDN++; } }); });
       if (ovDN) html += '<div class="cat-quality-summary">' + ovDeep + ' deep / ' + ovDN + ' total · avg ' + Math.round(ovDSum / ovDN) + '/100</div>';
@@ -577,6 +594,7 @@ function renderSubcategoryView() {
   var html = breadcrumb(cat) + filterStrip() + activeFilterTags();
   html += '<div class="c-section-header"><div class="c-section-title">' + esc(cat.n) + ' ' + domainGuideLink(cat.i) + '</div>';
   html += '<div class="c-section-desc">' + esc(stripMd(meta.desc || '')) + '</div>';
+  html += plainLanguageBlock(meta.plain);
   html += '<div style="margin-top:6px;font-size:12px;color:var(--text-tertiary)">' + cat.s.length + ' subcategories · ' + catFiltered.length + ' / ' + totalCount + ' use cases</div>';
   var catDeepCount = 0, catSolidCount = 0, catDepthSum = 0, catDepthN = 0;
   cat.s.forEach(function(sc) {
@@ -611,6 +629,7 @@ function renderSubcategoryView() {
     html += '<span class="sc-view-card-count">' + displayCount + ' use cases</span>';
     if (sc.g) html += '<a class="sc-guide-link" href="guide-reader.html?src=' + encodeURIComponent(sc.g) + '" onclick="event.stopPropagation()" title="Integration Guide">' + si('external') + ' Guide</a>';
     html += '</div>';
+    if (sc.desc) html += '<p class="sc-view-card-desc">' + esc(sc.desc) + '</p>';
 
     html += '<div class="sc-view-card-crit">';
     if (critCounts.critical) html += '<span class="sc-crit-dot critical">' + critCounts.critical + ' Critical</span>';
@@ -704,6 +723,7 @@ function renderCategory() {
   var meta = CAT_META[cat.i] || {};
   var html = breadcrumb(cat) + filterStrip() + activeFilterTags();
   html += '<div class="c-section-header"><div class="c-section-title">' + esc(cat.n) + ' ' + domainGuideLink(cat.i) + '</div><div class="c-section-desc">' + esc(stripMd(meta.desc || '')) + '</div>';
+  html += plainLanguageBlock(meta.plain);
   var cDeep = 0, cSolid = 0, cDSum = 0, cDN = 0;
   cat.s.forEach(function(sc) { sc.u.forEach(function(u) { if (u._qt === 'gold') cDeep++; else if (u._qt === 'silver') cSolid++; if (typeof u._qs === 'number') { cDSum += u._qs; cDN++; } }); });
   if (cDN) html += '<div class="cat-quality-summary">' + cDeep + ' deep · ' + cSolid + ' solid · avg depth ' + Math.round(cDSum / cDN) + '/100</div>';
@@ -720,7 +740,7 @@ function renderCategory() {
       if (!scUCs.length) return;
       var sid = 'sc-' + String(sc.i).replace(/\./g, '_');
       var guideBtn = sc.g ? ' <a class="sc-guide-link" href="guide-reader.html?src=' + encodeURIComponent(sc.g) + '" title="Integration Guide">' + si('external') + ' Integration Guide</a>' : '';
-      html += '<div class="c-subcat-group" id="' + sid + '"><div class="c-subcat-title">' + esc(sc.n) + ' (' + scUCs.length + ')' + guideBtn + '</div>';
+      html += '<div class="c-subcat-group" id="' + sid + '"><div class="c-subcat-title">' + esc(sc.n) + ' (' + scUCs.length + ')' + guideBtn + '</div>' + subcatPlainHtml(sc);
       html += '<div class="' + _ucContainerClass() + '">';
       scUCs.forEach(function(e) { html += _renderUC(e.uc); });
       html += '</div></div>';
