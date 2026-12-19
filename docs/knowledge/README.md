@@ -23,7 +23,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 15 | HashiCorp | 127 | — | not started |
 | 16 | GitHub | 124 | — | not started |
 | 17 | Juniper | 122 | [junos-syslog](juniper/junos-syslog.md) | done |
-| 18 | Nozomi | 122 | — | not started |
+| 18 | Nozomi | 122 | [guardian](nozomi/guardian.md) | done |
 | 19 | Tenable | 112 | — | not started |
 | 20 | SAP | 107 | — | not started |
 | 21 | Okta | 87 | [identity-cloud](okta/identity-cloud.md) | done |
