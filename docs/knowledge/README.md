@@ -56,7 +56,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 48 | Alibaba Cloud | 21 | [actiontrail](alibaba-cloud/actiontrail.md) | done |
 | 49 | SonicWall | 20 | [firewall](sonicwall/firewall.md) | done |
 | 50 | SUSE | 13 | [suse-manager](suse/suse-manager.md) | partial |
-| 51 | Datadog | 7 | — | not started |
+| 51 | Datadog | 7 | [log-forwarding](datadog/log-forwarding.md) | partial |
 | 52 | Rapid7 | 4 | — | not started |
 | 53 | McAfee | 4 | — | not started |
 | 54 | Trend Micro | 2 | — | not started |
