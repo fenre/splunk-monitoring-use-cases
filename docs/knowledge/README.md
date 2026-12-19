@@ -13,7 +13,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 5 | CrowdStrike | 557 | [falcon](crowdstrike/falcon.md) | done |
 | 6 | Linux / OpenSSH | 430 | [openssh](linux/openssh.md), [pam](linux/pam-unix.md), [sudo](linux/sudo.md), [journald](linux/systemd-journald-syslog.md) | done |
 | 7 | ServiceNow | 407 | [itsm-audit](servicenow/itsm-audit.md) | done |
-| 8 | Google Cloud | 328 | — | not started |
+| 8 | Google Cloud | 328 | [gcp-audit-logging](google/gcp-audit-logging.md) | done |
 | 9 | Palo Alto Networks | 239 | — | not started |
 | 10 | Kubernetes | 222 | — | not started |
 | 11 | VMware | 186 | — | not started |
