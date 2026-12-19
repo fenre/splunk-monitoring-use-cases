@@ -48,7 +48,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 40 | Akamai | 26 | [siem-integration](akamai/siem-integration.md) | done |
 | 41 | Cloudflare | 26 | [logpush](cloudflare/logpush.md) | done |
 | 42 | Nutanix | 26 | [prism-central](nutanix/prism-central.md) | partial |
-| 43 | MongoDB | 25 | — | not started |
+| 43 | MongoDB | 25 | [mongodb](mongodb/mongodb.md) | done |
 | 44 | Proofpoint | 25 | — | not started |
 | 45 | F5 | 24 | — | not started |
 | 46 | Dell | 24 | — | not started |
