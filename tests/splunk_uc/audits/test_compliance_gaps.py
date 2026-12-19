@@ -166,7 +166,7 @@ def _auto_cleanup() -> Iterable[None]:
 class TestConstants:
     def test_status_multiplier_known_values(self) -> None:
         assert cg.STATUS_MULTIPLIER["production"] == 1.0
-        assert cg.STATUS_MULTIPLIER["draft"] == 0.0
+        assert cg.STATUS_MULTIPLIER["draft"] == 0.5
         assert cg.STATUS_MULTIPLIER["review"] == 0.75
         assert cg.STATUS_MULTIPLIER["__unset__"] == 1.0
 
@@ -225,7 +225,7 @@ class TestUcComplianceHit:
 
     def test_multiplier_draft(self) -> None:
         h = cg.UcComplianceHit(uc_id="1.1.1", status="draft", assurance="full", mode="satisfies")
-        assert h.multiplier == 0.0
+        assert h.multiplier == 0.5
 
     def test_multiplier_review_partial(self) -> None:
         h = cg.UcComplianceHit(
@@ -243,7 +243,7 @@ class TestUcComplianceHit:
 
     def test_multiplier_case_insensitive(self) -> None:
         h = cg.UcComplianceHit(uc_id="1.1.1", status="DRAFT", assurance="", mode="")
-        assert h.multiplier == 0.0
+        assert h.multiplier == 0.5
 
 
 class TestClauseGap:
@@ -537,7 +537,7 @@ class TestBuildGaps:
         assert a51.uc_ids == ["1.1.1"]
         assert a52.covered is False
 
-    def test_draft_hit_goes_to_draft_list_only(self) -> None:
+    def test_draft_hit_covers_clause_and_is_listed_as_draft(self) -> None:
         hits = {
             ("iso-27001", "2022", "A.5.1"): [
                 cg.UcComplianceHit("1.1.1", "draft", "full", "satisfies")
@@ -545,8 +545,8 @@ class TestBuildGaps:
         }
         gaps = cg._build_gaps(self._version(), hits)
         a51 = next(g for g in gaps if g.clause == "A.5.1")
-        assert a51.covered is False  # draft doesn't flip the bit
-        assert a51.uc_ids == []
+        assert a51.covered is True  # draft counts at 0.5, so it flips the bit
+        assert a51.uc_ids == ["1.1.1"]
         assert a51.draft_uc_ids == ["1.1.1"]
         assert a51.max_assurance is None  # assurance comes from non-drafts only
 
@@ -573,7 +573,7 @@ class TestBuildGaps:
         }
         gaps = cg._build_gaps(self._version(), hits)
         a51 = next(g for g in gaps if g.clause == "A.5.1")
-        assert a51.uc_ids == ["1.1.1", "1.1.3"]
+        assert a51.uc_ids == ["1.1.1", "1.1.2", "1.1.3"]
         assert a51.draft_uc_ids == ["1.1.2"]
         # Drafts don't contribute to max_assurance (1.1.2 with "full" excluded)
         assert a51.max_assurance == "partial"

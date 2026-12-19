@@ -46,6 +46,10 @@ the release notes block in `index.html` by hand.
   that rests on unverified content at half weight. Assurance-adjusted coverage
   fell from 70.5 % to 48.1 %. Clause coverage on its own says little now; read
   the assurance figure.
+- **Clause gap report uses the same draft cap.** `audit-compliance-gaps` now
+  counts a draft use case as covering its clause, at 0.5, as the coverage audit
+  does. Drafts are still listed separately in `draft_uc_ids`. Before, the gap
+  report counted drafts as covering nothing, so the two reports disagreed.
 
 ### Tooling
 
