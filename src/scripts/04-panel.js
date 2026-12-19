@@ -315,8 +315,7 @@ function openDetail(entry) {
 // Trigger lazy-load of /api/cat-N.json and re-render the detail pane
 // once the heavy fields have been merged in. The same callback runs
 // on BOTH fulfilment and rejection so the panel still reflects
-// whatever data made it in even if the merge surfaces a partial
-// failure (e.g. duplicate sub-id rows in catFull.s pre-fix). The
+// whatever data made it in even if the merge fails partway. The
 // current detail-entry is re-checked so a re-fill never overwrites a
 // panel the user has since closed or navigated away from.
 function _scheduleDetailRefill(ucIdAtOpen) {

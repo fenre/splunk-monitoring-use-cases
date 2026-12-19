@@ -71,8 +71,7 @@ UCId = str
 #: Used by ``prerequisiteUseCases`` and external references.
 FullUCId = str
 
-#: Subcategory key, e.g. ``"22.35"`` or ``"22.3#1"`` (disambiguator form
-#: for cat-22 cross-cutting families). See uc.schema.json#subcategory.
+#: Subcategory id, e.g. ``"22.35"``. See uc.schema.json#subcategory.
 SubcategoryKey = str
 
 #: Regulation framework identifier from data/regulations.json#frameworks[].id,
