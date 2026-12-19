@@ -17,7 +17,7 @@ flowchart LR
   subgraph make["make build"]
     meta["build.py --only parse meta → catalog.json"]
     rollups["published rollups (reports, scorecard, evidence packs, …)"]
-    apiv1["api/v1 (surface, starter packs, OSCAL round trip)"]
+    apiv1["api/v1 (surface, starter packs)"]
     full["build.py → dist/"]
   end
   subgraph dist["dist/ (gitignored, deployed)"]

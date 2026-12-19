@@ -89,7 +89,7 @@ For embedding patterns, see [Embedding](embedding.md).
 | `dist/api/v1/compliance/clauses/index.json` | Per-clause reverse index (consumed by [Clause Navigator](clause-navigator-guide.md)). |
 | `dist/api/v1/compliance/story/<id>.json` | Per-regulation narrative (consumed by [Compliance Story](compliance-story-guide.md)). |
 | `dist/api/v1/compliance/ucs/index.json` | Compliance-tagged UCs, each linking to its UC twin. |
-| `dist/api/v1/oscal/{index,catalogs/<id>,component-definitions/<uc>}.json` | OSCAL artefacts. |
+| `dist/api/v1/oscal/{index,catalogs/<id>}.json` | NIST CSF 2.0 and SP 800-53 Rev. 5 control catalogs (OSCAL, normalised). |
 | `dist/api/v1/mitre/{index,techniques,coverage,d3fend}.json` | MITRE ATT&CK and D3FEND. See [MITRE ATT&CK Mapping](mitre-attack-mapping.md). |
 | `dist/api/v1/recommender/{sourcetype,cim,app,splunkbase}-index.json` | Reverse indices (sourcetype, CIM model, app and Splunkbase id to UC ids). See also [CIM Models Inventory](cim-models-inventory.md). |
 | `dist/api/v1/recommender/uc-thin.json` | Minimal UC records for matching against your own data. |
@@ -152,9 +152,6 @@ The `_PROJECT_CONTENT_DIRS` setting copies whole subtrees: `api/`,
 | Path | Description |
 |---|---|
 | `dist/exports/catalog.csv` | CSV export of the full catalogue. Filtered exports happen client-side from the catalogue's overview tab. |
-
-Future formats are tracked in `tools/build/render_exports.py`
-comments — likely candidates: `parquet`, `xlsx`, OSCAL bundles.
 
 ## Integrity and provenance
 

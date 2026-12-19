@@ -61,9 +61,10 @@ Every endpoint lives under `/api/v1/`. Five endpoint families:
 
 ### OSCAL
 
-- `oscal/index.json` — OSCAL discovery.
-- `oscal/catalogs/<id>.json` — OSCAL Catalog model per regulation.
-- `oscal/component-definitions/<uc>.json` — OSCAL Component Definition per UC.
+- `oscal/index.json` — catalog index.
+- `oscal/catalogs/<id>.json` — NIST CSF 2.0 and SP 800-53 Rev. 5 controls,
+  normalised from the NIST OSCAL catalogs. `audit-compliance-mappings`
+  checks every clause for those two frameworks against them.
 
 ### MITRE / D3FEND
 

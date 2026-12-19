@@ -688,7 +688,7 @@ class RegulationFramework(TypedDict, total=False):
     """One entry in ``data/regulations.json#frameworks``.
 
     Drives the cat-22 (regulatory compliance) tooling: clause-coverage
-    audit, evidence packs, OSCAL export, and the MCP
+    audit, evidence packs, and the MCP
     ``find_compliance_gap`` tool. ``$comment`` is an authoring marker
     for curator-only notes; the build ignores it.
     """

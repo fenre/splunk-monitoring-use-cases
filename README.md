@@ -180,7 +180,7 @@ for cat in catalog["DATA"]:
 ### Compliance-focused API (`api/v1/`)
 
 Auditors, content packs, and downstream tools that need clause-level regulatory
-mappings, OSCAL component definitions, or MITRE ATT&CK coverage should consume
+mappings, NIST control catalogs, or MITRE ATT&CK coverage should consume
 the versioned JSON API under [`api/v1/`](api/v1/):
 
 | Endpoint | Purpose |
@@ -193,8 +193,7 @@ the versioned JSON API under [`api/v1/`](api/v1/):
 | `api/v1/compliance/gaps.json` | Per-regulation common_clause coverage + gap list |
 | `api/v1/compliance/regulations/{id}.json` | Per-framework detail (versions, aliases, tagged UCs) |
 | `api/v1/compliance/ucs/index.json` | Compliance-tagged UCs; each links to `uc/UC-X.Y.Z/index.json` |
-| `api/v1/oscal/catalogs/{catalog-id}.json` | OSCAL catalogs ingested from NIST |
-| `api/v1/oscal/component-definitions/{uc_id}.json` | OSCAL component definition per UC |
+| `api/v1/oscal/catalogs/{catalog-id}.json` | NIST CSF 2.0 and SP 800-53 Rev. 5 control catalogs (OSCAL) |
 | `api/v1/mitre/techniques.json` | Per-technique UC coverage |
 | `api/v1/mitre/coverage.json` | ATT&CK matrix coverage summary |
 | `api/v1/mitre/d3fend.json` | D3FEND → ATT&CK countermeasure mappings |

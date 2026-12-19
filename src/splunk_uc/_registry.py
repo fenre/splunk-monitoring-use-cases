@@ -279,14 +279,6 @@ register(
 )
 register(
     Verb(
-        name="audit-oscal-roundtrip",
-        module="audits.oscal_roundtrip",
-        help="Validate OSCAL component-definitions against NIST schema + canonical byte equality.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-regulatory-change-watch",
         module="audits.regulatory_change_watch",
         help="Regulatory change-watch audit (check / fetch / freeze) for tier-1 sources.",
@@ -579,7 +571,7 @@ register(
     Verb(
         name="ingest-oscal",
         module="ingest.oscal",
-        help="Ingest NIST OSCAL catalogues (CSF 2.0, 800-53 r5 + baselines, 800-171 r3, 800-218 SSDF).",
+        help="Ingest the NIST OSCAL catalogues for CSF 2.0 and SP 800-53 r5.",
         category="ingest",
     )
 )

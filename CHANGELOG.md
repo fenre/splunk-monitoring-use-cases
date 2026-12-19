@@ -102,6 +102,17 @@ the release notes block in `index.html` by hand.
   were removed, because each of those use cases already maps to the matching
   CSF 2.0 subcategory.
 
+### Breaking changes
+
+- **`/api/v1/oscal/` now publishes only the NIST CSF 2.0 and SP 800-53 Rev. 5
+  catalogs.** Removed: `oscal/component-definitions/` (there was one, a
+  hand-written file for `UC-22.35.1`; no generator ever produced more, although
+  the README promised one per use case), and the SP 800-171 r3, SP 800-218
+  SSDF and 800-53 low, moderate and high baseline files. No use case cites
+  800-171 or SSDF, and the baselines were profiles listed as catalogs.
+  `oscal/index.json` no longer has `componentDefinitions` or `oscalVersion`.
+  The `source` field of each catalog entry now names the file that exists.
+
 ### Removed
 
 - **`audit-content-quality` is gone**, with its dimensions module, tests and
@@ -125,6 +136,12 @@ the release notes block in `index.html` by hand.
   `uc.schema.json`.
 - **The OSCAL feasibility script is gone**, with the `validate-oscal` npm script
   and the `ajv` and `ajv-formats` devDependencies. Only that script used them.
+- **`audit-oscal-roundtrip` is gone**, with its gate, unit tests, the node test
+  in `tests/oscal/` that CI never ran, and the vendored OSCAL component schema.
+  It only validated the one component definition. `ingest-oscal` now fetches
+  the two catalogs that are used.
+- **The documentation no longer promises OSCAL, STIX, JSON or ZIP exports.**
+  `/exports/` has only ever held `catalog.csv`.
 
 ## [9.2.0] - 2026-12-19
 

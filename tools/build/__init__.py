@@ -14,7 +14,7 @@ render_assets   — Bundles, fingerprints, and inlines CSS/JS/images.
 render_pages    — Static-site generator for /uc/, /category/,
                   /regulation/, /equipment/, /embed/.
 render_api      — Emits /api/v1/, /api/catalog-index.json, /api/cat-N.json.
-render_exports  — Bulk multi-format exports (CSV, OSCAL, STIX, ZIP).
+render_exports  — /exports/catalog.csv.
 render_meta     — sitemap-index, llms.txt, llms-full.txt, feed.xml,
                   openapi.yaml, robots.txt, manifest.webmanifest.
 integrity       — dist/integrity.json (SHA-256 manifest of every artefact).

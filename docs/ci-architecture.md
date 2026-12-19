@@ -119,7 +119,7 @@ Each job runs its group in one step:
 | `lint` | Lint gates | `lint`: action pins, CLI smoke, `mypy --strict`, docs-map JS syntax, version consistency |
 | `audits-content` | Content gates | `content`: UC IDs and structure, SPL checks, Splunkbase, equipment and Cisco tags, generated sidecar fields, starter packs, MITRE, CIM, compliance mappings |
 | `audits-build` | Build gates | `build`: catalog schema, tests over the built catalog, story-layer smoke tests, Splunk Cloud compatibility, version matrix |
-| `frontend` | Frontend gates | `frontend`: scorecard tests, ATT&CK simulation, OSCAL round trip, accessibility |
+| `frontend` | Frontend gates | `frontend`: scorecard tests, ATT&CK simulation, accessibility |
 
 `python -m splunk_uc run-gates --list` prints every gate.
 `run-gates <group>` runs a group's gates in parallel, one per CPU. Every

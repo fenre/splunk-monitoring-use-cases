@@ -23,7 +23,7 @@ how they change. URLs outside `/api/` are listed in [`url-scheme.md`](url-scheme
 /api/v1/equipment/app-index.json          Splunkbase add-ons per equipment slug
 
 /api/v1/mitre/index.json, coverage.json, techniques.json, d3fend.json
-/api/v1/oscal/index.json, catalogs/<id>.json, component-definitions/<id>.json
+/api/v1/oscal/index.json, catalogs/<id>.json
 /api/v1/recommender/app-index.json, cim-index.json, sourcetype-index.json,
                     splunkbase-index.json, uc-thin.json
 /api/v1/evidence-packs/index.json, <regulation>.json

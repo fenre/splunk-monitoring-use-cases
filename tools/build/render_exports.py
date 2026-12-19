@@ -1,21 +1,7 @@
-"""tools.build.render_exports — bulk multi-format exports under /exports/.
+"""tools.build.render_exports — ``/exports/catalog.csv``, one row per UC.
 
-Per docs/url-scheme.md, every release ships:
-
-* ``/exports/catalog.csv``        all UCs, one row each
-* ``/exports/catalog.json``       all UCs, structured
-* ``/exports/catalog.oscal.json`` site-wide OSCAL bundle
-* ``/exports/catalog.stix.json``  STIX bundle of security UCs
-* ``/exports/catalog.zip``        ZIP of all the above + uc/*/uc.md
-
-v7.0-dev behaviour
-------------------
-This module is a placeholder. The ``multi-format-exports`` todo (which
-ships in v7.1) implements every emitter.
-
-For v7.0 the only export is a CSV summary derived directly from the
-in-memory Catalog so downstream BI tools have a single static URL to
-pull from on day one.
+The CSV summary is derived directly from the in-memory Catalog so BI tools
+have a single static URL to pull from.
 """
 
 from __future__ import annotations

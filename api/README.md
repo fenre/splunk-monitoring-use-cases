@@ -54,7 +54,7 @@ api/
     ├── equipment/          # per-equipment UC + regulation maps
     ├── evidence-packs/     # per-regulation evidence bundles
     ├── mitre/              # MITRE ATT&CK techniques + tactics index
-    ├── oscal/              # OSCAL component-definitions per UC
+    ├── oscal/              # NIST CSF 2.0 and SP 800-53 Rev. 5 control catalogs
     └── recommender/        # UC recommender corpus + index
 ```
 

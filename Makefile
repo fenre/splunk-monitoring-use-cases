@@ -152,23 +152,13 @@ generate-published-rollups: _require-py311 ## Regenerate the gitignored rollups 
 	  "$(SPLUNK_UC) generate-scorecard"; \
 	echo "==> generate-published-rollups: done"
 
-# api/v1 is generated after the rollups, in order: the surface, then the
-# starter packs and the OSCAL round trip, which read what it wrote and share
-# nothing with each other. The rollups already wrote api/v1/evidence-packs/,
+# api/v1 is generated after the rollups: the surface, then the starter packs,
+# which read what it wrote. The rollups already wrote api/v1/evidence-packs/,
 # which the surface leaves in place.
-generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, starter packs, OSCAL round trip)
-	@set -u; \
-	$(SPLUNK_UC) generate-api-surface || exit 1; \
-	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	( $(SPLUNK_UC) generate-starter-packs --validate > "$$tmp/starter.log" 2>&1; echo $$? > "$$tmp/starter.rc" ) & \
-	( $(SPLUNK_UC) audit-oscal-roundtrip > "$$tmp/oscal.log" 2>&1; echo $$? > "$$tmp/oscal.rc" ) & \
-	wait; fail=0; \
-	for n in starter oscal; do \
-	  echo "==> $$n"; cat "$$tmp/$$n.log"; \
-	  [ "$$(cat "$$tmp/$$n.rc")" = "0" ] || fail=1; \
-	done; \
-	[ $$fail -eq 0 ] || { echo "generate-api-v1: a command above failed"; exit 1; }; \
-	echo "==> generate-api-v1: done"
+generate-api-v1: _require-py311 ## Regenerate api/v1 (surface, starter packs)
+	@$(SPLUNK_UC) generate-api-surface
+	@$(SPLUNK_UC) generate-starter-packs --validate
+	@echo "==> generate-api-v1: done"
 
 ci: _require-py311 ## Run what CI runs: build, unit tests and every gate group
 	@$(MAKE) --no-print-directory build

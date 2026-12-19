@@ -14,7 +14,6 @@ Inputs (all in-repo, no network):
                                           (the source of truth).
 * ``data/crosswalks/olir/*.normalised.json``
 * ``data/crosswalks/oscal/*.normalised.json``
-  ``data/crosswalks/oscal/component-definition-*.json``
 * ``data/crosswalks/attack/*.normalised.json``
 * ``data/crosswalks/d3fend/*.normalised.json``
 * ``reports/compliance-coverage.json``  - 3 coverage metrics at every scope.
@@ -37,8 +36,6 @@ Outputs (written to ``api/v1/``):
                                           each links to its ``/uc/UC-<id>/index.json``.
 * ``oscal/index.json``
 * ``oscal/catalogs/<id>.json``          - normalised NIST catalogs.
-* ``oscal/component-definitions/index.json``
-* ``oscal/component-definitions/<uc>.json`` - OSCAL component-definition per UC.
 * ``mitre/index.json``
 * ``mitre/techniques.json``             - flat list of all techniques referenced.
 * ``mitre/coverage.json``               - UC -> technique[] + per-tactic buckets.
@@ -773,96 +770,31 @@ def _load_oscal_catalogs() -> dict[str, Any]:
     return out
 
 
-def _load_component_definitions() -> dict[str, Any]:
-    """Discover OSCAL component-definitions produced by the ingest pipeline.
-
-    Accepts both historical filename shapes:
-
-    * ``component-definition-<uc-id>.json``
-    * ``component-definition-uc-<uc-id>.json`` (seed file committed during Phase 1.4)
-    """
-    out: dict[str, Any] = {}
-    if not OSCAL_DIR.exists():
-        return out
-    for path in sorted(OSCAL_DIR.glob("component-definition-*.json")):
-        m = re.match(
-            r"component-definition-(?:uc-)?([0-9]+\.[0-9]+\.[0-9]+)\.json$",
-            path.name,
-        )
-        if not m:
-            continue
-        out[m.group(1)] = _load_json(path)
-    return out
-
-
-def _oscal_payloads() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+def _oscal_payloads() -> tuple[dict[str, Any], dict[str, Any]]:
     ts = _deterministic_timestamp()
     catalogs = _load_oscal_catalogs()
-    components = _load_component_definitions()
 
     catalog_index = sorted(
         [
             {
                 "id": cid,
                 "endpoint": f"/api/{API_VERSION}/oscal/catalogs/{cid}.json",
-                "source": f"data/crosswalks/oscal/{cid}.normalised.json",
+                "source": f"data/crosswalks/oscal/{cid}.json",
             }
             for cid in catalogs
         ],
         key=lambda x: x["id"],
     )
-    # Resolve the actual source filename for each component-definition so
-    # consumers can track provenance even when the filename convention changes.
-    source_paths: dict[str, str] = {}
-    for path in sorted(OSCAL_DIR.glob("component-definition-*.json")) if OSCAL_DIR.exists() else []:
-        m = re.match(
-            r"component-definition-(?:uc-)?([0-9]+\.[0-9]+\.[0-9]+)\.json$",
-            path.name,
-        )
-        if m:
-            source_paths[m.group(1)] = str(path.relative_to(REPO_ROOT))
-
-    component_index_items = sorted(
-        [
-            {
-                "ucId": uc_id,
-                "endpoint": f"/api/{API_VERSION}/oscal/component-definitions/{uc_id}.json",
-                "source": source_paths.get(
-                    uc_id, f"data/crosswalks/oscal/component-definition-{uc_id}.json"
-                ),
-            }
-            for uc_id in components
-        ],
-        key=lambda x: _uc_sort_key({"id": x["ucId"]}),
-    )
 
     index_payload = {
         "apiVersion": API_VERSION,
         "generatedAt": ts,
-        "oscalVersion": "1.1.1",
         "catalogs": catalog_index,
-        "componentDefinitions": component_index_items,
         "endpoints": {
             "catalogs": f"/api/{API_VERSION}/oscal/catalogs/",
-            "componentDefinitions": (f"/api/{API_VERSION}/oscal/component-definitions/index.json"),
         },
     }
-
-    comp_index_payload = {
-        "apiVersion": API_VERSION,
-        "generatedAt": ts,
-        "count": len(component_index_items),
-        "items": component_index_items,
-    }
-
-    return (
-        index_payload,
-        comp_index_payload,
-        {
-            "catalogs": catalogs,
-            "components": components,
-        },
-    )
+    return index_payload, catalogs
 
 
 # ---------------------------------------------------------------------------
@@ -1963,9 +1895,6 @@ def _manifest(
             "oscal": {
                 "index": f"/api/{API_VERSION}/oscal/index.json",
                 "catalogs": f"/api/{API_VERSION}/oscal/catalogs/",
-                "componentDefinitions": (
-                    f"/api/{API_VERSION}/oscal/component-definitions/index.json"
-                ),
             },
             "mitre": {
                 "index": f"/api/{API_VERSION}/mitre/index.json",
@@ -2175,23 +2104,12 @@ paths:
           schema: { type: string }
   /oscal/index.json:
     get:
-      summary: OSCAL artifacts index
+      summary: NIST OSCAL catalog index
   /oscal/catalogs/{catalogId}.json:
     get:
       summary: Normalised NIST OSCAL catalog
       parameters:
         - name: catalogId
-          in: path
-          required: true
-          schema: { type: string }
-  /oscal/component-definitions/index.json:
-    get:
-      summary: OSCAL component-definition index
-  /oscal/component-definitions/{ucId}.json:
-    get:
-      summary: OSCAL component-definition for a single UC
-      parameters:
-        - name: ucId
           in: path
           required: true
           schema: { type: string }
@@ -2333,9 +2251,6 @@ curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/compliance/gaps.
 # Fetch a single UC sidecar in full (the useCase key of its page twin)
 curl https://fenre.github.io/splunk-monitoring-use-cases/uc/UC-22.35.1/index.json | jq '.useCase.compliance[0]'
 
-# Fetch its auditor-ready OSCAL component-definition
-curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/oscal/component-definitions/22.35.1.json
-
 # List equipment and the regulations each slug's UCs cover
 curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/equipment/index.json | jq '.equipment[] | {id,label,useCaseCount,regulationIds}' | head -n 40
 
@@ -2367,11 +2282,8 @@ curl https://fenre.github.io/splunk-monitoring-use-cases/api/v1/equipment/paloal
 │   └── <equipment_id>.json         Per-equipment UC + regulation breakdown
 ├── oscal/
 │   ├── index.json
-│   ├── catalogs/
-│   │   └── <catalog_id>.json       Normalised NIST OSCAL catalog
-│   └── component-definitions/
-│       ├── index.json
-│       └── <uc_id>.json            OSCAL component-definition
+│   └── catalogs/
+│       └── <catalog_id>.json       NIST CSF 2.0 and SP 800-53 Rev. 5 controls
 ├── mitre/
 │   ├── index.json
 │   ├── techniques.json             All referenced ATT&CK techniques
@@ -2458,16 +2370,10 @@ def _render(out_root: pathlib.Path) -> None:
     )
 
     # OSCAL
-    oscal_index, comp_index, bundles = _oscal_payloads()
+    oscal_index, oscal_catalogs = _oscal_payloads()
     _write_json(out_root / "oscal" / "index.json", oscal_index)
-    _write_json(out_root / "oscal" / "component-definitions" / "index.json", comp_index)
-    for cid, body in bundles["catalogs"].items():
+    for cid, body in oscal_catalogs.items():
         _write_json(out_root / "oscal" / "catalogs" / f"{cid}.json", body)
-    for uc_id, body in bundles["components"].items():
-        _write_json(
-            out_root / "oscal" / "component-definitions" / f"{uc_id}.json",
-            body,
-        )
 
     # MITRE
     mitre_index, tech_payload, coverage_payload, d3fend_payload = _mitre_payloads(ucs)

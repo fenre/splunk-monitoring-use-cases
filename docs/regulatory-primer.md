@@ -975,9 +975,9 @@ non-federal organisations worldwide.
 | AT | Awareness and training | 0.7 | full — §22.14 + 22.46 |
 
 **What the catalogue delivers:** 100 % tier-1 coverage. §22.14 ships
-81 UCs dedicated to 800-53 Rev.5 controls with `controlFamily` tags
-that align with the OSCAL component-definition facade at
-`api/v1/oscal/component-definitions/*`.
+81 UCs dedicated to 800-53 Rev.5 controls with `controlFamily` tags.
+Every 800-53 clause in the catalogue is checked against the NIST control
+catalog.
 
 **Cisco ISE evidence.** Cisco ISE is one of the deepest evidence
 sources in the catalogue for the AC, AU, IA, IR, and SI families:
@@ -1002,10 +1002,10 @@ SI-4 system monitoring via
 [UC-17.1.68](../content/cat-17-network-security-zero-trust/UC-17.1.68.json),
 [UC-17.1.74](../content/cat-17-network-security-zero-trust/UC-17.1.74.json).
 The cat-22 wrapper UC-22.14.81 packages identity-and-authentication
-evidence to the OSCAL component-definition facade.
+evidence.
 
 **Where to look:** §22.14 · `api/v1/compliance/regulations/nist-800-53.json`
-· [`api/v1/oscal/catalogs/nist-sp-800-53-r5.normalised.json`](../api/v1/oscal/catalogs/nist-sp-800-53-r5.normalised.json).
+· `api/v1/oscal/catalogs/nist-sp-800-53-r5.normalised.json`.
 
 ### 4.10 NIS2 — Network and Information Security Directive 2 (EU) · `T1`
 

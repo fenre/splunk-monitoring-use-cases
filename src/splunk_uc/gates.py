@@ -226,10 +226,6 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate(
             "Phase 4.5d ATT&CK simulation gate", r"python3 scripts/simulate_controltest.py --check"
         ),
-        Gate(
-            "Phase 4.5e OSCAL round-trip gate",
-            r"python3 -m splunk_uc audit-oscal-roundtrip --check",
-        ),
         Gate("Accessibility gate (axe-core)", r"python3 -m splunk_uc audit-perf-a11y --a11y-only"),
     ),
 }

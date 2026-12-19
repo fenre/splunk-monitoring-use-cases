@@ -24,7 +24,7 @@ The following NIST materials are in the US public domain. Where this project ing
 
 - **NIST Online Informative References (OLIR)** — crosswalks such as NIST CSF ↔ NIST SP 800-53 Rev. 5.
   Source: <https://csrc.nist.gov/projects/olir>
-- **NIST SP 800-53 Rev. 5 in OSCAL** — control catalogue, baselines, and profiles.
+- **NIST SP 800-53 Rev. 5 and CSF 2.0 in OSCAL** — control catalogues.
   Source: <https://github.com/usnistgov/oscal-content>
 - **NIST Cybersecurity Framework 2.0** — discussion-text and subcategories.
   Source: <https://www.nist.gov/cyberframework>

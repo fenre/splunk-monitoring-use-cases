@@ -1,4 +1,4 @@
-"""Production ingest: NIST OSCAL catalogues and baseline profiles.
+"""Production ingest: NIST OSCAL catalogues.
 
 P6 (scripts taxonomy, 2026-05-10) relocated this driver from
 scripts/ingest/ingest_oscal.py to src/splunk_uc/ingest/oscal.py.
@@ -16,8 +16,9 @@ the NIST OSCAL team):
 
   * NIST Cybersecurity Framework 2.0 catalogue
   * NIST SP 800-53 rev.5 catalogue
-  * NIST SP 800-53 rev.5 LOW / MODERATE / HIGH baseline profiles
-  * NIST SP 800-171 rev.3 catalogue
+
+``audit-compliance-mappings`` checks every CSF 2.0 and SP 800-53 Rev. 5
+clause in the catalogue against these control lists.
 
 The driver:
   1. Downloads each asset to ``vendor/oscal/`` (cached if already present).
@@ -55,43 +56,11 @@ SOURCES: list[dict[str, Any]] = [
         "id": "nist-csf-v2",
         "url": f"{_OSCAL_BASE}/CSF/v2.0/json/NIST_CSF_v2.0_catalog.json",
         "local": VENDOR_DIR / "nist_csf_v2_catalog.json",
-        "kind": "catalog",
     },
     {
         "id": "nist-sp-800-53-r5",
         "url": f"{_OSCAL_BASE}/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
         "local": VENDOR_DIR / "nist_sp_800_53_r5_catalog.json",
-        "kind": "catalog",
-    },
-    {
-        "id": "nist-sp-800-53-r5-low",
-        "url": f"{_OSCAL_BASE}/SP800-53/rev5/json/NIST_SP-800-53_rev5_LOW-baseline_profile.json",
-        "local": VENDOR_DIR / "nist_sp_800_53_r5_LOW_profile.json",
-        "kind": "profile",
-    },
-    {
-        "id": "nist-sp-800-53-r5-moderate",
-        "url": f"{_OSCAL_BASE}/SP800-53/rev5/json/NIST_SP-800-53_rev5_MODERATE-baseline_profile.json",
-        "local": VENDOR_DIR / "nist_sp_800_53_r5_MODERATE_profile.json",
-        "kind": "profile",
-    },
-    {
-        "id": "nist-sp-800-53-r5-high",
-        "url": f"{_OSCAL_BASE}/SP800-53/rev5/json/NIST_SP-800-53_rev5_HIGH-baseline_profile.json",
-        "local": VENDOR_DIR / "nist_sp_800_53_r5_HIGH_profile.json",
-        "kind": "profile",
-    },
-    {
-        "id": "nist-sp-800-171-r3",
-        "url": f"{_OSCAL_BASE}/SP800-171/rev3/json/NIST_SP800-171_rev3_catalog.json",
-        "local": VENDOR_DIR / "nist_sp_800_171_r3_catalog.json",
-        "kind": "catalog",
-    },
-    {
-        "id": "nist-sp-800-218-ssdf",
-        "url": f"{_OSCAL_BASE}/SP800-218/ver1/json/NIST_SP800-218_ver1_catalog.json",
-        "local": VENDOR_DIR / "nist_sp_800_218_ssdf_catalog.json",
-        "kind": "catalog",
     },
 ]
 
@@ -140,26 +109,6 @@ def _normalise_catalog(source_id: str, doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _normalise_profile(source_id: str, doc: dict[str, Any]) -> dict[str, Any]:
-    prof = doc["profile"]
-    meta = prof.get("metadata", {})
-    includes: list[dict[str, Any]] = []
-    for imp in prof.get("imports", []) or []:
-        for inc in imp.get("include-controls", []) or []:
-            for wid in inc.get("with-ids", []) or []:
-                includes.append({"import": imp.get("href"), "control_id": wid})
-    return {
-        "source_id": source_id,
-        "kind": "profile",
-        "title": meta.get("title"),
-        "version": meta.get("version"),
-        "oscal_version": meta.get("oscal-version"),
-        "last_modified": meta.get("last-modified"),
-        "included_control_count": len(includes),
-        "included_controls": includes,
-    }
-
-
 def run() -> int:
     CROSSWALK_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -181,15 +130,7 @@ def run() -> int:
         with src["local"].open("r", encoding="utf-8") as handle:
             doc = json.load(handle)
 
-        if src["kind"] == "catalog":
-            normalised = _normalise_catalog(src["id"], doc)
-            stat = f"{normalised['control_count']} controls"
-        elif src["kind"] == "profile":
-            normalised = _normalise_profile(src["id"], doc)
-            stat = f"{normalised['included_control_count']} included controls"
-        else:
-            print(f"  FAIL: unknown kind {src['kind']!r}", file=sys.stderr)
-            return 2
+        normalised = _normalise_catalog(src["id"], doc)
 
         out = CROSSWALK_DIR / f"{src['id']}.normalised.json"
         out.write_text(
@@ -197,7 +138,7 @@ def run() -> int:
             encoding="utf-8",
         )
         print(
-            f"  ok: {normalised['title']} v{normalised['version']} ({stat}) -> {out.relative_to(_REPO)}"
+            f"  ok: {normalised['title']} v{normalised['version']} ({normalised['control_count']} controls) -> {out.relative_to(_REPO)}"
         )
 
     merge_into_manifest(MANIFEST_PATH, records)

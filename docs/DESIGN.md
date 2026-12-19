@@ -293,7 +293,7 @@ All generated site files are written under `dist/` (see [docs/architecture.md](a
 | `dist/llms.txt`, `dist/llms-full.txt` | AI agents | llms.txt convention exports |
 | `dist/sitemap*.xml` | Crawlers | Canonical URLs |
 | `dist/assets/*.css`, `dist/assets/*.js` | Browsers | Fingerprinted bundles (loader fetches API; no checked-in `data.js`) |
-| `dist/exports/*` | Integrators | CSV, JSON, OSCAL, STIX, ZIP |
+| `dist/exports/catalog.csv` | Integrators | CSV, one row per UC |
 | `dist/integrity.json`, `dist/BUILD-INFO.json` | Supply chain | Per-file hashes + build metadata |
 
 ### 6.3 Stages
