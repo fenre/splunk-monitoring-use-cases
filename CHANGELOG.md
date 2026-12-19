@@ -93,6 +93,14 @@ the release notes block in `index.html` by hand.
   a real system or copied from vendor documentation, and neither the search
   nor the samples changed since. The use case page, its markdown and JSON
   (`testedAgainstSampleData`), the site and the README show it.
+- **NIST CSF 2.0 and SP 800-53 Rev. 5 clauses are checked against the NIST
+  catalogs.** `audit-compliance-mappings` now fails when a clause is not a
+  control in the OSCAL catalog under `data/crosswalks/oscal/`. It found five
+  CSF 2.0 entries that used CSF 1.1 identifiers. `UC-22.7.3` now cites
+  `ID.AM-02` and `UC-22.7.7` cites `RC.RP-01`. The auto-drafted entries in
+  `UC-22.7.4` (`PR.AC-1`), `UC-22.7.5` (`DE.CM-7`) and `UC-22.7.6` (`RS.RP-1`)
+  were removed, because each of those use cases already maps to the matching
+  CSF 2.0 subcategory.
 
 ### Removed
 

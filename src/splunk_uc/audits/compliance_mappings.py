@@ -11,6 +11,8 @@ Tier-1 deliverable from the Gold-Standard plan (Phase 1.5c).  The script:
          lowercase alias lookup via ``aliasIndex``);
        * the version exists on that framework;
        * the clause matches the ``clauseGrammar`` of that version;
+       * for NIST CSF 2.0 and SP 800-53 Rev. 5, the clause names a control
+         in the NIST OSCAL catalog under ``data/crosswalks/oscal/``;
        * ``assurance_rationale`` is non-empty (schema enforces >=10 chars
          but we restate it for a clearer error path);
        * ``assurance`` is present and valid;
@@ -50,6 +52,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import pathlib
@@ -84,6 +87,13 @@ BASELINE_PATH = REPO_ROOT / "tests" / "golden" / "audit-baseline.json"
 UC_GLOB = "content/cat-*/UC-*.json"
 REPORT_JSON = REPO_ROOT / "reports" / "compliance-coverage.json"
 REPORT_MD = REPO_ROOT / "docs" / "compliance-coverage.md"
+OSCAL_DIR = REPO_ROOT / "data" / "crosswalks" / "oscal"
+# Clauses for these framework versions must name a control in the matching
+# NIST OSCAL catalog (refreshed by ``python -m splunk_uc ingest-oscal``).
+CONTROL_CATALOGS: dict[tuple[str, str], str] = {
+    ("nist-csf", "2.0"): "nist-csf-v2",
+    ("nist-800-53", "Rev. 5"): "nist-sp-800-53-r5",
+}
 
 # scripts/equipment_lib.py provides the shared EQUIPMENT registry accessor.
 # Imported lazily so the audit still runs if the file is missing (CI bootstrap
@@ -463,6 +473,21 @@ class RegulationsCatalogue:
 # ---------------------------------------------------------------------------
 
 
+def _catalog_control_id(clause: str) -> str:
+    """Map a catalogue clause to the OSCAL control id (``AC-2(4)`` -> ``ac-2.4``)."""
+
+    return re.sub(r"\((\d+)\)", r".\1", clause.strip()).lower()
+
+
+@functools.cache
+def _catalog_control_ids(framework_id: str, version: str) -> frozenset[str] | None:
+    catalog = CONTROL_CATALOGS.get((framework_id, version))
+    if catalog is None:
+        return None
+    doc = json.loads((OSCAL_DIR / f"{catalog}.normalised.json").read_text(encoding="utf-8"))
+    return frozenset(str(c["id"]).lower() for c in doc["controls"])
+
+
 def _uc_status(doc: Mapping[str, Any]) -> str:
     return doc.get("status") or "__unset__"
 
@@ -521,6 +546,22 @@ def _reconcile_compliance(
                     message=(
                         f"clause '{clause}' does not match clauseGrammar "
                         f"/{rv.clause_grammar.pattern}/ for {rv.short_name}@{rv.version}"
+                    ),
+                    path=path,
+                )
+            )
+            continue
+
+        catalog_ids = _catalog_control_ids(fid, version)
+        if catalog_ids is not None and _catalog_control_id(clause) not in catalog_ids:
+            state.add(
+                Finding(
+                    level="error",
+                    uc_id=uc_id,
+                    code="unknown-clause",
+                    message=(
+                        f"clause '{clause}' is not a control in the NIST "
+                        f"{CONTROL_CATALOGS[(fid, version)]} catalog for {rv.short_name}@{rv.version}"
                     ),
                     path=path,
                 )

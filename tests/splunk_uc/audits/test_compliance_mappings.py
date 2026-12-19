@@ -637,6 +637,23 @@ class TestReconcileCompliance:
         _state, codes = self._run(uc)
         assert codes == ["clause-grammar"]
 
+    def test_nist_clause_must_exist_in_oscal_catalog(self) -> None:
+        regs = RegulationsCatalogue.load()
+        for clause, expected in [
+            ("AC-2(4)", []),
+            ("AU-2", []),
+            ("AC-99", ["unknown-clause"]),
+        ]:
+            uc = _good_uc()
+            uc["compliance"][0].update(regulation="NIST-800-53", version="Rev. 5", clause=clause)
+            state = AuditState()
+            cm._reconcile_compliance(uc, regs, state)
+            assert [f.code for f in state.findings] == expected, clause
+
+    def test_catalog_control_id_normalises_enhancements(self) -> None:
+        assert cm._catalog_control_id("AC-2(4)") == "ac-2.4"
+        assert cm._catalog_control_id("PR.AA-01") == "pr.aa-01"
+
     def test_clause_grammar_violation_empty_clause(self) -> None:
         uc = _good_uc()
         uc["compliance"][0]["clause"] = ""
