@@ -74,6 +74,25 @@ the release notes block in `index.html` by hand.
   standards bodies, regulators, government, code-hosting and well-known
   threat-research sites. The lists are in `reports/claim-consistency.json`
   for review. The report never fails CI and changes no content.
+- **The "Run against Splunk Enterprise" job can now run.** It could not have
+  passed before: it never downloaded the built catalog, which holds the SPL it
+  runs. It now names any missing secret (`UC_TEST_SPLUNK_PASSWORD`,
+  `UC_TEST_HEC_TOKEN`) in a warning and in the run summary. It fails only when
+  a use case recorded as passing stops passing. How to set the secrets is in
+  `docs/splunk-e2e-tests.md`.
+- **Sample manifests no longer name a fake reviewer.** All 94 named the
+  project itself as reviewer, with a review date. Both fields are gone. The
+  "golden" tier was granted by that field alone; it now means the events were
+  captured from a real system or copied from vendor documentation. Two
+  samples labelled as copied from vendor docs did not match them and are now
+  labelled synthetic.
+- **"Tested against sample data" now means tested, and every use case says
+  yes or no.** Before, the site counted any use case with a sample file as
+  tested. Now a use case counts only when its search returned the expected
+  result in a recorded Splunk Enterprise run, its samples were captured from
+  a real system or copied from vendor documentation, and neither the search
+  nor the samples changed since. The use case page, its markdown and JSON
+  (`testedAgainstSampleData`), the site and the README show it.
 
 ### Removed
 

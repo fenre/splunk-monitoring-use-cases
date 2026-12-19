@@ -1,6 +1,8 @@
 # Splunk Infrastructure Monitoring Use Cases
 
-A catalog of IT infrastructure monitoring use cases for Splunk, organized across 25 technology domains. The dashboard shows the current count and how many use cases have sample data to test against. Every search is a starting point to test in your own environment, not a signed-off detection. Each use case includes criticality rating, example SPL queries, implementation guidance, CIM data model mappings, equipment tagging, and visualization recommendations.
+A catalog of IT infrastructure monitoring use cases for Splunk, organized across 25 technology domains. The dashboard shows the current count and how many use cases are tested against sample data. Every search is a starting point to test in your own environment, not a signed-off detection. Each use case includes criticality rating, example SPL queries, implementation guidance, CIM data model mappings, equipment tagging, and visualization recommendations.
+
+**Tested against sample data: 0 use cases.** A use case counts only when its search returned the expected result in a recorded Splunk Enterprise run against sample events captured from a real system or copied from vendor documentation, and neither the search nor the samples changed since. Each use case page and its JSON say yes or no; see [`docs/splunk-e2e-tests.md`](docs/splunk-e2e-tests.md).
 
 Browse them in the **interactive dashboard** or use the **machine-readable API** (`dist/api/catalog-index.json`) for automation and integrations.
 

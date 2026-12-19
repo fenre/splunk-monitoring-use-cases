@@ -32,6 +32,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from splunk_uc._sample_results import tested_ids
 from splunk_uc.audits import trust_markers
 from splunk_uc.audits._template_fingerprints import (
     DI_MIN_REPEATS,
@@ -132,11 +133,16 @@ def _new_bucket() -> dict[str, Any]:
         "reviewers": Counter(),
         "verified": {"total": 0, "person_and_date": 0},
         "samples": 0,
+        "tested": 0,
         "escu": {"any_macro": 0, "macros": Counter(), "research_reference": 0},
     }
 
 
-def collect(records: list[tuple[Path, dict[str, Any]]], sampled: set[str]) -> dict[str, Any]:
+def collect(
+    records: list[tuple[Path, dict[str, Any]]],
+    sampled: set[str],
+    tested: set[str] | None = None,
+) -> dict[str, Any]:
     skeletons: dict[str, Counter[str]] = {f: Counter() for f in TEMPLATE_FIELDS}
     endings: Counter[str] = Counter()
     main_ucs = [uc for path, uc in records if not path.parent.name.startswith(CAT25_PREFIX)]
@@ -205,6 +211,8 @@ def collect(records: list[tuple[Path, dict[str, Any]]], sampled: set[str]) -> di
 
         if f"UC-{uc.get('id')}" in sampled:
             b["samples"] += 1
+        if str(uc.get("id")) in (tested or set()):
+            b["tested"] += 1
 
         spl = _spl_texts(uc)
         hits = [name for name, pat in ESCU_MACROS.items() if pat.search(spl)]
@@ -225,7 +233,8 @@ def sampled_uc_ids() -> set[str]:
 def build_report() -> dict[str, Any]:
     records = list(iter_uc_sidecars())
     sampled = sampled_uc_ids()
-    buckets = collect(records, sampled)
+    spl_by_id = {str(uc.get("id")): str(uc.get("spl") or uc.get("cimSpl") or "") for _, uc in records}
+    buckets = collect(records, sampled, tested_ids(REPO, spl_by_id))
     known = {f"UC-{uc.get('id')}" for _, uc in records}
     total = len(records)
     return {
@@ -307,6 +316,8 @@ def render(report: dict[str, Any]) -> str:
         "",
         "Tested against data",
         f"  UCs with samples/UC-*/positive.log: {_pct(m['samples'], n)}",
+        f"  UCs tested against sample data (sourced sample passed in a current recorded run): "
+        f"{_pct(m['tested'], n)}",
     ]
     orphans = report["sample_dirs"]["without_matching_uc"]
     if orphans:
@@ -333,7 +344,7 @@ def render(report: dict[str, Any]) -> str:
         "",
         "Category 25 (personal / hobbyist easter egg; reported only, never changed)",
         f"  {c['ucs']:,} UCs; any template field {_pct(c_any, c['ucs'])}; "
-        f"verified {c['verified']['total']:,}; samples {c['samples']:,}",
+        f"verified {c['verified']['total']:,}; samples {c['samples']:,}; tested {c['tested']:,}",
     ]
     return "\n".join(lines) + "\n"
 

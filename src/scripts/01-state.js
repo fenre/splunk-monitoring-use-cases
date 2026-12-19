@@ -7,7 +7,7 @@ if (typeof DATA === 'undefined') window.DATA = [];
 
 var SITE = Object.assign({
   heroBadge: "> Splunk Solutions Engineering", heroTitle: "Use Case Repository", heroTitleSpan: "for Splunk",
-  heroIntro: "{useCases} use cases across {categories} infrastructure domains. Each is a starting point to test in your own environment; {tested} have sample data to test against.",
+  heroIntro: "{useCases} use cases across {categories} infrastructure domains. Each is a starting point to test in your own environment; {tested} are tested against sample data.",
   statUseCases: "Use Cases", statCategories: "Categories", statSubcategories: "Subcategories", statQuickWins: "Quick Wins",
   roadmapTitle: "Implementation Roadmap", roadmapSub: "A phased approach to building comprehensive infrastructure monitoring",
   phase1Title: "Phase 1", phase1Heading: "Foundation", phase1Desc: "Deploy forwarders and start collecting data for immediate visibility.",

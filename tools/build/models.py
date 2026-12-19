@@ -408,6 +408,9 @@ class CatalogUC(TypedDict, total=False):
     ``gf``         (computed)            Narrative fields whose text is machine-templated
                                           (``v``, ``ge``, ``description``); emitted
                                           only when non-empty
+    ``ts``         (computed)            True when tested against sample data
+                                          (see ``splunk_uc._sample_results``);
+                                          emitted only when true
     ``escu``       (computed)            True when app field includes ESCU/ES
     ``escu_rba``   (computed)            True for risk-based-alerting ESCU UCs
     ``_qs``        (computed)            Quality-score depth indicator (internal)
@@ -427,6 +430,7 @@ class CatalogUC(TypedDict, total=False):
     v: str
     ge: str
     gf: list[str]
+    ts: bool
 
     # Apps / data.
     t: str

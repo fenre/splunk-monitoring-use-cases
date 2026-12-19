@@ -5599,8 +5599,10 @@ def write_llms_txt(data, cat_meta, files, total_uc, tested_count=0):
         "",
         "## How much has been checked",
         "",
-        f"- {tested_count} of {total_uc} use cases have sample events under "
-        "`samples/UC-X.Y.Z/` to test the search against.",
+        f"- {tested_count} of {total_uc} use cases are tested against sample data: their "
+        "search returned the expected result in a recorded Splunk Enterprise run against "
+        "events under `samples/UC-X.Y.Z/` that were captured from a real system or copied "
+        "from vendor documentation. Each UC's JSON carries `testedAgainstSampleData`.",
         f"- {verified_count} use cases are `status: verified` "
         "(a named reviewer checked the SPL on a recorded date).",
         "- Treat every other search as a starting point to test in your own environment.",

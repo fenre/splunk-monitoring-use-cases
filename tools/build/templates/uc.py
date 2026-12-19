@@ -246,6 +246,7 @@ def render_index_json(
             "id": sub.get("i"),
             "name": sub.get("n", ""),
         },
+        "testedAgainstSampleData": bool(uc.get("ts")),
         "generatedAt": ctx.generated_at,
     }
     if sidecar is not None:
@@ -359,6 +360,7 @@ def render_markdown_twin(
     _add_fact("Equipment models", uc.get("em"))
     _add_fact("Splunk versions", uc.get("sver"))
     _add_fact("Status", uc.get("status"))
+    _add_fact("Tested against sample data", "yes" if uc.get("ts") else "no")
     _add_fact("Last reviewed", uc.get("reviewed"))
 
     if facts:
@@ -540,6 +542,7 @@ def _section_quick_facts(uc: CatalogUC, cat_name: str, sub_name: str) -> str:
     _add("Pillar", uc.get("pillar"))
     _add("Splunk versions", uc.get("sver"))
     _add("Status", uc.get("status"))
+    _add("Tested against sample data", "yes" if uc.get("ts") else "no")
     _add("Last reviewed", uc.get("reviewed"))
     if not rows:
         return ""

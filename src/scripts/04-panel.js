@@ -37,6 +37,7 @@ function fillDetailPane(e) {
   if (uc.sdomain) metaParts.push(esc(uc.sdomain));
   if (uc.dtype) metaParts.push(esc(uc.dtype));
   if (uc._qt && uc._qs) metaParts.push(uc._qs + '/100');
+  metaParts.push('Tested against sample data: ' + (uc.ts ? 'yes' : 'no'));
   if (metaParts.length) html += '<div class="dp-meta-line">' + metaParts.join(' · ') + '</div>';
   html += '<a class="dp-link" href="uc/UC-' + esc(uc.i) + '/" target="_blank" rel="noopener">' + si('external') + ' Open full page</a>';
   html += '</div>';

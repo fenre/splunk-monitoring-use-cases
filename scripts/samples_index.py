@@ -36,7 +36,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "src"))
-from splunk_uc._sample_results import TESTABLE_ORIGINS, tested_ids  # noqa: E402
+from splunk_uc._sample_results import TESTABLE_ORIGINS, tested_ids
 SAMPLES_DIR = REPO_ROOT / "samples"
 SCHEMA_PATH = SAMPLES_DIR / "_schema" / "sample-manifest.schema.json"
 # Prefer the built dist/catalog.json; fall back to a project-root copy.

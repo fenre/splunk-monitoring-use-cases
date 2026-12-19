@@ -61,6 +61,7 @@ if str(_REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT / "src"))
 
 from splunk_uc import products as _products
+from splunk_uc._sample_results import tested_ids as _sample_tested_ids
 from splunk_uc.audits._template_fingerprints import generated_fields as _generated_fields
 
 try:
@@ -200,8 +201,8 @@ class Catalog:
 
     @property
     def tested_count(self) -> int:
-        """Use cases with sample events to test against (``samples/UC-*/positive.log``)."""
-        return sum(1 for _ in (self.project_root / "samples").glob("UC-*/positive.log"))
+        """Use cases tested against sample data (``ts``; see ``_load_sample_tests``)."""
+        return sum(1 for _, _, uc in self.iter_ucs() if uc.get("ts"))
 
     def iter_ucs(
         self,
@@ -236,6 +237,7 @@ def load(project_root: Path, *, reproducible: bool = False) -> Catalog:
     """Load every source-of-truth artefact into a single Catalog."""
     cat = Catalog(project_root=project_root, loader=_resolve_loader_kind())
     _load_categories(cat, project_root, reproducible=reproducible)
+    _load_sample_tests(cat, project_root)
     _load_cat_meta(cat, project_root)
     _load_cat_groups(cat)
     _load_equipment(cat)
@@ -243,6 +245,15 @@ def load(project_root: Path, *, reproducible: bool = False) -> Catalog:
     _load_recently_added(cat, project_root)
     _load_facets(cat)
     return cat
+
+
+def _load_sample_tests(cat: Catalog, project_root: Path) -> None:
+    """Set ``ts`` on use cases whose sourced samples passed in a current recorded run."""
+    spl_by_id = {str(uc["i"]): str(uc.get("q") or uc.get("qs") or "") for _, _, uc in cat.iter_ucs()}
+    tested = _sample_tested_ids(project_root, spl_by_id)
+    for _, _, uc in cat.iter_ucs():
+        if str(uc["i"]) in tested:
+            uc["ts"] = True
 
 
 # ---------------------------------------------------------------------------

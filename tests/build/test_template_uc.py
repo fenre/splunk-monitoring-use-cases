@@ -269,6 +269,12 @@ class TestRenderIndexJson:
         for key in ("version", "id", "shortId", "title", "url", "html", "json", "markdown"):
             assert key in payload, f"missing key: {key}"
 
+    def test_tested_against_sample_data_is_always_stated(self, sample_uc, cat, sub, render_ctx):
+        untested = uc_template.render_index_json(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
+        assert untested["testedAgainstSampleData"] is False
+        tested = uc_template.render_index_json({**sample_uc, "ts": True}, cat, sub, "identity-access", ctx=render_ctx)
+        assert tested["testedAgainstSampleData"] is True
+
     def test_id_carries_uc_prefix_and_shortid_does_not(self, sample_uc, cat, sub, render_ctx):
         payload = uc_template.render_index_json(sample_uc, cat, sub, "identity-access", ctx=render_ctx)
         assert payload["id"] == "UC-1.1.1"
@@ -393,16 +399,20 @@ class TestRenderMarkdownTwin:
 class TestMarkdownTwinEdgeCases:
     """Drive the defensive branches in ``render_markdown_twin``."""
 
-    def test_quick_facts_skipped_when_no_facts(self, cat, sub, render_ctx):
-        """Branch 356->365: ``if facts:`` false arm — minimal UC where
-        ``_add_fact()`` never appends a row."""
+    def test_bare_uc_quick_facts_only_say_untested(self, cat, sub, render_ctx):
+        """A bare UC still states whether it is tested against sample data."""
         uc = {"i": "9.9.99", "n": "Bare UC"}
         empty_cat = {"i": "", "n": ""}
         empty_sub = {"i": "", "n": ""}
         md = uc_template.render_markdown_twin(
             uc, empty_cat, empty_sub, "identity-access", ctx=render_ctx
         )
-        assert "## Quick facts" not in md
+        facts = md.split("## Quick facts", 1)[1].split("\n\n", 2)[1]
+        assert facts.splitlines()[2:] == ["| Tested against sample data | no |"]
+        tested = uc_template.render_markdown_twin(
+            {**uc, "ts": True}, empty_cat, empty_sub, "identity-access", ctx=render_ctx
+        )
+        assert "| Tested against sample data | yes |" in tested
 
     def test_add_fact_rejects_whitespace_only_value(self, cat, sub, render_ctx):
         """Line 329-330: ``if not value: return`` — a whitespace-only
@@ -482,16 +492,15 @@ class TestMarkdownTwinEdgeCases:
 class TestRenderHtmlEdgeCases:
     """Drive defensive branches across the various ``_section_*`` helpers."""
 
-    def test_quick_facts_omitted_when_all_fields_empty(self, render_ctx):
-        """Line 527-528: ``_section_quick_facts`` returns ``""`` when
-        no rows accumulated."""
+    def test_bare_uc_quick_facts_only_say_untested(self, render_ctx):
+        """A bare UC still states whether it is tested against sample data."""
         uc = {"i": "9.9.99", "n": "Bare"}
         empty_cat = {"i": "", "n": ""}
         empty_sub = {"i": "", "n": ""}
         html = uc_template.render_html(
             uc, empty_cat, empty_sub, "x", ctx=render_ctx
         )
-        assert "<h2>Quick facts</h2>" not in html
+        assert '<dl class="facts"><dt>Tested against sample data</dt><dd>no</dd></dl>' in html
 
     def test_implementation_ordering_omitted_when_no_signals(self, cat, sub, render_ctx):
         """Branches inside ``_section_implementation_ordering``:

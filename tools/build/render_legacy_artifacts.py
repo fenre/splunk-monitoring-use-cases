@@ -129,6 +129,7 @@ _CATALOG_FIELD_MAP = {
     "reviewed": "lastReviewed", "sver": "splunkVersions", "rby": "reviewer",
     "wv": "wave", "pre": "prerequisiteUseCases",
     "gf": "generatedFields",
+    "ts": "testedAgainstSampleData",
 }
 
 
