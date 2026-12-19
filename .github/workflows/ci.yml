@@ -457,18 +457,35 @@ jobs:
         name: Check Splunk test secrets
         env:
           UC_PW: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
+          UC_HEC: ${{ secrets.UC_TEST_HEC_TOKEN }}
+          RUNS_HERE: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         run: |
-          if [ -n "${UC_PW}" ]; then
+          missing=""
+          [ -n "${UC_PW}" ] || missing="${missing} UC_TEST_SPLUNK_PASSWORD"
+          [ -n "${UC_HEC}" ] || missing="${missing} UC_TEST_HEC_TOKEN"
+          if [ -z "${missing}" ]; then
             echo "has-secrets=true" >> "$GITHUB_OUTPUT"
-            echo "UC_TEST_SPLUNK_PASSWORD is configured — E2E job will run."
-          else
-            echo "has-secrets=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::UC_TEST_SPLUNK_PASSWORD not set; skipping E2E run. See docs/enterprise-deployment.md for how to configure."
+            echo "Both Splunk test secrets are set."
+            exit 0
           fi
+          echo "has-secrets=false" >> "$GITHUB_OUTPUT"
+          msg="Run against Splunk Enterprise did not run: repository secret(s) not set:${missing}. See docs/splunk-e2e-tests.md."
+          if [ "${RUNS_HERE}" = "true" ]; then
+            echo "::warning title=Splunk Enterprise tests skipped::${msg}"
+          else
+            echo "${msg} (The job only runs on main and on manual dispatch.)"
+          fi
+          {
+            echo "### Run against Splunk Enterprise: skipped"
+            echo
+            echo "${msg}"
+            echo
+            echo "Use cases keep the tested status recorded in data/sample-test-results.json."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   splunk-e2e:
     name: Run against Splunk Enterprise
-    needs: precheck
+    needs: [precheck, build]
     if: >-
       needs.precheck.outputs.has-secrets == 'true' && (
         github.event_name == 'workflow_dispatch' ||
@@ -482,9 +499,7 @@ jobs:
         env:
           SPLUNK_START_ARGS: --accept-license
           SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
-          SPLUNK_HEC_TOKEN: ${{ secrets.UC_TEST_HEC_TOKEN }}
         ports:
-          - 8000:8000
           - 8088:8088
           - 8089:8089
         options: >-
@@ -502,6 +517,14 @@ jobs:
         with:
           install-audits: "true"
 
+      - name: Download catalog build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: catalog-dist
+          path: .
+      - name: Unpack catalog build
+        run: tar -xzf catalog-dist.tar.gz && rm -f catalog-dist.tar.gz
+
       - name: Wait for Splunk
         env:
           SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
@@ -518,48 +541,32 @@ jobs:
           echo "Splunk did not become healthy in time."
           exit 1
 
-      - name: Create indexes referenced by manifests
-        env:
-          SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
-        run: |
-          INDEXES=$(python3 -c "
-          import glob, os, sys
-          sys.path.insert(0, 'scripts')
-          from samples_index import _load_yaml
-          names = set()
-          for m in glob.glob('samples/UC-*/manifest.yaml'):
-              try:
-                  names.add(_load_yaml(__import__('pathlib').Path(m)).get('index'))
-              except Exception:
-                  pass
-          print(' '.join(sorted(n for n in names if n and not n.startswith('_'))))
-          ")
-          for IDX in $INDEXES; do
-            echo "Creating index $IDX"
-            curl -ksS -u "admin:${SPLUNK_PASSWORD}" \
-              -d "name=${IDX}" \
-              https://localhost:8089/services/data/indexes >/dev/null || true
-          done
-
-      - name: Enable HEC
+      - name: Create indexes and HEC token
         env:
           SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
           SPLUNK_HEC_TOKEN: ${{ secrets.UC_TEST_HEC_TOKEN }}
         run: |
-          curl -ksS -u "admin:${SPLUNK_PASSWORD}" \
-            -X POST \
-            -d "disabled=0" \
-            -d "enableSSL=1" \
-            https://localhost:8089/services/data/inputs/http/http >/dev/null
-          curl -ksS -u "admin:${SPLUNK_PASSWORD}" \
-            -X POST \
-            -d "name=uc-tests" \
-            -d "token=${SPLUNK_HEC_TOKEN}" \
-            -d "index=main" \
-            -d "indexes=main,os,wineventlog,aws,k8s,network,firewall,ids,devops,_internal" \
-            -d "disabled=0" \
-            https://localhost:8089/servicesNS/admin/splunk_httpinput/data/inputs/http >/dev/null \
-            || echo "(HEC token may already exist)"
+          INDEXES=$(python3 -c "
+          import glob, pathlib, sys
+          sys.path.insert(0, 'scripts')
+          from samples_index import _load_yaml
+          names = {'main'}
+          for m in glob.glob('samples/UC-*/manifest.yaml'):
+              names.add(_load_yaml(pathlib.Path(m)).get('index'))
+          print(' '.join(sorted(n for n in names if n)))
+          ")
+          for IDX in $INDEXES; do
+            case "$IDX" in _*|main) continue ;; esac
+            curl -ksS -o /dev/null -u "admin:${SPLUNK_PASSWORD}" \
+              -d "name=${IDX}" https://localhost:8089/services/data/indexes
+          done
+          curl -ksSf -o /dev/null -u "admin:${SPLUNK_PASSWORD}" -X POST \
+            -d "disabled=0" -d "enableSSL=1" \
+            https://localhost:8089/services/data/inputs/http/http
+          curl -ksSf -o /dev/null -u "admin:${SPLUNK_PASSWORD}" -X POST \
+            -d "name=uc-tests" -d "token=${SPLUNK_HEC_TOKEN}" -d "index=main" \
+            -d "indexes=$(echo $INDEXES | tr ' ' ',')" -d "disabled=0" \
+            https://localhost:8089/servicesNS/admin/splunk_httpinput/data/inputs/http
 
       - name: Run UC tests
         env:
@@ -569,13 +576,29 @@ jobs:
           SPLUNK_USER: admin
           SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
           SPLUNK_VERIFY_TLS: "0"
+          FILTER: ${{ github.event.inputs.uc_filter }}
         run: |
-          FILTER='${{ github.event.inputs.uc_filter }}'
+          args=(--results test-results/sample-test-results.json
+                --baseline data/sample-test-results.json
+                --environment "GitHub Actions, splunk/splunk:9.4.1 container, no add-ons")
           if [ -n "$FILTER" ]; then
-            python3 scripts/run_uc_tests.py --filter "$FILTER"
-          else
-            python3 scripts/run_uc_tests.py
+            mkdir -p test-results
+            cp data/sample-test-results.json test-results/sample-test-results.json 2>/dev/null || true
+            args+=(--filter "$FILTER")
           fi
+          mkdir -p test-results
+          set +e
+          python3 scripts/run_uc_tests.py "${args[@]}" | tee test-results/run.log
+          rc=${PIPESTATUS[0]}
+          {
+            echo "### Run against Splunk Enterprise"
+            echo
+            grep -E "^Summary:|^Previously passing" test-results/run.log || true
+            echo
+            echo "A use case listed as previously passing fails the job. To record new passes,"
+            echo "copy sample-test-results.json from the junit-splunk-e2e artifact to data/."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
 
       - name: Upload JUnit report
         if: always()

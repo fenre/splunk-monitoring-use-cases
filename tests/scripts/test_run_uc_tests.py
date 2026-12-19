@@ -1096,7 +1096,7 @@ class TestMainCli:
         assert rc == 0
         out = capsys.readouterr().out
         assert "[OK]" in out
-        assert "1/1 passed" in out
+        assert "1/1 planned (dry run" in out
         assert junit.exists()
 
     def test_uc_filter_limits_run_to_named_uc(
@@ -1122,7 +1122,7 @@ class TestMainCli:
         out = capsys.readouterr().out
         assert "UC-1.1.1" in out
         assert "UC-1.1.2" not in out
-        assert "1/1 passed" in out
+        assert "1/1 planned (dry run" in out
 
     def test_glob_filter_limits_run_to_matching_uc(
         self,
@@ -1229,6 +1229,33 @@ class TestMainCli:
         # No eligible samples -> exits 0 cleanly.
         assert rc == 0
         assert "No sample fixtures eligible" in capsys.readouterr().err
+
+
+# ----------------------------------------------------- recorded results
+
+
+class TestRecordedResults:
+    def test_write_results_records_outcome_and_merges(self, tmp_path: Path) -> None:
+        path = tmp_path / "r.json"
+        ok = M.TestResult("1.1.1", True, 1.0, fingerprint="aa")
+        bad = M.TestResult("1.1.2", False, 1.0, failures=["expected min_count=1, got 0"], fingerprint="bb")
+        M.write_results(path, [bad, ok], "9.4.1", "no add-ons", merge=False)
+        data = json.loads(path.read_text("utf-8"))["results"]
+        assert list(data) == ["UC-1.1.1", "UC-1.1.2"]
+        assert data["UC-1.1.1"]["passed"] is True
+        assert data["UC-1.1.1"]["splunkVersion"] == "9.4.1"
+        assert data["UC-1.1.2"]["failures"] == ["expected min_count=1, got 0"]
+        M.write_results(path, [M.TestResult("1.1.2", True, 1.0, fingerprint="cc")], "9.4.1", "", merge=True)
+        data = json.loads(path.read_text("utf-8"))["results"]
+        assert data["UC-1.1.1"]["passed"] is True
+        assert data["UC-1.1.2"]["passed"] is True
+
+    def test_regressions_only_lists_previous_passes(self, tmp_path: Path) -> None:
+        path = tmp_path / "r.json"
+        path.write_text(json.dumps({"results": {"UC-1.1.1": {"passed": True}, "UC-1.1.2": {"passed": False}}}))
+        now = [M.TestResult("1.1.1", False, 0), M.TestResult("1.1.2", False, 0), M.TestResult("1.1.3", False, 0)]
+        assert M.regressions(path, now) == ["UC-1.1.1"]
+        assert M.regressions(tmp_path / "missing.json", now) == []
 
 
 # ----------------------------------------------------- __main__ guard

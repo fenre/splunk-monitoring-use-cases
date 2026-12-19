@@ -16,12 +16,16 @@ For every ``samples/UC-<id>/`` directory that has a ``positive.log``:
 6.  Run the UC's SPL (``q``) via ``services/search/jobs/export`` with the
     manifest's ``timerange``.
 7.  Assert on ``expected.min_count``, ``expected.max_count`` and any
-    ``expected.fields``. A positive assertion failure or a negative-log
-    match counts as a test failure.
-8.  Delete the ingested fixtures so the instance is reusable.
+    ``expected.fields``. Negative events share the index, so only
+    ``max_count`` or a field assertion catches a search that matches them.
+
+Ingested events are not deleted; use a throwaway instance.
 
 The script writes a JUnit XML report to ``test-results/uc-tests.xml`` so
-GitHub Actions can surface per-test failures.
+GitHub Actions can surface per-test failures. With ``--results`` it also
+records each outcome, the Splunk version and a fingerprint of the SPL and
+fixture files in ``data/sample-test-results.json`` format; the build reads
+that file to show which use cases are tested against sample data.
 
 Inputs
 ------
@@ -38,6 +42,10 @@ CLI flags:
     --filter pattern   only UCs whose directory matches glob pattern
     --dry-run          parse + plan only, do not touch Splunk
     --junit path       override default test-results/uc-tests.xml
+    --results path     write per-UC outcomes (merged when --uc/--filter is used)
+    --baseline path    exit 1 only when a UC that passed in this results file
+                       fails now (default: exit 1 when any UC fails)
+    --environment txt  free-text note stored with each result
 """
 
 from __future__ import annotations
@@ -59,7 +67,9 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from samples_index import _load_yaml, scan_samples, _load_catalog_ids  # noqa: E402
+from splunk_uc._sample_results import fingerprint
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = REPO_ROOT / "samples"
@@ -177,6 +187,10 @@ class SplunkClient:
         with urllib.request.urlopen(req, context=self._ctx, timeout=60) as resp:
             return json.loads(resp.read().decode())
 
+    def server_version(self) -> str:
+        body = self._mgmt_get("/services/server/info")
+        return str(body["entry"][0]["content"].get("version") or "")
+
     # ------- search
     def run_oneshot(self, spl: str, earliest: str, latest: str = "now") -> list[dict[str, Any]]:
         key = self._login()
@@ -239,6 +253,7 @@ class TestResult:
     message: str = ""
     stdout: str = ""
     failures: list[str] = field(default_factory=list)
+    fingerprint: str = ""
 
 
 _SPL_BY_ID: dict[str, str] | None = None
@@ -362,7 +377,48 @@ def run_uc_test(client: SplunkClient, uc_id: str, sample_dir: Path, dry_run: boo
         duration_s=duration,
         stdout=json.dumps(results[:10], indent=2),
         failures=failures,
+        fingerprint=fingerprint(spl, sample_dir),
     )
+
+
+# ------------------------------------------------------------------- results
+def write_results(
+    path: Path,
+    results: list[TestResult],
+    splunk_version: str,
+    environment: str,
+    merge: bool,
+) -> None:
+    records: dict[str, Any] = {}
+    if merge and path.is_file():
+        records = dict(json.loads(path.read_text("utf-8")).get("results") or {})
+    ran_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+    for r in results:
+        rec: dict[str, Any] = {
+            "passed": r.passed,
+            "fingerprint": r.fingerprint,
+            "splunkVersion": splunk_version,
+            "ranAt": ran_at,
+        }
+        if environment:
+            rec["environment"] = environment
+        if not r.passed:
+            rec["failures"] = r.failures or [r.message or "test failed"]
+        records[f"UC-{r.uc_id}"] = rec
+    ordered = dict(sorted(records.items(), key=lambda kv: [int(x) for x in kv[0][3:].split(".")]))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"results": ordered}, indent=2) + "\n", encoding="utf-8")
+
+
+def regressions(baseline: Path, results: list[TestResult]) -> list[str]:
+    if not baseline.is_file():
+        return []
+    before = json.loads(baseline.read_text("utf-8")).get("results") or {}
+    return [
+        f"UC-{r.uc_id}"
+        for r in results
+        if not r.passed and (before.get(f"UC-{r.uc_id}") or {}).get("passed") is True
+    ]
 
 
 # ------------------------------------------------------------------- junit
@@ -397,6 +453,9 @@ def main() -> int:
     parser.add_argument("--filter", default=None, help="Glob on UC directory names.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--junit", default=str(JUNIT_DEFAULT))
+    parser.add_argument("--results", default=None)
+    parser.add_argument("--baseline", default=None)
+    parser.add_argument("--environment", default="")
     args = parser.parse_args()
 
     if not CATALOG_PATH.exists():
@@ -429,6 +488,13 @@ def main() -> int:
         verify = os.environ.get("SPLUNK_VERIFY_TLS", "0") == "1"
         client = SplunkClient(mgmt, hec, tok, user, pwd, verify)
 
+    splunk_version = ""
+    if client is not None:
+        try:
+            splunk_version = client.server_version()
+        except Exception as exc:
+            print(f"Could not read the Splunk version: {exc}", file=sys.stderr)
+            splunk_version = "unknown"
     results: list[TestResult] = []
     for s in eligible:
         sample_dir = SAMPLES_DIR / f"UC-{s.uc_id}"
@@ -447,8 +513,20 @@ def main() -> int:
 
     write_junit(Path(args.junit), results)
     print(f"\nJUnit XML: {args.junit}")
+    if args.results and client is not None:
+        merge = bool(args.uc or args.filter)
+        write_results(Path(args.results), results, splunk_version, args.environment, merge)
+        print(f"Results: {args.results}")
     passed = sum(1 for r in results if r.passed)
-    print(f"Summary: {passed}/{len(results)} passed")
+    if client is None:
+        print(f"Summary: {passed}/{len(results)} planned (dry run, no search was run)")
+        return 0 if passed == len(results) else 1
+    print(f"Summary: {passed}/{len(results)} passed against Splunk {splunk_version}")
+    if args.baseline:
+        lost = regressions(Path(args.baseline), results)
+        if lost:
+            print("Previously passing, now failing: " + ", ".join(lost))
+        return 1 if lost else 0
     return 0 if passed == len(results) else 1
 
 
