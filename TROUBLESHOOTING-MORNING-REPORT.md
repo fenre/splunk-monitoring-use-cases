@@ -1,129 +1,107 @@
-# Troubleshooting layer — morning report (2026-12-19)
+# Troubleshooting layer — morning report (2026-12-19, recheck)
 
 ## Summary
 
-- **Done:** Reverted all overnight troubleshooting scaffolding (857 messages, schemas, extractors, build hooks, lookup UI). Delivered **Linux OpenSSH thin slice** on existing UC sidecars plus **`docs/knowledge/`** (56 vendor rows, 60 product markdown files).
-- **Build:** `make build` **passes** (~63–64s wall clock; unchanged vs pre-thin-slice baseline).
-- **Tests:** `make test` **fails** here — `python3: No module named pytest` (environment; not introduced by this branch).
-- **Push:** **Nothing pushed** — `origin/feature/troubleshooting-layer` absent. Tip: `622f5dc16c` (plus this report commit).
-- **Not complete:** No TA mapping, no Docker/TA tests, no Phase 2 review sheet, no Meraki API harvest.
+- **Branch not finished.** Quality recheck downgraded bulk “done” knowledge pages; only the Linux OpenSSH slice and Microsoft Security log remain **done** after primary-source review in this pass.
+- **Push:** **Nothing pushed** — work is local commits only on `feature/troubleshooting-layer`.
+- **Knowledge (product markdown):** **5 done**, **55 partial** (60 product files under `docs/knowledge/`).
+- **Knowledge (vendor rows in README):** **2 done** (Microsoft, Linux / OpenSSH), **54 partial**.
+- **Thin slice:** Linux OpenSSH SPL and “why empty” diagnostics on selected UCs (reverts removed overnight scaffolding).
 
-## Removed or shrunk (why + commit)
+## Git tip
 
-| Commit | What |
-|--------|------|
-| `55e9d9da1e` | Revert message HTML/JSON API build wiring, lookup docs, review JSON |
-| `669a870c24` | Revert 857 `content/messages/` sidecars |
-| `282e3aab1a` | Revert `extract-messages`, message audits, `splunk_uc/messages/*` |
-| `bf7e6a7a0e` | Revert ADR-0018 addendum + relaxed message schema |
-| `64beb7caec` | Revert `content/messages` / troubleshooting README stubs |
-| `f9a8627f45` | Revert message/path/sources JSON schemas |
-| `2c41b846f7` | Revert ADR-0018 proposal |
+| Commit | Message |
+|--------|---------|
+| `db29bd4fb7` | `docs(knowledge): downgrade unverified product pages; recount vendors` |
+| `b51d8d84ea` | `docs: troubleshooting morning report (honest recheck)` |
 
-## Built (thin slice)
+Prior tip: `2f6cf50323` (superseded morning report).
 
-**UC SPL / content (no new tooling):**
+**Pushed:** no (`origin/feature/troubleshooting-layer` not updated).
 
-| UC | Change |
-|----|--------|
-| UC-8.6.1 | Subsearch accepts `linux_secure` / `linux:secure` / `syslog` and `sshd` / `sshd-session` |
-| UC-22.14.13 | Linux leg includes `sshd-session`; sourcetype alias `linux_secure` |
-| UC-22.14.21 | Same process/sourcetype widening |
-| UC-1.1.8 | “Why this returns nothing” + 10 OpenSSH line patterns |
-| UC-1.1.74, UC-22.14.13/21, UC-22.16.5, UC-22.13.19 | Diagnostic SPL + causes (a)(b)(c) |
+## Checks run (repo-normal, not build-only)
 
-**Commits:** `930d9cbc18` (SPL fixes), `dc5ac82529` (empty-result docs).
+| Check | Result | Notes |
+|-------|--------|-------|
+| `make build` | **Pass** (~24s reproducible path in `make ci`; ~64s standalone) | No new build steps |
+| `make audit` | **35/36 gates pass** | **Fail:** `mypy --strict` — no `src/` or `tools/` diff vs `main` on this branch; treat as environment/baseline, not introduced here |
+| `make test` / `make ci` (tests leg) | **Fail** | `python3: No module named pytest` on this VM — **not installing** per instruction |
+| UC structure / content gates on branch | **Pass** (via `make audit`) | Includes SPL hallucination, references, template text, etc. |
 
-**Knowledge:** `docs/knowledge/README.md` + vendor folders — see below.
+## Removed or shrunk (unchanged from prior report)
 
-## Decisions (reversible)
+Seven revert commits removed message catalogue (857 sidecars), schemas, extractors, message audits, ADR-0018 proposal/addendum, and build/API wiring. Fredrik re-scope stands.
 
-1. **Dropped** message catalogue, schemas, generators, CI gates — Fredrik re-scope wins.
-2. **Did not** mass-edit ~30 `linux_secure`-mention UCs; only SSH-slice UCs touched; remainder listed for Fredrik.
-3. **SPL check** uses both `linux_secure` and `linux:secure` because the catalogue uses both spellings.
-4. **TA_nix default monitor** behaviour documented as **assumption** (not read from local `external/`).
-5. **Vendor knowledge** — one commit per product file; ranks 13–56 delegated to automated pass; ranks 1–12 second pass.
+## Built — thin slice (UC JSON only)
 
-## Not verified
+| UC | Change | On original SPL list? |
+|----|--------|------------------------|
+| UC-8.6.1 | Subsearch accepts `linux_secure` / `linux:secure` / `syslog` and `sshd` / `sshd-session` | Yes |
+| UC-22.14.13 | Linux leg includes `sshd-session`; sourcetype alias `linux_secure` | Yes |
+| UC-1.1.8 | “Why this returns nothing” + OpenSSH line patterns | Yes |
+| UC-1.1.74, UC-22.16.5, UC-22.13.19 | Diagnostic SPL + causes | Yes |
+| **UC-22.14.21** | Same **process** / **sourcetype** widening as UC-22.14.13 on `linux:secure` session lines | **No** — justified here: identical OpenSSH **9.8+ `sshd-session`** false-negative as UC-22.14.13; banner-ack search still keys off sshd session/auth semantics |
 
-- Splunk_TA_nix sourcetype assignment on default `[monitor:///var/log]` (brief/lab note only).
-- OpenSSH `sshd-session` field values in Splunk `process` after TA parse.
-- Any add-on props/transforms/CIM tags (no `external/` read).
-- `make test` / full `make ci` (pytest missing in VM).
-- Meraki `martian_vlan` / live MX event types (needs Fredrik network).
+**Commits:** `930d9cbc18` (SPL), `dc5ac82529` (empty-result docs).
 
-## Needs Fredrik (one line each)
+Mass edit of every `linux_secure`-mentioning UC **not** done (Fredrik list).
 
-- Approve thin slice on branch vs squash/rebase strategy before any push?
-- Confirm whether to normalize catalogue `linux:secure` → `linux_secure` on **main** (separate from this branch).
-- Provide/add-on versions in lab for a future **ta-tested** pass (still out of scope here).
-- Run precision review on `docs/knowledge/*` partial rows (12 vendors).
-- Meraki API eventTypes export when awake — fills `cisco/meraki-mx.md` gaps.
+## Knowledge recheck — what changed
+
+### Why counts dropped
+
+An automated pass marked **~44 vendor product files** “done” without end-to-end primary-source reads (versions, log location, Splunk path, ≥5 messages/events, pitfalls). **43 product files** were set to **partial** with an explicit **Missing** block at the top. **Five** files keep **done**:
+
+| File | Basis for **done** |
+|------|---------------------|
+| `linux/openssh.md` | openssh-portable / distro doc chains; ≥10 message rows; log paths; Splunk_TA_nix pitfalls |
+| `linux/pam-unix.md` | PAM + OpenSSH interplay; message table; journal/syslog paths |
+| `linux/sudo.md` | sudoers logging; auth.log/secure; catalogue tie-in |
+| `linux/systemd-journald-syslog.md` | journald vs file logging; identifiers |
+| `microsoft/windows-security-log.md` | Microsoft Learn event pages read for 4624/4625/4688/4778/etc.; Splunkbase 742 cited |
+
+All other product pages remain **outline / catalogue-informed** — useful as stubs, **not** verified depth.
+
+### Vendor ranking — methodology change
+
+| | Old (overnight) | New (recheck) |
+|---|-----------------|---------------|
+| **Method** | Regex keyword sets over `app`, `dataSources`, `spl`, `title`, … | `splunkbaseApps[].id` or `Splunkbase NNN` in `app` → `data/splunkbase-catalog.json` → vendor group via add-on `displayName` / Splunkbase `vendor` |
+| **Microsoft** | ~3132 | **879** |
+| **Cisco** | ~2848 | **712** |
+| **Splunk (platform/apps)** | ~2261 | **2940** (now **#1** by Splunkbase-linked add-ons) |
+| **AWS** | ~1139 | **757** |
+| **Linux / OpenSSH** | ~430 | **282** |
+
+Full table: `docs/knowledge/README.md`. Ranking order **changed materially** (Splunk platform group leads on linked add-ons; text-regex inflation removed).
+
+## Not verified (still)
+
+- Splunk_TA_nix default `[monitor:///var/log]` sourcetype assignment (documented as assumption).
+- Live `process` values for `sshd-session` after TA parse.
+- No `external/` add-on tree read (repo policy).
+- Partial knowledge rows — no SME pass.
+- Meraki API `eventTypes` / Fredrik-specific events.
+
+## Needs Fredrik
+
+- Approve **UC-22.14.21** widening or request revert on that UC only.
+- Decide **linux:secure** vs `linux_secure` normalisation on main (separate from branch).
+- Next knowledge depth: Cisco row (Meraki gaps), then AWS/Microsoft second products — all **partial** until read.
+- Lab add-on versions for a future ta-tested pass (out of scope here).
 
 ## Build time
 
-| When | `make build` wall (s) |
-|------|---------------------|
-| After scaffold revert (≈main) | 64 |
-| After thin slice + knowledge docs | 63 |
+Unchanged: docs-only knowledge; `make build` ~63–64s standalone, ~24s in `make ci` reproducible leg.
 
-No new build steps added; knowledge is docs-only.
+## Cross-vendor findings (unchanged, still valid)
 
-## Knowledge catalogue
+1. **`linux_secure` not assigned** under broad `/var/log` monitor — `sourcetype=linux_secure` returns zero.
+2. **`process=sshd` without `sshd-session`** after OpenSSH 9.8+.
+3. **Journald-only Linux** — no file path without journal export.
+4. **`linux:secure` vs `linux_secure`** spelling split in catalogue.
+5. **Windows/Linux combo SPL** — Windows leg can hide empty Linux leg.
 
-- **Index:** `docs/knowledge/README.md`
-- **Product files:** 60 markdown files (+ vendor/folder READMEs)
-- **Vendor rows:** 56 ranked; **44 done**, **12 partial** (Cisco row partial because Meraki API/docs gaps)
-- **Thin-slice sources (4):** linux openssh, pam-unix, sudo, systemd-journald-syslog — **4 primary upstream/doc chains each** (see per-file Sources tables)
+## Artifacts copied to agent store
 
-### Vendor ranking (full table)
-
-Same counts and status as `docs/knowledge/README.md` (overlap counting, cat-25 excluded). Top rows:
-
-| Rank | Vendor | UC matches | Status |
-|------|--------|------------|--------|
-| 1 | Microsoft | 3132 | done |
-| 2 | Cisco | 2848 | partial |
-| 3 | Splunk (platform/apps) | 2261 | done |
-| 4 | AWS | 1139 | done |
-| 5 | CrowdStrike | 557 | done |
-| 6 | Linux / OpenSSH | 430 | done |
-| 7–12 | ServiceNow … Oracle | 407–183 | done |
-| 13–49 | Citrix … SonicWall | 136–20 | done (except SAP partial) |
-| 20,30,37,42,50–56 | SAP, Symantec, Claroty, Nutanix, SUSE, Datadog, Rapid7, McAfee, Trend, Sophos, Barracuda | — | partial |
-
-Method: regex keyword sets over `app`, `dataSources`, `spl`, `implementation`, `title`, `splunkbaseApps` per UC JSON.
-
-### Five cross-vendor findings (silent empty / wrong results)
-
-1. **`linux_secure` never assigned** when auth logs are ingested via broad `/var/log` monitor — `sourcetype=linux_secure` searches return zero (Linux / Microsoft hybrid UCs alike).
-2. **`process=sshd` without `sshd-session`** after OpenSSH 9.8 — availability and session UCs miss live auth (UC-8.6.1 / UC-22.14.13 class).
-3. **Journald-only Linux** — file monitors see nothing; Debian-family UCs assuming `/var/log/auth.log` fail until journal or rsyslog path exists.
-4. **`linux:secure` vs `linux_secure`** — catalogue and compliance metadata disagree; SPL must include both or normalize inputs.
-5. **Windows/Linux combo SPL** — Linux leg empty does not fail loudly; Windows `WinEventLog:Security` can still return rows, hiding lost SSH session correlation (UC-22.14.13).
-
-### Catalogue vs knowledge contradictions
-
-- Many compliance UCs cite `linux:secure` in metadata but catalogue Gold UCs (e.g. UC-1.1.8) standardize on `linux_secure` — operator must know both.
-- UC sidecars still embed example `inputs.conf` stanzas (scripted inputs) unrelated to SSH — knowledge pages deliberately **do not** copy add-on config; UCs may imply sourcetype assignment the add-on does not perform by default.
-- Cisco Meraki syslog samples in public docs omit events Fredrik sees (`martian_vlan`, `fips_event`) — knowledge marks **community/partial**.
-
-### Gated / unverified research
-
-- Red Hat PAM/sss interaction pages (login required for full read) — cited as Not verified in `linux/pam-unix.md`.
-- Splunk predefined sourcetype page fetch returned shell without row detail — `linux_secure` CIM claim not re-fetched line-by-line.
-- Meraki Dashboard API `eventTypes` — needs Fredrik credentials/network.
-
-### Next research priority
-
-1. Finish **Cisco** row: Meraki MR/MS separate files + Fredrik `eventTypes` export.
-2. Second-product pass for **Microsoft** (Azure AD / M365) and **AWS** (VPC Flow / GuardDuty) where UC counts justify depth.
-3. Normalize **`linux:secure` naming** decision, then optional main-branch UC sweep (not done overnight).
-4. Local **TA_nix** read-only verification of sourcetype/props when Fredrik approves `external/` inspection.
-5. Partial vendor files (SAP, OT/Claroty, Datadog, etc.) deepen when Splunkbase app cited in UCs is clear.
-
-## Git
-
-- **Branch:** `feature/troubleshooting-layer`
-- **Tip before this file:** `622f5dc16c`
-- **Pushed:** no
+`/cursor/stores/bc-0bbcf656-a13b-408b-817d-1a39b6a59f1c/internal/troubleshooting/` — this report and `docs/knowledge/README.md`.
