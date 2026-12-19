@@ -6,8 +6,9 @@ Workflow
 For every ``samples/UC-<id>/`` directory that has a ``positive.log``:
 
 1.  Load ``manifest.yaml`` and the UC's SPL from ``catalog.json``.
-2.  Rewrite each raw event's timestamp to ``now - jitter`` so it falls in
-    Splunk's default search window.
+2.  Rewrite each raw event's first timestamp to the ingest time. HEC indexes
+    events at arrival time, or ``event_age_minutes`` earlier when the
+    manifest sets it (for SPL that pins its own earliest/latest window).
 3.  HEC-ingest ``positive.log`` into the index + sourcetype from the
     manifest, using ``source = manifest.source``.
 4.  HEC-ingest ``negative.log`` (if present) into the same index with a
@@ -213,12 +214,15 @@ class SplunkClient:
 
     # ------- HEC raw ingest
     def hec_post_event(self, event: str, index: str, sourcetype: str,
-                       source: str | None, host: str | None) -> None:
-        payload = {
+                       source: str | None, host: str | None,
+                       event_time: float | None = None) -> None:
+        payload: dict[str, Any] = {
             "event": event,
             "sourcetype": sourcetype,
             "index": index,
         }
+        if event_time is not None:
+            payload["time"] = round(event_time, 3)
         if source:
             payload["source"] = source
         if host:
@@ -345,23 +349,27 @@ def run_uc_test(client: SplunkClient, uc_id: str, sample_dir: Path, dry_run: boo
     if dry_run:
         return TestResult(uc_id, True, 0, message=f"(dry-run) would run SPL against index={index} sourcetype={sourcetype}")
 
-    now = dt.datetime.now(dt.timezone.utc)
+    # HEC stamps events with their arrival time unless the payload carries one,
+    # so searches with their own earliest/latest window need an explicit age.
+    age_minutes = int(manifest.get("event_age_minutes") or 0)
+    now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=age_minutes)
+    event_time = now.timestamp() if age_minutes else None
     positive_events = [rewrite_timestamp(ev, now) for ev in split_events(pos_path.read_text("utf-8"))]
     for ev in positive_events:
-        client.hec_post_event(ev, index, sourcetype, source, host)
+        client.hec_post_event(ev, index, sourcetype, source, host, event_time)
 
     if neg_path.exists() and neg_path.stat().st_size > 0:
         neg_source = f"uc-tests/{uc_id}/negative"
         negative_events = [rewrite_timestamp(ev, now) for ev in split_events(neg_path.read_text("utf-8"))]
         for ev in negative_events:
-            client.hec_post_event(ev, index, sourcetype, neg_source, host)
+            client.hec_post_event(ev, index, sourcetype, neg_source, host, event_time)
 
     # Wait for indexing to complete.
     deadline = time.time() + 60
     while time.time() < deadline:
         probe = client.run_oneshot(
             f'index={index} source="{source}" | stats count as n',
-            earliest="-5m",
+            earliest=f"-{age_minutes + 5}m",
         )
         if probe and int(probe[0].get("n", 0)) >= len(positive_events):
             break

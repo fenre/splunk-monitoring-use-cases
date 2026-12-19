@@ -33,6 +33,7 @@ import datetime as dt
 import io
 import json
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -489,6 +490,21 @@ class TestSplunkClientHecPost:
         )
         c.hec_post_event("x", "idx", "st", None, None)
 
+    def test_hec_post_event_sends_explicit_time(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _h(req: urllib.request.Request) -> bytes:
+            payload = json.loads(req.data.decode())  # type: ignore[union-attr]
+            assert payload["time"] == 1700000000.123
+            return b""
+
+        _stub_urlopen(monkeypatch, handler=_h)
+        c = M.SplunkClient(
+            "https://h:8089", "https://h:8088", "tok",
+            "admin", "pwd", verify_tls=False,
+        )
+        c.hec_post_event("x", "idx", "st", None, None, 1700000000.1234)
+
 
 class TestSplunkClientDeleteIngested:
     def test_delete_ingested_runs_delete_search(
@@ -793,6 +809,49 @@ class TestRunUcTest:
         assert out.passed is True, out.failures
         assert out.duration_s >= 0
         assert events_received, "HEC events must have been posted"
+        assert "time" not in events_received[0]
+
+    def test_event_age_minutes_backdates_events_and_probe(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _seed_catalog(monkeypatch, tmp_path)
+        sample_dir = _seed_sample(
+            tmp_path, "1.1.1",
+            manifest={
+                "uc_id": "1.1.1",
+                "index": "main",
+                "sourcetype": "test:source",
+                "origin": "captured",
+                "event_age_minutes": 7,
+                "expected": {"min_count": 1},
+            },
+        )
+        posted: list[dict[str, Any]] = []
+        probes: list[bytes] = []
+
+        def _h(req: urllib.request.Request) -> bytes:
+            url = req.full_url
+            if "/auth/login" in url:
+                return b'{"sessionKey": "K"}'
+            if "/collector/event" in url:
+                posted.append(json.loads(req.data.decode()))  # type: ignore[union-attr]
+                return b""
+            if b"stats+count+as+n" in (req.data or b""):
+                probes.append(req.data or b"")
+                return b'{"results": [{"n": "1"}]}'
+            return b'{"results": [{"user": "alice"}]}'
+
+        _stub_urlopen(monkeypatch, handler=_h)
+        client = M.SplunkClient(
+            "https://h:8089", "https://h:8088", "tok",
+            "admin", "pwd", verify_tls=False,
+        )
+        before = time.time()
+        out = M.run_uc_test(client, "1.1.1", sample_dir, dry_run=False)
+        assert out.passed is True, out.failures
+        assert posted
+        assert abs(posted[0]["time"] - (before - 420)) < 30
+        assert b"earliest_time=-12m" in probes[0]
 
     def test_full_run_records_failure_when_results_below_min_count(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
