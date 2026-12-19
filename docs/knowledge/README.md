@@ -60,7 +60,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 52 | Rapid7 | 4 | [insightidr](rapid7/insightidr.md) | partial |
 | 53 | McAfee | 4 | [epolicy-orchestrator](mcafee/epolicy-orchestrator.md) | partial |
 | 54 | Trend Micro | 2 | [vision-one](trend-micro/vision-one.md) | partial |
-| 55 | Sophos | 2 | — | not started |
+| 55 | Sophos | 2 | [central](sophos/central.md) | partial |
 | 56 | Barracuda | 2 | — | not started |
 
 Vendor folders appear under `docs/knowledge/<vendor>/` as files are added. Resume work at the first **not started** or **partial** row.
