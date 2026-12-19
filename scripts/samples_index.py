@@ -10,9 +10,9 @@ Actions (all non-destructive):
       - Confirm uc_id refers to an entry in catalog.json
       - Inspect positive.log / negative.log presence + size
       - Assign a coverage tier:
-          Tier 1 (golden)      = manifest + positive.log, origin in
-                                 {vendor-doc, hand-authored}, reviewer set
-          Tier 2 (contributor) = manifest + positive.log, any origin
+          Tier 1 (sourced)     = manifest + positive.log, origin captured
+                                 or vendor-doc (a source a person can check)
+          Tier 2 (written)     = manifest + positive.log, any other origin
           Tier 3 (stub)        = manifest only (no positive.log yet)
   * Write docs/samples-coverage.md summarising by category and overall.
   * With --validate-only, just exit non-zero on any error (no write).
@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "src"))
+from splunk_uc._sample_results import TESTABLE_ORIGINS, tested_ids  # noqa: E402
 SAMPLES_DIR = REPO_ROOT / "samples"
 SCHEMA_PATH = SAMPLES_DIR / "_schema" / "sample-manifest.schema.json"
 # Prefer the built dist/catalog.json; fall back to a project-root copy.
@@ -168,10 +170,9 @@ def _parse_scalar(raw: str) -> Any:
 
 
 # ------------------------------------------------------------------- schema
-REQUIRED_KEYS = ("uc_id", "sourcetype", "index", "expected", "origin", "last_reviewed")
-ORIGIN_ENUM = {"hand-authored", "vendor-doc", "synthetic", "contributor"}
+REQUIRED_KEYS = ("uc_id", "sourcetype", "index", "expected", "origin")
+ORIGIN_ENUM = {"captured", "vendor-doc", "hand-authored", "synthetic", "contributor"}
 UC_ID_RE = re.compile(r"^\d+\.\d+\.\d+$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _validate_manifest(manifest: dict[str, Any]) -> list[str]:
@@ -185,9 +186,6 @@ def _validate_manifest(manifest: dict[str, Any]) -> list[str]:
     origin = manifest.get("origin")
     if origin and origin not in ORIGIN_ENUM:
         errors.append(f"origin not in {sorted(ORIGIN_ENUM)} (got {origin!r})")
-    reviewed = manifest.get("last_reviewed")
-    if reviewed and not DATE_RE.match(str(reviewed)):
-        errors.append(f"last_reviewed must be YYYY-MM-DD (got {reviewed!r})")
     expected = manifest.get("expected") or {}
     if "min_count" not in expected:
         errors.append("expected.min_count is required")
@@ -211,7 +209,7 @@ def _load_catalog_ids() -> set[str]:
 @dataclass
 class SampleStatus:
     uc_id: str
-    tier: int  # 1 golden, 2 contributor, 3 stub
+    tier: int  # 1 sourced, 2 written, 3 stub
     origin: str
     has_positive: bool
     has_negative: bool
@@ -219,7 +217,7 @@ class SampleStatus:
     errors: list[str] = field(default_factory=list)
 
     def tier_label(self) -> str:
-        return {1: "Tier 1 (golden)", 2: "Tier 2 (contributor)", 3: "Tier 3 (stub)"}.get(self.tier, "Unknown")
+        return {1: "Tier 1 (sourced)", 2: "Tier 2 (written)", 3: "Tier 3 (stub)"}.get(self.tier, "Unknown")
 
 
 # ------------------------------------------------------------------- walker
@@ -265,7 +263,7 @@ def scan_samples(catalog_ids: set[str]) -> list[SampleStatus]:
         origin = str(manifest.get("origin") or "")
         if not has_pos:
             tier = 3
-        elif origin in ("vendor-doc", "hand-authored") and manifest.get("reviewer"):
+        elif origin in TESTABLE_ORIGINS:
             tier = 1
         else:
             tier = 2
@@ -297,6 +295,13 @@ def render_coverage(statuses: list[SampleStatus]) -> str:
     by_cat: dict[str, list[SampleStatus]] = {}
     for s in statuses:
         by_cat.setdefault(_category_label(s.uc_id, catalog), []).append(s)
+    spl_by_id = {
+        str(uc.get("i")): str(uc.get("q") or uc.get("qs") or "")
+        for cat in catalog.get("DATA", [])
+        for sc in cat.get("s", [])
+        for uc in sc.get("u", [])
+    }
+    tested = tested_ids(REPO_ROOT, spl_by_id)
     tier1 = sum(1 for s in statuses if s.tier == 1)
     tier2 = sum(1 for s in statuses if s.tier == 2)
     tier3 = sum(1 for s in statuses if s.tier == 3)
@@ -312,10 +317,11 @@ def render_coverage(statuses: list[SampleStatus]) -> str:
         "",
         f"- Total UCs in catalog: **{total_catalog_ucs:,}**",
         f"- UCs with at least a stub sample directory: **{len(statuses)}**",
-        f"  - Tier 1 (golden, maintainer-authored): **{tier1}**",
-        f"  - Tier 2 (contributor): **{tier2}**",
+        f"  - Tier 1 (sourced: captured from a real system or copied from vendor docs): **{tier1}**",
+        f"  - Tier 2 (written by a person or a tool): **{tier2}**",
         f"  - Tier 3 (stub, manifest only): **{tier3}**",
         f"- Coverage (has positive.log): **{covered}/{total_catalog_ucs} = {pct:.1f}%**",
+        f"- Tested against sample data (Tier 1 and passed in the recorded Splunk run): **{len(tested)}**",
         "",
         "## Breakdown by category",
         "",
@@ -334,8 +340,8 @@ def render_coverage(statuses: list[SampleStatus]) -> str:
         "",
         "## Details",
         "",
-        "| UC | Tier | Origin | Positive | Negative | Errors |",
-        "| -- | ---- | ------ | -------: | -------: | ------ |",
+        "| UC | Tier | Origin | Positive | Negative | Tested | Errors |",
+        "| -- | ---- | ------ | -------: | -------: | ------ | ------ |",
     ])
     for s in sorted(statuses, key=lambda s: tuple(int(p) for p in s.uc_id.split("."))):
         errs = "; ".join(s.errors) if s.errors else "—"
@@ -343,6 +349,7 @@ def render_coverage(statuses: list[SampleStatus]) -> str:
             f"| UC-{s.uc_id} | {s.tier_label()} | {s.origin or '—'} "
             f"| {'✓' if s.has_positive else '—'} "
             f"| {'✓' if s.has_negative else '—'} "
+            f"| {'yes' if s.uc_id in tested else 'no'} "
             f"| {errs} |"
         )
     lines.append("")

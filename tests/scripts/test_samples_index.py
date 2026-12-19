@@ -450,7 +450,6 @@ class TestValidateManifest:
             "index": "main",
             "expected": {"min_count": 1},
             "origin": "vendor-doc",
-            "last_reviewed": "2026-05-19",
         }
 
     def test_canonical_passes(self) -> None:
@@ -495,11 +494,10 @@ class TestValidateManifest:
         errs = M._validate_manifest(m)
         assert not any("origin not in" in e for e in errs)
 
-    def test_invalid_last_reviewed_format(self) -> None:
+    def test_review_fields_are_not_required(self) -> None:
         m = self._ok()
-        m["last_reviewed"] = "tomorrow"
-        errs = M._validate_manifest(m)
-        assert any("last_reviewed must be" in e for e in errs)
+        m.pop("last_reviewed", None)
+        assert M._validate_manifest(m) == []
 
     def test_expected_missing_min_count(self) -> None:
         m = self._ok()
@@ -566,8 +564,8 @@ class TestSampleStatus:
     @pytest.mark.parametrize(
         "tier,expected",
         [
-            (1, "Tier 1 (golden)"),
-            (2, "Tier 2 (contributor)"),
+            (1, "Tier 1 (sourced)"),
+            (2, "Tier 2 (written)"),
             (3, "Tier 3 (stub)"),
             (99, "Unknown"),
         ],
@@ -661,8 +659,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -678,7 +674,7 @@ class TestScanSamples:
         assert s.has_negative is True
         assert s.errors == []  # canonical valid
 
-    def test_tier2_when_no_reviewer(
+    def test_tier2_when_origin_is_hand_authored(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _seed_sample(
@@ -688,9 +684,7 @@ class TestScanSamples:
                 "uc_id: 1.1.1\n"
                 "sourcetype: foo\n"
                 "index: main\n"
-                "origin: vendor-doc\n"  # eligible
-                "last_reviewed: 2026-01-01\n"
-                # NO reviewer
+                "origin: hand-authored\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -711,8 +705,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: synthetic\n"  # not in {vendor-doc, hand-authored}
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -733,8 +725,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -758,8 +748,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -782,8 +770,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -804,8 +790,6 @@ class TestScanSamples:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -1018,8 +1002,6 @@ class TestMain:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),
@@ -1052,8 +1034,6 @@ class TestMain:
                 "sourcetype: foo\n"
                 "index: main\n"
                 "origin: vendor-doc\n"
-                "last_reviewed: 2026-01-01\n"
-                "reviewer: alice\n"
                 "expected:\n"
                 "  min_count: 1\n"
             ),

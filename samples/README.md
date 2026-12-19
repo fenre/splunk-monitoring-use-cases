@@ -16,6 +16,8 @@ samples/
     └── negative.log      optional counterexample events (distinct source in test harness)
 ```
 
+`origin` in the manifest says where the events come from: `captured` (copied from a real system's output), `vendor-doc` (copied from the vendor documentation in `origin_ref`), or `hand-authored`, `synthetic`, `contributor` (written by a person or a tool). Only `captured` and `vendor-doc` samples can make a use case count as tested against sample data, and only after they pass in a recorded Splunk run; see [`docs/splunk-e2e-tests.md`](../docs/splunk-e2e-tests.md). Field names must come from the add-on or vendor documentation, never from the SPL alone.
+
 Older docs sometimes mentioned `sample.jsonl`, `sample.csv`, or `expected.json`; the **current** convention is **`manifest.yaml` plus `positive.log` / `negative.log`**.
 
 ## Tooling

@@ -9,10 +9,10 @@ from pathlib import Path
 from splunk_uc import _sample_results as sr
 
 
-def _setup(root: Path, passed: bool = True) -> str:
+def _setup(root: Path, passed: bool = True, origin: str = "captured") -> str:
     sample = root / "samples" / "UC-1.1.1"
     sample.mkdir(parents=True)
-    (sample / "manifest.yaml").write_text('uc_id: "1.1.1"\n')
+    (sample / "manifest.yaml").write_text(f'uc_id: "1.1.1"\norigin: "{origin}"\n')
     (sample / "positive.log").write_text("event\n")
     spl = "index=os sourcetype=syslog"
     rec = {"passed": passed, "fingerprint": sr.fingerprint(spl, sample)}
@@ -40,3 +40,8 @@ def test_changed_spl_or_sample_clears_the_claim(tmp_path: Path) -> None:
 
 def test_missing_results_file_means_nothing_tested(tmp_path: Path) -> None:
     assert sr.tested_ids(tmp_path, {"1.1.1": "x"}) == set()
+
+
+def test_written_sample_does_not_count(tmp_path: Path) -> None:
+    spl = _setup(tmp_path, origin="synthetic")
+    assert sr.tested_ids(tmp_path, {"1.1.1": spl}) == set()
