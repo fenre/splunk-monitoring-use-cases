@@ -319,6 +319,22 @@ register(
 )
 register(
     Verb(
+        name="audit-message-structure",
+        module="audits.message_structure",
+        help="Validate troubleshooting message sidecars against schemas/message.schema.json.",
+        category="audits",
+    )
+)
+register(
+    Verb(
+        name="audit-uc-message-effect",
+        module="audits.uc_message_effect",
+        help="Report use cases whose SPL references sshd, linux_secure, or Authentication (Phase 4).",
+        category="audits",
+    )
+)
+register(
+    Verb(
         name="audit-trust-markers",
         module="audits.trust_markers",
         help="Fail on hard-coded use-case counts and unchecked quality wording in public text.",
@@ -625,6 +641,14 @@ register(
 # ``scripts/`` because they will be removed wholesale at the end of
 # their associated content burndown.
 # ----------------------------------------------------------------------
+register(
+    Verb(
+        name="extract-messages",
+        module="messages.cli",
+        help="Extract troubleshooting message JSON from upstream systemd and OpenSSH sources.",
+        category="generators",
+    )
+)
 register(
     Verb(
         name="extract-release-notes",

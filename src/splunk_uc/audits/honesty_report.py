@@ -230,6 +230,32 @@ def sampled_uc_ids() -> set[str]:
     return {p.parent.name for p in SAMPLES.glob("UC-*/positive.log")}
 
 
+def _message_stats() -> dict[str, Any]:
+    root = REPO / "content" / "messages"
+    if not root.is_dir():
+        return {"count": 0, "byRung": {}, "bySourceKind": {}, "byComponent": {}}
+    by_rung: Counter[str] = Counter()
+    by_kind: Counter[str] = Counter()
+    by_comp: Counter[str] = Counter()
+    n = 0
+    for path in root.rglob("*.json"):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        n += 1
+        by_rung[str(doc.get("verificationRung", "(missing)"))] += 1
+        by_kind[str(doc.get("sourceKind", "(missing)"))] += 1
+        comp = (doc.get("source") or {}).get("component", "(missing)")
+        by_comp[str(comp)] += 1
+    return {
+        "count": n,
+        "byRung": dict(by_rung),
+        "bySourceKind": dict(by_kind),
+        "byComponent": dict(by_comp),
+    }
+
+
 def build_report() -> dict[str, Any]:
     records = list(iter_uc_sidecars())
     sampled = sampled_uc_ids()
@@ -245,6 +271,7 @@ def build_report() -> dict[str, Any]:
         },
         "main": buckets["main"],
         "cat25": buckets["cat25"],
+        "messages": _message_stats(),
         "sample_dirs": {
             "with_positive_log": len(sampled),
             "without_matching_uc": sorted(sampled - known),
@@ -339,6 +366,17 @@ def render(report: dict[str, Any]) -> str:
     if not findings:
         lines.append("  none")
 
+    msg = report.get("messages") or {}
+    lines += [
+        "",
+        "Troubleshooting messages",
+        f"  total message sidecars: {msg.get('count', 0):,}",
+    ]
+    if msg.get("byRung"):
+        lines.append(
+            "  by verification rung: "
+            + ", ".join(f"{k} {v:,}" for k, v in sorted(msg["byRung"].items()))
+        )
     c_any = c["any_template_field"]
     lines += [
         "",
