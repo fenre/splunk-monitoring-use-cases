@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fenre.github.io/splunk-monitoring-use-cases/schemas/message.schema.json",
+  "title": "Troubleshooting message",
+  "description": "One log message or format from one emitting program: match rules, sourced narrative, Splunk mapping per distribution family, and verification-ladder evidence. Authoring path: content/messages/<domain>/<component>/<id>.json.",
+  "version": "1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "source",
+    "sourceKind",
+    "sourceVersion",
+    "sourceRef",
+    "messageFormat",
+    "matchPattern",
+    "meaning",
+    "normalOperation",
+    "impact",
+    "textSource",
+    "possibleCauses",
+    "vendorGuidance",
+    "actions",
+    "splunkMappings",
+    "verificationRung",
+    "rungEvidence",
+    "relatedUseCases",
+    "relatedPaths",
+    "lastChecked"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri-reference",
+      "description": "Optional IDE hint to this schema file."
+    },
+    "id": {
+      "type": "string",
+      "description": "Stable kebab-case identifier. Must match the file name (without .json). Permanent once published.",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "source": {
+      "$ref": "#/$defs/messageSource"
+    },
+    "sourceKind": {
+      "$ref": "#/$defs/sourceKind"
+    },
+    "sourceVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Version of the upstream program, catalog, or document the message was taken from (e.g. OpenSSH 9.9p1, systemd 257)."
+    },
+    "versionNotes": {
+      "type": "string",
+      "description": "Human-readable notes when the message text or syslog tag differs across versions (process name, wording, severity)."
+    },
+    "sourceRef": {
+      "$ref": "#/$defs/sourceRef"
+    },
+    "messageFormat": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact message text or printf-style format with documented placeholders (e.g. %s, @FIELD@). Not a regex."
+    },
+    "matchPattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pattern used to match normalized pasted lines (regex or Drain3 template id, recorded in rungEvidence)."
+    },
+    "severity": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7,
+      "description": "Syslog priority when known (0=emergency … 7=debug)."
+    },
+    "messageId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Vendor-stable message identifier when one exists (systemd MESSAGE_ID, Cisco mnemonic, Fortinet log id)."
+    },
+    "ecsEventCode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ECS event.code value when messageId is mapped for search/export interoperability."
+    },
+    "meaning": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "Plain-language meaning for a practitioner in a fault. Max two sentences when textSource is ai-summary."
+    },
+    "normalOperation": {
+      "$ref": "#/$defs/normalOperation"
+    },
+    "impact": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "description": "What fails or degrades if this message reflects a real problem. Max two sentences when textSource is ai-summary."
+    },
+    "textSource": {
+      "type": "string",
+      "enum": ["sourced", "ai-summary", "vendor-quote"],
+      "description": "Provenance for meaning and impact. vendorGuidance must always be sourced or vendor-quote, never ai-summary."
+    },
+    "possibleCauses": {
+      "type": "array",
+      "description": "Only causes with a cited source. Empty array when none are documented yet.",
+      "items": {
+        "$ref": "#/$defs/sourcedCause"
+      }
+    },
+    "vendorGuidance": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Vendor or upstream guidance in maintainer words with links or manual references. Never AI-generated.",
+      "items": {
+        "$ref": "#/$defs/vendorGuidanceItem"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "description": "Ordered safe checks, configuration changes, and disruptive remediations.",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "splunkMappings": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Where and how matching events appear in Splunk, per distribution family and add-on version.",
+      "items": {
+        "$ref": "#/$defs/splunkMapping"
+      }
+    },
+    "verificationRung": {
+      "$ref": "#/$defs/verificationRung"
+    },
+    "rungEvidence": {
+      "$ref": "#/$defs/rungEvidence"
+    },
+    "relatedUseCases": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "UC ids (UC-X.Y.Z form) that depend on or explain this message.",
+      "items": {
+        "type": "string",
+        "pattern": "^UC-(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+      }
+    },
+    "relatedPaths": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Troubleshooting path ids that reference this message.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      }
+    },
+    "lastChecked": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO-8601 date (UTC) when a maintainer last validated sources and mappings."
+    }
+  },
+  "$defs": {
+    "sourceKind": {
+      "type": "string",
+      "enum": ["upstream-source", "vendor-doc", "community"],
+      "description": "Provenance class for the message text and normal-operation claims."
+    },
+    "messageSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "service", "vendor", "component", "programNames"],
+      "properties": {
+        "product": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sigma-style logsource product (e.g. linux, cisco_meraki)."
+        },
+        "service": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sigma-style logsource service (e.g. sshd, systemd, sudo)."
+        },
+        "vendor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Upstream vendor or project (e.g. OpenBSD, systemd, Linux-PAM)."
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Catalogue component folder name under content/messages/<domain>/ (e.g. openssh, systemd)."
+        },
+        "programNames": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Syslog APP-NAME / process names as they appear in logs.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Alternate program tags (sshd-session, sshd-auth) for matching pasted lines.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "At least one pointer to primary material. No source, no entry.",
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Stable HTTPS URL (vendor doc, release notes, Splunk doc)."
+        },
+        "repository": {
+          "type": "string",
+          "description": "Git repository URL or path (e.g. github.com/openssh/openssh-portable)."
+        },
+        "tag": {
+          "type": "string",
+          "description": "Release tag or package version tied to repository."
+        },
+        "file": {
+          "type": "string",
+          "description": "File path within the repository or package."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based line number when citing source code."
+        },
+        "catalogMessageId": {
+          "type": "string",
+          "description": "systemd catalog MESSAGE_ID or other catalogue key when applicable."
+        },
+        "retrieved": {
+          "type": "string",
+          "format": "date",
+          "description": "Date primary material was last retrieved for this message."
+        }
+      }
+    },
+    "normalOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "value": {
+          "type": "string",
+          "enum": ["yes", "no", "depends", "unknown"],
+          "default": "unknown",
+          "description": "Whether this message can appear during healthy operation."
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef",
+          "description": "Required when value is yes, no, or depends. Omit when unknown."
+        }
+      }
+    },
+    "sourcedCause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "sourceRef"],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        }
+      }
+    },
+    "vendorGuidanceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "sourceRef"],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scope", "summary", "sourceRef"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["check", "change", "disruptive"],
+          "description": "check = read-only validation; change = config change; disruptive = service impact."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["workaround", "permanent"],
+          "description": "ITIL-style: temporary relief vs root-cause fix."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        }
+      }
+    },
+    "distributionFamily": {
+      "type": "string",
+      "enum": [
+        "debian-ubuntu-authlog",
+        "rhel-secure",
+        "journald-only",
+        "sc4s-generic-syslog"
+      ],
+      "description": "Neutral ingest/log layout family for Splunk mapping."
+    },
+    "splunkAddonRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "splunkbaseId", "version"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Splunk app folder name (e.g. Splunk_TA_nix)."
+        },
+        "splunkbaseId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Splunkbase numeric app id."
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Add-on version string this mapping was verified against."
+        }
+      }
+    },
+    "splunkMapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "distributionFamily",
+        "inputPath",
+        "sourcetype",
+        "search",
+        "addon"
+      ],
+      "properties": {
+        "distributionFamily": {
+          "$ref": "#/$defs/distributionFamily"
+        },
+        "inputPath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How events enter Splunk (e.g. monitor:///var/log/auth.log, journald input, SC4S)."
+        },
+        "sourcetype": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Resulting sourcetype after props/transforms."
+        },
+        "fields": {
+          "type": "object",
+          "description": "Extracted field names and exemplar values (facts only, no regex copies).",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "eventtypes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dataModels": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "CIM data model names this event maps to at this rung.",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "search": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Example SPL that finds this message for the family and input path."
+        },
+        "addon": {
+          "$ref": "#/$defs/splunkAddonRef"
+        },
+        "notes": {
+          "type": "string",
+          "description": "e.g. learned sourcetype when default monitor does not assign linux_secure."
+        }
+      }
+    },
+    "verificationRung": {
+      "type": "string",
+      "enum": ["sourced", "ta-mapped", "ta-tested", "seen-in-practice"],
+      "description": "Highest fully satisfied verification rung shown to users."
+    },
+    "rungEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Evidence objects per rung. Keys are rung names; omit rungs not yet satisfied.",
+      "properties": {
+        "sourced": {
+          "$ref": "#/$defs/sourcedRungEvidence"
+        },
+        "ta-mapped": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/taMappedRungEvidence"
+          }
+        },
+        "ta-tested": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/taTestedRungEvidence"
+          }
+        },
+        "seen-in-practice": {
+          "$ref": "#/$defs/seenInPracticeRungEvidence"
+        }
+      }
+    },
+    "sourcedRungEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceRef", "recorded"],
+      "properties": {
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "recorded": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "taMappedRungEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addon", "distributionFamily", "recorded", "sourceRef"],
+      "properties": {
+        "addon": {
+          "$ref": "#/$defs/splunkAddonRef"
+        },
+        "distributionFamily": {
+          "$ref": "#/$defs/distributionFamily"
+        },
+        "sourcetype": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "eventtypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dataModels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "recorded": {
+          "type": "string",
+          "format": "date"
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef",
+          "description": "Pointer to the props/transforms/eventtypes stanzas reviewed in external/, not copied into git."
+        }
+      }
+    },
+    "taTestedRungEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "addon",
+        "distributionFamily",
+        "sourceOs",
+        "reportPath",
+        "recorded"
+      ],
+      "properties": {
+        "addon": {
+          "$ref": "#/$defs/splunkAddonRef"
+        },
+        "distributionFamily": {
+          "$ref": "#/$defs/distributionFamily"
+        },
+        "sourceOs": {
+          "type": "string",
+          "description": "Distribution image and package versions used for the test."
+        },
+        "reportPath": {
+          "type": "string",
+          "pattern": "^reports/ta-tests/",
+          "description": "Committed JSON report under reports/ta-tests/."
+        },
+        "recorded": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    },
+    "seenInPracticeRungEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distributionFamily", "observed", "recorded"],
+      "properties": {
+        "distributionFamily": {
+          "$ref": "#/$defs/distributionFamily"
+        },
+        "observed": {
+          "type": "string",
+          "description": "Maintainer note: where/when seen (no raw logs)."
+        },
+        "recorded": {
+          "type": "string",
+          "format": "date"
+        }
+      }
+    }
+  }
+}
