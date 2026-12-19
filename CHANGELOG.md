@@ -60,6 +60,20 @@ the release notes block in `index.html` by hand.
   fails on generated false-positive items, on implementation text repeated in
   100+ use cases, and on a plain-language explanation whose ending is shared
   by five or more use cases. The honesty report shows all three.
+- **UC-13.2.38 is now draft and its SPL is valid.** The old search could not
+  run: it piped stats output straight into `fit`. It now builds one row per
+  service and time with a column per KPI before fitting the model. Feature
+  importance is listed in a separate search. The use case is marked `draft`
+  because the search has not been run against ITSI data.
+- **UC-5.9.9 no longer promises an alert it does not have.** The search only
+  charts the trend, and the implementation text now says so.
+- **New report: `audit-claim-consistency`.** It lists use cases whose
+  description or implementation mentions a threshold or a conditional alert
+  while the SPL has no `where`, comparison or anomaly command. It also lists
+  references on a site the use case does not name, leaving out Splunk,
+  standards bodies, regulators, government, code-hosting and well-known
+  threat-research sites. The lists are in `reports/claim-consistency.json`
+  for review. The report never fails CI and changes no content.
 
 ### Removed
 

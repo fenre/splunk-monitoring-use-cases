@@ -329,7 +329,16 @@ register(
     Verb(
         name="audit-template-text",
         module="audits.template_text",
-        help="Fail when description, value, evidence, exclusions or controlTest carry generator template text.",
+        help="Fail when narrative UC fields carry generator template text or stock wording.",
+        category="audits",
+    )
+)
+
+register(
+    Verb(
+        name="audit-claim-consistency",
+        module="audits.claim_consistency",
+        help="Report (never fail) threshold claims without SPL logic and unrelated reference domains.",
         category="audits",
     )
 )
@@ -679,4 +688,3 @@ register(
         category="tools",
     )
 )
-
