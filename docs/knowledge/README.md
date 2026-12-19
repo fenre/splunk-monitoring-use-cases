@@ -37,7 +37,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 29 | Arista | 50 | [eos](arista/eos.md) | done |
 | 30 | Symantec / Broadcom | 46 | [endpoint-protection](symantec-broadcom/endpoint-protection.md) | partial |
 | 31 | Infoblox | 46 | [nios](infoblox/nios.md) | done |
-| 32 | Red Hat | 45 | — | not started |
+| 32 | Red Hat | 45 | [rhel-audit](red-hat/rhel-audit.md) | done |
 | 33 | Apache httpd | 44 | — | not started |
 | 34 | Check Point | 43 | — | not started |
 | 35 | BIND / ISC | 40 | — | not started |
