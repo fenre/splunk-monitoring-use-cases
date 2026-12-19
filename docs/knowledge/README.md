@@ -44,7 +44,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 36 | Elastic | 37 | [elasticsearch](elastic/elasticsearch.md) | done |
 | 37 | Claroty | 36 | [xdome](claroty/xdome.md) | partial |
 | 38 | Snowflake | 35 | [snowflake](snowflake/snowflake.md) | done |
-| 39 | Qualys | 31 | — | not started |
+| 39 | Qualys | 31 | [vulnerability-management](qualys/vulnerability-management.md) | done |
 | 40 | Akamai | 26 | — | not started |
 | 41 | Cloudflare | 26 | — | not started |
 | 42 | Nutanix | 26 | — | not started |
