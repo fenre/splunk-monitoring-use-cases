@@ -8,8 +8,8 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 |------|--------|------------|------------------|--------|
 | 1 | Microsoft | 3132 | [windows-security-log](microsoft/windows-security-log.md) | done |
 | 2 | Cisco | 2848 | [asa-vpn](cisco/asa-vpn.md), [meraki-mx](cisco/meraki-mx.md) | partial |
-| 3 | Splunk (platform/apps) | 2261 | — | not started |
-| 4 | AWS | 1139 | — | not started |
+| 3 | Splunk (platform/apps) | 2261 | [enterprise-security](splunk/enterprise-security.md) | done |
+| 4 | AWS | 1139 | [cloudtrail](aws/cloudtrail.md) | done |
 | 5 | CrowdStrike | 557 | — | not started |
 | 6 | Linux / OpenSSH | 430 | [openssh](linux/openssh.md), [pam](linux/pam-unix.md), [sudo](linux/sudo.md), [journald](linux/systemd-journald-syslog.md) | done |
 | 7 | ServiceNow | 407 | — | not started |
