@@ -183,7 +183,7 @@ class TestModuleConstants:
 
     def test_status_cap_keys(self) -> None:
         assert set(STATUS_CAP) == {"verified", "community", "__unset__", "draft"}
-        assert STATUS_CAP["draft"] == 0.0
+        assert STATUS_CAP["draft"] == 0.5
         assert STATUS_CAP["verified"] == 1.0
 
     def test_baselineable_codes(self) -> None:
@@ -361,7 +361,7 @@ class TestDataClasses:
         # min(1.0, 0.5) = 0.5
         assert e.capped_multiplier == 0.5
 
-    def test_compliance_entry_draft_status_zeros_out(self) -> None:
+    def test_compliance_entry_draft_status_caps_at_half(self) -> None:
         e = ComplianceEntry(
             uc_id="1",
             uc_status="draft",
@@ -374,7 +374,7 @@ class TestDataClasses:
             assurance="full",
             rationale="r",
         )
-        assert e.capped_multiplier == 0.0
+        assert e.capped_multiplier == 0.5
 
     def test_compliance_entry_unknown_status_zeros_out(self) -> None:
         e = ComplianceEntry(
@@ -782,7 +782,7 @@ class TestBuildCoverageByVersion:
         entries = [
             ComplianceEntry(
                 uc_id="1",
-                uc_status="draft",  # cap 0.0
+                uc_status="unknown-status",  # cap 0.0
                 regulation="ISO 27001",
                 version="2022",
                 framework_id="iso-27001",

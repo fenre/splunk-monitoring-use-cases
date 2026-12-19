@@ -192,7 +192,7 @@ STATUS_CAP = {
     "verified": 1.0,
     "community": 0.5,
     "__unset__": 0.5,
-    "draft": 0.0,
+    "draft": 0.5,
 }
 
 
@@ -894,7 +894,7 @@ def _build_coverage_by_version(
 ) -> dict[tuple[str, str], dict[str, float]]:
     """Return (framework_id, version) -> {clause: max capped multiplier}.
 
-    Only non-draft UCs count (STATUS_CAP excludes draft via multiplier=0).
+    Every UC with a status in STATUS_CAP counts, capped by that status.
     The multiplier is the status-capped value from
     ``ComplianceEntry.capped_multiplier``.
     """
