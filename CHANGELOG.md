@@ -85,7 +85,9 @@ the release notes block in `index.html` by hand.
   "golden" tier was granted by that field alone; it now means the events were
   captured from a real system or copied from vendor documentation. Two
   samples labelled as copied from vendor docs did not match them and are now
-  labelled synthetic.
+  labelled synthetic. The other 12 labelled that way were written by hand in
+  the format the vendor documents (invented hosts, keys and dates), so they
+  are now labelled hand-authored. No existing sample counts as sourced.
 - **"Tested against sample data" now means tested, and every use case says
   yes or no.** Before, the site counted any use case with a sample file as
   tested. Now a use case counts only when its search returned the expected
