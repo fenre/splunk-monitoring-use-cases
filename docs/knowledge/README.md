@@ -42,7 +42,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 34 | Check Point | 43 | [security-gateway](check-point/security-gateway.md) | done |
 | 35 | BIND / ISC | 40 | [named](bind-isc/named.md) | done |
 | 36 | Elastic | 37 | [elasticsearch](elastic/elasticsearch.md) | done |
-| 37 | Claroty | 36 | — | not started |
+| 37 | Claroty | 36 | [xdome](claroty/xdome.md) | partial |
 | 38 | Snowflake | 35 | — | not started |
 | 39 | Qualys | 31 | — | not started |
 | 40 | Akamai | 26 | — | not started |
