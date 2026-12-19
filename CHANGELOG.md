@@ -158,6 +158,10 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **`reports/claim-consistency.json`, `reports/cisco-tag-audit.csv` and
+  `reports/quality-audit.json` are no longer committed.** Nothing read them or
+  refreshed them, so they went stale. The commands that write them still run
+  and write to the same paths, which are now git-ignored.
 - **`audit-content-quality` is gone**, with its dimensions module, tests and
   guide. No gate or workflow ran it, and it marked a `description` under 120
   characters or a `value` under 80 as a failure, which pushes toward writing
