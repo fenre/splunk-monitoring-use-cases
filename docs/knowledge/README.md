@@ -6,7 +6,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 
 | Rank | Vendor | UC matches | Products covered | Status |
 |------|--------|------------|------------------|--------|
-| 1 | Microsoft | 3132 | — | not started |
+| 1 | Microsoft | 3132 | [windows-security-log](microsoft/windows-security-log.md) | done |
 | 2 | Cisco | 2848 | — | not started |
 | 3 | Splunk (platform/apps) | 2261 | — | not started |
 | 4 | AWS | 1139 | — | not started |
