@@ -95,20 +95,34 @@ the release notes block in `index.html` by hand.
   a real system or copied from vendor documentation, and neither the search
   nor the samples changed since. The use case page, its markdown and JSON
   (`testedAgainstSampleData`), the site and the README show it.
-- **First captured samples and the first recorded run: 3 use cases are
-  tested.** Eight starter use cases have samples captured on 2026-12-19:
-  real sudo, segfault and OOM-kill lines from an Ubuntu 24.04 VM
-  (UC-1.1.6, UC-1.1.7, UC-1.1.9) and real `_audit` and `splunkd_access`
-  events from a `splunk/splunk:9.4.1` container (UC-13.1.35 to 13.1.39).
-  `data/sample-test-results.json` records a run of all 102 samples on a fresh
-  container with no add-ons: 16 pass, but only UC-1.1.6, UC-1.1.7 and
-  UC-13.1.38 have sourced samples, so 3 count as tested. The other five
-  captured samples fail because of bugs in their SPL: UC-1.1.9 searches for
-  "incorrect password attempt", which does not match the word "attempts"
-  in real sudo lines; UC-13.1.35 filters on `info=started`, which real search
-  audit events never carry; UC-13.1.36, 13.1.37 and 13.1.39 filter on
-  `file_path`, `object_path` or `object_type`, which real `_audit` events do
-  not have. Their SPL is unchanged.
+- **Eight use cases are now tested against sample data.** Eight starter use
+  cases have samples captured on 2026-12-19: real sudo, segfault and OOM-kill
+  lines from an Ubuntu 24.04 VM (UC-1.1.6, UC-1.1.7, UC-1.1.9), and real
+  `_audit`, `splunkd_access` and file-integrity events from a
+  `splunk/splunk:9.4.1` container (UC-13.1.35 to 13.1.39). The first run of
+  all 102 samples on a fresh container with no add-ons passed 16, and only
+  three of those had sourced samples. Five captured samples failed because
+  their SPL did not match real events. The SPL was fixed to match what Splunk
+  records, and those five now pass, so 21 of 102 pass and eight count as
+  tested:
+  - UC-1.1.9 searched for "incorrect password attempt", which does not match
+    "incorrect password attempts" in real sudo lines. It now searches for
+    "incorrect password".
+  - UC-13.1.35 counted `info=started` searches, which Splunk never records. It
+    now counts `info=completed` searches and reports distinct search jobs, not
+    distinct search strings.
+  - UC-13.1.36 filtered on `file_path` and `object_path`, which `_audit` does
+    not have. It now lists file events (`action=add`) whose `path` is a `.conf`
+    file or sits under a `local` directory. Configuration edits made over REST
+    are recorded without a path, so the description says this search does not
+    show them.
+  - UC-13.1.37 filtered on `object_type`, which `_audit` does not have. It now
+    counts the create, update and delete actions Splunk records for saved
+    searches, dashboards and macros. Lookup changes are not in the list because
+    they are recorded under another action.
+  - UC-13.1.39 filtered on `object_type` and on capability actions that do not
+    exist. It now lists user creation and removal, user edits, and role
+    create, edit and remove operations. Capabilities are no longer claimed.
 - **The sample runner waits for the right events.** It used to start the
   search as soon as enough events with the sample's source existed, so a
   second sample with the same source was searched before it was indexed. It
