@@ -12,6 +12,8 @@ the release notes block in `index.html` by hand.
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-19
+
 ### Honesty
 
 - **The catalogue no longer calls itself "curated" or "production-ready".**
@@ -100,6 +102,10 @@ the release notes block in `index.html` by hand.
   `docs/use-case-fields.md`.
 - **Compliance story payloads** drop `narrativeRef` and the narrative's
   `name` and `matchedBy` fields.
+- **`_category.json` loses `useCaseCount` and `bucketKey`**, and a use
+  case's `subcategory` no longer accepts the `22.3#1` form. The build now
+  fails when a subcategory is listed twice or a use case's subcategory is
+  not listed.
 
 ### Changed
 
@@ -112,6 +118,20 @@ the release notes block in `index.html` by hand.
   pipeline and surface directives.
 - Eleven plain-language sentences in category 22 that contained field names
   or "HEC" are rewritten in plain words.
+- The dead markdown loader and the helpers only it used are gone from
+  `tools/build/enrichment.py` (about 1,060 lines). The built site is
+  unchanged.
+
+### Fixed
+
+- **Category 22 shows each subcategory once.** DORA, ISO 27001, SOC 2,
+  PCI DSS and SOX were listed twice with the same use cases, fifteen
+  themes were split into "— additional UCs" headings, and 22.50-22.63
+  showed empty named headings next to unnamed copies holding their use
+  cases. Each is one subcategory again; use-case IDs are unchanged.
+- Fifteen subcategories in categories 2, 9, 10, 11, 12, 14, 15 and 16 had
+  no name on the site. They are now listed in their `_category.json`
+  (Proxmox VE, OpenStack, SonicWall Firewalls and others).
 
 ## [9.1.0] - 2026-12-18
 
