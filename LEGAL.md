@@ -74,6 +74,13 @@ The following otherwise-useful sources are **deliberately not ingested** in this
 
 We link to these projects where a catalogue user would benefit, but we do not redistribute their content.
 
+### 3.7 Splunk Security Content (Apache License 2.0)
+
+- **Splunk Security Content** (ESCU detections, macros and drill-down searches) — copyright 2026 Splunk Inc. Licence: Apache 2.0, <https://github.com/splunk/security_content/blob/develop/LICENSE>. Full licence text and attribution: [`third-party/splunk-security-content/`](third-party/splunk-security-content/NOTICE.md).
+- A use case is listed as derived from this material only when its `spl` matches a detection's search (or an ESCU drill-down search) at the upstream commit recorded in [`data/escu-attribution.json`](data/escu-attribution.json). Other matches are listed as uncertain and are not attributed.
+- For the listed use cases, the SPL text is Splunk's Apache 2.0 material. The repository's `LICENSE` (MIT) does not apply to that text.
+- A `research.splunk.com` reference is added only for use cases whose SPL matched a detection exactly and whose link was checked: the page resolved and its title matched the upstream detection name (2026-12-19).
+
 ## 4. Mapping methodology limits
 
 - Every `compliance[]` entry in a UC JSON sidecar records a **regulation + version + clause + mode (satisfies | detects-violation-of) + assurance level + rationale**. The assurance level is bounded by the authoring evidence available at the time of the mapping; it is not a legal determination.

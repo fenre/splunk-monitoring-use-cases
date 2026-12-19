@@ -50,6 +50,18 @@ the release notes block in `index.html` by hand.
   counts a draft use case as covering its clause, at 0.5, as the coverage audit
   does. Drafts are still listed separately in `draft_uc_ids`. Before, the gap
   report counted drafts as covering nothing, so the two reports disagreed.
+- **ESCU attribution.** `data/escu-attribution.json` lists the use cases whose
+  SPL matches a Splunk Security Content detection exactly (1,752 at upstream
+  commit `1d523b3`), plus 115 that copy the generic ESCU risk drill-down search.
+  Use cases that only match by title (157), only use an ESCU macro or link (100),
+  or match a deprecated detection (5) are listed as uncertain and not attributed.
+  The 1,752 exact matches each gained a `research.splunk.com` reference; each
+  link was checked on 2026-12-19 (page resolved and titled with the detection
+  name).
+- **Licence and attribution.** `LEGAL.md` section 3.7 credits Splunk Security
+  Content (Apache 2.0). `third-party/splunk-security-content/` ships the upstream
+  `LICENSE` unchanged and a `NOTICE.md` quoting upstream's copyright line. The
+  upstream repository has no NOTICE file, so none is reproduced.
 
 ### Tooling
 
