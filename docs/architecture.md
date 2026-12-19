@@ -99,7 +99,7 @@ jobs run the gates listed in `src/splunk_uc/gates.py`; see
   `integrity.json` (nightly, and on pull requests that touch the build).
 * `weekly.yml` — link check, regulatory change-watch, Lighthouse (warn-only) and
   the Splunkbase sync.
-* `security.yml` — secret scanning, dependency review, CodeQL and SARIF.
+* `security.yml` — secret scanning, dependency review and CodeQL.
 
 ## Non-goals
 

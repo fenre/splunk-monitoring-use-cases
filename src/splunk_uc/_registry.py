@@ -427,14 +427,6 @@ register(
 )
 register(
     Verb(
-        name="audit-sarif",
-        module="audits.sarif",
-        help="Validate SARIF 2.1.0 logs emitted by generate-sarif (--check).",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="audit-cisco-tag-evidence",
         module="audits.cisco_tag_evidence",
         help="Classify Cisco-tagged UCs by whether their SPL can see the tagged model's data.",
@@ -574,14 +566,6 @@ register(
         name="generate-scorecard",
         module="generators.scorecard",
         help="Regenerate docs/scorecard.md + scorecard.json (per-category quality grades).",
-        category="generators",
-    )
-)
-register(
-    Verb(
-        name="generate-sarif",
-        module="generators.sarif_emit",
-        help="Emit SARIF 2.1.0 logs from dist/audits/*.json for DevSecOps tooling.",
         category="generators",
     )
 )

@@ -88,6 +88,11 @@ the release notes block in `index.html` by hand.
   `data/per-regulation/phase4-obligation-backfill.md`.
 - The authoring skills and editorial-review standard no longer list the removed
   audit or the retired `audit-template-provenance`.
+- **The weekly SARIF upload is gone.** `generate-sarif`, `audit-sarif`, their
+  modules, fixtures, tests and `docs/sarif-emit.md`, and the
+  `generate-and-upload-sarif` job in `security.yml`. The job's schedule had
+  never fired and was skipped on every run in the recent history, so nothing
+  reached Code Scanning. CodeQL and gitleaks are unchanged.
 
 ## [9.2.0] - 2026-12-19
 

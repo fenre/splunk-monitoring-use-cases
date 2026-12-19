@@ -11,7 +11,7 @@
 |-------------------------|----------------------------------------------------|-----------:|------------------------|
 | [`ci.yml`](#ciyml-parallel-jobs)        | One catalog build, content checks, Pages deploy. | ~5 min | PR + push to `main` |
 | [`release.yml`](#release-yml)          | Tag-driven release: GitHub Release from CHANGELOG.  | ~10 min    | tag `v*.*.*`           |
-| [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL, SARIF.     | ~30 sec to ~8 min | PR + push + weekly + manual |
+| [`security.yml`](#security-yml)        | Secret scan, dependency review, CodeQL.            | ~30 sec to ~8 min | PR + push + weekly + manual |
 | [`weekly.yml`](#weeklyyml)            | Link check, change-watch, Lighthouse, Splunkbase sync. | ~15 min | weekly cron + manual |
 | [`build-reproducibility.yml`](#build-reproducibility-yml) | Two `--reproducible` builds → byte-identical assert.   | ~3 min     | nightly cron + build-PRs |
 
@@ -82,14 +82,13 @@ weekly workflow.
 | --- | --- | --- | --- |
 | [`ci.yml`](../.github/workflows/ci.yml) | Merge gate and Pages deploy. One `build` job; `lint`, `unit-tests`, `audits-content`, `audits-build`, `frontend` (the last two reuse its artifact); `deploy` on `main` | `pull_request` and `push` to `main` | No (Pages only) |
 | [`weekly.yml`](../.github/workflows/weekly.yml) | Link check, regulatory change-watch, Lighthouse, Splunkbase app status and catalog sync; a `report` job keeps one `weekly-maintenance` issue | Monday 06:00 UTC, `workflow_dispatch` | Commit (change-watch ledger), PR (Splunkbase catalog), issue |
-| [`security.yml`](../.github/workflows/security.yml) | gitleaks, dependency review (PRs), CodeQL, SARIF upload | push and PR to `main`; weekly crons; `workflow_dispatch` | No |
+| [`security.yml`](../.github/workflows/security.yml) | gitleaks, dependency review (PRs), CodeQL | push and PR to `main`; weekly crons; `workflow_dispatch` | No |
 | [`build-reproducibility.yml`](../.github/workflows/build-reproducibility.yml) | Two `--reproducible` builds must give the same `dist/integrity.json` | nightly 03:00 UTC, build-pipeline PRs, `workflow_dispatch` | No |
 | [`release.yml`](../.github/workflows/release.yml) | Publish a GitHub Release with the version's CHANGELOG section | `v*.*.*` tag, `workflow_dispatch` | No (Release) |
 
 ### Cadence
 
 ```
-Mon 04:30 UTC   security.yml (SARIF)
 Mon 06:00 UTC   weekly.yml (all maintenance jobs, one tracking issue)
 Mon 06:17 UTC   security.yml (CodeQL)
 Tue 03:42 UTC   security.yml (gitleaks; also on every PR and push)
@@ -180,8 +179,6 @@ permissions. The weekly jobs match their own cron through
 - `Dependency review`: blocks PRs that introduce non-allowlisted licences
   or high and critical CVEs. PRs only.
 - `Analyze` (CodeQL, Python and JavaScript): Monday 06:17 UTC and on demand.
-- `generate-and-upload-sarif`: full SARIF upload to Code Scanning. Monday
-  04:30 UTC and on demand.
 
 ## Weekly.yml
 
