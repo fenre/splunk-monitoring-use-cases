@@ -36,7 +36,7 @@ make test
 
 | Changed | Run |
 |---|---|
-| UC JSON | `audit-uc-structure --full`, `audit-content-quality`, `audit-gold-profile-v2`, `audit-spl-hallucinations`, `audit-spl-references --check` |
+| UC JSON | `audit-uc-structure --full`, `audit-template-text --check`, `audit-gold-profile-v2`, `audit-spl-hallucinations`, `audit-spl-references --check` |
 | SPL only | `audit-spl-grammar`, `audit-spl-hallucinations`, `audit-spl-references --check`, `audit-escu-drilldown-spl --check` |
 | Prerequisites / wave | `audit-prerequisites` |
 | Equipment / Cisco tags | `audit-equipment-app-map --check`, `audit-cisco-tag-evidence --check` |

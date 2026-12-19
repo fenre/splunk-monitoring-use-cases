@@ -16,7 +16,6 @@ This repository emits SARIF from **existing audit JSON reports** — not from a 
 | `audit-spl-grammar` | `dist/audits/spl-grammar.json` | Invalid `stats span=`, leading pipes, glued searches |
 | `audit-spl-hallucinations` | `dist/audits/spl-hallucinations.json` | Unknown SPL commands, bad CIM datasets |
 | `audit-prerequisites` | `dist/audits/prerequisites.json` | Cycles, unknown prerequisite IDs, wave violations |
-| `audit-content-quality` | `dist/audits/content-quality.json` | Description/value dupes, jargon in plain language |
 | `audit-uc-structure` | `dist/audits/uc-structure.json` | Missing required sidecar fields |
 
 CI collects JSON via `--json` redirects (where supported) or committed reports such as `reports/prerequisites-audit.json`. The `generate-and-upload-sarif` job in [`.github/workflows/security.yml`](../.github/workflows/security.yml) runs the full pipeline and uploads to GitHub Code Scanning.

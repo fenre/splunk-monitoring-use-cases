@@ -44,7 +44,6 @@ DEFAULT_AUDIT_REPORTS: dict[str, str] = {
     "spl-references": "spl-references.json",
     "spl-grammar": "spl-grammar.json",
     "spl-hallucinations": "spl-hallucinations.json",
-    "content-quality": "content-quality.json",
     "prerequisites": "prerequisites.json",
     "uc-structure": "uc-structure.json",
 }

@@ -60,12 +60,11 @@ After each review batch, run:
 
 ```text
 audit-uc-structure --full
-audit-content-quality --files ... --severity fail
 audit-template-text --check
 audit-gold-profile-v2 --files ...
 audit-spl-hallucinations
 audit-spl-references --check
 ```
 
-The first four are per-file acceptance gates. The final two are corpus-wide
+The first three are acceptance gates. The final two are corpus-wide
 advisory checks until all historical findings have been reviewed.

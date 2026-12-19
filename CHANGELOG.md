@@ -61,6 +61,20 @@ the release notes block in `index.html` by hand.
   100+ use cases, and on a plain-language explanation whose ending is shared
   by five or more use cases. The honesty report shows all three.
 
+### Removed
+
+- **`audit-content-quality` is gone**, with its dimensions module, tests and
+  guide. No gate or workflow ran it, and it marked a `description` under 120
+  characters or a `value` under 80 as a failure, which pushes toward writing
+  filler now that both fields are optional. Broken `fixtureRef` values are
+  still caught by `audit-sandbox-validation`.
+- **Four data files nothing reads are gone:** `data/rag/retrieval-eval-queries.json`
+  (the harness it served was removed), `data/provenance/ai-review-log.json`,
+  `data/evidence/meraki_field_manifests.json` and
+  `data/per-regulation/phase4-obligation-backfill.md`.
+- The authoring skills and editorial-review standard no longer list the removed
+  audit or the retired `audit-template-provenance`.
+
 ## [9.2.0] - 2026-12-19
 
 ### Honesty

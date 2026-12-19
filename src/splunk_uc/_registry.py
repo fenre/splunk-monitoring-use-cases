@@ -311,14 +311,6 @@ register(
 )
 register(
     Verb(
-        name="audit-content-quality",
-        module="audits.content_quality",
-        help="Flag description==value, jargon in grandmaExplanation, broken fixtureRefs, and description/value heuristic gaps.",
-        category="audits",
-    )
-)
-register(
-    Verb(
         name="honesty-report",
         module="audits.honesty_report",
         help="Read-only counts of template text, reviewers, verified status, samples and ESCU use.",
