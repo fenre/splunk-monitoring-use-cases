@@ -40,7 +40,7 @@ Plain Markdown references for operators: where logs come from, how they reach Sp
 | 32 | Red Hat | 45 | [rhel-audit](red-hat/rhel-audit.md) | done |
 | 33 | Apache httpd | 44 | [httpd](apache-httpd/httpd.md) | done |
 | 34 | Check Point | 43 | [security-gateway](check-point/security-gateway.md) | done |
-| 35 | BIND / ISC | 40 | — | not started |
+| 35 | BIND / ISC | 40 | [named](bind-isc/named.md) | done |
 | 36 | Elastic | 37 | — | not started |
 | 37 | Claroty | 36 | — | not started |
 | 38 | Snowflake | 35 | — | not started |
