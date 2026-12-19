@@ -1,7 +1,7 @@
 """Hermetic coverage suite for ``splunk_uc.ingest.run_all``.
 
 The orchestrator wires together the five authoritative ingest drivers
-(OSCAL, ATT&CK, D3FEND, Atomic, OLIR). Real drivers do network I/O, so
+(OSCAL, ATT&CK, D3FEND, Atomic). Real drivers do network I/O, so
 this suite monkeypatches ``importlib.import_module`` to return stub
 modules with a ``.run()`` method that returns a controlled exit code,
 keeping the test hermetic.
@@ -58,17 +58,16 @@ class TestMainHappyPath:
         rc = run_all.main()
         assert rc == 0
         # Order matters: it ensures the documented OSCAL → ATT&CK → D3FEND →
-        # Atomic → OLIR pipeline is preserved.
+        # Atomic pipeline is preserved.
         assert calls == [
             "splunk_uc.ingest.oscal",
             "splunk_uc.ingest.attack",
             "splunk_uc.ingest.d3fend",
             "splunk_uc.ingest.atomic",
-            "splunk_uc.ingest.olir",
         ]
         out = capsys.readouterr().out
         # Every driver should have a header AND a footer line.
-        for short in ("oscal", "attack", "d3fend", "atomic", "olir"):
+        for short in ("oscal", "attack", "d3fend", "atomic"):
             assert f"=== {short} ===" in out
             assert f"=== {short}: rc=0" in out
 
@@ -97,8 +96,8 @@ class TestMainFailures:
         )
         rc = run_all.main()
         assert rc == 7
-        # All five drivers must still have been invoked.
-        assert len(calls) == 5
+        # Every driver must still have been invoked.
+        assert len(calls) == len(run_all.DRIVERS)
 
     def test_returns_0_when_first_driver_succeeds_even_if_later_fail_is_zero(
         self, monkeypatch: pytest.MonkeyPatch
@@ -120,7 +119,6 @@ class TestMainFailures:
                 "splunk_uc.ingest.attack": 0,
                 "splunk_uc.ingest.d3fend": 3,  # first failure → wins
                 "splunk_uc.ingest.atomic": 5,  # second failure → ignored
-                "splunk_uc.ingest.olir": 0,
             },
         )
         assert rc == 3

@@ -3,7 +3,7 @@
 P6 (scripts taxonomy, 2026-05-10) relocated this helper from
 scripts/ingest/manifest.py to src/splunk_uc/ingest/manifest.py. It is
 NOT a verb -- it is a shared library imported by the ingest drivers
-(oscal, attack, d3fend, atomic, olir) for FetchRecord / fetch /
+(oscal, attack, d3fend, atomic) for FetchRecord / fetch /
 write_manifest / merge_into_manifest. The legacy shim at
 scripts/ingest/manifest.py re-exports the public names so any direct
 import (``from manifest import fetch``) and the legacy ``ingest_*.py``

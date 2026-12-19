@@ -12,7 +12,6 @@ Inputs (all in-repo, no network):
 * ``data/regulations.json``             - multi-version regulation catalogue.
 * ``content/cat-*/UC-*.json``           - UC sidecars with compliance[]
                                           (the source of truth).
-* ``data/crosswalks/olir/*.normalised.json``
 * ``data/crosswalks/oscal/*.normalised.json``
 * ``data/crosswalks/attack/*.normalised.json``
 * ``data/crosswalks/d3fend/*.normalised.json``
@@ -145,7 +144,6 @@ REGS_PATH = REPO_ROOT / "data" / "regulations.json"
 OSCAL_DIR = REPO_ROOT / "data" / "crosswalks" / "oscal"
 ATTACK_DIR = REPO_ROOT / "data" / "crosswalks" / "attack"
 D3FEND_DIR = REPO_ROOT / "data" / "crosswalks" / "d3fend"
-OLIR_DIR = REPO_ROOT / "data" / "crosswalks" / "olir"
 SPLUNKBASE_CATALOG_PATH = REPO_ROOT / "data" / "splunkbase-catalog.json"
 SPLUNKBASE_OVERRIDES_PATH = REPO_ROOT / "data" / "splunkbase-catalog-overrides.json"
 EQUIPMENT_APP_MAP_PATH = REPO_ROOT / "data" / "equipment-app-map.json"

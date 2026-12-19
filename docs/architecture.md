@@ -36,8 +36,8 @@ flowchart LR
 * `content/cat-NN-slug/UC-X.Y.Z.json` is the source of truth: one file per use
   case, validated against `schemas/uc.schema.json`. Each category directory has a
   `_category.json`.
-* `data/` holds cross-cutting data: regulations, crosswalks (ATT&CK, D3FEND, OSCAL,
-  OLIR), the Splunk product and Splunkbase registries, the identifier ledger.
+* `data/` holds cross-cutting data: regulations, crosswalks (ATT&CK, D3FEND, NIST
+  control catalogs), the Splunk product and Splunkbase registries, the identifier ledger.
 * `src/styles/` and `src/scripts/` are the catalog page's CSS and JavaScript; the
   build bundles and fingerprints them.
 * `samples/` holds raw-event SPL fixtures; `sample-data/` holds

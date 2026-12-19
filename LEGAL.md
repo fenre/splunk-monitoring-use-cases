@@ -22,8 +22,6 @@ The catalogue source code, schemas, and content in this repository are licensed 
 
 The following NIST materials are in the US public domain. Where this project ingests them, the retrieved files are stored under `data/crosswalks/` with a SHA-256 and a retrieval manifest.
 
-- **NIST Online Informative References (OLIR)** — crosswalks such as NIST CSF ↔ NIST SP 800-53 Rev. 5.
-  Source: <https://csrc.nist.gov/projects/olir>
 - **NIST SP 800-53 Rev. 5 and CSF 2.0 in OSCAL** — control catalogues.
   Source: <https://github.com/usnistgov/oscal-content>
 - **NIST Cybersecurity Framework 2.0** — discussion-text and subcategories.
@@ -43,12 +41,6 @@ The following NIST materials are in the US public domain. Where this project ing
 
 - **Atomic Red Team** test definitions used for UC control-test simulation in the Phase 4.5 quality gate.
   Licence: Apache 2.0, <https://github.com/redcanaryco/atomic-red-team/blob/master/LICENSE.txt>.
-
-### 3.4 Center for Threat-Informed Defense Mappings Explorer (Apache License 2.0)
-
-- **CTID Mappings Explorer** cross-framework OLIR-style mappings, used under Apache 2.0.
-  Source: <https://github.com/center-for-threat-informed-defense/mappings-explorer>
-  This repository ingests the NIST SP 800-53 rev5 ↔ ATT&CK, CRI Profile ↔ ATT&CK, and CSA CCM ↔ ATT&CK JSON files. Only capability identifiers (e.g. `AC-2`, `STA-16`) and CTID's own rationale prose are retained; no upstream prose from CSA CCM, NIST, or CRI is redistributed.
 
 ### 3.5 Regulations cited by URL only (not redistributed)
 
@@ -70,7 +62,7 @@ The following otherwise-useful sources are **deliberately not ingested** in this
 
 - **Secure Controls Framework (SCF)** — CC BY-ND prevents derivative redistribution.
 - **CIS Controls and CIS Benchmarks** — CC BY-NC-ND.
-- **Cloud Security Alliance CCM full prose** — CC BY-NC-ND prevents prose redistribution. We ingest only CCM *identifiers* via the CTID Mappings Explorer (§ 3.4) which releases that index under Apache 2.0; the authoritative CCM prose itself is not reproduced.
+- **Cloud Security Alliance CCM full prose** — CC BY-NC-ND prevents prose redistribution.
 
 We link to these projects where a catalogue user would benefit, but we do not redistribute their content.
 
@@ -84,7 +76,7 @@ We link to these projects where a catalogue user would benefit, but we do not re
 ## 4. Mapping methodology limits
 
 - Every `compliance[]` entry in a UC JSON sidecar records a **regulation + version + clause + mode (satisfies | detects-violation-of) + assurance level + rationale**. The assurance level is bounded by the authoring evidence available at the time of the mapping; it is not a legal determination.
-- Where NIST OLIR contradicts a mapping, it is the maintainer's responsibility to resolve it. `python -m splunk_uc audit-compliance-mappings` checks each mapping against `data/regulations.json` and the golden tuples; it does not compare against OLIR.
+- `python -m splunk_uc audit-compliance-mappings` checks that every NIST CSF 2.0 and SP 800-53 Rev. 5 clause is a control in the NIST catalog, and checks each mapping against `data/regulations.json` and the golden tuples.
 - The three coverage metrics (clause %, priority-weighted %, assurance-adjusted %) are engineering metrics; they are useful for prioritisation and trend analysis but they are **not** a certification score.
 
 ## 5. Review and change-watch

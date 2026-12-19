@@ -320,7 +320,6 @@ def _install_minimal_corpus(
     (repo / "data" / "crosswalks" / "oscal").mkdir(parents=True)
     (repo / "data" / "crosswalks" / "attack").mkdir(parents=True)
     (repo / "data" / "crosswalks" / "d3fend").mkdir(parents=True)
-    (repo / "data" / "crosswalks" / "olir").mkdir(parents=True)
     (repo / "reports").mkdir(parents=True)
     (repo / "dist").mkdir(parents=True)
 
@@ -462,7 +461,6 @@ def _install_minimal_corpus(
     monkeypatch.setattr(M, "OSCAL_DIR", repo / "data" / "crosswalks" / "oscal")
     monkeypatch.setattr(M, "ATTACK_DIR", repo / "data" / "crosswalks" / "attack")
     monkeypatch.setattr(M, "D3FEND_DIR", repo / "data" / "crosswalks" / "d3fend")
-    monkeypatch.setattr(M, "OLIR_DIR", repo / "data" / "crosswalks" / "olir")
     monkeypatch.setattr(
         M, "SPLUNKBASE_CATALOG_PATH", repo / "data" / "splunkbase-catalog.json"
     )

@@ -601,27 +601,12 @@ register(
 )
 register(
     Verb(
-        name="ingest-olir",
-        module="ingest.olir",
-        help="Ingest CTID Mappings Explorer crosswalks (OLIR-style) into data/crosswalks/olir/.",
-        category="ingest",
-    )
-)
-register(
-    Verb(
         name="ingest-all",
         module="ingest.run_all",
-        help="Run every ingest driver in order (oscal -> attack -> d3fend -> atomic -> olir).",
+        help="Run every ingest driver in order (oscal -> attack -> d3fend -> atomic).",
         category="ingest",
     )
 )
-
-# ----------------------------------------------------------------------
-# Feasibility (Tier 2 batch 9) -- early-phase proof-of-concept spikes.
-# These are intentionally minimal: they prove an approach works
-# end-to-end, then production CI gates take over the same job from
-# under audits/ or generators/.
-# ----------------------------------------------------------------------
 
 # ----------------------------------------------------------------------
 # Tools (Tier 2 batch 11) -- recurring utility verbs that don't fit any

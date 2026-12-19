@@ -12,14 +12,10 @@ Module name is ``run_all`` rather than ``all`` because ``all`` shadows
 the Python built-in.
 
 Invokes, in order:
-  1. ingest-oscal    -- NIST OSCAL catalogues (CSF 2.0, 800-53 rev5 +
-                        baselines, 800-171 rev3, 800-218 SSDF).
+  1. ingest-oscal    -- NIST OSCAL catalogues (CSF 2.0, 800-53 rev5).
   2. ingest-attack   -- MITRE ATT&CK Enterprise, ICS, Mobile STIX bundles.
   3. ingest-d3fend   -- MITRE D3FEND ontology + full ATT&CK mappings.
   4. ingest-atomic   -- Red Canary Atomic Red Team master index.
-  5. ingest-olir     -- Cross-framework OLIR-style crosswalks via CTID
-                        Mappings Explorer (NIST 800-53, CRI Profile, CSA
-                        CCM).
 
 Each driver is idempotent thanks to the shared manifest-based cache, so
 re-running this orchestrator after a successful pass does no network I/O
@@ -50,7 +46,6 @@ DRIVERS = [
     "splunk_uc.ingest.attack",
     "splunk_uc.ingest.d3fend",
     "splunk_uc.ingest.atomic",
-    "splunk_uc.ingest.olir",
 ]
 
 

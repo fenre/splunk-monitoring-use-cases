@@ -142,6 +142,11 @@ the release notes block in `index.html` by hand.
   the two catalogs that are used.
 - **The documentation no longer promises OSCAL, STIX, JSON or ZIP exports.**
   `/exports/` has only ever held `catalog.csv`.
+- **`data/crosswalks/olir/` (6 MB) and `ingest-olir` are gone.** Nothing read
+  the folder: the CTID ATT&CK mappings and the two older copies of the NIST
+  catalogs it held were never loaded, although the coverage methodology said
+  they were used as a sanity check. `LEGAL.md` no longer lists the CTID
+  Mappings Explorer or NIST OLIR as ingested sources.
 
 ## [9.2.0] - 2026-12-19
 

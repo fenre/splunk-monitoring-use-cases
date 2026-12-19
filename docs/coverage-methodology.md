@@ -29,7 +29,6 @@ in isolation.
 | `content/cat-*/UC-*.json`                | Every UC's `compliance[]` array: tuples of (regulation, version, clause, mode, assurance). |
 | `data/regulations.json`                  | Multi-version framework catalogue: `commonClauses[].priorityWeight` is the denominator.    |
 | `data/provenance/ingest-manifest.json`   | SHA-256 provenance of upstream crosswalks used for reconciliation.                         |
-| `data/crosswalks/olir/*.normalised.json` | Authoritative capability ↔ [ATT&CK](mitre-attack-mapping.md) mappings used as a sanity check.                         |
 
 The numerator for any metric is derived from every `compliance[]`
 entry; its status sets the cap on its assurance multiplier (see § 7). The denominator is fixed

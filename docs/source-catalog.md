@@ -267,7 +267,7 @@ listed below.
    `derivesFrom` graph within `data/regulations.json`, with explicit
    `clauseMapping` and `divergences` arrays.
 4. **Provenance tracking.** Ingested crosswalk datasets (MITRE
-   ATT&CK, NIST OLIR, CTID, D3FEND, Atomic Red Team) are
+   ATT&CK, NIST OSCAL catalogs, D3FEND, Atomic Red Team) are
    SHA-256-hashed in `data/provenance/ingest-manifest.json`. Legal
    attribution is documented in `LEGAL.md`.
 5. **Verification.** Coverage is auditable via
@@ -424,8 +424,8 @@ modes. Listed by jurisdiction.
 | Artefact | Path | Purpose |
 |---|---|---|
 | Regulations database | `data/regulations.json` | Single source of truth for all 69 frameworks, versions, clauses, and authoritative URLs |
-| Crosswalks | `data/crosswalks/` | OLIR/OSCAL-normalised mappings between frameworks |
-| Ingest manifest | `data/provenance/ingest-manifest.json` | SHA-256 hashes of all ingested upstream datasets (ATT&CK, CTID, D3FEND, Atomic Red Team) |
+| Crosswalks | `data/crosswalks/` | Normalised NIST control catalogs, ATT&CK, D3FEND and Atomic Red Team data |
+| Ingest manifest | `data/provenance/ingest-manifest.json` | SHA-256 hashes of all ingested upstream datasets (NIST OSCAL catalogs, ATT&CK, D3FEND, Atomic Red Team) |
 | Legal attribution | `LEGAL.md` | Per-source licensing and attribution requirements |
 | Coverage methodology | `docs/coverage-methodology.md` | How coverage percentages, priority weights, and assurance levels are calculated |
 | Regulatory primer | `docs/regulatory-primer.md` | Reader-facing overview with supervisory authority table and appendices |

@@ -1,7 +1,7 @@
 """Hermetic coverage suite for ``splunk_uc.ingest.manifest``.
 
 The manifest helper is the foundation for every authoritative ingest
-driver (OSCAL, ATT&CK, D3FEND, Atomic, OLIR). It owns:
+driver (OSCAL, ATT&CK, D3FEND, Atomic). It owns:
 
 * ``FetchRecord`` — the per-retrieval provenance dataclass
 * ``fetch`` — the HTTPS-only, cached, hash-verifying download helper
