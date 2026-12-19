@@ -66,13 +66,17 @@ A use case keeps one id and one default search (`spl`). `splVariants` holds anot
 
 ## SPL evidence status (optional, uc.schema 1.11.0+)
 
-`splStatus` records whether the field names in `spl` were checked against sample events shipped in the add-on package.
+`splStatus` records whether the field names in `spl` were checked against the add-on package.
 
 | Value | Meaning |
 |-------|---------|
-| `verified` | Every field name the search uses appears in a package sample. |
+| `verified` | The search names only sourcetypes or sources that an add-on defines, and every field it reads appears in that add-on's package for them: in a sample event, a search-time extraction, a field alias, a calculated field, or an automatic lookup. |
 | `example` | The add-on package has no sample events. Field names were not changed. The search is an illustration. |
 | omitted | Not yet assessed. |
+
+The evidence for `verified` is [`data/evidence/splunk-app-vocabulary.json`](../data/evidence/splunk-app-vocabulary.json). It lists, per Splunkbase add-on, the sourcetypes and sources the add-on defines and the field names it gives them. It holds names only, because add-on packages are not redistributable. [`tools/research/extract_app_vocabulary.py`](../tools/research/extract_app_vocabulary.py) regenerates it from downloaded packages.
+
+`python -m splunk_uc audit-spl-field-evidence --check` fails when a `verified` search no longer meets the rule. `--write` marks the searches that newly meet it, and `--uc UC-X.Y.Z` explains one verdict. A sourcetype that the add-on renames never verifies, because Splunk finds the events only under the new name. For example, the Splunk Add-on for Microsoft Windows renames `WinEventLog:Security` to `WinEventLog`, so search `sourcetype=WinEventLog source="WinEventLog:Security"`.
 
 `uc-thin.json` emits the value as `ss`, and only on use cases that set it.
 
