@@ -145,6 +145,27 @@ def split_events(raw: str) -> list[str]:
 
 
 # ------------------------------------------------------------------- Splunk client
+_LEADING_MACROS = re.compile(r"^(?:`[^`]*`\s*)+")
+
+
+def search_string(spl: str) -> str:
+    """Return ``spl`` as the string to submit to the search endpoint.
+
+    Splunk expects a search to begin with a command. A plain search such as
+    ``index=x ...`` therefore gets an explicit ``search`` in front. A search
+    whose leading macros are followed by a pipe, such as a ``comment`` macro
+    before ``| multisearch``, is submitted unchanged because the macros expand
+    to nothing and ``multisearch`` must be the first command.
+    """
+    text = spl.lstrip()
+    if text.startswith(("|", "search")):
+        return spl
+    macros = _LEADING_MACROS.match(text)
+    if macros and text[macros.end():].lstrip().startswith("|"):
+        return spl
+    return "search " + spl
+
+
 class SplunkClient:
     """Tiny stdlib-only client for the subset of REST we need."""
 
@@ -196,7 +217,7 @@ class SplunkClient:
     def run_oneshot(self, spl: str, earliest: str, latest: str = "now") -> list[dict[str, Any]]:
         key = self._login()
         data = urllib.parse.urlencode({
-            "search": "search " + spl if not spl.lstrip().startswith(("|", "search")) else spl,
+            "search": search_string(spl),
             "earliest_time": earliest,
             "latest_time": latest,
             "output_mode": "json",

@@ -83,7 +83,7 @@ If the "Generated sidecar fields are current" gate fails, run `make sync-generat
 
 Every push and PR runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): one `build` job, then `lint`, `unit-tests`, `audits-content`, `audits-build` and `frontend`. The detailed map is in [`docs/ci-architecture.md`](docs/ci-architecture.md).
 
-A separate UC end-to-end job (`splunk-e2e` in [`ci.yml`](.github/workflows/ci.yml)) spins up Splunk Enterprise and replays every UC fixture; it requires two repo secrets (`UC_TEST_SPLUNK_PASSWORD`, `UC_TEST_HEC_TOKEN`). When either is missing, the `Precheck secrets` job names it in a warning and the run summary and the Splunk job is skipped. How to set them and read a run: [`docs/splunk-e2e-tests.md`](docs/splunk-e2e-tests.md).
+A separate UC end-to-end job (`splunk-e2e` in [`ci.yml`](.github/workflows/ci.yml)) starts a throwaway Splunk Enterprise container on pushes to `main` and replays every sample; it needs no repository secrets. How to read a run: [`docs/splunk-e2e-tests.md`](docs/splunk-e2e-tests.md).
 
 ## JSON is the source of truth
 

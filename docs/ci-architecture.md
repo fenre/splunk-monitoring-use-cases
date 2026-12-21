@@ -241,7 +241,7 @@ stacking three full validations. On **`main` pushes**
 `cancel-in-progress` is `false`, so every commit that lands on `main`
 (including rapid bot pushes) is fully validated. The `manifest` and
 `splunk-e2e` jobs are part of `ci.yml`, so the main-only `splunk-e2e`
-service-container job always runs to completion.
+Splunk container job always runs to completion.
 
 ## Troubleshooting
 

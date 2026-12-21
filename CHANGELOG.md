@@ -43,7 +43,10 @@ the release notes block in `index.html` by hand.
   sample event and counts only those. A full run on a clean 10.6.2.5 container
   passes 21 of 102 sample sets; the 8 use cases counted as tested (1.1.6, 1.1.7,
   1.1.9, 13.1.35 to 13.1.39) all pass, and none that passed before now fails.
-  No password or token is stored in the repository.
+  The Splunk job no longer needs repository secrets: each run starts its own
+  throwaway container with a random password and HEC token, masked in the log
+  and discarded at the end, so the `Precheck secrets` job is gone and no
+  password or token is stored anywhere.
 - **The last 79 "We help you ..." plain-language sentences are rewritten.**
   Each one now says what that use case's search actually reports, written by
   hand from the title and the search. Where the title promised more than the
@@ -279,16 +282,25 @@ the release notes block in `index.html` by hand.
 
 ### Fixed
 
-- **52 searches that Splunk 10.6 and 9.4 both refused to parse now parse.**
-  43 used `case()` with a last argument that was a default value without a
-  condition, for example `case(match(v,"a"),"A","other")`; the default now reads
-  `true(),"other"`. 9 used a field name with a dot, such as
-  `round(connections.current/connections.available*100,1)`, without single
-  quotes; the quotes are added. The same lines are updated where
-  `detailedImplementation` repeats them. A parse of all 16,689 searches on
-  Splunk 10.6.2.5 still fails for about 2,700, of which about 2,200 need a macro
-  or data model that a bare install lacks and about 550 have real syntax
-  errors.
+- **Every search that Splunk 10.6.2.5 could not parse now parses.** 556 use
+  cases were fixed one by one and checked with the Splunk search parser. The
+  rest of the catalog fails to parse only where a macro, data model, lookup or
+  add-on (MLTK, DB Connect) is missing from a bare install. The main causes:
+  - `multisearch` with `stats`, `join` or other non-streaming commands in an
+    arm (about 140 use cases). The arms now follow a base search as
+    `| append [...]`. A subsearch is subject to Splunk's row and time limits,
+    which `multisearch` arms are not.
+  - `timechart` with two `by` fields (about 55). The fields are combined into
+    one series field, or the search uses `bin _time` and `stats` where later
+    steps needed the original fields.
+  - `case()` without a condition on the default, booleans assigned to fields,
+    `x=*` in `where`, `NOT IN`, `IS NULL`, `hour(_time)`, `current()` and
+    `delta()` in `streamstats`, `corr()` in `stats`, `mvfilter` over two
+    fields, unbalanced or wrongly escaped regular expressions, stray
+    backticks, and dotted field names without single quotes.
+  - Several searches in one `spl` field now chain as
+    `| append [ search ... ]` after the first.
+  The lines that `detailedImplementation` repeats from each search are updated.
 
 ### Changed
 
