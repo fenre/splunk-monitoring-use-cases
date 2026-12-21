@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pack_id": "energy-utilities-ot",
+  "purpose": "Reference scaffolding for the Energy and Utilities UCs in cat-21 (subcategory 21.1): SCADA/EMS/DMS, AMI, DERMS, OMS and market systems. Splunkbase IDs are checked against data/splunkbase-catalog.json. Utility operational systems have no Splunk add-on of their own; their sourcetypes below are local conventions written by HEC, DB Connect or REST pollers that the utility builds. Authors adapt \u2014 do not paste verbatim.",
+  "lastReviewed": "2026-12-21",
+  "ta": {
+    "name": "OT Security Add-on for Splunk",
+    "splunkbaseId": 5151,
+    "scope": "Splunk Enterprise Security content for OT assets: asset and identity framework extensions, OT dashboards and correlation searches. It needs Enterprise Security (Splunkbase 263) and does not collect data; OT events still arrive through the collectors below.",
+    "companions": [
+      {
+        "name": "Splunk Operational Technology Intelligence (OTI)",
+        "splunkbaseId": 5180,
+        "use": "Manages Splunk Edge Hub devices and guided onboarding of OPC UA, Modbus, MQTT and SNMP data from the plant or substation network."
+      },
+      {
+        "name": "Splunk DB Connect",
+        "splunkbaseId": 2686,
+        "use": "Rising-column inputs from OMS, CIS/billing, MDMS, ETRM and work-management databases (Oracle, SQL Server, PostgreSQL)."
+      },
+      {
+        "name": "REST API Modular Input",
+        "splunkbaseId": 1546,
+        "use": "Polls AVEVA PI Web API, DERMS and market (ISO/RTO) REST endpoints when the source cannot push to HEC."
+      },
+      {
+        "name": "MQTT Modular Input",
+        "splunkbaseId": 1890,
+        "use": "Subscribes to MQTT brokers used by AMI head-ends, IoT gateways and DER aggregators."
+      },
+      {
+        "name": "Splunk Connect for Syslog",
+        "splunkbaseId": 4740,
+        "use": "Syslog from RTU gateways, HMI servers, relays with syslog export and substation firewalls."
+      },
+      {
+        "name": "Claroty CTD, Nozomi Networks, Dragos and Cisco Cyber Vision add-ons",
+        "splunkbaseId": [5450, 6905, 6450, 5748],
+        "use": "Passive OT network monitoring: asset inventory, protocol (DNP3, IEC 60870-5-104, IEC 61850 MMS/GOOSE, Modbus) alerts and configuration-change events."
+      },
+      {
+        "name": "Splunk Add-on for Microsoft Windows",
+        "splunkbaseId": 742,
+        "use": "Logons and process events from Windows-based HMI, EMS consoles and engineering workstations."
+      },
+      {
+        "name": "Tenable Add-On for Splunk / Qualys Technology Add-on (TA) for Splunk",
+        "splunkbaseId": [4060, 2964],
+        "use": "Patch and vulnerability evidence for NERC CIP-007 and CIP-010 searches."
+      }
+    ]
+  },
+  "index": {
+    "names": ["scada", "ami", "energy", "power", "generation", "oms", "dr", "trading", "billing", "fleet", "assets"],
+    "note": "These are the index names the 21.1 searches use; they are conventions, not add-on defaults. Keep NERC CIP evidence in an index with restricted roles and retention that covers the audit period (three years for most CIP evidence)."
+  },
+  "sourcetypes": {
+    "local_conventions": {
+      "scada:alarm": "Alarm journal rows from the EMS/SCADA alarm subsystem (alarm_id, priority, state, shelved, substation_id, point_name).",
+      "scada:event": "Status-change / sequence-of-events records (asset_id, point_name, state, prev_state, event_type, severity).",
+      "scada:rtu": "Front-end processor poll statistics per RTU/IED (rtu_id, poll_status, response_ms, substation_id).",
+      "scada:tag": "Historian or OPC UA tag samples (tag_name, value, quality, eng_unit, asset_id).",
+      "scada:hmi": "HMI and operator console audit trail (operator_id, action, asset_id, session_id, console).",
+      "pi:historian": "AVEVA PI points exported through PI Web API or PI Integrator, one event per point value.",
+      "ami:meter / smartgrid:meter / smartgrid:event": "AMI head-end and MDMS exports: interval reads, meter events (tamper, reverse energy, last gasp, power restore, voltage sag).",
+      "ami:mesh": "RF mesh network statistics from the AMI network manager.",
+      "derms:event": "DERMS dispatch, curtailment and telemetry records per DER resource.",
+      "oms:outage / oms:event": "OMS outage incidents, crew assignment and ETR history.",
+      "dr:event": "Demand-response program events and measured load per site."
+    },
+    "note": "No Splunkbase add-on ships these sourcetypes; define them in props.conf with TIME_PREFIX/TIME_FORMAT on the source timestamp so _time is the field time, not the HEC receipt time."
+  },
+  "apis": {
+    "examples": [
+      "AVEVA PI Web API: GET /piwebapi/streams/{webId}/recorded and /piwebapi/streamsets/recorded",
+      "OpenADR 2.0b VTN reports (oadrDistributeEvent, oadrUpdateReport)",
+      "IEEE 2030.5 (SEP 2.0) DER control resources /derp and /dercl",
+      "Splunk HEC: POST /services/collector/event"
+    ],
+    "rbac": "Read-only database accounts for DB Connect; PI Web API Kerberos or basic account mapped to a PI identity with read access to the exported points; HEC tokens scoped to one index each."
+  },
+  "validation": [
+    "Compare alarm counts with the EMS alarm summary display (for example GE Vernova or Hitachi Energy EMS Alarm Summary) for the same substation and hour.",
+    "Compare PI values with PI Vision or PI System Explorer trends for the same tag and time range.",
+    "Compare outage counts and customers affected with the OMS operator console and the public outage map.",
+    "Compare AMI read gaps and meter events with the head-end (Itron OpenWay, Landis+Gyr Gridstream, Aclara) meter exception reports."
+  ],
+  "kfps": [
+    {
+      "scenario": "Planned substation maintenance, relay testing or SCADA database commissioning.",
+      "distinguish": "Work order or switching order covers the substation and period; events carry test or maintenance flags in the EMS.",
+      "suppress": "Time-bound exception lookup keyed on substation_id with an expiry."
+    },
+    {
+      "scenario": "Storm or major event day (IEEE 1366 MED).",
+      "distinguish": "Many feeders and substations affected together; OMS has an emergency declared.",
+      "suppress": "Major-event-day lookup that raises thresholds rather than hiding events."
+    },
+    {
+      "scenario": "AMI head-end firmware push or network maintenance.",
+      "distinguish": "Head-end job log shows the campaign; affected meters share a collector or firmware group.",
+      "suppress": "Allow-list of collector IDs for the campaign window."
+    },
+    {
+      "scenario": "Collector or HEC outage that delays data.",
+      "distinguish": "index=_internal shows HEC or DB Connect errors; every asset of one source goes quiet at the same time.",
+      "suppress": "Gate the alert on a separate data-freshness search; do not suppress assets."
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "Events indexed but _time is the HEC receipt time",
+      "cause": "props.conf has no TIME_PREFIX/TIME_FORMAT for the local sourcetype, or the sender posts to /services/collector/raw without a time field",
+      "fix": "Send a time field in the HEC event envelope or set timestamp extraction for the sourcetype."
+    },
+    {
+      "symptom": "DB Connect input stops advancing",
+      "cause": "Rising column checkpoint ahead of the data after a database restore, or the read-only account expired",
+      "fix": "Check index=_internal sourcetype=dbx_job_metrics and reset the checkpoint."
+    },
+    {
+      "symptom": "PI values arrive with quality flags but no value",
+      "cause": "PI Web API returns Good=false and a system digital state such as 'I/O Timeout'",
+      "fix": "Keep the Good and Value.Name attributes in the event so searches can separate bad quality from zero."
+    }
+  ]
+}
