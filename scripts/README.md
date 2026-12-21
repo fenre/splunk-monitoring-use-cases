@@ -29,6 +29,7 @@ python3 scripts/parse_uc_catalog.py --output eventgen_data/manifest-all.json   #
 | `audit-quality-metadata` | `catalog.json` | Quality metadata coverage |
 | `audit-splunk-cloud-compat` | `catalog.json` | SPL cloud compatibility |
 | `audit-gold-profile-v2` | `content/**/*.json` | Gold standard field completeness |
+| `audit-gold-gap` | `content/**/*.json` | Per-UC Gold gap inventory (v1 tier with build-time equipment tags + v2 bar); `--category`, `--list`, `--json`, `--check` |
 | `audit-spl-grammar` | `catalog.json` | SPL syntax validation |
 | `audit-spl-hallucinations` | `catalog.json` | Detect fabricated SPL patterns |
 | `audit-placeholders` | `catalog.json` | Find placeholder/stub content |
