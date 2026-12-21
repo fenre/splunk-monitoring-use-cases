@@ -277,6 +277,19 @@ the release notes block in `index.html` by hand.
   or appears only in a variant (130 entries). Arrays with a
   human-signed entry were not touched.
 
+### Fixed
+
+- **52 searches that Splunk 10.6 and 9.4 both refused to parse now parse.**
+  43 used `case()` with a last argument that was a default value without a
+  condition, for example `case(match(v,"a"),"A","other")`; the default now reads
+  `true(),"other"`. 9 used a field name with a dot, such as
+  `round(connections.current/connections.available*100,1)`, without single
+  quotes; the quotes are added. The same lines are updated where
+  `detailedImplementation` repeats them. A parse of all 16,689 searches on
+  Splunk 10.6.2.5 still fails for about 2,700, of which about 2,200 need a macro
+  or data model that a bare install lacks and about 550 have real syntax
+  errors.
+
 ### Changed
 
 - **The sample-data tests now run against Splunk Enterprise 10.6.2.5.** The CI
