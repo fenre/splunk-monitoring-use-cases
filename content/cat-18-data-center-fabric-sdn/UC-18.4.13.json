@@ -32,6 +32,16 @@
       "title": "Cisco DC Networking (Splunkbase 7777)",
       "url": "https://splunkbase.splunk.com/app/7777",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Splunk: Integrated Enterprise Value for Cisco data (supported Cisco DC Networking source types)",
+      "url": "https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.5.2605/cisco-source-type-benefit/integrated-enterprise-value-for-cisco-data",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
     }
   ],
   "status": "draft",
@@ -46,5 +56,10 @@
     "UC-18.4.8"
   ],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Spare or staged switches racked for a later window** — Switches racked and powered on weeks before their onboarding date wait in the list on purpose. Check the serial number against the purchase or CMDB record and the project plan, and add it to lookup ndfc_expected_poap_serials.\n\n2. **Weekend or holiday wait for an approver** — Because an operator must accept the switch in NDFC, a switch that arrives on Friday afternoon waits more than 24 hours without any fault. Compare first_seen with the change calendar; if your site never onboards at weekends, raise the where hours_waiting threshold for those days.\n\n3. **Switch returned to POAP after a reset or RMA** — hours_waiting runs from the first poll in the last 7 days to the last one, not from continuous presence. A replacement or factory-reset switch that was added and came back can show a wait longer than it really had. Look at the gaps between its events before you chase it.\n\n4. **Switch added in NDFC while the poller was down** — The search keeps rows seen in the last 2 hours. If the collector was down or the poll interval is long, a switch that was already added can stay in the table until the next successful poll. Check the collector's last successful poll and the switch inventory in NDFC.\n\n5. **Collector labels the same serial under two fabrics** — If the collector adds a wrong or missing fabric value, one serial number appears twice with different waits. Check the fabric field on the events and fix the collector, not the search.\n\n**Safe suppression:** keep the daily report unchanged and filter out expected serial numbers with lookup ndfc_expected_poap_serials, which holds `serialNumber`, `fabric`, `owner`, `ticket` and `valid_until`, applied with where after the stats step. Never suppress a whole fabric, and never add a serial number without an expiry date.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load events with sourcetype ndfc:poap for fabric DC1 serialNumber FDO0000TEST1, model N9K-C93180YC-FX3 (example), one every hour from 26 hours ago, plus a last one 10 minutes ago. Expect one row for DC1 and FDO0000TEST1 with hours_waiting of about 25.8, sorted first. Documentation review checks this arithmetic; it does not claim replay.",
+    "negativeScenario": "Expect no row for each of: a serial number seen only for the last 5 hours (below 24); a serial number whose newest event is 3 hours old (it was added or stopped asking, so last_seen is outside 2 hours); and an event with no serialNumber. Each case is isolated in its own variant."
+  }
 }

@@ -27,6 +27,16 @@
       "title": "Splunk: Integrated Enterprise Value for Cisco data (supported Cisco DC Networking source types)",
       "url": "https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.5.2605/cisco-source-type-benefit/integrated-enterprise-value-for-cisco-data",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Cisco Nexus Dashboard Insights Flows, Release 6.5.x, for Cisco ACI",
+      "url": "https://www.cisco.com/c/en/us/td/docs/dcn/ndi/6x/articles-651/ndi-flows-aci.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Cisco Live BRKDCN-2911 (2026): Cisco DC Networking app for Splunk, syslog sourcetypes",
+      "url": "https://www.ciscolive.com/c/dam/r/ciscolive/emea/docs/2026/pdf/BRKDCN-2911.pdf",
+      "retrieved": "2026-12-21"
     }
   ],
   "securityDomain": "network",
@@ -42,5 +52,10 @@
     "UC-18.4.1"
   ],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Nexus Dashboard upgrade or maintenance window** — While the cluster is upgraded or restarted it stops serving the flows API and the buckets are empty. Check the change ticket and the cluster's maintenance state, and confirm that the anomalies and advisories inputs show a gap in the same minutes.\n\n2. **Flow telemetry switched off or re-enabled on a fabric** — A network engineer who disables flow telemetry for a Cisco Nexus 9000 fabric, or re-onboards a site, makes the count drop on purpose. Confirm in Nexus Dashboard that telemetry was off for the same hours, and ask the fabric owner.\n\n3. **Quiet lab or staging fabric** — A lab fabric that carries little traffic overnight or at weekends writes few or no flow records. Compare the same hour in the previous week; if the gap is regular, treat it as normal and keep that fabric out of the alert with an allow-list of expected quiet hours.\n\n4. **Splunk-side pause on the heavy forwarder** — A heavy forwarder restart, a Cisco DC Networking app upgrade, or a blocked indexer queue also leaves empty buckets. If cisco:dc:nd:anomalies and the app's own log in index=_internal show the same gap, the cause is on the Splunk side and not in the flow feed.\n\n5. **Planned credential rotation for the Nexus Dashboard account** — A rotated password makes the input fail until someone updates the account in the app. This is a real stoppage, but a planned one: match it to the rotation ticket and the HTTP 401 errors in index=_internal before you page anyone.\n\n**Safe suppression:** keep the search unchanged. For the stopped-feed alert, add a time-bound exception through a lookup nd_flow_maintenance_windows with `start`, `end`, `owner` and `ticket`, and filter on it with where in the alert search. Do not suppress by fabric unless the owner agrees, and never without an end time.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, write flow events (any content) with sourcetype cisco:dc:nd:flows at 00:00, 00:05, 00:10, 00:20, 00:25 and 00:35 on one day, and none between 00:45 and 01:15. Expect flow_records of 3, 2 and 1 for the buckets starting 00:00, 00:15 and 00:30 respectively, and 0 for 00:45, 01:00 and 01:15. The run of empty buckets is what the alert on this chart is meant to catch. Documentation review checks this arithmetic; it does not claim replay.",
+    "negativeScenario": "Expect no empty bucket when every 15-minute bucket for the day holds at least one event, even if the counts are small (1 to 3 records) because the fabric is quiet. Events with another sourcetype, such as cisco:dc:nd:anomalies, or in another index must not change the chart. Each case is isolated in its own variant."
+  }
 }
