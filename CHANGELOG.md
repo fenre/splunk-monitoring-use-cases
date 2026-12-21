@@ -266,9 +266,41 @@ the release notes block in `index.html` by hand.
 - **`audit-spl-field-evidence`** checks that every `splStatus: verified`
   search reads only fields its add-on defines. It runs in CI with
   `--check`.
+- **`audit-gold-gap`** lists, per use case, what stands between it and full
+  Gold: the v1 Gold tier (with equipment tags computed the way the build
+  computes them) plus a pass on `audit-gold-profile-v2`. `--json` gives
+  one row per use case with its gaps; `--files` limits the run. It is a
+  report, not a CI gate.
+- **Domain packs for Cisco DC Networking and VMware NSX** in
+  `data/domain-packs/` give authors the add-ons, sourcetypes, API
+  classes, vendor UI paths, false-positive scenarios and troubleshooting
+  steps for category 18.
 
 ### Changed
 
+- **All 77 category 18 use cases are full Gold.** The 66 that had no
+  `description` or `value` after the category 18 review now have both,
+  written against the reviewed searches. UC-18.3.23 gets a reviewed
+  `cisco_hyperfabric` tag, and seven use cases that read local-convention
+  NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
+  tag in `data/equipment-tag-overrides.json`.
+- **99 more use cases in categories 1, 22 and 9 are full Gold.** 43
+  category 22 use cases and UC-9.1.2 gain a `description` (and a `value`
+  where it was missing) written from each search; where a search measures
+  less than its title, the description says so. UC-22.3.44 gets a new
+  `detailedImplementation` that also says its timers are NIS2-style, not
+  the DORA clocks. 49 category 1 use cases label their implementation
+  sections Prerequisites and Step 1–5 without changing the text, and
+  UC-1.4.4–1.4.7 and 1.4.9–1.4.11 now name their time-bound maintenance exception and the
+  index and sourcetype their scripted input writes. A reviewed override
+  removes a narrative-only `hardware_bmc` tag from UC-1.2.40 and adds
+  `cisco_cyber_vision` to UC-22.56.37. UC-1.1.2 and UC-1.1.21 stay below
+  Gold because they have no `wave` or `prerequisiteUseCases`.
+- **VMware NSX has equipment models.** The `nsx` registry entry now lists
+  NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
+  and NSX Intelligence. Only use cases already tagged NSX gain a model.
+  Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
+  and `linux` from UC-18.3.9.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The
