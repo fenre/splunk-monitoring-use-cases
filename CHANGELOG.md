@@ -337,6 +337,12 @@ the release notes block in `index.html` by hand.
   logistics) and 25.37 (building health and structural) have a `value`
   on every use case.** 286 use cases (69, 51, 41, 44, 43 and 38) gained a
   hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.38 (personal cyber and digital
+  exhaust), 25.39 (seasonal and silly), 25.41 (micro-mobility and action
+  sports), 25.42 (aviation and flight simulation), 25.43 (boating and
+  marine) and 25.44 (fishing, hunting and foraging) have a `value` on
+  every use case.** 275 use cases (51, 38, 50, 49, 40 and 47) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
