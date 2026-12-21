@@ -301,6 +301,15 @@ the release notes block in `index.html` by hand.
   - Several searches in one `spl` field now chain as
     `| append [ search ... ]` after the first.
   The lines that `detailedImplementation` repeats from each search are updated.
+- **Every search also runs on Splunk 10.6.2.5 without a search error.** Running
+  all 16,726 searches on an empty instance found 22 more that parsed but failed
+  when run, for example `streamstats time_window` without time-sorted input,
+  `mstats` filtering on `metric_name`, and string comparisons against `true()`.
+  They are fixed. About 25 searches that ran but could not give the result
+  their title promises were also corrected: `where` or `predict` after
+  `timechart ... by` (now `bin _time` and `stats`, or a per-series trend line),
+  `OR 1=1`, `mvfind(...)>0`, `avg()` on a string, and the detection in
+  UC-14.3.15, which now uses a per-host median and standard deviation.
 
 ### Changed
 
