@@ -3135,6 +3135,253 @@ EQUIPMENT = [
             "campus switching",
             "campus LAN"
         ]
+    },
+    # Consumer and hobbyist platforms (cat-25). Patterns live only on the models,
+    # so every tag on these entries names the specific product it came from.
+    {
+        "id": "fitness_platforms",
+        "label": "Fitness & Sports Training Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "strava",
+                "label": "Strava",
+                "tas": [
+                    "Strava"
+                ]
+            },
+            {
+                "id": "garmin_connect",
+                "label": "Garmin Connect (activities, multisport FIT, running dynamics)",
+                "tas": [
+                    "Garmin Connect",
+                    "Garmin multisport",
+                    "garmin:activity",
+                    "garmin:multisport",
+                    "garmin:runningdynamics",
+                    "Garmin Running Dynamics"
+                ]
+            },
+            {
+                "id": "garmin_golf",
+                "label": "Garmin Golf / Approach S62",
+                "tas": [
+                    "Garmin S62",
+                    "Approach S62",
+                    "Garmin Golf",
+                    "garmin:golf"
+                ]
+            },
+            {
+                "id": "fitbit",
+                "label": "Fitbit",
+                "tas": [
+                    "Fitbit"
+                ]
+            },
+            {
+                "id": "peloton",
+                "label": "Peloton",
+                "tas": [
+                    "Peloton"
+                ]
+            },
+            {
+                "id": "zwift",
+                "label": "Zwift",
+                "tas": [
+                    "Zwift"
+                ]
+            },
+            {
+                "id": "trainingpeaks",
+                "label": "TrainingPeaks",
+                "tas": [
+                    "TrainingPeaks"
+                ]
+            },
+            {
+                "id": "tridot",
+                "label": "TriDot",
+                "tas": [
+                    "TriDot"
+                ]
+            },
+            {
+                "id": "runkeeper",
+                "label": "Runkeeper",
+                "tas": [
+                    "Runkeeper"
+                ]
+            },
+            {
+                "id": "polar_flow",
+                "label": "Polar Flow",
+                "tas": [
+                    "Polar Flow",
+                    "polar:activity"
+                ]
+            },
+            {
+                "id": "suunto",
+                "label": "Suunto",
+                "tas": [
+                    "Suunto"
+                ]
+            },
+            {
+                "id": "intervals_icu",
+                "label": "Intervals.icu",
+                "tas": [
+                    "Intervals.icu",
+                    "intervalsicu"
+                ]
+            },
+            {
+                "id": "final_surge",
+                "label": "Final Surge",
+                "tas": [
+                    "Final Surge",
+                    "finalsurge"
+                ]
+            },
+            {
+                "id": "ride_with_gps",
+                "label": "Ride with GPS",
+                "tas": [
+                    "Ride with GPS",
+                    "ridewithgps"
+                ]
+            },
+            {
+                "id": "hevy",
+                "label": "Hevy",
+                "tas": [
+                    "Hevy"
+                ]
+            },
+            {
+                "id": "myswimpro",
+                "label": "MySwimPro",
+                "tas": [
+                    "MySwimPro"
+                ]
+            },
+            {
+                "id": "swim_com",
+                "label": "Swim.com",
+                "tas": [
+                    "Swim.com",
+                    "swimcom"
+                ]
+            },
+            {
+                "id": "down_dog",
+                "label": "Down Dog",
+                "tas": [
+                    "Down Dog",
+                    "downdog"
+                ]
+            },
+            {
+                "id": "glo",
+                "label": "Glo (yoga and Pilates streaming)",
+                "tas": [
+                    "Glo streaming",
+                    "glo:"
+                ]
+            },
+            {
+                "id": "swingvision",
+                "label": "SwingVision",
+                "tas": [
+                    "SwingVision"
+                ]
+            },
+            {
+                "id": "utr",
+                "label": "UTR Sports (Universal Tennis Rating)",
+                "tas": [
+                    "UTR rating",
+                    "utr:rating"
+                ]
+            },
+            {
+                "id": "kaya",
+                "label": "Kaya climbing app",
+                "tas": [
+                    "Kaya app",
+                    "kaya:"
+                ]
+            },
+            {
+                "id": "moonboard",
+                "label": "MoonBoard",
+                "tas": [
+                    "MoonBoard"
+                ]
+            },
+            {
+                "id": "tension_board",
+                "label": "Tension Board",
+                "tas": [
+                    "Tension Board"
+                ]
+            },
+            {
+                "id": "eight_a_nu",
+                "label": "8a.nu",
+                "tas": [
+                    "8a.nu",
+                    "eighta:"
+                ]
+            },
+            {
+                "id": "gymaware",
+                "label": "GymAware",
+                "tas": [
+                    "GymAware"
+                ]
+            },
+            {
+                "id": "push_band",
+                "label": "PUSH Band",
+                "tas": [
+                    "Push Band",
+                    "pushband"
+                ]
+            },
+            {
+                "id": "trackman",
+                "label": "TrackMan",
+                "tas": [
+                    "TrackMan"
+                ]
+            },
+            {
+                "id": "arccos",
+                "label": "Arccos Golf",
+                "tas": [
+                    "Arccos"
+                ]
+            },
+            {
+                "id": "udisc",
+                "label": "UDisc",
+                "tas": [
+                    "UDisc"
+                ]
+            },
+            {
+                "id": "racketpal",
+                "label": "RacketPal",
+                "tas": [
+                    "RacketPal"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
