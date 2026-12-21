@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, a local convention for OMS outage records. Fields: outage_id, status (predicted, confirmed, restored), device_id, feeder_id, customers_affected. Loaded by Splunk DB Connect (Splunkbase 2686) from the OMS reporting tables or posted to HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" status=\"predicted\" earliest=-2h\n| stats min(_time) as _time, latest(customers_affected) as customers_affected, latest(device_id) as device_id, latest(feeder_id) as feeder_id by outage_id\n| bin _time span=30m\n| stats dc(outage_id) as predicted_outages, sum(customers_affected) as customers, values(device_id) as devices by feeder_id, _time\n| where predicted_outages>=3\n| sort - customers\n| table _time, feeder_id, predicted_outages, customers, devices",
+  "description": "Groups the OMS's predicted outages from the last 2 hours into 30-minute windows per feeder and lists feeders with three or more separate predicted outages in one window, with the customers involved and the predicted devices.",
+  "value": "Several small predicted outages on one feeder at the same time often mean the OMS has not rolled them up to the real upstream device. Dispatchers who see the cluster can send one crew to the right fuse or recloser instead of three crews to three transformers.",
+  "implementation": "Load OMS outage records (outage_id, status, device_id, feeder_id, customers_affected) into `index=energy`, `sourcetype=oms:event` every few minutes. Run every 15 minutes over 2 hours during storm and normal operations.",
+  "visualization": "Table of feeder clusters; map of predicted devices if coordinates are available; single value of clusters in the last hour.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "MultiSpeak Initiative",
+      "url": "https://www.multispeak.org/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Major storm** — During widespread damage, many independent outages on one feeder are real and not a roll-up problem. Storm mode is declared in the OMS.\n2. **Planned outages** — Planned work creates outage records that some OMS configurations mark as predicted until confirmed. The work order references the outage.\n3. **AMI last-gasp bursts** — A momentary interruption produces last-gasp messages that the OMS turns into predictions and then cancels when power-on messages arrive.\n4. **Feeder ID missing** — Outages without `feeder_id` group together under an empty value.\n\n**Suppression:** filter planned outages with a where clause on an outage_type field, drop empty feeder_id values, and raise the threshold during declared storm mode using a lookup oms_storm_mode.csv as a time-bound exception.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Groups outage events to show likely clusters of customers affected, with the number of customers and estimated restoration time.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS with prediction (for example Oracle Utilities Network Management System, GE Vernova PowerOn or Schneider Electric EcoStruxure ADMS) and a reporting database or MultiSpeak outage messages.\n• Splunk DB Connect (Splunkbase 2686) with read access to outage tables, or HEC.\n• Outage records include the feeder; if not, a device-to-feeder lookup from the GIS connectivity model.\n\n**Step 1 — Configure data collection**\nLoad each outage status change as an event with `outage_id`, `status`, `device_id`, `feeder_id` and `customers_affected` into `index=energy`, `sourcetype=oms:event`. A DB Connect rising-column input every 2 minutes on the outage history table keeps the data current during storms.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" status=\"predicted\" earliest=-2h\n| stats min(_time) as _time, latest(customers_affected) as customers_affected, latest(device_id) as device_id, latest(feeder_id) as feeder_id by outage_id\n| bin _time span=30m\n| stats dc(outage_id) as predicted_outages, sum(customers_affected) as customers, values(device_id) as devices by feeder_id, _time\n| where predicted_outages>=3\n| sort - customers\n| table _time, feeder_id, predicted_outages, customers, devices\n```\nUnderstanding this SPL: the first `stats` reduces each predicted outage to one row with its first time, latest device, feeder and customers. `bin` places outages in 30-minute windows, and the second `stats` counts distinct predicted outages and their customers per feeder and window. Three or more predictions on one feeder in one window are listed. Outages confirmed by a crew are excluded by the `status=\"predicted\"` filter.\n\n**Step 3 — Validate**\nFor a listed feeder, open the OMS outage viewer and the feeder's connectivity diagram and check whether a common upstream device explains the predictions. Confirm the customer counts match the OMS.\n\n**Step 4 — Operationalize**\nRun every 15 minutes, alerting the distribution dispatcher. During declared storms, show the results on a dashboard rather than alerting. Feed confirmed roll-up misses back to the OMS prediction rules team.\n\n**Step 5 — Troubleshooting**\n• No predicted outages at all: the OMS stores the status as a code; map it in the view.\n• Same outage counted twice: outage IDs change when the OMS merges outages; use the surviving outage ID.\n• Missing customers: `customers_affected` is only populated after confirmation; use the predicted count column instead.",
+  "grandmaExplanation": "When the computer guesses where the power is out, it sometimes sees several small outages that are really one bigger one. We spot those groups so one repair crew can go to the right place.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load oms:event predicted outages O1, O2 and O3 on feeder F7 within 20 minutes, with customers_affected 30, 25 and 40 and different device_id values. Expect one row for F7 with predicted_outages 3 and customers 95.",
+    "negativeScenario": "Load predicted outages O4 and O5 on feeder F8 within 30 minutes and O6 on F8 two hours earlier. Expect no row for F8: no 30-minute window holds three predictions within the 2-hour search."
+  },
+  "evidence": "Per feeder and 30-minute window, the count of separate predicted outages, customers involved and predicted devices.",
+  "exclusions": "Confirmed outage statistics, reliability indices (see UC-21.1.6) and transmission outages are not covered."
 }

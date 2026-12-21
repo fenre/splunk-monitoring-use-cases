@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, a local convention for AMI register and status reads exported from the head-end or MDMS. Fields: meter_id, account_id, consumption_kwh, reverse_kwh, tamper_flag. Loaded by Splunk DB Connect (Splunkbase 2686) from the MDMS read tables or posted to HEC by the export job.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| lookup ami_service_attributes meter_id OUTPUT net_metered\n| eval net_metered=coalesce(net_metered, \"N\"), tamper=if(lower(tamper_flag) IN (\"1\",\"true\",\"y\"), 1, 0), reverse=if(reverse_kwh>0 AND net_metered!=\"Y\", 1, 0)\n| where tamper=1 OR reverse=1\n| stats sum(reverse_kwh) as reverse_kwh_total, sum(tamper) as tamper_reads, sum(reverse) as reverse_reads, values(account_id) as account_id, latest(_time) as last_seen by meter_id\n| eval finding=case(tamper_reads>0 AND reverse_reads>0, \"tamper and reverse energy\", reverse_reads>0, \"reverse energy without net metering\", true(), \"tamper flag\")\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - reverse_kwh_total\n| table meter_id, account_id, finding, reverse_reads, reverse_kwh_total, tamper_reads, last_seen",
+  "description": "Lists meters that reported a tamper flag or received-energy (reverse) kWh while the service is not set up for net metering, with the amount of reverse energy, the number of such reads and the account.",
+  "value": "Reverse registration on a meter without solar usually means an inverted meter or a bypass, which is energy theft and a safety hazard for line crews. Early detection protects revenue and sends a field investigator before someone is hurt.",
+  "implementation": "Export AMI register reads with received (reverse) kWh and the tamper status bit from the MDMS or head-end into `index=energy`, `sourcetype=smartgrid:meter` with DB Connect or HEC. Keep the `ami_service_attributes` lookup (meter_id, net_metered) in sync with the CIS. Run daily and route results to revenue protection.",
+  "visualization": "Table of meters with finding, reverse kWh and tamper reads; map of findings by premise location if coordinates are in a lookup.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Unregistered rooftop solar** — A customer installed solar without telling the utility; the meter registers export honestly. This is an interconnection issue, not theft, but still needs follow-up.\n2. **Net-metering flag missing in the CIS** — Approved solar customers whose service attribute was never updated. Check the interconnection application database.\n3. **Meter installed upside down or wired wrong at install** — A new install with reverse registration from day one. The meter exchange date is recent.\n4. **Tamper flag from cover removal during maintenance** — Itron and Landis+Gyr meters raise a tamper/cover-open event when a technician opens the meter. The CIS shows a field order the same day.\n5. **Firmware reporting quirk** — Some firmware sets the tamper bit after a power outage (magnetic or tilt sensors). Many meters in an outage area flag together.\n\n**Suppression:** filter the SPL with a lookup ami_field_orders.csv (meter_id, order_date) so tamper events within 24 hours of a field order are a time-bound exception; do not suppress reverse energy.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Looks at smart meter readings for signs of tampering, including power appearing to flow backwards, listing the meters and accounts involved.",
+  "detailedImplementation": "**Prerequisites**\n• An AMI head-end or MDMS (for example Itron OpenWay, Landis+Gyr Gridstream or Honeywell Elster EnergyAxis with their MDMS) that stores delivered and received kWh registers and meter status bits.\n• Splunk DB Connect (Splunkbase 2686) with read access to the read and event tables, or a HEC token for a scheduled export.\n• A lookup `ami_service_attributes.csv` (meter_id, net_metered = Y or N) refreshed from the CIS daily; create it under Settings > Lookups and a definition of the same name.\n\n**Step 1 — Configure data collection**\nLoad one event per meter per day with `meter_id`, `account_id`, `consumption_kwh` (delivered), `reverse_kwh` (received during the day, computed from register differences) and `tamper_flag` (any of the tamper, cover-open, inversion or magnetic-tamper events that day). A DB Connect input on a daily summary view at 04:00 is usually enough. Write to `index=energy`, `sourcetype=smartgrid:meter`. Revenue protection data is sensitive; restrict the index to a `revenue_protection` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\"\n| lookup ami_service_attributes meter_id OUTPUT net_metered\n| eval net_metered=coalesce(net_metered, \"N\"), tamper=if(lower(tamper_flag) IN (\"1\",\"true\",\"y\"), 1, 0), reverse=if(reverse_kwh>0 AND net_metered!=\"Y\", 1, 0)\n| where tamper=1 OR reverse=1\n| stats sum(reverse_kwh) as reverse_kwh_total, sum(tamper) as tamper_reads, sum(reverse) as reverse_reads, values(account_id) as account_id, latest(_time) as last_seen by meter_id\n| eval finding=case(tamper_reads>0 AND reverse_reads>0, \"tamper and reverse energy\", reverse_reads>0, \"reverse energy without net metering\", true(), \"tamper flag\")\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - reverse_kwh_total\n| table meter_id, account_id, finding, reverse_reads, reverse_kwh_total, tamper_reads, last_seen\n```\nUnderstanding this SPL: the lookup adds whether the service is net-metered; a missing entry is treated as not net-metered. Each read is marked for tamper (flag 1, true or Y) and for reverse energy on a non-net-metered service. The `stats` aggregates per meter over the search window (use 7 days), and `finding` labels the pattern. Reverse energy plus tamper is the strongest signal and sorts high because it usually comes with more reverse kWh.\n\n**Step 3 — Validate**\nFor two listed meters, open the meter in the head-end (meter events and register history) and confirm the received kWh and event codes. Check the CIS interconnection record to confirm the net-metering flag.\n\n**Step 4 — Operationalize**\nRun daily over the last 7 days and create a case per meter in the revenue protection work queue. Track outcomes (theft, wiring error, unregistered solar) in a lookup to tune the search. Do not alert field crews automatically.\n\n**Step 5 — Troubleshooting**\n• Every meter shows reverse energy: `reverse_kwh` holds the cumulative register, not the daily difference; compute the difference in the export.\n• No tamper reads at all: the export maps only one event code; list all tamper-type event codes from the head-end documentation.\n• Lookup errors in search.log: the lookup definition is missing or not shared with the app.",
+  "grandmaExplanation": "We look for electricity meters that show signs of tampering or that run backwards at homes without solar panels, which can mean theft or dangerous wiring.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:meter reads for meter MTR-1 with reverse_kwh 12 on two days and tamper_flag 0, with MTR-1 marked net_metered N in ami_service_attributes. Expect one row for MTR-1 with finding 'reverse energy without net metering', reverse_reads 2 and reverse_kwh_total 24.",
+    "negativeScenario": "Load reads for meter MTR-2 with reverse_kwh 30 where ami_service_attributes marks MTR-2 net_metered Y, and tamper_flag 0. Expect no row for MTR-2, because export on a net-metered service is normal."
+  },
+  "evidence": "Per-meter list of tamper flags and received-energy reads on services not set up for net metering, with totals, account and time of the latest finding.",
+  "exclusions": "Consumption-pattern theft analytics, bypass detection by transformer energy balance and CT-rated commercial meters with external tamper sensors are not covered."
 }

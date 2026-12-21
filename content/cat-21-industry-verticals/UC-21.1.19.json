@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, AMI reads exported from the head-end or MDMS. Fields: meter_id, account_id, consumption_kwh, with `_time` set to the read time. Loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" earliest=-14d\n| stats latest(_time) as last_read, latest(account_id) as account_id by meter_id\n| eval hours_silent=round((now()-last_read)/3600, 1)\n| where hours_silent>=72\n| eval last_read=strftime(last_read, \"%F %T\")\n| sort - hours_silent\n| table meter_id, account_id, last_read, hours_silent",
+  "description": "Takes the latest read time of every meter seen in the last 14 days and lists meters that have not reported for 72 hours or more, ordered by how long they have been silent.",
+  "value": "A meter that stops talking produces estimated bills, misses outage and restoration messages and cannot be remotely connected or disconnected. A daily non-communication list lets AMI operations clear the backlog before it reaches billing.",
+  "implementation": "Load AMI reads into `index=energy`, `sourcetype=smartgrid:meter` with the read time as `_time`. Run daily over 14 days; meters silent for 72 hours or more are listed. Join with the collector inventory to group meters behind the same access point.",
+  "visualization": "Table of silent meters; histogram of hours_silent; single value of meters silent more than 72 hours.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Vacant or disconnected premises** — Meters remotely disconnected or at vacant premises may stop sending reads depending on head-end configuration. The CIS shows the service as inactive.\n2. **Area outage** — Meters without power cannot report until restoration. OMS shows an outage on the feeder.\n3. **Head-end export delay** — If the export job fails, every meter looks silent at once. Check the newest read time across all meters.\n4. **Meter exchange in progress** — The old meter ID stops reporting when it is swapped; the new ID starts. The CIS service order shows the exchange.\n\n**Suppression:** filter with a lookup cis_inactive_services.csv (meter_id, status) and a where clause that drops inactive or exchanged meters; when more than 20 percent of meters are silent, alert on the export instead of on meters.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Looks at smart meter reports to find meters that keep failing to communicate, so those meters can be checked or repaired.",
+  "detailedImplementation": "**Prerequisites**\n• An AMI head-end or MDMS (Itron, Landis+Gyr, Aclara or Honeywell Elster) with read data available in a reporting database or export.\n• Splunk DB Connect (Splunkbase 2686) with read access, or a HEC token.\n• A collector or access-point lookup (meter_id, collector_id) helps group results.\n\n**Step 1 — Configure data collection**\nLoad at least one read per meter per day with `meter_id`, `account_id` and the read timestamp as `_time`. A DB Connect rising-column input every hour on the daily register table is enough for this UC. Write to `index=energy`, `sourcetype=smartgrid:meter`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" earliest=-14d\n| stats latest(_time) as last_read, latest(account_id) as account_id by meter_id\n| eval hours_silent=round((now()-last_read)/3600, 1)\n| where hours_silent>=72\n| eval last_read=strftime(last_read, \"%F %T\")\n| sort - hours_silent\n| table meter_id, account_id, last_read, hours_silent\n```\nUnderstanding this SPL: over 14 days, `stats latest(_time)` gives each meter's last read time, and `hours_silent` is the time since. Meters silent 72 hours or more are listed. A meter silent for more than 14 days drops out of the window; for a complete list, compare against the CIS meter inventory with `inputlookup` instead. 72 hours avoids alerting on routine one-day gaps; lower it for C&I meters read hourly.\n\n**Step 3 — Validate**\nCompare the count with the head-end's non-communicating meter report (for example the head-end's 'meters not read in 3 days' exception) for the same date. Spot-check two meters in the head-end read history.\n\n**Step 4 — Operationalize**\nRun daily at 06:00 over 14 days. Send the list to AMI operations grouped by collector. Track the count over time on a dashboard; a rising trend in one district points to a failing collector.\n\n**Step 5 — Troubleshooting**\n• All meters silent: the DB Connect input stopped; check DB Connect > Data Lab > Inputs and the job metrics.\n• Meters appear and disappear daily: reads are loaded in batches with old timestamps; use the read time, not the load time.\n• Fewer meters than the head-end reports: the 14-day window hides long-silent meters; see Step 2.",
+  "grandmaExplanation": "We check that every smart electricity meter has sent us a reading recently, and we list the ones that have been quiet for three days or more.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:meter reads for meter MTR-10 daily until 4 days ago and none since. Expect one row for MTR-10 with hours_silent of about 96.",
+    "negativeScenario": "Load daily reads for meter MTR-11 up to yesterday, and a single read for MTR-12 20 days ago. Expect no rows: MTR-11 is silent about 24 hours and MTR-12 is outside the 14-day window."
+  },
+  "evidence": "List of meters with no read for 72 hours or more, with account, last read time and hours silent.",
+  "exclusions": "Meters silent longer than the 14-day search window, interval gaps on communicating meters (UC-21.1.3) and gas or water endpoints are not covered."
 }

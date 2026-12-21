@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:event\"\n| stats count as event_count dc(host) as distinct_assets by asset_id\n| where event_count > 0\n| table _time asset_id event_type state severity",
-  "implementation": "Ingest `scada:event` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for SCADA status-change (sequence-of-events) records. Fields: asset_id, point_name, state, prev_state, event_type. Sent as syslog from the EMS event journal through Splunk Connect for Syslog (Splunkbase 4740).",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740); OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" earliest=-7d@h latest=@h\n| bin _time span=1h\n| stats count as transitions, dc(point_name) as points by asset_id, _time\n| eventstats avg(transitions) as avg_hourly, stdev(transitions) as sd_hourly by asset_id\n| where _time>=relative_time(now(), \"-1h@h\") AND transitions >= 20 AND transitions > avg_hourly + 3*sd_hourly\n| eval avg_hourly=round(avg_hourly, 1), sd_hourly=round(sd_hourly, 1)\n| table _time, asset_id, transitions, points, avg_hourly, sd_hourly",
+  "description": "Counts SCADA state transitions per asset in each of the last 168 hours and lists assets whose transitions in the last complete hour are at least 20 and more than three standard deviations above their own 7-day hourly average.",
+  "value": "A device that suddenly changes state far more often than usual is either failing (a bouncing contact, a hunting tap changer) or being operated by something unexpected. Spotting the outlier hour points engineers at the asset before it wears out or causes a misoperation.",
+  "implementation": "Forward EMS sequence-of-events records through Splunk Connect for Syslog into `index=scada`, `sourcetype=scada:event`, with the EMS event time as `_time`. Schedule hourly at 5 minutes past the hour over the last 7 days; the search compares the last complete hour with each asset's 7-day baseline.",
+  "visualization": "Table of outlier assets; timechart of hourly transitions for a selected asset with its average and three-sigma band.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: eventstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Eventstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST SP 800-82 Rev. 3: Guide to Operational Technology (OT) Security",
+      "url": "https://csrc.nist.gov/pubs/sp/800/82/r3/final",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Storm activity** — Reclosers and breakers operate many times during lightning or wind. Many assets in the same area exceed their baseline in the same hour.\n2. **Tap changer during voltage swings** — LTCs and regulators step often when load changes quickly at morning pickup. The asset type is a tap changer and the pattern repeats daily.\n3. **Point reconfiguration** — After an EMS database change a point's status mapping flips and generates transitions. The change ticket covers the asset.\n4. **New asset with no history** — An asset added this week has a small baseline and a large standard deviation, or none. The first week of data is not a baseline.\n\n**Suppression:** filter the output with a lookup scada_asset_exceptions.csv (asset_id, reason, valid_until) as a time-bound exception for assets under commissioning, and raise the minimum of 20 transitions for asset classes such as tap changers instead of suppressing them.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts events and status changes reported by industrial control equipment, per asset, to show which assets are unusually active.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or DMS that journals status changes (breaker, switch, tap position, alarm points) with the asset identifier, for example GE Vernova e-terra, Hitachi Energy Network Manager or OSI monarch.\n• Splunk Connect for Syslog (Splunkbase 4740) in the OT DMZ and an index `scada` searchable by the `ot_analyst` role.\n• At least 7 days of history before the search gives meaningful baselines.\n\n**Step 1 — Configure data collection**\nForward the event journal to SC4S as syslog and set `sourcetype=scada:event`, `index=scada`. Extract `asset_id` (the device or bay), `point_name`, `state`, `prev_state` and `event_type`. Use the EMS time stamp for `_time` with TIME_PREFIX and TIME_FORMAT in props.conf; SOE records carry millisecond time from the RTU and that is the right one to keep.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" earliest=-7d@h latest=@h\n| bin _time span=1h\n| stats count as transitions, dc(point_name) as points by asset_id, _time\n| eventstats avg(transitions) as avg_hourly, stdev(transitions) as sd_hourly by asset_id\n| where _time>=relative_time(now(), \"-1h@h\") AND transitions >= 20 AND transitions > avg_hourly + 3*sd_hourly\n| eval avg_hourly=round(avg_hourly, 1), sd_hourly=round(sd_hourly, 1)\n| table _time, asset_id, transitions, points, avg_hourly, sd_hourly\n```\nUnderstanding this SPL: the search covers the last 7 days up to the start of the current hour. `bin` and `stats` count transitions per asset per hour; `eventstats` computes each asset's mean and standard deviation over those 168 hours. The `where` keeps only the last complete hour and only when it is above 20 transitions and above mean plus three standard deviations. The 20-transition floor stops quiet assets from alerting on 2 transitions; raise it for busy asset classes.\n\n**Step 3 — Validate**\nFor one flagged asset, open its event list in the EMS (the event summary or SOE viewer filtered on the device) for the same hour and compare the count. Check that `asset_id` groups the right points: a substation-level ID will hide which bay is busy.\n\n**Step 4 — Operationalize**\nSchedule at 5 minutes past each hour. Send results to the SCADA engineer on duty. Show a dashboard with the top 10 assets by transitions in the last 24 hours and a drill-down timechart per asset. Weekly, review assets that alert repeatedly for maintenance.\n\n**Step 5 — Troubleshooting**\n• Results empty after an upgrade: the EMS changed the event message format and `asset_id` is no longer extracted; check with `stats count by asset_id`.\n• Every asset flagged at once: the collector replayed a backlog after an outage; the hour bins hold several hours of events.\n• No baseline (sd_hourly empty): the asset has events in only one hour of the 7 days.",
+  "grandmaExplanation": "We count how often each piece of grid equipment switches on and off, and we flag any device that suddenly switches far more often than it normally does.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 7 days of scada:event events for asset_id BRK-7 at about 2 per hour, then 40 transitions in the last complete hour. Expect one row for BRK-7 with transitions 40 and avg_hourly near 2.",
+    "negativeScenario": "Load 7 days for asset_id LTC-3 at 30 to 50 transitions per hour, with 45 in the last complete hour, and a quiet asset with 5 transitions in the last hour. Expect no rows: LTC-3 is within its normal range and the quiet asset is under the floor of 20."
+  },
+  "evidence": "Assets whose state-transition count in the last complete hour was an outlier against their 7-day hourly baseline, with the baseline mean and standard deviation.",
+  "exclusions": "Alarm counts (see UC-21.1.1), analog value changes and protocol-level traffic anomalies are not covered."
 }

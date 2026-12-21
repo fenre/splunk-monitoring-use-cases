@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, daily AMI register reads. Fields: meter_id, account_id, consumption_kwh. Loaded by Splunk DB Connect (Splunkbase 2686) from the MDMS; account status comes from a CIS lookup `cis_account_status` (account_id, account_status, rate_class).",
+  "app": "Splunk DB Connect (Splunkbase 2686); no Splunk add-on exists for AMI or CIS data.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" earliest=-30d@d latest=@d\n| stats sum(consumption_kwh) as kwh_30d, count as reads, latest(account_id) as account_id by meter_id\n| lookup cis_account_status account_id OUTPUT account_status, rate_class\n| where kwh_30d=0 AND reads>=20 AND account_status=\"active\"\n| table meter_id, account_id, rate_class, reads, kwh_30d",
+  "description": "Sums 30 days of consumption per meter and lists meters on active accounts that sent at least 20 reads in that period but registered zero kWh.",
+  "value": "A communicating meter that records nothing at an occupied, active premise is a classic sign of a bypass or a failed meter, both of which mean unbilled energy. These are among the highest-yield leads for a revenue protection team.",
+  "implementation": "Load daily register reads into `index=energy`, `sourcetype=smartgrid:meter` with DB Connect. Refresh the `cis_account_status` lookup from the CIS daily. Run weekly over 30 complete days and route results to revenue protection.",
+  "visualization": "Table of zero-consumption active meters by rate class; single value of the count; trend of the count by week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: inputlookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Inputlookup",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Seasonal or vacation homes** — Active accounts with no occupants for a month register zero. The account has a seasonal flag or a mailing address elsewhere.\n2. **Services with main breaker off** — Customers who switched off the main breaker during renovation; the meter communicates but sees no load.\n3. **Wrong meter-to-account link** — After a meter exchange the CIS points to the new meter but the old ID still reports zero. Check the service order history.\n4. **Standby or emergency services** — Fire pumps and standby services can legitimately use nothing for months; their rate class identifies them.\n\n**Suppression:** filter the SPL with a where clause on rate_class to exclude standby tariffs, and keep a lookup rp_cleared_premises.csv (meter_id, cleared_by, valid_until) so meters an investigator cleared are a time-bound exception for 90 days.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Looks at smart meter data for active customer accounts showing no electricity use, which can point to a meter fault or tampering.",
+  "detailedImplementation": "**Prerequisites**\n• Daily register reads from the MDMS (for example Itron Enterprise Edition or Siemens EnergyIP) and a CIS account extract with account status and rate class.\n• Splunk DB Connect (Splunkbase 2686) for both, or HEC for the reads and a scheduled lookup refresh for the account extract.\n• Lookup `cis_account_status.csv` uploaded under Settings > Lookups with a definition of the same name, refreshed daily by a DB Connect lookup or `outputlookup` search.\n\n**Step 1 — Configure data collection**\nLoad one event per meter per day with `meter_id`, `account_id` and `consumption_kwh` (the delivered kWh for that day) into `index=energy`, `sourcetype=smartgrid:meter`; a DB Connect input at 04:00 on the daily usage view works. Refresh the account lookup with `account_id`, `account_status` (active, inactive, final) and `rate_class`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" earliest=-30d@d latest=@d\n| stats sum(consumption_kwh) as kwh_30d, count as reads, latest(account_id) as account_id by meter_id\n| lookup cis_account_status account_id OUTPUT account_status, rate_class\n| where kwh_30d=0 AND reads>=20 AND account_status=\"active\"\n| table meter_id, account_id, rate_class, reads, kwh_30d\n```\nUnderstanding this SPL: the window is the last 30 complete days. Per meter, the search sums consumption and counts reads; at least 20 reads means the meter was communicating most days, so zero kWh is not a communication gap. The lookup adds the account status and rate class, and only active accounts with exactly zero consumption are listed. Use `kwh_30d<5` instead of `=0` to catch meters that register a trickle from a bypass with a small load left connected.\n\n**Step 3 — Validate**\nFor two listed meters, check the head-end register history (no change in the delivered register) and the CIS account (active, with a customer). Confirm `consumption_kwh` is a daily difference and not a cumulative register.\n\n**Step 4 — Operationalize**\nRun weekly on Monday at 07:00. Send results to revenue protection and record each investigation outcome. Report monthly the number of confirmed diversion cases.\n\n**Step 5 — Troubleshooting**\n• No rows: `account_status` values are codes (for example 'A'); match on the code.\n• Thousands of rows: `consumption_kwh` is missing on many reads and sums to zero; check `stats count(consumption_kwh)`.\n• Lookup field missing: the CIS extract uses `acct_no`; rename it in the lookup.",
+  "grandmaExplanation": "We look for homes and businesses with an active account whose smart meter talks to us every day but has recorded no electricity use for a whole month.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 30 daily smartgrid:meter reads for meter MTR-20 with consumption_kwh 0 and account_id ACC-20, and set ACC-20 to account_status active in cis_account_status. Expect one row for MTR-20 with reads 30 and kwh_30d 0.",
+    "negativeScenario": "Load 30 reads of 0 kWh for meter MTR-21 whose account is inactive, and 10 reads of 0 kWh for an active account's meter MTR-22. Expect no rows: MTR-21 is not active and MTR-22 has fewer than 20 reads."
+  },
+  "evidence": "List of meters on active accounts with zero registered consumption over 30 days despite regular reads, with account, rate class and read count.",
+  "exclusions": "Low-but-nonzero consumption anomalies, transformer energy-balance analytics and inactive accounts with consumption are not covered."
 }

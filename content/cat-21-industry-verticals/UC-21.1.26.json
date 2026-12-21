@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, OMS crew assignment records. Fields: outage_id, event_type (crew_dispatched, crew_onsite), crew_id, crew_eta (epoch seconds), customers_affected. Loaded by Splunk DB Connect (Splunkbase 2686) from the OMS or mobile workforce system, or posted to HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" (event_type=\"crew_dispatched\" OR event_type=\"crew_onsite\") earliest=-24h\n| stats min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as dispatched, latest(crew_eta) as crew_eta, min(eval(if(event_type=\"crew_onsite\", _time, null()))) as onsite, latest(crew_id) as crew_id, latest(customers_affected) as customers_affected by outage_id\n| where isnotnull(dispatched) AND isnotnull(crew_eta)\n| eval late_min=round((coalesce(onsite, now())-crew_eta)/60, 0)\n| where late_min>30\n| eval state=if(isnull(onsite), \"en route past ETA\", \"arrived late\"), dispatched=strftime(dispatched, \"%F %T\"), crew_eta=strftime(crew_eta, \"%F %T\")\n| sort - customers_affected\n| table outage_id, crew_id, customers_affected, dispatched, crew_eta, state, late_min",
+  "description": "For outages with a crew dispatched in the last 24 hours, compares the crew's on-site time with the ETA given at dispatch and lists crews more than 30 minutes past their ETA, whether still en route or already arrived late.",
+  "value": "Customer ETRs are built on crew arrival estimates. A crew running well past its ETA makes the published restoration time wrong, so dispatch can reassign work or update customers before complaint calls start.",
+  "implementation": "Load OMS crew dispatch and on-site events with crew_eta as epoch seconds into `index=energy`, `sourcetype=oms:event`. Run every 15 minutes over 24 hours. Tune the 30-minute tolerance to your service standard.",
+  "visualization": "Table of late crews by customers affected; bar chart of late arrivals by district per week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Crew status not updated** — The crew arrived but did not press 'on site' in the mobile app. The truck's AVL position is at the outage location.\n2. **ETA set by default** — Some OMS configurations fill a default ETA of dispatch plus 60 minutes regardless of distance. All ETAs are exactly 60 minutes after dispatch.\n3. **Reassigned crew** — The crew was diverted to a higher-priority job; the original assignment is never closed. A later dispatch to another outage exists for the crew.\n4. **Mutual assistance crews** — Foreign crews during storms are tracked outside the OMS mobile system.\n\n**Suppression:** filter with a where clause that drops assignments whose crew has a later crew_dispatched event to another outage, and keep a lookup mutual_aid_crews.csv as a time-bound exception during declared storms.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Looks at outage records and estimated restoration times to see where crews are not meeting the promised time to restore power.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS or mobile workforce management system that records crew dispatch, ETA and on-site status, for example Oracle Utilities Network Management System with Oracle Field Service, or GE Vernova PowerOn with a mobile workforce system.\n• Splunk DB Connect (Splunkbase 2686) with read access to crew assignment history, or HEC.\n\n**Step 1 — Configure data collection**\nLoad crew status changes with `outage_id`, `event_type` (`crew_dispatched`, `crew_onsite`), `crew_id`, `crew_eta` (epoch seconds) and `customers_affected` into `index=energy`, `sourcetype=oms:event`. A DB Connect rising-column input every 2 minutes. Convert ETA timestamps to epoch in the database view so the SPL can compare them.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" (event_type=\"crew_dispatched\" OR event_type=\"crew_onsite\") earliest=-24h\n| stats min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as dispatched, latest(crew_eta) as crew_eta, min(eval(if(event_type=\"crew_onsite\", _time, null()))) as onsite, latest(crew_id) as crew_id, latest(customers_affected) as customers_affected by outage_id\n| where isnotnull(dispatched) AND isnotnull(crew_eta)\n| eval late_min=round((coalesce(onsite, now())-crew_eta)/60, 0)\n| where late_min>30\n| eval state=if(isnull(onsite), \"en route past ETA\", \"arrived late\"), dispatched=strftime(dispatched, \"%F %T\"), crew_eta=strftime(crew_eta, \"%F %T\")\n| sort - customers_affected\n| table outage_id, crew_id, customers_affected, dispatched, crew_eta, state, late_min\n```\nUnderstanding this SPL: per outage, the search takes the first dispatch time, the latest ETA, the first on-site time, the crew and customers. `late_min` compares the on-site time, or the current time if the crew has not arrived, with the ETA. Crews more than 30 minutes late are listed, largest customer impact first. Using the latest ETA means an ETA the dispatcher updated is respected.\n\n**Step 3 — Validate**\nFor a listed outage, check the crew timeline in the OMS (dispatch, en route, on site) and the ETA history. Confirm `crew_eta` is in the same time zone as `_time`.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes, alerting the dispatch supervisor, with throttling per outage_id for 1 hour. Weekly, report late arrivals per district for operations reviews.\n\n**Step 5 — Troubleshooting**\n• Every crew late by exactly the time-zone offset: `crew_eta` was converted in local time.\n• No rows during storms: crews are dispatched by a separate storm module that writes to another table.\n• `onsite` empty although the crew arrived: the mobile app status code for on site differs; map it.",
+  "grandmaExplanation": "When a repair crew is sent to fix a power cut, it is given an expected arrival time. We list crews who are more than half an hour later than promised, so customers can be told the truth.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load an oms:event crew_dispatched for outage O10 at 09:00 with crew_eta 09:45 and crew_onsite at 10:30. Expect one row for O10 with state 'arrived late' and late_min 45.",
+    "negativeScenario": "Use a punctual crew: line truck T-4 is promised for 13:15 on outage O11 and reports on site at 13:20, while outage O12 has an ETA but no dispatch record. The search should return nothing, because five minutes is inside tolerance and O12 was never dispatched."
+  },
+  "evidence": "Outages whose dispatched crew is or was more than 30 minutes past the ETA, with crew, customers affected, dispatch time, ETA and lateness.",
+  "exclusions": "Estimated restoration time accuracy (see UC-21.1.27), travel-time optimisation and contractor crews outside the OMS are not covered."
 }
