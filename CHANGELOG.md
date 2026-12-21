@@ -304,6 +304,11 @@ the release notes block in `index.html` by hand.
   wildlife and houseplants) has a `value` on every use case.** The 250
   use cases that had none now carry a hand-written `value`. Nothing else
   in those sidecars changed.
+- **Category 25 subcategory 25.12 (investments, spending, subscriptions,
+  freelance income and taxes) has a `value` on every use case.** The 233
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed. Twelve earlier category 25 `value` texts were
+  reworded so no sentence shape repeats across more than two use cases.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
