@@ -1547,6 +1547,48 @@ EQUIPMENT = [
             "vmware_nsx_addon",
             "NSX-T"
         ],
+        "models": [
+            {
+                "id": "manager",
+                "label": "NSX Manager",
+                "tas": [
+                    "NSX Manager"
+                ]
+            },
+            {
+                "id": "edge",
+                "label": "NSX Edge",
+                "tas": [
+                    "NSX Edge",
+                    "edge transport node",
+                    "Tier-0 gateway",
+                    "Tier-1 gateway"
+                ]
+            },
+            {
+                "id": "dfw",
+                "label": "NSX Distributed Firewall",
+                "tas": [
+                    "Distributed Firewall",
+                    "dfwpktlogs"
+                ]
+            },
+            {
+                "id": "transport_node",
+                "label": "NSX Host Transport Node",
+                "tas": [
+                    "host transport node",
+                    "transport node"
+                ]
+            },
+            {
+                "id": "intelligence",
+                "label": "NSX Intelligence",
+                "tas": [
+                    "NSX Intelligence"
+                ]
+            }
+        ],
         "kind": "equipment",
         "vendor": "VMware"
     },
