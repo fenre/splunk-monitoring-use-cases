@@ -31,6 +31,11 @@
       "url": "https://splunkbase.splunk.com/app/1546",
       "title": "REST API Modular Input (Splunkbase 1546)",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Cisco DC Networking (Splunkbase 7777)",
+      "url": "https://splunkbase.splunk.com/app/7777",
+      "retrieved": "2026-12-19"
     }
   ],
   "status": "draft",
@@ -43,5 +48,11 @@
   "hardware": "Cisco Nexus 9000 switches in NX-OS mode acting as VXLAN BGP EVPN leaves (VTEPs).",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Planned leaf reload, ISSU or maintenance** — A Nexus 9000 leaf that restarts reports peers and VNIs as not Up while it converges. Match the change ticket and the switch uptime; a planned reload clears within the window.\n\n2. **A leaf that is still being brought up** — A new leaf can already list VNIs while its peers are not yet learned, which matches the vnis>0 and peers=0 condition. Check the install ticket and the BGP EVPN session state before you open an incident.\n\n3. **VNIs for VLANs with no active ports** — An L2 VNI can show Down when its VLAN has no active member ports yet (verify this behaviour in your NX-OS release). Compare with the pre-provisioned VNI list of the tenant owner and leave the unused VNIs in the suppression lookup.\n\n4. **Partial NX-API poll** — If show nve vni succeeds and show nve peers fails, or the reverse, the leaf looks as if it has VNIs but no peers. Look for events of the missing sourcetype in the same minute and for HTTP errors in the collector log.\n\n5. **Lab or staging leaves** — Cisco Nexus 9000v virtual switches or lab leaves wired only partly keep some VNIs and peers down by design. Keep them on a separate index or in the lookup.\n\n**Safe suppression:** keep the search unchanged and filter the SPL after the stats step with a lookup nve_known_down_vnis (host, vni, owner, ticket, valid_until) so that only approved VNIs with an unexpired time-bound exception are hidden. Alert only when a leaf is listed in two runs in a row. Do not exclude a whole leaf.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index dc_fabric, load within the last 15 minutes, with the same timestamp for all rows of one poll, these rows for host leaf101: sourcetype nxos:nve_peers rows for peer-ip 10.0.0.2 (peer-state Up) and 10.0.0.3 (peer-state Down), and sourcetype nxos:nve_vni rows for vni 10010 (vni-state Up) and vni 10020 (vni-state Down). Expect one row for leaf101 with peers=2, peers_not_up=1, peer_list 10.0.0.3, vnis=2, vnis_not_up=1 and vni_list 10020. This is a documentation trace; it has not been run against a Splunk instance.",
+    "negativeScenario": "Expect no rows for each of these variants: leaf102 with every peer and VNI Up; leaf101 with an older poll that has a Down peer followed by a newer poll in which all peers and VNIs are Up, because only the latest poll counts; and events older than 15 minutes. A leaf with peer rows only and no VNI rows must not be listed unless a peer is not Up."
+  },
+  "evidence": "Table per Nexus 9000 leaf of NVE peers and VNIs that are not Up in the leaf's latest poll within the last 15 minutes, with counts, the peer and VNI lists and the poll time."
 }
