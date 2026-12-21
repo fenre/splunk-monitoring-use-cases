@@ -331,6 +331,12 @@ the release notes block in `index.html` by hand.
   covering strength and velocity training, climbing, racket sports, golf
   and disc golf, snow sports and yoga or Pilates, gained a hand-written
   `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.29 (games and tabletop), 25.30
+  (collections and hobbies), 25.32 (relationships and togetherness),
+  25.33 (everyday habits and vices), 25.36 (household supplies and
+  logistics) and 25.37 (building health and structural) have a `value`
+  on every use case.** 286 use cases (69, 51, 41, 44, 43 and 38) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
