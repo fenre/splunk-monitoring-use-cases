@@ -239,9 +239,8 @@ ref). On a **pull request**, `cancel-in-progress` is `true`, so a
 push-push-push to a branch cancels the older, now-stale runs instead of
 stacking three full validations. On **`main` pushes**
 `cancel-in-progress` is `false`, so every commit that lands on `main`
-(including rapid bot pushes) is fully validated. The `manifest` and
-`splunk-e2e` jobs are part of `ci.yml`, so the main-only `splunk-e2e`
-Splunk container job always runs to completion.
+(including rapid bot pushes) is fully validated. The `manifest` job is part of `ci.yml`. The `splunk-e2e` job runs only when
+started by hand and is not part of the build.
 
 ## Troubleshooting
 

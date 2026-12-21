@@ -15,8 +15,9 @@ turns the use case back to "no" until it passes again.
 
 ## Nothing to set up
 
-The job runs on pushes to `main` and on manual dispatch (Actions → CI →
-**Run workflow** on `main`). There is no shared or long-lived Splunk instance
+The job runs only when someone starts it by hand (Actions → CI →
+**Run workflow** on `main`); it is not part of the build or of any push or pull
+request. There is no shared or long-lived Splunk instance
 and no repository secret. Each run starts its own throwaway container, makes up
 a random admin password and HEC token for it, masks both in the log, and
 discards everything when the run ends. The optional `uc_filter` input takes a

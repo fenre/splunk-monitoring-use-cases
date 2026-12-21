@@ -43,7 +43,9 @@ the release notes block in `index.html` by hand.
   sample event and counts only those. A full run on a clean 10.6.2.5 container
   passes 21 of 102 sample sets; the 8 use cases counted as tested (1.1.6, 1.1.7,
   1.1.9, 13.1.35 to 13.1.39) all pass, and none that passed before now fails.
-  The Splunk job no longer needs repository secrets: each run starts its own
+  The Splunk job now runs only when started by hand, no longer on every push
+  to `main`, so it adds nothing to the build. It no longer needs repository
+  secrets: each run starts its own
   throwaway container with a random password and HEC token, masked in the log
   and discarded at the end, so the `Precheck secrets` job is gone and no
   password or token is stored anywhere.
