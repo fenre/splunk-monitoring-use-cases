@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS status-change (sequence-of-events) records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: asset_id, substation_id, feeder_id, point_class, point_name, event_type, state. Capacitor bank control commands (event_type=control_command) and the resulting status changes (event_type=status_change) from the DMS or capacitor controllers.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" point_class=\"capacitor\" (event_type=\"control_command\" OR event_type=\"status_change\") earliest=-7d\n| transaction asset_id startswith=eval(event_type=\"control_command\") endswith=eval(event_type=\"status_change\") maxspan=60s keepevicted=true\n| where isnotnull(mvfind(event_type, \"control_command\"))\n| stats count as commands, count(eval(closed_txn=0)) as failed, latest(feeder_id) as feeder_id by asset_id\n| eval fail_pct=round(100*failed/commands, 1)\n| where failed>=2\n| sort - fail_pct\n| table feeder_id, asset_id, commands, failed, fail_pct",
+  "description": "Pairs each switched capacitor bank control command from the last 7 days with a status change within 60 seconds and lists banks with two or more commands that got no status change, with the failure percentage.",
+  "value": "A capacitor bank that does not switch leaves feeder voltage low or power factor poor, which costs losses and can trigger customer voltage complaints. Fail-to-operate is the earliest sign of a blown fuse, a failed vacuum switch or a dead controller radio.",
+  "implementation": "Forward DMS or capacitor controller command and status events through Splunk Connect for Syslog into `index=scada`, `sourcetype=scada:event`, with point_class=capacitor. Run daily over 7 days.",
+  "visualization": "Table of banks with failed operations by feeder; bar chart of failure percentage; map of banks if coordinates are in a lookup.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: transaction command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Transaction",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "DNP Users Group: Overview of DNP3 Protocol",
+      "url": "https://www.dnp.org/About/Overview-of-DNP3-Protocol",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Command rejected by local logic** — Controllers in local or manual mode ignore remote commands by design. The controller reports a local/remote status.\n2. **Status point not wired** — Some banks report only the command echo, not a separate status. Every command 'fails'. Mark them in the point database.\n3. **Communication delay over 60 seconds** — Radio or cellular controllers with polling intervals longer than a minute report status late. Increase maxspan for those controllers.\n4. **Repeated commands** — Operators or VVO resend a command; the first starts a transaction that the second interrupts.\n\n**Suppression:** keep a lookup cap_bank_attributes.csv (asset_id, status_point, poll_seconds) and filter where status_point is 'none'; set maxspan per controller type rather than suppressing.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts alarm records per substation as a starting point for checking that capacitor banks, which support grid voltage, are switching as they should.",
+  "detailedImplementation": "**Prerequisites**\n• A DMS, SCADA or capacitor control system (for example Eaton CL-7 or Beckwith M-6283A controllers polled over DNP3) whose commands and status changes reach the EMS or DMS event journal.\n• Splunk Connect for Syslog (Splunkbase 4740) and the `scada:event` convention with `point_class`, `event_type` and `asset_id`.\n\n**Step 1 — Configure data collection**\nForward command and status-change events for capacitor banks, with `event_type=control_command` for operator or VVO commands and `event_type=status_change` for the returned position. Normalize the bank identifier into `asset_id` for both event kinds and add `feeder_id`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" point_class=\"capacitor\" (event_type=\"control_command\" OR event_type=\"status_change\") earliest=-7d\n| transaction asset_id startswith=eval(event_type=\"control_command\") endswith=eval(event_type=\"status_change\") maxspan=60s keepevicted=true\n| where isnotnull(mvfind(event_type, \"control_command\"))\n| stats count as commands, count(eval(closed_txn=0)) as failed, latest(feeder_id) as feeder_id by asset_id\n| eval fail_pct=round(100*failed/commands, 1)\n| where failed>=2\n| sort - fail_pct\n| table feeder_id, asset_id, commands, failed, fail_pct\n```\nUnderstanding this SPL: `transaction` groups each command with the next status change on the same bank within 60 seconds; with `keepevicted=true`, commands that never see a status change are kept with `closed_txn=0`. Transactions that contain a command are counted per bank, and those without a status change are failures. Banks with at least two failures in 7 days are listed. `transaction` is memory-heavy; on large systems, schedule it per region or replace it with `streamstats`.\n\n**Step 3 — Validate**\nIssue a test open and close on one bank and confirm both pair correctly. For a listed bank, look at the DMS event history to confirm the missing status changes.\n\n**Step 4 — Operationalize**\nSchedule daily at 05:00 to the distribution operations engineer and the line maintenance dispatcher, running as a service account with the `ot_analyst` role. Track repeat offenders weekly; a bank failing every command usually needs a field visit.\n\n**Step 5 — Troubleshooting**\n• Every command fails: status events have a different `asset_id` form than commands (for example a `_ST` suffix).\n• Search slow: limit `earliest` or split by `feeder_id`.\n• `feeder_id` empty: add it from an automatic lookup on `asset_id` (Settings > Lookups > Automatic lookups).",
+  "grandmaExplanation": "Capacitor banks are switched on and off by remote control to keep the voltage right. We look for banks that were told to switch but never reported that they did.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:event records for capacitor CAP-17: control_command at 08:00 and 12:00 with no status_change afterwards, and a command at 16:00 followed by status_change at 16:00:10. Expect one row for CAP-17 with commands 3, failed 2 and fail_pct 66.7.",
+    "negativeScenario": "Load three commands for capacitor CAP-18, each followed by a status_change within 15 seconds. Expect no row for CAP-18."
+  },
+  "evidence": "Capacitor banks with control commands that produced no status change within 60 seconds over 7 days, with command and failure counts.",
+  "exclusions": "Voltage effect verification, VVO optimisation results (see UC-21.1.45) and capacitor fuse monitoring by current unbalance are not covered."
 }

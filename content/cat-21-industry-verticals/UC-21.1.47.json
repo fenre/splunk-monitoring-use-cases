@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=ev:meter_values`, OCPP MeterValues (charger_id, power_kw) exported from the charging station management system's API to HEC; `index=scada` with `sourcetype=pi:historian`, feeder head MW (feeder_id, feeder_mw) from AVEVA PI polled through PI Web API by the REST API Modular Input (Splunkbase 1546). Lookups: `ev_charger_location` (charger_id, feeder_id) and `feeder_ratings` (feeder_id, rating_mw).",
+  "app": "REST API Modular Input (Splunkbase 1546) for AVEVA PI Web API and HTTP Event Collector for the OCPP charging management system export; no Splunk add-on exists for either.",
+  "spl": "(index=energy sourcetype=\"ev:meter_values\") OR (index=scada sourcetype=\"pi:historian\" feeder_mw=*) earliest=-24h\n| lookup ev_charger_location charger_id OUTPUT feeder_id as charger_feeder\n| eval feeder_id=coalesce(charger_feeder, feeder_id), key=if(sourcetype=\"ev:meter_values\", charger_id, \"feeder\")\n| bin _time span=15m\n| stats avg(power_kw) as kw, avg(feeder_mw) as feeder_mw by feeder_id, key, _time\n| stats sum(kw) as ev_kw, max(feeder_mw) as feeder_mw, dc(eval(if(key!=\"feeder\", key, null()))) as active_chargers by feeder_id, _time\n| lookup feeder_ratings feeder_id OUTPUT rating_mw\n| eval ev_mw=round(ev_kw/1000, 3), ev_share_of_load_pct=round(100*ev_mw/feeder_mw, 1), load_pct_of_rating=round(100*feeder_mw/rating_mw, 1)\n| stats max(ev_mw) as peak_ev_mw, max(ev_share_of_load_pct) as peak_ev_share_pct, max(load_pct_of_rating) as peak_load_pct, max(active_chargers) as peak_chargers by feeder_id\n| where peak_ev_share_pct>=10 AND peak_load_pct>=80\n| sort - peak_load_pct",
+  "description": "Adds up 15-minute average EV charging power per feeder from OCPP meter values, compares it with the feeder's measured load and rating, and lists feeders where EV charging reached at least 10 percent of load while the feeder was at 80 percent or more of its rating in the last 24 hours.",
+  "value": "EV charging clusters grow faster than feeder upgrade plans. Seeing which feeders already run near their rating with a large EV share tells planners where managed charging programs or upgrades are needed before overloads cause outages.",
+  "implementation": "Export OCPP MeterValues from the charging management system to HEC as `sourcetype=ev:meter_values`, and poll feeder head MW from AVEVA PI. Maintain charger-to-feeder and feeder rating lookups from GIS. Run daily over 24 hours.",
+  "visualization": "Table of feeders with high EV share near rating; dual-axis chart of feeder MW and EV MW per 15 minutes for a selected feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Open Charge Alliance: Open Charge Point Protocol (OCPP)",
+      "url": "https://openchargealliance.org/protocols/open-charge-point-protocol/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Charger mapped to the wrong feeder** — GIS connectivity errors place chargers on a neighbouring feeder. Check against the service transformer records.\n2. **Feeder on alternate configuration** — During switching, a feeder picks up load from another feeder, raising its load percentage temporarily.\n3. **Meter value units** — Some charge points report W instead of kW, inflating EV load a thousandfold.\n4. **Fleet depots with managed charging** — A depot under a managed-charging agreement can be high EV share by design while staying within its limit.\n\n**Suppression:** filter with a where clause against a lookup managed_charging_sites.csv for depots with an agreed limit, and exclude time ranges with abnormal feeder configuration from the DMS as a time-bound exception.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a starting point for seeing how electric vehicle charging adds to the load on distribution feeders.",
+  "detailedImplementation": "**Prerequisites**\n• A charging station management system (CSMS) that receives OCPP 1.6 or 2.0.1 MeterValues from public and fleet chargers and offers an API or export (for example ChargePoint, Driivz or AMPECO).\n• Feeder head MW archived in AVEVA PI with PI Web API access, polled by the REST API Modular Input (Splunkbase 1546).\n• GIS-based lookups `ev_charger_location.csv` (charger_id, feeder_id) and `feeder_ratings.csv` (feeder_id, rating_mw) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nPost CSMS meter values every 5 to 15 minutes to HEC (`/services/collector/event`) as `sourcetype=ev:meter_values` with `charger_id` and `power_kw` (active import power). Poll feeder MW from PI into `sourcetype=pi:historian` with `feeder_id` and `feeder_mw`. Restrict `index=energy` to a `grid_planning` role; charging sessions can identify customers.\n\n**Step 2 — Create the search and alert**\n```spl\n(index=energy sourcetype=\"ev:meter_values\") OR (index=scada sourcetype=\"pi:historian\" feeder_mw=*) earliest=-24h\n| lookup ev_charger_location charger_id OUTPUT feeder_id as charger_feeder\n| eval feeder_id=coalesce(charger_feeder, feeder_id), key=if(sourcetype=\"ev:meter_values\", charger_id, \"feeder\")\n| bin _time span=15m\n| stats avg(power_kw) as kw, avg(feeder_mw) as feeder_mw by feeder_id, key, _time\n| stats sum(kw) as ev_kw, max(feeder_mw) as feeder_mw, dc(eval(if(key!=\"feeder\", key, null()))) as active_chargers by feeder_id, _time\n| lookup feeder_ratings feeder_id OUTPUT rating_mw\n| eval ev_mw=round(ev_kw/1000, 3), ev_share_of_load_pct=round(100*ev_mw/feeder_mw, 1), load_pct_of_rating=round(100*feeder_mw/rating_mw, 1)\n| stats max(ev_mw) as peak_ev_mw, max(ev_share_of_load_pct) as peak_ev_share_pct, max(load_pct_of_rating) as peak_load_pct, max(active_chargers) as peak_chargers by feeder_id\n| where peak_ev_share_pct>=10 AND peak_load_pct>=80\n| sort - peak_load_pct\n```\nUnderstanding this SPL: both sources are read together. Chargers get their feeder from the lookup; each row gets a key (the charger, or 'feeder' for PI samples). The first `stats` averages per key per 15 minutes so chargers with several samples are not double counted; the second sums chargers per feeder and keeps the feeder MW. EV share of load and feeder load as a percentage of rating are computed, and the daily maximums per feeder are tested against 10 and 80 percent.\n\n**Step 3 — Validate**\nFor one feeder, compare the summed EV kW for an evening interval with the CSMS dashboard and the feeder MW with the PI trend. Check that charger counts per feeder match GIS.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 for distribution planning. Keep 13 months of daily per-feeder peaks in a summary index to track growth, and share the top feeders with the managed charging program.\n\n**Step 5 — Troubleshooting**\n• EV share above 100 percent: units in W; divide by 1000 in the export.\n• Feeder MW missing: PI point names were not mapped to `feeder_id`.\n• No chargers matched: charger IDs in the CSMS differ from the GIS (EVSE ID versus station ID).",
+  "grandmaExplanation": "More people are charging electric cars, and that adds load to neighbourhood power lines. We find lines that are already close to full where car charging makes up a big part of the load.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set rating_mw 10 for feeder F21 and map 40 chargers to it. Load ev:meter_values at 19:00 averaging 50 kW per charger (2 MW total) and pi:historian feeder_mw 8.5 for F21. Expect one row for F21 with peak_ev_mw 2, peak_ev_share_pct 23.5 and peak_load_pct 85.",
+    "negativeScenario": "Load feeder_mw 4 on a 10 MW feeder F22 with 1.5 MW of EV charging, and feeder F23 at 9 MW with only 0.2 MW of EV charging. Expect no rows: F22 is lightly loaded and F23's EV share is about 2 percent."
+  },
+  "evidence": "Feeders where EV charging made up at least 10 percent of load while the feeder was at 80 percent or more of its rating, with peak EV MW, share, load and active chargers.",
+  "exclusions": "Service transformer overloads (see UC-21.1.65), charger availability and payment issues, and behind-the-meter home chargers without OCPP data are not covered."
 }

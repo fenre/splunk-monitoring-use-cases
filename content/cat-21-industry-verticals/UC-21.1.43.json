@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\" latency_ms>500 OR delay_sec>60\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=pdc:stats`, a local convention for the per-device statistics that openPDC calculates every 10 seconds (average and maximum latency, measurements received and expected). Fields: device_name, avg_latency_ms, max_latency_ms, measurements_received, measurements_expected. Exported from the openPDC statistics archive by a script that posts to HTTP Event Collector.",
+  "app": "HTTP Event Collector fed from the openPDC statistics archive; no Splunk add-on exists for phasor data concentrators.",
+  "spl": "index=scada sourcetype=\"pdc:stats\" earliest=-1h\n| eval completeness_pct=if(measurements_expected>0, round(100*measurements_received/measurements_expected, 2), null())\n| stats avg(avg_latency_ms) as avg_latency_ms, max(max_latency_ms) as max_latency_ms, avg(completeness_pct) as completeness_pct, latest(_time) as last_stat by device_name\n| eval minutes_since_stat=round((now()-last_stat)/60, 1)\n| where avg_latency_ms>500 OR completeness_pct<99 OR minutes_since_stat>5\n| eval avg_latency_ms=round(avg_latency_ms, 0), completeness_pct=round(completeness_pct, 2)\n| sort - avg_latency_ms\n| table device_name, avg_latency_ms, max_latency_ms, completeness_pct, minutes_since_stat",
+  "description": "Averages the last hour of openPDC device statistics per PMU and lists devices with average latency above 500 ms, data completeness below 99 percent, or no statistics for more than 5 minutes.",
+  "value": "Synchrophasor applications such as oscillation detection and state estimation depend on timely, complete PMU streams. Latency and dropouts degrade them silently, so engineers need a per-device list before an event review finds the data missing.",
+  "implementation": "Export openPDC device statistics (latency, measurements received and expected) every minute to HTTP Event Collector as `sourcetype=pdc:stats` in `index=scada`. Run every 15 minutes over 1 hour.",
+  "visualization": "Table of degraded PMUs; line chart of average latency per PMU; single value of PMUs below 99 percent completeness.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Grid Protection Alliance openPDC (GitHub)",
+      "url": "https://github.com/GridProtectionAlliance/openPDC",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "North American SynchroPhasor Initiative (NASPI)",
+      "url": "https://www.naspi.org/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **PMU in maintenance** — A PMU taken out of service for relay testing stops reporting. The outage schedule covers it.\n2. **WAN congestion after hours** — Backup traffic on shared links raises latency nightly without data loss. Latency rises at the same hour each night.\n3. **Expected count misconfigured** — A device whose frame rate was changed (for example 30 to 60 frames per second) shows 50 percent completeness until the PDC configuration matches.\n4. **PDC restart** — Statistics reset after an openPDC service restart and the first intervals are incomplete.\n\n**Suppression:** keep a lookup pmu_maintenance.csv (device_name, start, end) as a time-bound exception and filter it with `where`; fix expected-count configuration in the PDC rather than raising thresholds.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,16 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:alarm\" latency_ms>500 OR delay_sec>60\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Looks for substation alarm records showing long delays in phasor measurement data, so slow or missing grid measurements can be tracked down.",
+  "detailedImplementation": "**Prerequisites**\n• openPDC (Grid Protection Alliance) receiving IEEE C37.118 streams from PMUs, with its statistics engine enabled (default 10-second statistics).\n• A HEC token for `index=scada` and a small export job on the PDC host that reads the latest device statistics from the openPDC statistics archive and posts them as JSON.\n• Firewall rules allowing the PDC host to reach the HEC endpoint on port 8088 only.\n\n**Step 1 — Configure data collection**\nEvery minute, export for each device the average and maximum latency (ms), measurements received and measurements expected for the last statistics interval, and post them as events with `sourcetype=pdc:stats` to `/services/collector/event`. One event per device per minute keeps volume low (1,440 events per PMU per day).\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"pdc:stats\" earliest=-1h\n| eval completeness_pct=if(measurements_expected>0, round(100*measurements_received/measurements_expected, 2), null())\n| stats avg(avg_latency_ms) as avg_latency_ms, max(max_latency_ms) as max_latency_ms, avg(completeness_pct) as completeness_pct, latest(_time) as last_stat by device_name\n| eval minutes_since_stat=round((now()-last_stat)/60, 1)\n| where avg_latency_ms>500 OR completeness_pct<99 OR minutes_since_stat>5\n| eval avg_latency_ms=round(avg_latency_ms, 0), completeness_pct=round(completeness_pct, 2)\n| sort - avg_latency_ms\n| table device_name, avg_latency_ms, max_latency_ms, completeness_pct, minutes_since_stat\n```\nUnderstanding this SPL: completeness is received divided by expected measurements. Per device over the last hour, the search averages latency and completeness, keeps the worst maximum latency and the time of the last statistic. Devices above 500 ms average latency, below 99 percent completeness, or with no statistics for 5 minutes are listed. Adjust 500 ms to the needs of the application using the data; wide-area control needs far less.\n\n**Step 3 — Validate**\nCompare one device's numbers with the openPDC Manager statistics display for the same period. Disable a test PMU's stream and confirm it appears within 15 minutes.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes to the synchrophasor engineering team with throttling per device for 2 hours. Weekly, report completeness per PMU for data quality reviews with NASPI-style metrics.\n\n**Step 5 — Troubleshooting**\n• No events: the export job's HEC token is disabled or the PDC cannot reach port 8088.\n• Completeness above 100 percent: expected measurements counted at the wrong frame rate.\n• Latency negative: PMU GPS clock problems; check time quality flags in the PDC.",
+  "grandmaExplanation": "Special sensors called PMUs measure the grid many times a second. We check that their readings arrive quickly and completely, and list sensors that are slow or dropping data.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
-  "splunkbaseApps": [
-    {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
-      "requiresSmeReview": true
-    }
-  ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load pdc:stats events for device_name PMU-SUB4 over the last hour with avg_latency_ms 800, measurements_received 950 and measurements_expected 1000. Expect one row for PMU-SUB4 with avg_latency_ms 800 and completeness_pct 95.",
+    "negativeScenario": "Load events every minute for PMU-SUB5 with avg_latency_ms 40 and 1000 of 1000 measurements received. Expect no row for PMU-SUB5."
+  },
+  "evidence": "PMUs with high latency, low data completeness or missing statistics in the last hour, with latency and completeness values.",
+  "exclusions": "PMU time quality and GPS lock, phasor measurement accuracy and oscillation detection are not covered."
 }

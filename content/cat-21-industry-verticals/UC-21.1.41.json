@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS status-change (sequence-of-events) records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: asset_id, substation_id, feeder_id, point_class, point_name, event_type, state. Recloser trip and lockout events (point_class=recloser, event_type trip or lockout). Lookup `recloser_attributes` (asset_id, feeder_id, controller_model).",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" point_class=\"recloser\" event_type IN (\"trip\", \"lockout\") earliest=-30d@d\n| bin _time span=1d\n| stats count(eval(event_type=\"trip\")) as trips, count(eval(event_type=\"lockout\")) as lockouts by asset_id, _time\n| stats sum(trips) as trips_30d, sum(lockouts) as lockouts_30d, max(trips) as max_trips_day, count(eval(trips>0)) as days_with_trips by asset_id\n| eval lockout_pct=if(trips_30d>0, round(100*lockouts_30d/trips_30d, 1), null())\n| where trips_30d>=10 OR days_with_trips>=5\n| lookup recloser_attributes asset_id OUTPUT feeder_id, controller_model\n| sort - trips_30d\n| table feeder_id, asset_id, controller_model, trips_30d, days_with_trips, max_trips_day, lockouts_30d, lockout_pct",
+  "description": "Summarises 30 days of recloser trips and lockouts per recloser and lists reclosers with at least 10 trips or trips on 5 or more days, with the busiest day, lockout count and the share of trips that ended in lockout.",
+  "value": "Many trips that reclose successfully point to temporary faults such as vegetation contact or animals, while a high lockout share means permanent faults and long outages. The pattern tells the utility whether to send tree trimmers, animal guards or line inspectors.",
+  "implementation": "Forward recloser trip and lockout events through Splunk Connect for Syslog to `index=scada`, `sourcetype=scada:event`. Maintain the `recloser_attributes` lookup from the DMS or GIS. Run weekly over 30 days.",
+  "visualization": "Table of reclosers by trips; stacked column chart of trips and lockouts per week; map of busy reclosers.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Storm days** — A single storm can produce dozens of trips. max_trips_day close to trips_30d indicates one event rather than a pattern.\n2. **Fast-trip testing or settings changes** — Commissioning a new protection setting group causes test trips. The settings change record matches the date.\n3. **Controller event duplication** — Some controllers report each shot as a trip, inflating counts compared with fault counts.\n4. **Hot-line tag (non-reclose) mode** — Reclosers in one-shot mode during live-line work lock out on the first trip, raising the lockout share.\n\n**Suppression:** filter storm days with a lookup major_event_days.csv as a time-bound exception before the first stats, and count shots versus faults consistently per controller_model.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help study how many times reclosers retry after a fault, since repeated attempts can point to a lingering problem.",
+  "detailedImplementation": "**Prerequisites**\n• Reclosers whose controllers (for example SEL-651R, Schweitzer or Eaton Form 6, NOJA RC10) report trips and lockouts to SCADA or DMS.\n• Splunk Connect for Syslog (Splunkbase 4740), the `scada:event` convention and 30 days of retention.\n• Lookup `recloser_attributes.csv` (asset_id, feeder_id, controller_model) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nForward recloser events with `point_class=recloser`, `event_type=trip` for each protective trip and `event_type=lockout` when the recloser locks open. If the controller sends shot numbers, keep them as `shot` for later analysis.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" point_class=\"recloser\" event_type IN (\"trip\", \"lockout\") earliest=-30d@d\n| bin _time span=1d\n| stats count(eval(event_type=\"trip\")) as trips, count(eval(event_type=\"lockout\")) as lockouts by asset_id, _time\n| stats sum(trips) as trips_30d, sum(lockouts) as lockouts_30d, max(trips) as max_trips_day, count(eval(trips>0)) as days_with_trips by asset_id\n| eval lockout_pct=if(trips_30d>0, round(100*lockouts_30d/trips_30d, 1), null())\n| where trips_30d>=10 OR days_with_trips>=5\n| lookup recloser_attributes asset_id OUTPUT feeder_id, controller_model\n| sort - trips_30d\n| table feeder_id, asset_id, controller_model, trips_30d, days_with_trips, max_trips_day, lockouts_30d, lockout_pct\n```\nUnderstanding this SPL: events are counted per recloser per day, then rolled up to 30-day totals, the busiest single day, and the number of days with any trip. The lockout percentage is lockouts divided by trips. Reclosers with 10 or more trips, or trips spread over 5 or more days, are listed. Many trips over many days with a low lockout share is the classic temporary-fault pattern.\n\n**Step 3 — Validate**\nCompare 30-day trips for one recloser with its controller's operations counter or event history. Check one lockout against the OMS outage on that device.\n\n**Step 4 — Operationalize**\nSchedule weekly to distribution reliability engineering and the vegetation management team. Track reclosers that stay on the list for three weeks.\n\n**Step 5 — Troubleshooting**\n• No reclosers: point_class is different (for example `REC`); check the point classification lookup.\n• Lockouts but no trips: the controller reports lockout only; count lockouts as trips too.\n• Feeder empty: the lookup key differs from `asset_id` format.",
+  "grandmaExplanation": "Reclosers are smart switches that briefly cut and restore power when a branch touches a line. We count how often each one does this, to find lines that keep having problems.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:event trip events for recloser RCL-9 on 6 different days in the last 30 days, 12 trips in total, and 1 lockout. Expect one row for RCL-9 with trips_30d 12, days_with_trips 6 and lockout_pct 8.3.",
+    "negativeScenario": "Load 4 trips for recloser RCL-10 on 2 days and 8 breaker trips (point_class breaker). Expect no rows."
+  },
+  "evidence": "Reclosers with frequent trips over 30 days, with trip days, busiest day, lockouts and lockout share.",
+  "exclusions": "Recloser battery and controller health, protection coordination studies and single-phase recloser phase analysis are not covered."
 }

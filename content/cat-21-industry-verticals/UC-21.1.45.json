@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\" status=failure OR result=failure OR error=*\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=dms:vvo`, a local convention for the ADMS volt-VAR optimization application's run log, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: feeder_id, run_id, result (success, failed, suspended), reason.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the ADMS application log; no Splunk add-on exists for ADMS applications.",
+  "spl": "index=scada sourcetype=\"dms:vvo\" earliest=-24h\n| stats count as runs, count(eval(result=\"failed\")) as failed, count(eval(result=\"suspended\")) as suspended, latest(result) as last_result, latest(reason) as last_reason, latest(_time) as last_run by feeder_id\n| eval fail_pct=round(100*(failed+suspended)/runs, 1), minutes_since_run=round((now()-last_run)/60, 0)\n| where fail_pct>=20 OR last_result!=\"success\" OR minutes_since_run>30\n| eval last_run=strftime(last_run, \"%F %T\")\n| sort - fail_pct\n| table feeder_id, runs, failed, suspended, fail_pct, last_result, last_reason, last_run, minutes_since_run",
+  "description": "Summarises the last 24 hours of volt-VAR optimization runs per feeder and lists feeders where at least 20 percent of runs failed or were suspended, the latest run did not succeed, or no run happened in the last 30 minutes.",
+  "value": "VVO and conservation voltage reduction save energy and peak demand only while they run. A feeder silently dropped from VVO because of a bad measurement or a device out of service loses those savings and can drift outside ANSI voltage limits, so operations needs a daily list.",
+  "implementation": "Send the ADMS VVO run log through Splunk Connect for Syslog into `index=scada`, `sourcetype=dms:vvo`, with one event per feeder per run. Run hourly over 24 hours.",
+  "visualization": "Table of feeders with VVO problems; stacked bar of run results per feeder; single value of feeders not optimised in 30 minutes.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OSTI: Analysis of Performance and Efficiency of Conservation Voltage Optimization Considering Load Model Uncertainty",
+      "url": "https://www.osti.gov/biblio/1373939",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Feeder in abnormal configuration** — VVO suspends itself when a feeder is switched to an alternate source. The DMS shows the feeder as abnormal.\n2. **Device out of service** — A regulator or capacitor in manual for maintenance causes VVO to suspend until it returns.\n3. **Run frequency differs** — Feeders on a 15-minute or hourly cycle legitimately exceed the 30-minute silence threshold.\n4. **Emergency voltage reduction** — During an emergency the operator overrides VVO with a fixed reduction; runs show suspended.\n\n**Suppression:** keep a lookup vvo_feeder_config.csv (feeder_id, run_interval_min) and compare minutes_since_run with twice the configured interval in the where clause; filter abnormal-configuration feeders using a time-bound exception from the DMS switching state.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:alarm\" status=failure OR result=failure OR error=*\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Lists substation alarm records that show a failure, so problems with the system that tunes voltage and reactive power can be examined.",
+  "detailedImplementation": "**Prerequisites**\n• An ADMS with volt-VAR optimization, for example GE Vernova ADMS, Schneider Electric EcoStruxure ADMS or Siemens Spectrum Power ADMS, that logs each optimization run per feeder.\n• Splunk Connect for Syslog (Splunkbase 4740) in the OT DMZ and `index=scada`.\n• The list of feeders enrolled in VVO.\n\n**Step 1 — Configure data collection**\nConfigure the ADMS to write the VVO run result per feeder to its event log and forward it as syslog to SC4S with `sourcetype=dms:vvo`. Extract `feeder_id`, `run_id`, `result` and `reason`. If the ADMS writes to a database instead, use a DB Connect input every 5 minutes.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"dms:vvo\" earliest=-24h\n| stats count as runs, count(eval(result=\"failed\")) as failed, count(eval(result=\"suspended\")) as suspended, latest(result) as last_result, latest(reason) as last_reason, latest(_time) as last_run by feeder_id\n| eval fail_pct=round(100*(failed+suspended)/runs, 1), minutes_since_run=round((now()-last_run)/60, 0)\n| where fail_pct>=20 OR last_result!=\"success\" OR minutes_since_run>30\n| eval last_run=strftime(last_run, \"%F %T\")\n| sort - fail_pct\n| table feeder_id, runs, failed, suspended, fail_pct, last_result, last_reason, last_run, minutes_since_run\n```\nUnderstanding this SPL: runs are counted per feeder with failures and suspensions; the latest result, reason and run time are kept. A feeder is listed when 20 percent or more of runs did not succeed, the last run did not succeed, or there has been no run for 30 minutes. Feeders enrolled in VVO that never logged a run in 24 hours do not appear; compare against the enrolled list with `inputlookup` to catch those.\n\n**Step 3 — Validate**\nPut a test feeder's regulator in manual and confirm VVO reports suspended and the feeder appears. Compare one day's run counts with the ADMS VVO summary display.\n\n**Step 4 — Operationalize**\nSchedule hourly to the distribution control room engineer; produce a weekly report of VVO availability per feeder for the energy efficiency program.\n\n**Step 5 — Troubleshooting**\n• All feeders listed as silent: the ADMS logs only failures; use failure counts and drop the silence rule.\n• `reason` empty: the ADMS puts the reason in a free-text message; extract it with a regex in props.conf.\n• Duplicate runs: the ADMS logs start and end; keep only end events.",
+  "grandmaExplanation": "Software in the control center fine-tunes the voltage on each street circuit to save energy. We list circuits where that tuning keeps failing or has stopped running.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load dms:vvo events for feeder FDR-31 in the last 24 hours with 10 results: 7 success and 3 failed with reason 'measurement stale'. Expect one row for FDR-31 with fail_pct 30.",
+    "negativeScenario": "Load 48 successful runs for feeder FDR-32 every 30 minutes, the latest 10 minutes ago. Expect no row for FDR-32."
+  },
+  "evidence": "Feeders with failed or suspended VVO runs, a failing latest run, or no run in 30 minutes, with counts, last result and reason.",
+  "exclusions": "Measured energy savings from conservation voltage reduction, customer voltage compliance and capacitor switching failures (see UC-21.1.40) are not covered."
 }

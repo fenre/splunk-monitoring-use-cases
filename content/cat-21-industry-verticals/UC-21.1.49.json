@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=market` with `sourcetype=iso:award`, a local convention for ISO/RTO dispatch instructions and awards per resource and interval (resource_id, award_mw) read from the market operations system's database with Splunk DB Connect (Splunkbase 2686); `index=generation` with `sourcetype=pi:historian`, unit output (resource_id, actual_mw) from AVEVA PI. Lookup `generating_unit_attributes` (resource_id, pmax_mw, tolerance_mw).",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the market operations database and REST API Modular Input (Splunkbase 1546) for AVEVA PI Web API.",
+  "spl": "(index=market sourcetype=\"iso:award\") OR (index=generation sourcetype=\"pi:historian\" actual_mw=*) earliest=-4h\n| bin _time span=5m\n| stats avg(award_mw) as award_mw, avg(actual_mw) as actual_mw by resource_id, _time\n| where isnotnull(award_mw) AND isnotnull(actual_mw)\n| lookup generating_unit_attributes resource_id OUTPUT pmax_mw, tolerance_mw\n| eval dev_mw=round(actual_mw-award_mw, 1), abs_dev=abs(dev_mw), tol=coalesce(tolerance_mw, max(3, 0.03*pmax_mw)), outside=if(abs_dev>tol, 1, 0)\n| stats count as intervals, sum(outside) as intervals_outside, avg(dev_mw) as avg_dev_mw, max(abs_dev) as max_abs_dev_mw, latest(tol) as tolerance_mw by resource_id\n| eval pct_outside=round(100*intervals_outside/intervals, 1), avg_dev_mw=round(avg_dev_mw, 1)\n| where intervals_outside>=3\n| sort - pct_outside",
+  "description": "Compares each resource's ISO or RTO dispatch award with its actual output in 5-minute intervals over the last 4 hours and lists resources with three or more intervals outside their tolerance, with the share of intervals outside and the average and largest deviations.",
+  "value": "Deviating from ISO dispatch instructions triggers uninstructed deviation charges and can fail market performance tests. Catching a resource that is not following its award within the hour lets traders and plant operators correct it before the settlement costs pile up.",
+  "implementation": "Load ISO dispatch instructions or awards per resource and interval from the market operations system with DB Connect, and poll actual MW from AVEVA PI with matching resource IDs. Maintain tolerances per resource. Run every 15 minutes over 4 hours.",
+  "visualization": "Table of resources with deviations; line chart of award and actual MW per resource; single value of resources outside tolerance.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "California ISO",
+      "url": "https://www.caiso.com/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "PJM Manual 11: Energy and Ancillary Services Market Operations",
+      "url": "https://www.pjm.com/-/media/DotCom/documents/manuals/m11.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Ramping between intervals** — Resources ramping to a new award are outside tolerance at the start of an interval. ISOs measure against a ramped target; compare with a ramped award if available.\n2. **Forced derate not yet reported** — The plant cannot reach the award because of an equipment problem that has not been submitted to the ISO outage system.\n3. **Award data delay** — Real-time dispatch instructions arrive after the interval and the database still holds the day-ahead award.\n4. **Resource ID mapping** — The PI resource name differs from the ISO resource ID, mixing two units.\n\n**Suppression:** filter derated intervals with a lookup unit_derates.csv (resource_id, start, end, derate_mw) as a time-bound exception, and use tolerance_mw per resource in the where clause rather than a single global tolerance.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as raw material for comparing what a power plant was awarded in the market with what it physically delivered.",
+  "detailedImplementation": "**Prerequisites**\n• A market operations or bid-to-bill system that stores ISO/RTO awards and real-time dispatch instructions per resource and interval (for example instructions received through CAISO ADS or PJM Markets Gateway), with a reporting database.\n• Splunk DB Connect (Splunkbase 2686) for that database and the REST API Modular Input (Splunkbase 1546) for actual MW from AVEVA PI Web API.\n• Lookup `generating_unit_attributes.csv` (resource_id, pmax_mw, tolerance_mw) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect input every 5 minutes on the dispatch instruction table into `index=market`, `sourcetype=iso:award`, with `resource_id`, `award_mw` and the interval start as `_time`. Poll actual MW from PI into `index=generation`, `sourcetype=pi:historian`, adding the ISO resource ID to each event (from PI Asset Framework attributes or a lookup).\n\n**Step 2 — Create the search and alert**\n```spl\n(index=market sourcetype=\"iso:award\") OR (index=generation sourcetype=\"pi:historian\" actual_mw=*) earliest=-4h\n| bin _time span=5m\n| stats avg(award_mw) as award_mw, avg(actual_mw) as actual_mw by resource_id, _time\n| where isnotnull(award_mw) AND isnotnull(actual_mw)\n| lookup generating_unit_attributes resource_id OUTPUT pmax_mw, tolerance_mw\n| eval dev_mw=round(actual_mw-award_mw, 1), abs_dev=abs(dev_mw), tol=coalesce(tolerance_mw, max(3, 0.03*pmax_mw)), outside=if(abs_dev>tol, 1, 0)\n| stats count as intervals, sum(outside) as intervals_outside, avg(dev_mw) as avg_dev_mw, max(abs_dev) as max_abs_dev_mw, latest(tol) as tolerance_mw by resource_id\n| eval pct_outside=round(100*intervals_outside/intervals, 1), avg_dev_mw=round(avg_dev_mw, 1)\n| where intervals_outside>=3\n| sort - pct_outside\n```\nUnderstanding this SPL: both sources are averaged per resource in 5-minute intervals and only intervals with both values are kept. Tolerance is the resource's configured value or, if absent, the larger of 3 MW and 3 percent of maximum capacity. Intervals outside tolerance are counted per resource with average and largest deviations, and resources with three or more are listed. Align the 5-minute bins with the ISO's interval boundaries.\n\n**Step 3 — Validate**\nCompare one resource's deviation for an hour with the ISO's own performance or settlement statement (for example uninstructed imbalance energy). Confirm awards match the instructions shown in the ISO portal.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the real-time trading desk and the plant control room; throttle per resource for 1 hour. Keep a daily summary for settlement validation.\n\n**Step 5 — Troubleshooting**\n• No matching intervals: time stamps are interval end in one source and start in the other.\n• Large constant deviations: actual MW is gross and awards are net (or the reverse).\n• Missing resources: resource IDs differ; build a mapping lookup.",
+  "grandmaExplanation": "The power market tells each power plant how much to produce every few minutes. We check whether each plant actually did, and list the ones that were often off.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set pmax_mw 100 and no tolerance for resource PLANT_1. Load iso:award award_mw 80 and pi:historian actual_mw 70 for PLANT_1 for 4 consecutive 5-minute intervals. Expect one row for PLANT_1 with intervals_outside 4 and avg_dev_mw -10.",
+    "negativeScenario": "Load awards of 80 MW and actual output of 78.5 MW for resource PLANT_2 (pmax_mw 100) over 4 hours. Expect no row for PLANT_2, because 1.5 MW is within the 3 MW tolerance."
+  },
+  "evidence": "Resources with three or more 5-minute intervals outside dispatch tolerance in the last 4 hours, with intervals outside, percentage, average and largest deviation.",
+  "exclusions": "Settlement charge calculation, bid strategy and regulation performance (see UC-21.1.44) are not covered."
 }

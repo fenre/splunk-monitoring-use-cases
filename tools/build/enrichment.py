@@ -2781,6 +2781,24 @@ EQUIPMENT = [
         "vendor": "Geotab"
     },
     {
+        "id": "openpdc",
+        "label": "openPDC (synchrophasor phasor data concentrator)",
+        "tas": [
+            "openPDC"
+        ],
+        "kind": "equipment",
+        "vendor": "Grid Protection Alliance"
+    },
+    {
+        "id": "ocpp",
+        "label": "OCPP (Open Charge Point Protocol, EV charging)",
+        "tas": [
+            "OCPP"
+        ],
+        "kind": "equipment",
+        "vendor": "Open Charge Alliance"
+    },
+    {
         "id": "mqtt",
         "label": "MQTT",
         "tas": [
