@@ -10,6 +10,7 @@
   ],
   "splunkPillar": "Observability",
   "exclusions": "Configuration compliance (see UC-18.4.2). Whether the image policy itself names the right release; that is your decision. Switches NDFC does not manage, and ACI fabrics, whose firmware APIC manages (see UC-18.1.*). Upgrade history and ISSU progress.",
+  "evidence": "Table of switches whose latest NDFC image management status is not In-Sync, with image policy, running version and reason.",
   "dataSources": "NDFC image management status, which no shipped input collects. Poll `GET /appcenter/cisco/ndfc/api/v1/imagemanagement/rest/packagemgnt/issu` on the Nexus Dashboard cluster, either with a custom Nexus Dashboard input in Cisco DC Networking (its sourcetype starts with `cisco:dc:nd:`) or with your own poller, and write one event per switch from the response's `DATA.lastOperDataObject` list. This page uses `index=cisco_nd` and sourcetype `ndfc:image_status` as a local convention. Cisco's NDFC Ansible collection documents each switch entry with `serialNumber`, `deviceName`, `fabric`, `version`, `policy`, `status` (for example In-Sync), `reason` (for example Compliance), `imageStaged`, `validated`, `upgrade`, `role` and `model`. Confirm the field names and status values against your own events.",
   "app": "Cisco DC Networking (`cisco_dc_networking_app_for_splunk`, Splunkbase 7777) with a custom Nexus Dashboard input, or your own poller such as REST API Modular Input (Splunkbase 1546). No shipped input collects NDFC data.",
   "spl": "index=cisco_nd sourcetype=\"ndfc:image_status\" earliest=-2h\n| stats latest(deviceName) as switch latest(fabric) as fabric latest(role) as role latest(policy) as image_policy latest(version) as running_version latest(status) as image_status latest(reason) as reason latest(_time) as last_polled by serialNumber\n| where image_status!=\"In-Sync\"\n| sort fabric switch\n| convert ctime(last_polled)",
@@ -25,6 +26,16 @@
     {
       "title": "Cisco DC Networking (Splunkbase 7777)",
       "url": "https://splunkbase.splunk.com/app/7777",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Splunk: Integrated Enterprise Value for Cisco data (supported Cisco DC Networking source types)",
+      "url": "https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.5.2605/cisco-source-type-benefit/integrated-enterprise-value-for-cisco-data",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Splunkbase: REST API Modular Input",
+      "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
     }
   ],
@@ -44,5 +55,10 @@
   "hardware": "Cisco Nexus Dashboard clusters running Nexus Dashboard Fabric Controller, and the Cisco Nexus switches in the fabrics it manages.",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Upgrade wave in progress** — While an upgrade wave runs, switches that have not been reached yet are out of sync until it finishes. Match the fabric to the upgrade ticket and the wave plan.\n\n2. **Switch pinned to a release by approved exception** — A switch may be held on an older release because of a bug or vendor advice, with the exception registered by the network team. Check the exception register entry and its expiry.\n\n3. **New switch without an image policy** — A switch just added to a fabric may have no image policy attached yet and show a status other than In-Sync. Check whether policy is empty in the row.\n\n4. **Image staged or validated but not yet installed** — A switch with the image staged for a later window can show a status other than In-Sync. Compare with the NDFC image management view and the planned upgrade date.\n\n5. **Stale poll record** — If the collector stopped, the latest record per serialNumber can be up to two hours old. Compare last_polled with the current time.\n\n6. **Lab fabrics** — Test switches run mixed releases on purpose. Compare fabric with your list of non-production fabrics.\n\n**Safe suppression:** keep the search unchanged. To hide a switch held on a release by decision, use a lookup ndfc_image_exceptions with `serialNumber`, `approved_version`, `owner`, `ticket` and `valid_until`, and filter on it after the stats step with a where clause. Use a time-bound exception for upgrade waves. Never exclude a whole fabric without owner review.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load one event with sourcetype=ndfc:image_status for serialNumber=FDO00000003, deviceName=leaf-103, fabric=DC1-Fabric, policy=NXOS-10.4.3, version=10.3(4), status=Out-Of-Sync, reason=Upgrade, polled 20 minutes ago. Expect one row with image_status Out-Of-Sync. The exact status strings for non-compliant switches are not confirmed here, so check against your events. This is a documentation walk-through; it does not claim the events were replayed.",
+    "negativeScenario": "Expect no rows for: an event with status=In-Sync and reason=Compliance; an event older than two hours; and a switch whose older event says Out-Of-Sync but whose latest event says In-Sync. Each is a separate variant."
+  }
 }
