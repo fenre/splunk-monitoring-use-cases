@@ -266,9 +266,47 @@ the release notes block in `index.html` by hand.
 - **`audit-spl-field-evidence`** checks that every `splStatus: verified`
   search reads only fields its add-on defines. It runs in CI with
   `--check`.
+- **`audit-gold-gap`** lists, per use case, what stands between it and full
+  Gold: the v1 Gold tier (with equipment tags computed the way the build
+  computes them) plus a pass on `audit-gold-profile-v2`. `--json` gives
+  one row per use case with its gaps; `--files` limits the run. It is a
+  report, not a CI gate.
+- **Domain packs for Cisco DC Networking and VMware NSX** in
+  `data/domain-packs/` give authors the add-ons, sourcetypes, API
+  classes, vendor UI paths, false-positive scenarios and troubleshooting
+  steps for category 18.
 
 ### Changed
 
+- **Category 25 subcategory 25.1 (fitness and activity tracking) has a
+  `value` on every use case.** The 224 use cases that had none now say, in
+  hand-written words, why each search matters to the person running it:
+  what goes wrong if the signal is missed and what they gain from seeing it.
+  Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.2 (health and wellness wearables) and 25.3
+  (electric vehicles and charging) have a `value` on every use case.** 260
+  use cases (196 and 64) gained a hand-written `value` saying what the
+  person running the search gains from it. Nothing else in those sidecars
+  changed.
+- **Category 25 subcategory 25.4 (smart home automation, security cameras,
+  appliances and cleaning) has a `value` on every use case.** The 310 use
+  cases that had none now carry a hand-written `value`. Nothing else in
+  those sidecars changed.
+- **Category 25 subcategories 25.6 (home energy, water and pool) and 25.7
+  (media, gaming, games nights and listening) have a `value` on every use
+  case.** 319 use cases (165 and 154) gained a hand-written `value`.
+  Nothing else in those sidecars changed.
+- **All 77 category 18 use cases are full Gold.** The 66 that had no
+  `description` or `value` after the category 18 review now have both,
+  written against the reviewed searches. UC-18.3.23 gets a reviewed
+  `cisco_hyperfabric` tag, and seven use cases that read local-convention
+  NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
+  tag in `data/equipment-tag-overrides.json`.
+- **VMware NSX has equipment models.** The `nsx` registry entry now lists
+  NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
+  and NSX Intelligence. Only use cases already tagged NSX gain a model.
+  Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
+  and `linux` from UC-18.3.9.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The
