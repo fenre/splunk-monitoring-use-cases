@@ -31,6 +31,11 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Cisco Nexus 9000 NX-API CLI Reference",
+      "url": "https://developer.cisco.com/docs/cisco-nexus-9000-series-nx-api-cli-reference/latest/",
+      "retrieved": "2026-12-21"
     }
   ],
   "detectionType": "Correlation",
@@ -50,5 +55,11 @@
   "hardware": "Data center leaf, spine and border switches running Cisco NX-OS, Arista EOS, Juniper Junos or SONiC.",
   "prerequisiteUseCases": [],
   "splStatus": "example",
-  "wave": "walk"
+  "wave": "walk",
+  "knownFalsePositives": "1. **Staged upgrade waves** — Switches in a later wave are off target on purpose until their window. Match the wave plan and ticket; the group_pct_on_target value shows the progress of the wave.\n\n2. **Target lookup not yet updated** — After a version is approved, switches that already run it look off target until fabric_target_versions is updated. If group_pct_on_target is 0 and many switches share the same newer version, fix the lookup first.\n\n3. **Version string format differences** — The search compares text exactly. A value such as 10.3(4a) from one command and 10.3.4a from another, or an Arista build suffix, makes an on-target switch look off target. Check whether the strings differ only in format and normalise them in the collector.\n\n4. **New vendor or role not in the lookup** — A new role, for example a border leaf, has no row in the lookup and is listed as 'no target set'. This is a data gap, not a fleet gap; add the role to the lookup.\n\n5. **Spares and lab switches pinned to an older version** — Switches kept on an older release to reproduce a Cisco TAC or Arista case, or spares in a depot, are off target by design. Check the exception ticket and the owner.\n\n**Safe suppression:** keep the search unchanged and filter the SPL after the lookup step with a lookup fabric_version_exceptions (device, approved_version, owner, ticket, valid_until) so that only devices with an unexpired time-bound exception are hidden. Do not allow-list a whole role or vendor.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index dc_fabric, load within the last 24 hours two events of sourcetype fabric:os_version: device leaf101 with vendor cisco, role leaf and os_version 10.3(4a), and device leaf102 with the same vendor and role and os_version 10.4(3). Create fabric_target_versions with a row for cisco and leaf with target_version 10.4(3); the version strings are examples, not recommendations. Expect one row for leaf101 with compliance 'off target' and group_pct_on_target 50.0, and no row for leaf102. This is a documentation trace; it has not been run against a Splunk instance.",
+    "negativeScenario": "Expect no rows when both leaves report 10.4(3). A device with a vendor and role absent from the lookup is listed as 'no target set'; that variant is a positive for a different reason and must not be counted as a pass. Events older than 24 hours must not appear."
+  },
+  "evidence": "Daily table of switches that are off their target OS version or have no target set, with vendor, role, running and target version, the on-target share of the group and the time of the last poll."
 }
