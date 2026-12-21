@@ -344,6 +344,7 @@ the release notes block in `index.html` by hand.
   every use case.** 275 use cases (51, 38, 50, 49, 40 and 47) gained a
   hand-written `value`. Nothing else in those sidecars changed.
 - **Category 25 subcategories 25.45 (music-making, instruments and creator analytics), 25.46 (tabletop RPG campaigns), 25.49 (wardrobe, fashion and beauty), 25.50 (sustainability and zero-waste) and 25.51 (chronic conditions, pharmacy and adherence) have a `value` on every use case.** 298 use cases (80, 45, 42, 41 and 90) gained a hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.52 (elder care and accessibility), 25.53 (wedding and event planning), 25.54 (home renovation and project management), 25.55 (genealogy and family history), 25.56 (spiritual practice and mindfulness) and 25.57 (volunteering and community) have a `value` on every use case.** 262 use cases (41, 43, 47, 52, 40 and 39) gained a hand-written `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
