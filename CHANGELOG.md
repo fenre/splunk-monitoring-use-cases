@@ -292,6 +292,10 @@ the release notes block in `index.html` by hand.
   appliances and cleaning) has a `value` on every use case.** The 310 use
   cases that had none now carry a hand-written `value`. Nothing else in
   those sidecars changed.
+- **Category 25 subcategories 25.6 (home energy, water and pool) and 25.7
+  (media, gaming, games nights and listening) have a `value` on every use
+  case.** 319 use cases (165 and 154) gained a hand-written `value`.
+  Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
