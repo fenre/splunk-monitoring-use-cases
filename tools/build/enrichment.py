@@ -2762,6 +2762,25 @@ EQUIPMENT = [
         "vendor": "AVEVA"
     },
     {
+        "id": "samsara",
+        "label": "Samsara (fleet telematics)",
+        "tas": [
+            "Samsara"
+        ],
+        "kind": "equipment",
+        "vendor": "Samsara"
+    },
+    {
+        "id": "geotab",
+        "label": "Geotab (fleet telematics)",
+        "tas": [
+            "Geotab",
+            "MyGeotab"
+        ],
+        "kind": "equipment",
+        "vendor": "Geotab"
+    },
+    {
         "id": "mqtt",
         "label": "MQTT",
         "tas": [
