@@ -278,6 +278,11 @@ the release notes block in `index.html` by hand.
 
 ### Changed
 
+- **Category 25 subcategory 25.1 (fitness and activity tracking) has a
+  `value` on every use case.** The 224 use cases that had none now say, in
+  hand-written words, why each search matters to the person running it:
+  what goes wrong if the signal is missed and what they gain from seeing it.
+  Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
