@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pack_id": "aws",
+  "purpose": "Reference scaffolding for Amazon Web Services UCs in cat-04 (subcategory 4.1). Facts are taken from the Splunk Add-on for AWS documentation (splunk.github.io/splunk-add-on-for-amazon-web-services), the add-on's props.conf, data/splunkbase-catalog.json and the cat-04 sidecars. Authors adapt — do not paste verbatim.",
+  "lastReviewed": "2026-12-21",
+  "ta": {
+    "name": "Splunk Add-on for Amazon Web Services (Splunk_TA_aws)",
+    "splunkbaseId": 1876,
+    "scope": "Pull-based collection (SQS-Based S3, CloudWatch, CloudWatch Logs, Config, Config Rules, Inspector v2, Metadata, Billing CUR) on a heavy forwarder or the Splunk Cloud IDM, plus search-time knowledge on search heads. Not supported on universal forwarders. Push-based sourcetypes (Firehose and EventBridge through HEC) get search-time knowledge from the same add-on. Latest release checked: 8.3.1.",
+    "companions": [
+      {
+        "name": "Splunk App for AWS Security Dashboards (splunk_app_aws_security)",
+        "splunkbaseId": 6311,
+        "use": "Optional dashboards over the add-on's CloudTrail, GuardDuty and Security Hub data."
+      },
+      {
+        "name": "Splunk Common Information Model (Splunk_SA_CIM)",
+        "splunkbaseId": 1621,
+        "use": "Data models for the cimSpl variants (Change, Authentication, Network_Traffic, Performance, Alerts)."
+      }
+    ]
+  },
+  "sourcetypes": {
+    "aws:cloudtrail": "CloudTrail management and data events (SQS-Based S3 from the trail bucket, or Firehose). Key fields: eventName, eventSource, eventTime, userIdentity.type, userIdentity.arn, userIdentity.invokedBy, sourceIPAddress, userAgent, awsRegion, recipientAccountId, errorCode, errorMessage, requestParameters.*, responseElements.*, additionalEventData.*. CIM: Authentication, Change.",
+    "aws:cloudwatch": "CloudWatch metric statistics from the CloudWatch input. Fields: metric_name, metric_dimensions (for example InstanceId=[i-0abc]), Average, Maximum, Minimum, Sum, SampleCount, Unit, period, account_id. The namespace is carried in source as <region>:<namespace>, for example us-east-1:AWS/EC2; filter with source=\"*:AWS/EC2\". Statistic field names are capitalised.",
+    "aws:cloudwatchlogs": "Generic CloudWatch Logs events (CloudWatch Logs input or Firehose).",
+    "aws:cloudwatchlogs:vpcflow": "VPC Flow Logs. Raw action is vpcflow_action (ACCEPT or REJECT); the add-on's lookup sets CIM action to allowed or blocked. Fields: account_id, interface_id, src_ip, dest_ip, src_port, dest_port, protocol_code, protocol, packets, bytes, start_time, end_time, log_status, plus v3-v5 fields (vpc_id, subnet_id, instance_id, flow_direction, pkt_srcaddr, pkt_dstaddr, tcp_flags).",
+    "aws:cloudwatch:guardduty": "GuardDuty findings delivered as EventBridge events (Firehose / HEC). Fields: detail.severity, detail.type, detail.title, detail.resource.resourceType, detail.service.action.actionType, account, region.",
+    "aws:cloudwatchlogs:guardduty": "GuardDuty findings through CloudWatch Logs.",
+    "aws:securityhub:finding": "Security Hub CSPM findings in ASFF through EventBridge and HEC.",
+    "aws:config": "AWS Config configuration snapshots.",
+    "aws:config:notification": "AWS Config configuration-item change notifications.",
+    "aws:config:rule": "AWS Config Rules input. Three event kinds told apart by source <account>:<region>:configRule, ...:configRule:evaluationStatus and ...:configRule:complianceDetail. Compliance detail events are GetComplianceDetailsByConfigRule EvaluationResults: ComplianceType, Annotation, ResultRecordedTime, EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName / ResourceType / ResourceId; account_id and region are extracted from source.",
+    "aws:inspector:v2:findings": "Amazon Inspector (v2) findings.",
+    "aws:metadata": "Descriptions of EC2 instances, reserved instances, EBS snapshots and IAM objects from the Metadata input.",
+    "aws:billing:cur": "Legacy Cost and Usage Report CSV rows written as comma-separated key=value pairs with the CUR column names (lineItem/UnblendedCost=...). _time comes from lineItem/UsageStartDate. Automatic key-value extraction keeps the part after the slash, so search UnblendedCost, LineItemType, ProductCode, UsageAccountId, UsageType, UsageAmount, LineItemId, TimeInterval, ReservationARN, UnusedQuantity. Report versions are re-delivered during the month: dedup LineItemId TimeInterval before summing.",
+    "aws:s3:accesslogs": "S3 server access logs.",
+    "aws:elb:accesslogs": "Load balancer access logs from S3. Search-time transform names columns ELB, ELBStatusCode, TargetStatusCode, RequestProcessingTime, TargetProcessingTime, ResponseProcessingTime, ReceivedBytes, SentBytes, Request, UserAgent, TargetGroupArn, ErrorReason; evals add src_ip, url, http_method, status and elb_type (ALB, NLB or ELB).",
+    "aws:cloudfront:accesslogs": "CloudFront standard access logs.",
+    "aws:transitgateway:flowlogs": "Transit Gateway flow logs.",
+    "aws:accessanalyzer:finding": "IAM Access Analyzer findings through EventBridge and HEC.",
+    "aws:firehose:cloudwatchevents": "EventBridge (CloudWatch Events) JSON delivered by Amazon Data Firehose to HEC; KV_MODE=json. Fields: version, id, detail-type, source, account, time, region, resources{}, detail.*.",
+    "aws:waf": "Not defined by Splunk_TA_aws. AWS WAF web ACL logs sent by Firehose to HEC with this sourcetype; CIM mapping from the AWS Web Application Firewall Add-on (Splunkbase 4714). Fields: action, terminatingRuleId, httpRequest.clientIp, httpRequest.uri, httpRequest.country, webaclId."
+  },
+  "index": {
+    "names": [
+      "aws"
+    ],
+    "note": "The cat-04 searches use index=aws. Larger estates often split aws_cloudtrail, aws_vpcflow and aws_billing; rename per governance and update every search."
+  },
+  "inputs": {
+    "cloudtrail": "SQS-Based S3 input on the queue that receives the trail bucket's object-created notifications, S3 File Decoder CloudTrail, sourcetype aws:cloudtrail. CloudTrail delivers log files about every 5 minutes.",
+    "cloudwatch": "CloudWatch input (aws_cloudwatch://<name> in inputs.conf) with metric_namespace, metric_names, metric_dimensions, statistics and period (300 seconds typical).",
+    "internal_logs": {
+      "aws:sqsbaseds3:log": "SQS-Based S3 input log; look for 'Connected to SQS' and 'X completed, Y failed while processing notification batch'.",
+      "aws:cloudwatch:log": "CloudWatch input log; search index=_internal Throttling for API throttling.",
+      "aws:cloudwatchlogs:log": "CloudWatch Logs input log.",
+      "aws:config:log": "Config input log.",
+      "aws:metadata:log": "Metadata input log."
+    }
+  },
+  "apis": {
+    "iam_permissions": [
+      "sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes, sqs:GetQueueUrl on the notification queue",
+      "s3:GetObject (and s3:GetObjectVersion on versioned buckets) on the log bucket",
+      "cloudwatch:GetMetricStatistics, cloudwatch:GetMetricData, cloudwatch:ListMetrics",
+      "kms:Decrypt when the trail or bucket uses SSE-KMS"
+    ],
+    "rbac": "A dedicated IAM role assumed by the add-on (Configuration > Account / IAM Role) with read-only permissions; never an interactive user's access key."
+  },
+  "validation": [
+    "Compare CloudTrail rows with CloudTrail console > Event history for the same eventName, account and region (management events, last 90 days).",
+    "Compare CloudWatch values with CloudWatch console > All metrics for the same namespace, dimension, statistic and period.",
+    "Compare GuardDuty rows with GuardDuty console > Findings filtered on the same finding type.",
+    "Compare flow-log counts with the VPC console > Flow logs tab of the interface or VPC."
+  ],
+  "kfps": [
+    {
+      "scenario": "Terraform, AWS CloudFormation or AWS CDK pipeline applies the change through a deployment role.",
+      "distinguish": "userIdentity.arn is the pipeline's assumed role, and userAgent names the tool (Terraform's AWS provider sends a user agent containing terraform-provider-aws; CloudFormation calls show cloudformation.amazonaws.com in userIdentity.invokedBy).",
+      "suppress": "Lookup of approved deployment roles keyed on the role ARN; keep the rows on the audit dashboard."
+    },
+    {
+      "scenario": "AWS Control Tower, AWS Config remediation or AWS Organizations service-linked roles acting on member accounts.",
+      "distinguish": "userIdentity.invokedBy or the role name starts with AWSServiceRoleFor / AWSControlTowerExecution.",
+      "suppress": "Filter on the service-linked role names with a where clause after review; never drop all AWSService principals."
+    },
+    {
+      "scenario": "Approved penetration test or cloud security posture scanner (Prowler, ScoutSuite, Wiz, Orca) enumerating APIs.",
+      "distinguish": "The scanner's role ARN and source IPs are in the scanner register and the time matches the scan.",
+      "suppress": "Time-bound exception lookup keyed on scanner role ARN with an expiry date."
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "No aws:cloudtrail events",
+      "cause": "The S3 object-created notification does not reach the SQS queue, or another consumer is deleting messages",
+      "fix": "Search index=_internal sourcetype=aws:sqsbaseds3:log for 'Connected to SQS' and failed batches, check the queue's ApproximateNumberOfMessagesVisible metric and remove any second consumer."
+    },
+    {
+      "symptom": "AccessDenied in the input log on GetObject",
+      "cause": "The add-on role lacks s3:GetObject / s3:GetObjectVersion or kms:Decrypt for an SSE-KMS trail",
+      "fix": "Grant the permissions on the bucket and key policy, then confirm the next batch completes."
+    },
+    {
+      "symptom": "CloudWatch search returns rows but statistic columns are empty",
+      "cause": "Lower-case field names (average, maximum) or a namespace field that the add-on does not extract",
+      "fix": "Use Average, Maximum, Sum and filter the namespace with source=\"*:AWS/<Namespace>\"."
+    },
+    {
+      "symptom": "Gaps in CloudWatch metrics",
+      "cause": "API throttling or a period shorter than the metric's sampling period",
+      "fix": "Search index=_internal sourcetype=aws:cloudwatch:log Throttling, reduce metric count or raise the period."
+    }
+  ]
+}
