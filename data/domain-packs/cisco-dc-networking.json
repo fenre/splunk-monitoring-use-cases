@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pack_id": "cisco-dc-networking",
+  "purpose": "Reference scaffolding for Cisco ACI (APIC), Cisco Nexus Dashboard (NDI / NDFC / NDO) and NX-OS fabric UCs in cat-18. Facts are taken from the cat-18 sidecars and data/splunkbase-catalog.json. Authors adapt — do not paste verbatim.",
+  "lastReviewed": "2026-12-21",
+  "ta": {
+    "name": "Cisco DC Networking Application for Splunk (cisco_dc_networking_app_for_splunk)",
+    "splunkbaseId": 7777,
+    "scope": "API-based collection for Cisco ACI, Nexus 9000 and Nexus Dashboard; install on the heavy forwarder or IDM that reaches the controllers, plus the search head for dashboards. Replaces the deprecated Cisco ACI Add-on (TA_cisco-ACI, Splunkbase 1897).",
+    "companions": [
+      {
+        "name": "Splunk REST API Modular Input (rest_ta)",
+        "splunkbaseId": 1546,
+        "use": "Custom APIC / Nexus Dashboard class pulls that the DC Networking app does not collect; the cat-18 searches name these custom sourcetypes (for example cisco:aci:contract_stats, cisco:aci:cluster)."
+      }
+    ]
+  },
+  "index": {
+    "names": ["cisco_aci", "cisco_dc", "cisco_nexus"],
+    "note": "Index names are catalogue conventions; rename per governance and update every search."
+  },
+  "apis": {
+    "auth": "POST https://<apic>/api/aaaLogin.json, then POST /api/aaaRefresh.json before the token expires (default token lifetime about 600 seconds).",
+    "classes": ["faultInst", "faultRecord", "faultDelegate", "healthInst", "fabricNode", "fvCEp", "fvAEPg", "fvTenant", "aaaModLR", "actrlRule", "actrlRuleHit5min", "infraWiNode", "eqptIngrTotal5min", "eqptEgrTotal5min"],
+    "rbac": "Dedicated read-only APIC user (Admin > AAA > Users) with read privileges on the security domains the collector polls; never reuse an interactive administrator account."
+  },
+  "validation": [
+    "Compare fault counts with APIC GUI System > Faults for the same severity and time range.",
+    "Compare health scores with APIC GUI System > Dashboard (fabric) and Tenants > <tenant> > Health.",
+    "Compare endpoint placement with APIC GUI Operations > EP Tracker for one MAC address.",
+    "Compare Nexus Dashboard anomalies with Nexus Dashboard > Insights > Anomalies for one site."
+  ],
+  "kfps": [
+    {
+      "scenario": "APIC or switch firmware upgrade run from APIC Admin > Firmware — nodes reload in maintenance groups, health scores dip and link, BGP and endpoint faults are raised and cleared.",
+      "distinguish": "The affected node IDs match a firmware maintenance group and the change ticket window; aaaModLR shows maintMaintGrp / firmwareCtrlrRunning edits just before.",
+      "suppress": "Time-bound exception lookup keyed on node ID and change window, not a fabric-wide mute."
+    },
+    {
+      "scenario": "Ansible cisco.aci collection or Terraform ACI provider pipeline pushes a large tenant change in one run.",
+      "distinguish": "aaaModLR user is the automation service account and the transaction ID matches the pipeline run; a merged pull request or approved change exists.",
+      "suppress": "Lookup of approved automation runs keyed on user and txId with an expiry; keep the rows visible for audit."
+    },
+    {
+      "scenario": "VMware vMotion / DRS rebalancing or F5 BIG-IP / Windows failover cluster floating IP moves an endpoint between leaf switches.",
+      "distinguish": "vCenter shows a vMotion task for the VM owning the MAC, or the IP is a known cluster VIP; moves stop after the task completes.",
+      "suppress": "Lookup of known mobile endpoints (VIPs, cluster MACs) with owner and review date; do not exempt whole EPGs."
+    },
+    {
+      "scenario": "Planned optics or cabling work in a data-centre change window — interfaces flap and CRC or drop counters jump.",
+      "distinguish": "Interface list matches the work order; counters return to baseline after the window.",
+      "suppress": "Time-bound exception keyed on node and interface for the work-order window."
+    },
+    {
+      "scenario": "Tenable or Qualys authenticated scans and approved penetration tests generate denied flows across contracts.",
+      "distinguish": "Source IPs belong to the scanner lookup and the time matches the scan schedule.",
+      "suppress": "Filter scanner source IPs with a reviewed allow-list lookup; keep counts for the scan report."
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "No new APIC events after a password rotation",
+      "cause": "aaaLogin.json returns 401 for the collector account; the modular input logs authentication errors in index=_internal",
+      "fix": "Update the account in the app configuration and confirm a successful login in _internal before closing the change."
+    },
+    {
+      "symptom": "Data stops for about ten minutes at a time",
+      "cause": "Token not refreshed with aaaRefresh.json before expiry; each poll re-authenticates or fails",
+      "fix": "Shorten the refresh interval below the token lifetime or let the app manage refresh."
+    },
+    {
+      "symptom": "Fields such as cur, lc or severity are empty",
+      "cause": "Collector flattens APIC JSON differently (imdata wrapper, class prefix) from what the search coalesces",
+      "fix": "Run fieldsummary on one hour of events and narrow each coalesce() to the field your collector actually writes."
+    },
+    {
+      "symptom": "APIC CPU rises after onboarding",
+      "cause": "Unfiltered class queries over large trees at short intervals",
+      "fix": "Add query-target-filter predicates and lengthen the poll interval for slowly changing classes."
+    }
+  ]
+}
