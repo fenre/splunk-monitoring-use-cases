@@ -309,6 +309,10 @@ the release notes block in `index.html` by hand.
   use cases that had none now carry a hand-written `value`. Nothing else
   in those sidecars changed. Nine earlier category 25 `value` texts were
   reworded so no sentence shape repeats across more than two use cases.
+- **Category 25 subcategories 25.13 (productivity, reading, language
+  learning and note-taking) and 25.14 (travel, aircraft spotting, commuting
+  and transit) have a `value` on every use case.** 275 use cases (208 and
+  67) gained a hand-written `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
