@@ -39,7 +39,7 @@ var EQUIPMENT_GROUPS = [
   { name: 'Storage & Backup', ids: ['netapp','pure_storage','dell_emc','truenas','ceph','veeam','commvault'] },
   { name: 'Industry & Vertical Systems', ids: ['pos','scada','fiveg','smartgrid','ehr','oilgas','pipeline','fleet','water','claims','contact_center','cx'] },
   { name: 'Physical Infrastructure', ids: ['hardware_bmc','apc_dc','cctv','hashicorp'] },
-  { name: 'Personal, Home & Hobby Platforms', ids: ['fitness_platforms','health_apps','smart_home','media_gaming','personal_finance','food_drink','learning_apps','family_apps','music_creator'] }
+  { name: 'Personal, Home & Hobby Platforms', ids: ['fitness_platforms','health_apps','smart_home','media_gaming','personal_finance','food_drink','learning_apps','family_apps','music_creator','travel_vehicle'] }
 ];
 
 var SI = {

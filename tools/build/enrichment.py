@@ -4420,6 +4420,181 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "travel_vehicle",
+        "label": "Travel, Aviation, Marine & Vehicle Telemetry",
+        "tas": [],
+        "models": [
+            {
+                "id": "adsb_decoders",
+                "label": "dump1090 / readsb / tar1090 ADS-B decoders",
+                "tas": [
+                    "dump1090",
+                    "readsb",
+                    "tar1090"
+                ]
+            },
+            {
+                "id": "opensky",
+                "label": "OpenSky Network",
+                "tas": [
+                    "OpenSky"
+                ]
+            },
+            {
+                "id": "wanderlog",
+                "label": "Wanderlog",
+                "tas": [
+                    "Wanderlog"
+                ]
+            },
+            {
+                "id": "gasbuddy",
+                "label": "GasBuddy",
+                "tas": [
+                    "GasBuddy"
+                ]
+            },
+            {
+                "id": "citymapper",
+                "label": "Citymapper",
+                "tas": [
+                    "Citymapper"
+                ]
+            },
+            {
+                "id": "google_timeline",
+                "label": "Google Maps Timeline",
+                "tas": [
+                    "Google Timeline",
+                    "Google Maps Timeline"
+                ]
+            },
+            {
+                "id": "foreflight",
+                "label": "ForeFlight",
+                "tas": [
+                    "ForeFlight"
+                ]
+            },
+            {
+                "id": "logten",
+                "label": "LogTen Pro",
+                "tas": [
+                    "LogTen"
+                ]
+            },
+            {
+                "id": "stratux",
+                "label": "Stratux",
+                "tas": [
+                    "Stratux"
+                ]
+            },
+            {
+                "id": "msfs",
+                "label": "Microsoft Flight Simulator",
+                "tas": [
+                    "Microsoft Flight Simulator"
+                ]
+            },
+            {
+                "id": "xplane",
+                "label": "X-Plane",
+                "tas": [
+                    "X-Plane"
+                ]
+            },
+            {
+                "id": "simbrief",
+                "label": "SimBrief",
+                "tas": [
+                    "SimBrief"
+                ]
+            },
+            {
+                "id": "vatsim",
+                "label": "VATSIM",
+                "tas": [
+                    "VATSIM"
+                ]
+            },
+            {
+                "id": "signalk",
+                "label": "Signal K",
+                "tas": [
+                    "SignalK",
+                    "Signal K"
+                ]
+            },
+            {
+                "id": "nmea2000",
+                "label": "NMEA 2000 marine networks",
+                "tas": [
+                    "NMEA 2000"
+                ]
+            },
+            {
+                "id": "victron",
+                "label": "Victron Energy (BMV, Cerbo GX)",
+                "tas": [
+                    "Victron"
+                ]
+            },
+            {
+                "id": "garmin_zumo",
+                "label": "Garmin zumo",
+                "tas": [
+                    "Garmin Zumo",
+                    "garmin:zumo"
+                ]
+            },
+            {
+                "id": "garmin_inreach",
+                "label": "Garmin inReach",
+                "tas": [
+                    "inReach"
+                ]
+            },
+            {
+                "id": "racechrono",
+                "label": "RaceChrono",
+                "tas": [
+                    "RaceChrono"
+                ]
+            },
+            {
+                "id": "rever",
+                "label": "REVER",
+                "tas": [
+                    "REVER"
+                ]
+            },
+            {
+                "id": "revzilla",
+                "label": "RevZilla",
+                "tas": [
+                    "RevZilla"
+                ]
+            },
+            {
+                "id": "ioverlander",
+                "label": "iOverlander",
+                "tas": [
+                    "iOverlander"
+                ]
+            },
+            {
+                "id": "mopeka",
+                "label": "Mopeka tank sensors",
+                "tas": [
+                    "Mopeka"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
