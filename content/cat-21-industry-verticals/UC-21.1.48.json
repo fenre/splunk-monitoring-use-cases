@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=psps:notification`, a local convention for customer notification records (circuit_id, account_id, channel, status) read from the notification platform's database with Splunk DB Connect (Splunkbase 2686). Lookup `psps_events.csv` (psps_event_id, circuit_id, deenergize_time as epoch seconds) from the PSPS event register.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the notification platform and PSPS event register; no Splunk add-on exists for either.",
+  "spl": "index=energy sourcetype=\"psps:notification\" earliest=-14d\n| lookup psps_events circuit_id OUTPUT psps_event_id, deenergize_time\n| where isnotnull(deenergize_time)\n| eval lead_h=(deenergize_time-_time)/3600\n| eval notice_window=case(lead_h>=48 AND lead_h<=72, \"48-72h\", lead_h>=24 AND lead_h<48, \"24-48h\", lead_h>=1 AND lead_h<=4, \"1-4h\", true(), \"other\")\n| append [| inputlookup psps_events.csv | where deenergize_time>=relative_time(now(), \"-14d\") | fields psps_event_id, circuit_id, deenergize_time]\n| stats count(eval(notice_window=\"48-72h\")) as notices_72h, count(eval(notice_window=\"24-48h\")) as notices_48h, count(eval(notice_window=\"1-4h\")) as notices_4h, dc(account_id) as customers_notified by psps_event_id, circuit_id, deenergize_time\n| eval missing=mvappend(if(notices_72h=0, \"48-72h\", null()), if(notices_48h=0, \"24-48h\", null()), if(notices_4h=0, \"1-4h\", null()))\n| where isnotnull(missing)\n| eval deenergize_time=strftime(deenergize_time, \"%F %T\")\n| table psps_event_id, circuit_id, deenergize_time, customers_notified, notices_72h, notices_48h, notices_4h, missing",
+  "description": "For each circuit de-energized in a Public Safety Power Shutoff event in the last 14 days, counts customer notifications sent 48 to 72 hours, 24 to 48 hours and 1 to 4 hours before de-energization, and lists circuits where any of those notice windows has no notification.",
+  "value": "California and other wildfire-prone states require advance PSPS notifications, and missed notices are reported to the regulator in post-event reports. An automatic audit per circuit finds gaps while the event is still running, when a late notice can still be sent.",
+  "implementation": "Load notification records from the notification platform with DB Connect into `index=energy`, `sourcetype=psps:notification`, and keep `psps_events.csv` updated from the PSPS event register as circuits are scoped. Run every 30 minutes during an active event and daily otherwise.",
+  "visualization": "Table of circuits with missing notice windows; bar chart of customers notified per window per event.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "California Public Utilities Commission: Public Safety Power Shutoffs",
+      "url": "https://www.cpuc.ca.gov/psps",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: inputlookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Inputlookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Short-notice de-energization** — Sudden weather changes can force de-energization without 48 hours of lead time; the regulator expects an explanation, not a notice that could not be sent. The event register records the reason.\n2. **Circuit added to scope late** — A circuit scoped 12 hours before de-energization cannot receive the earlier notices.\n3. **Notification recorded at queue time** — The platform logs the time a message was queued, not delivered.\n4. **De-energization time updated** — If the planned time moves, earlier notices may fall outside their windows relative to the new time.\n\n**Suppression:** add a scope_added_time column to psps_events.csv and use a where clause to drop windows that ended before the circuit was scoped; record weather-driven exceptions with a reason as a time-bound exception for the event.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:alarm\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Gathers audit-style records per substation so that public safety power shutoff decisions and actions can be reviewed afterwards.",
+  "detailedImplementation": "**Prerequisites**\n• A PSPS event register that lists circuits and planned or actual de-energization times per event, maintained by the emergency operations center.\n• A customer notification platform (voice, SMS, email) with a reporting database, read with Splunk DB Connect (Splunkbase 2686).\n• Customer notification data is personal data: restrict `index=energy` and the lookup to a `psps_audit` role.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect rising-column input every 5 minutes on the notification send table into `index=energy`, `sourcetype=psps:notification`, with `circuit_id`, `account_id`, `channel` and `status`, using the send time as `_time`. Refresh `psps_events.csv` from the register every 15 minutes during an event with a DB Connect lookup query or `outputlookup`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"psps:notification\" earliest=-14d\n| lookup psps_events circuit_id OUTPUT psps_event_id, deenergize_time\n| where isnotnull(deenergize_time)\n| eval lead_h=(deenergize_time-_time)/3600\n| eval notice_window=case(lead_h>=48 AND lead_h<=72, \"48-72h\", lead_h>=24 AND lead_h<48, \"24-48h\", lead_h>=1 AND lead_h<=4, \"1-4h\", true(), \"other\")\n| append [| inputlookup psps_events.csv | where deenergize_time>=relative_time(now(), \"-14d\") | fields psps_event_id, circuit_id, deenergize_time]\n| stats count(eval(notice_window=\"48-72h\")) as notices_72h, count(eval(notice_window=\"24-48h\")) as notices_48h, count(eval(notice_window=\"1-4h\")) as notices_4h, dc(account_id) as customers_notified by psps_event_id, circuit_id, deenergize_time\n| eval missing=mvappend(if(notices_72h=0, \"48-72h\", null()), if(notices_48h=0, \"24-48h\", null()), if(notices_4h=0, \"1-4h\", null()))\n| where isnotnull(missing)\n| eval deenergize_time=strftime(deenergize_time, \"%F %T\")\n| table psps_event_id, circuit_id, deenergize_time, customers_notified, notices_72h, notices_48h, notices_4h, missing\n```\nUnderstanding this SPL: notifications get the de-energization time of their circuit's event from the lookup, and the lead time in hours places each in a notice window. `append` adds every circuit in recent events so circuits with no notifications at all still appear. Per event and circuit, notices in each window and distinct customers are counted, and windows with zero notices are listed in `missing`. The lookup should hold one active event per circuit (max_matches = 1) to avoid multivalue times.\n\n**Step 3 — Validate**\nFor a past event, compare the per-circuit counts with the post-event report submitted to the regulator. Remove the notices for one circuit in a test copy and confirm it is listed.\n\n**Step 4 — Operationalize**\nDuring an active event, schedule every 30 minutes to the customer notification lead in the emergency operations center. Archive the final results for each event as input to the post-event report.\n\n**Step 5 — Troubleshooting**\n• All windows missing: `deenergize_time` is a string; store epoch seconds.\n• Notices counted in 'other': the lead time is negative because `_time` is the delivery receipt after de-energization; use the send time.\n• Circuit IDs differ between systems: map them in the register.",
+  "grandmaExplanation": "In wildfire weather, the power company may switch off power on purpose for safety. People must be warned several times before that happens. We check each affected line for any warning that was not sent.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set psps_events.csv with event PSPS-7 on circuit C-1101 de-energizing at noon. Load psps:notification records for C-1101 sent 60 hours and 30 hours before noon, and none 1 to 4 hours before. Expect one row for C-1101 with missing '1-4h'.",
+    "negativeScenario": "Load notices for circuit C-1102 in PSPS-7 at 50, 36 and 2 hours before de-energization. Expect no row for C-1102."
+  },
+  "evidence": "Circuits in recent PSPS events missing notifications in the 48-72 hour, 24-48 hour or 1-4 hour windows, with counts per window and customers notified.",
+  "exclusions": "Medical baseline customer follow-up, notification content, re-energization notices and wildfire weather decisions are not covered."
 }

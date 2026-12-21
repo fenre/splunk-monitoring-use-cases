@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, a local convention for AMI register, interval and status reads exported from the head-end or MDMS, loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Daily meter inventory records with meter_id, meter_model and firmware_version. Lookup `ami_firmware_baseline` (meter_model, approved_firmware, previous_firmware) maintained by AMI operations.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" firmware_version=* earliest=-7d\n| stats latest(firmware_version) as firmware_version, latest(meter_model) as meter_model by meter_id\n| lookup ami_firmware_baseline meter_model OUTPUT approved_firmware, previous_firmware\n| eval status=case(isnull(approved_firmware), \"model has no baseline\", firmware_version=approved_firmware, \"current\", firmware_version=previous_firmware, \"previous (upgrade pending)\", true(), \"not approved\")\n| stats count as meters by meter_model, firmware_version, status\n| eventstats sum(meters) as model_total by meter_model\n| where status!=\"current\"\n| eval pct_of_model=round(100*meters/model_total, 1)\n| sort status, - meters\n| table meter_model, firmware_version, status, meters, model_total, pct_of_model",
+  "description": "Takes the latest firmware version reported by each AMI meter in the last 7 days, compares it with the approved and previous firmware for its model, and summarises per model and version how many meters are on the previous release, on an unapproved version, or on a model with no baseline.",
+  "value": "Meter firmware carries security fixes and metrology corrections. Meters left on old or unapproved versions after a fleet upgrade are exposed to known vulnerabilities and can report events or reads differently, so tracking drift per model shows whether upgrade campaigns actually finished.",
+  "implementation": "Load meter inventory (model and firmware) from the head-end into `index=energy`, `sourcetype=smartgrid:meter` daily with DB Connect. Maintain `ami_firmware_baseline` after each approved release. Run weekly.",
+  "visualization": "Table of models with drifted meters; stacked bar chart of firmware versions per model; single value of meters on unapproved firmware.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Upgrade campaign in progress** — During a staged firmware rollout many meters are on the previous version by plan.\n2. **Version string formats** — The head-end reports '3.1.0' while the baseline says '3.1'.\n3. **Pilot firmware** — A test group runs a newer release than the approved one.\n4. **Stale inventory** — Meters that have not reported in 7 days are missing, so drift on unreachable meters is not seen.\n\n**Suppression:** keep pilot meters in a lookup firmware_pilot_meters.csv (meter_id, firmware_version, valid_until) as a time-bound exception filtered with `where`, and keep the 'previous (upgrade pending)' status separate rather than suppressing it during campaigns.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists smart meter records to help show meters running different software versions from the rest, so they can be brought into line.",
+  "detailedImplementation": "**Prerequisites**\n• An AMI head-end (for example Itron OpenWay Riva, Landis+Gyr Gridstream or Aclara) that reports meter model and firmware version in its inventory tables, readable with Splunk DB Connect (Splunkbase 2686).\n• An approved firmware list per model from AMI operations, loaded as `ami_firmware_baseline.csv` under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nLoad a daily inventory snapshot with `meter_id`, `meter_model` and `firmware_version` into `index=energy`, `sourcetype=smartgrid:meter` with a DB Connect batch input at 02:00. Normalise version strings in the database view. Restrict the index to the `ami_ops` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" firmware_version=* earliest=-7d\n| stats latest(firmware_version) as firmware_version, latest(meter_model) as meter_model by meter_id\n| lookup ami_firmware_baseline meter_model OUTPUT approved_firmware, previous_firmware\n| eval status=case(isnull(approved_firmware), \"model has no baseline\", firmware_version=approved_firmware, \"current\", firmware_version=previous_firmware, \"previous (upgrade pending)\", true(), \"not approved\")\n| stats count as meters by meter_model, firmware_version, status\n| eventstats sum(meters) as model_total by meter_model\n| where status!=\"current\"\n| eval pct_of_model=round(100*meters/model_total, 1)\n| sort status, - meters\n| table meter_model, firmware_version, status, meters, model_total, pct_of_model\n```\nUnderstanding this SPL: the latest firmware and model per meter are taken from 7 days of inventory. The baseline lookup gives the approved and previous version for the model. Each meter is classified as current, previous, not approved, or model without baseline. Meters are counted per model, version and status, and `eventstats` adds the model total. Non-current groups are listed with their share of the model.\n\n**Step 3 — Validate**\nCompare counts per model and version with the head-end's firmware report. Check one meter in the 'not approved' group directly in the head-end.\n\n**Step 4 — Operationalize**\nSchedule weekly to AMI operations and the OT security team. Track 'not approved' and 'previous' counts after each upgrade campaign until they reach the target.\n\n**Step 5 — Troubleshooting**\n• Every meter 'not approved': version formats differ; normalise them.\n• Model has no baseline: new models were deployed; add them to the lookup.\n• Counts lower than the fleet: unreachable meters do not report inventory; check communication health.",
+  "grandmaExplanation": "Smart meters run software that sometimes needs updating, like a phone. We count, for each type of meter, how many are still running old or unapproved software.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set ami_firmware_baseline for model RIVA-C to approved 4.2, previous 4.1. Load inventory for 90 RIVA-C meters on 4.2, 8 on 4.1 and 2 on 3.9. Expect rows for 4.1 (previous, 8 meters) and 3.9 (not approved, 2 meters, 2.0 percent).",
+    "negativeScenario": "Load 50 meters of model GS-200 all reporting firmware 7.0, which matches approved_firmware for GS-200. Expect no rows for GS-200."
+  },
+  "evidence": "Meter counts per model and firmware version that are not on the approved release, with status and share of the model fleet.",
+  "exclusions": "Firmware of collectors and routers, firmware upgrade job failures and meter configuration programs are not covered."
 }

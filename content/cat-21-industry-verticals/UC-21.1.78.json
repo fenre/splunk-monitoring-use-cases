@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:event\"\n| stats count as event_count dc(host) as distinct_assets by asset_id\n| where event_count > 0\n| table _time asset_id event_type state severity",
-  "implementation": "Ingest `scada:event` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS event journal records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: aor (area of responsibility or console desk), point_name, asset_id, event_type.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" earliest=-60m@m latest=@m\n| bin _time span=1m\n| stats count as point_events by aor, _time, point_name\n| eventstats sum(point_events) as events_min by aor, _time\n| where events_min>=300\n| eventstats dc(_time) as flood_minutes, max(events_min) as peak_per_min by aor\n| stats sum(point_events) as point_total, max(flood_minutes) as flood_minutes, max(peak_per_min) as peak_per_min by aor, point_name\n| eventstats sum(point_total) as flood_events by aor\n| sort 0 aor, - point_total\n| streamstats count as rank by aor\n| where rank<=3\n| eval share_pct=round(100*point_total/flood_events, 1)\n| stats max(flood_minutes) as flood_minutes, max(peak_per_min) as peak_per_min, max(flood_events) as flood_events, list(point_name) as top_points, list(share_pct) as top_share_pct by aor",
+  "description": "Counts SCADA events per area of responsibility in each minute of the last hour, finds the minutes with 300 or more events and reports, per area, how many minutes were flooded, the peak rate and the three points that contributed most to the flood with their share.",
+  "value": "An event flood buries operators and can slow EMS event processing. Knowing whether one point produced 80 percent of the flood (a failing contact or bad RTU card) or many points did (a real system disturbance) tells the control room whether to call a technician or follow disturbance procedures.",
+  "implementation": "Send the EMS or DMS event journal to `index=scada`, `sourcetype=scada:event` through SC4S with an `aor` field. Run every 5 minutes over the last hour; set the 300 events per minute threshold per your system's normal load.",
+  "visualization": "Table of flooded areas with top points; column chart of events per minute per area; single value of flooded minutes in the last hour.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: eventstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Eventstats",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **RTU reconnection** — When an RTU reconnects it sends integrity poll results for all points, producing a short burst of events from one substation.\n2. **Planned switching** — Large switching programs produce bursts in one area during maintenance.\n3. **EMS failover** — A failover to the backup control centre replays events.\n4. **Storms** — Lightning and wind produce genuine floods across many points; these are real but expected.\n\n**Suppression:** ignore integrity-poll events with a where clause on event_type, and keep a time-bound exception lookup scada_switching_windows.csv (aor, start, end, program_id) to label planned switching rather than paging on it.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts events reported by each industrial asset, so one that suddenly sends a flood of messages stands out.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or DMS event journal sent as syslog to Splunk Connect for Syslog (Splunkbase 4740), with each event tagged with its area of responsibility (desk or console) and point name.\n• Knowledge of normal event rates per area to set the threshold.\n\n**Step 1 — Configure data collection**\nRoute the event journal to `index=scada`, `sourcetype=scada:event`. If the journal does not include the area, add `aor` with an automatic lookup from the point name prefix or substation (Settings > Lookups > Automatic lookups). Allow the `scada_ops` role to read the index.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" earliest=-60m@m latest=@m\n| bin _time span=1m\n| stats count as point_events by aor, _time, point_name\n| eventstats sum(point_events) as events_min by aor, _time\n| where events_min>=300\n| eventstats dc(_time) as flood_minutes, max(events_min) as peak_per_min by aor\n| stats sum(point_events) as point_total, max(flood_minutes) as flood_minutes, max(peak_per_min) as peak_per_min by aor, point_name\n| eventstats sum(point_total) as flood_events by aor\n| sort 0 aor, - point_total\n| streamstats count as rank by aor\n| where rank<=3\n| eval share_pct=round(100*point_total/flood_events, 1)\n| stats max(flood_minutes) as flood_minutes, max(peak_per_min) as peak_per_min, max(flood_events) as flood_events, list(point_name) as top_points, list(share_pct) as top_share_pct by aor\n```\nUnderstanding this SPL: events are counted per area, minute and point; the per-minute area total is attached with `eventstats`. Minutes with 300 or more events are flood minutes. For each area the flooded minutes and peak rate are computed, then events are totalled per point across the flood minutes. `streamstats` ranks points within each area and the top three are listed with their share of all flood events. Areas without a flood do not appear.\n\n**Step 3 — Validate**\nReplay a known disturbance day in a test index and confirm the flooded areas and top points match the post-event report. Check that a quiet hour returns no rows.\n\n**Step 4 — Operationalize**\nSchedule every 5 minutes; alert the shift supervisor when one point contributes more than half the flood (likely equipment), throttled per area for 30 minutes. Review floods weekly with the alarm management team.\n\n**Step 5 — Troubleshooting**\n• Search slow: events per minute are high; use a summary index of per-minute counts by area and point.\n• `aor` empty: the automatic lookup is not matching; check point naming.\n• Every hour flagged: the threshold is below normal load; raise it per area with a lookup.",
+  "grandmaExplanation": "Sometimes the grid control system gets a sudden storm of messages. We spot those storms and show whether one faulty sensor or many places are causing them.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 400 scada:event events in one minute for aor EAST, 320 of them from point SUB12.CB4.STATUS and the rest spread over 20 points. Expect one row for EAST with flood_minutes 1, peak_per_min 400 and SUB12.CB4.STATUS first in top_points with 80 percent.",
+    "negativeScenario": "Load 150 events per minute for aor WEST across 50 points for the whole hour. Expect no row for WEST, as no minute reaches 300."
+  },
+  "evidence": "Areas of responsibility with event flood minutes in the last hour, with peak events per minute, total flood events and the top three contributing points with their share.",
+  "exclusions": "Alarm flood rates against ISA-18.2 per substation (see UC-21.1.1), hourly transition anomalies per asset (see UC-21.1.17) and single chattering points (see UC-21.1.80) are covered elsewhere."
 }

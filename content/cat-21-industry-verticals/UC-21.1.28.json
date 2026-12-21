@@ -24,23 +24,47 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "CIM Network_Traffic data model (All_Traffic.src) from Electronic Access Point firewall logs, for example `sourcetype=pan:traffic` from the Splunk Add-on for Palo Alto Networks (Splunkbase 7523). Lookups: `cip_esp_subnets` (esp_cidr, esp_id; CIDR match) and `cip_bes_cyber_assets.csv` (asset_ip, asset_name, bcs_id, impact_rating, esp_id) exported from the CIP-002 categorization list.",
+  "app": "Splunk Add-on for Palo Alto Networks (Splunkbase 7523), Fortinet FortiGate Add-On for Splunk (Splunkbase 2846) or Splunk Add-on for Cisco ASA (Splunkbase 1620) for the Electronic Access Point firewalls, mapped to the CIM Network_Traffic data model.",
+  "spl": "| tstats summariesonly=t count as flows, latest(_time) as last_seen from datamodel=Network_Traffic.All_Traffic where earliest=-7d by All_Traffic.src\n| rename All_Traffic.src as asset_ip\n| lookup cip_esp_subnets esp_cidr as asset_ip OUTPUT esp_id\n| where isnotnull(esp_id)\n| append [| inputlookup cip_bes_cyber_assets.csv | eval listed=1 | fields asset_ip, asset_name, bcs_id, impact_rating, esp_id, listed]\n| stats max(listed) as listed, sum(flows) as flows, max(last_seen) as last_seen, values(esp_id) as esp_id, values(asset_name) as asset_name, values(bcs_id) as bcs_id, values(impact_rating) as impact_rating by asset_ip\n| eval drift=case(isnull(listed), \"seen in ESP, not in CIP-002 list\", isnull(flows), \"listed, no traffic in 7 days\", true(), null())\n| where isnotnull(drift)\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| table asset_ip, drift, esp_id, asset_name, bcs_id, impact_rating, flows, last_seen",
+  "description": "Compares IP addresses that sent traffic inside an Electronic Security Perimeter in the last 7 days with the CIP-002 list of BES Cyber Assets, and lists addresses seen in an ESP but missing from the list, and listed assets that sent no traffic at all.",
+  "value": "Every CIP requirement hangs off the CIP-002 categorization, so a device on an ESP network that is not on the list has no patching, baseline or access controls applied. Catching the drift weekly keeps the inventory honest between the 15-month reviews and avoids a possible violation at audit.",
+  "implementation": "Accelerate the CIM Network_Traffic data model for EAP firewall data. Publish `cip_esp_subnets` (CIDR lookup of ESP networks) and `cip_bes_cyber_assets.csv` from the CIP-002 list. Run weekly over 7 days; route results to the CIP compliance team and asset owners.",
+  "visualization": "Table of drift findings by ESP; single value of unlisted addresses; bar chart of findings per ESP over time.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-002-5.1a: Cyber Security — BES Cyber System Categorization",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-002-5.1a.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk CIM: Network Traffic data model",
+      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/NetworkTraffic",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: tstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Tstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Configure CSV lookups",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/ConfigureCSVlookups",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for Palo Alto Networks (Splunkbase 7523)",
+      "url": "https://splunkbase.splunk.com/app/7523",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Serial or non-routable devices** — Relays and RTUs on serial links never appear in IP traffic, so they look 'listed, no traffic'. The CIP-002 list marks them as serial.\n2. **Transient Cyber Assets** — Contractor laptops connected under a TCA plan for less than 30 days are not BES Cyber Assets. The TCA log covers the IP and date.\n3. **DHCP or NAT inside the ESP** — Addresses change or are translated, so the same device appears under an unlisted IP. ESP networks normally use static addressing; fix the address plan.\n4. **Firewall sees only boundary traffic** — Devices that talk only within the ESP switch never cross the EAP and look silent. Add passive OT monitoring (Cisco Cyber Vision, Claroty, Nozomi or Dragos) to the data model or to this search.\n\n**Suppression:** keep a lookup cip_tca_log.csv (asset_ip, tca_id, valid_until) as a time-bound exception and filter it with `where`; add a `communication=serial` column to the CIP-002 export and drop those assets from the 'no traffic' half only.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +75,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Summarizes alarm activity by substation to help show whether the set of cyber assets covered under NERC CIP-002 has changed.",
+  "detailedImplementation": "**Prerequisites**\n• EAP firewall traffic logs in Splunk and mapped to the CIM Network_Traffic data model, for example through the Splunk Add-on for Palo Alto Networks (Splunkbase 7523), Fortinet FortiGate Add-On (Splunkbase 2846) or Splunk Add-on for Cisco ASA (Splunkbase 1620). Accelerate the data model (Settings > Data models > Network Traffic > Edit acceleration).\n• The CIP-002 BES Cyber Asset list exported as `cip_bes_cyber_assets.csv` (asset_ip, asset_name, bcs_id, impact_rating, esp_id). It is BES Cyber System Information: restrict the lookup's permissions to a `cip_compliance` role.\n• `cip_esp_subnets.csv` (esp_cidr, esp_id) with a lookup definition `cip_esp_subnets` using match_type = CIDR(esp_cidr).\n\n**Step 1 — Configure data collection**\nForward traffic logs from every EAP firewall (allow and deny) to Splunk with the vendor add-on. Confirm `| tstats count from datamodel=Network_Traffic.All_Traffic by All_Traffic.dvc` lists every EAP. Refresh the two lookups whenever the CIP-002 list or ESP design changes; a DB Connect lookup or a scheduled upload works.\n\n**Step 2 — Create the search and alert**\n```spl\n| tstats summariesonly=t count as flows, latest(_time) as last_seen from datamodel=Network_Traffic.All_Traffic where earliest=-7d by All_Traffic.src\n| rename All_Traffic.src as asset_ip\n| lookup cip_esp_subnets esp_cidr as asset_ip OUTPUT esp_id\n| where isnotnull(esp_id)\n| append [| inputlookup cip_bes_cyber_assets.csv | eval listed=1 | fields asset_ip, asset_name, bcs_id, impact_rating, esp_id, listed]\n| stats max(listed) as listed, sum(flows) as flows, max(last_seen) as last_seen, values(esp_id) as esp_id, values(asset_name) as asset_name, values(bcs_id) as bcs_id, values(impact_rating) as impact_rating by asset_ip\n| eval drift=case(isnull(listed), \"seen in ESP, not in CIP-002 list\", isnull(flows), \"listed, no traffic in 7 days\", true(), null())\n| where isnotnull(drift)\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| table asset_ip, drift, esp_id, asset_name, bcs_id, impact_rating, flows, last_seen\n```\nUnderstanding this SPL: `tstats` lists every source address seen in the accelerated traffic data in 7 days. The CIDR lookup keeps only addresses inside an ESP. `append` adds every listed BES Cyber Asset with `listed=1`, and the second `stats` merges both by IP. An address with traffic but no list entry, or a list entry with no traffic, is a drift finding. Using source addresses only means devices that only receive traffic are reported as silent; add `All_Traffic.dest` in a second `tstats` if that matters for your ESPs.\n\n**Step 3 — Validate**\nAdd a test address in an ESP subnet to the firewall's test traffic (or pick a known unlisted engineering laptop) and confirm it appears as 'seen in ESP'. Remove one known device from a copy of the list and confirm it appears. Compare the count of listed assets with the CIP-002 list total.\n\n**Step 4 — Operationalize**\nSchedule weekly (Monday 07:00) with results to the CIP compliance team. Record each finding's disposition (added to list, TCA, removed device) for the CIP-002 R2 review. Store results in a restricted summary index as evidence of ongoing review.\n\n**Step 5 — Troubleshooting**\n• Everything 'listed, no traffic': the data model is not accelerated or `summariesonly=t` finds no summaries; run with `summariesonly=f` to test.\n• No ESP addresses found: the lookup definition lacks the CIDR match type.\n• Duplicate rows per IP: the CIP-002 export has the same IP twice (multiple interfaces); keep one row per IP.",
+  "grandmaExplanation": "Power companies must keep an exact list of the computers that run the grid. We compare that list with the devices actually talking on those protected networks and point out any that are missing from the list or seem to have vanished.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 7523,
+      "name": "Splunk Add-on for Palo Alto Networks",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2846,
+      "name": "Fortinet FortiGate Add-On for Splunk",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 1620,
+      "name": "Splunk Add-on for Cisco ASA",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "With 10.20.0.0/24 in cip_esp_subnets as ESP-A, load firewall traffic from source 10.20.0.55, which is not in cip_bes_cyber_assets.csv. Expect a row for 10.20.0.55 with drift 'seen in ESP, not in CIP-002 list' and esp_id ESP-A.",
+    "negativeScenario": "Load traffic from 10.20.0.10, which is listed as asset RTU-SUB1 in cip_bes_cyber_assets.csv, and from 192.168.5.9, which is outside every ESP subnet. Expect no rows: the first is listed and active, the second is not in an ESP."
+  },
+  "evidence": "Weekly list of addresses active inside an Electronic Security Perimeter without a CIP-002 entry, and listed BES Cyber Assets with no observed traffic, with ESP and categorization.",
+  "exclusions": "Categorization decisions (impact rating), Low Impact assets outside an ESP, physical inventory reconciliation and serial-only devices are not covered."
 }

@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, OMS outage records with cause codes (outage_id, status, cause_code, device_id, feeder_id, customers_affected) loaded by Splunk DB Connect (Splunkbase 2686). Lookup `vegetation_cycle` (feeder_id, last_trim_date, trim_cycle_years) from the vegetation management system.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS and vegetation management databases; no Splunk add-on exists for either.",
+  "spl": "index=energy sourcetype=\"oms:event\" status=\"restored\" cause_code=\"VEG*\" earliest=-90d\n| stats latest(device_id) as device_id, latest(feeder_id) as feeder_id, latest(customers_affected) as customers, min(_time) as restored by outage_id\n| stats count as veg_outages, sum(customers) as customers_affected, values(outage_id) as outages, max(restored) as last_outage by feeder_id, device_id\n| where veg_outages>=2\n| lookup vegetation_cycle feeder_id OUTPUT last_trim_date, trim_cycle_years\n| eval last_outage=strftime(last_outage, \"%F\")\n| sort - veg_outages, - customers_affected\n| table feeder_id, device_id, veg_outages, customers_affected, outages, last_outage, last_trim_date, trim_cycle_years",
+  "description": "Finds protective devices that had two or more restored outages with a vegetation cause code in the last 90 days, with customers affected, the outage IDs, the latest outage date and the feeder's last trim date and trim cycle.",
+  "value": "Repeat tree-caused outages on the same device mean the trim cycle missed a hazard tree or a fast-growing span. Sending a hot-spot crew to that device prevents the next outage and protects reliability indices and, in wildfire areas, public safety.",
+  "implementation": "Load restored OMS outages with cause codes using DB Connect into `index=energy`, `sourcetype=oms:event`, and keep `vegetation_cycle` from the vegetation management system. Run weekly over 90 days.",
+  "visualization": "Table of repeat vegetation outage devices; map of devices if coordinates are available; bar chart of vegetation outages by feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC FAC-003-5: Transmission Vegetation Management",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/FAC-003-5.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Cause code guessed at closure** — Crews code 'vegetation' when no cause was found on a windy day. The outage notes say 'no cause found'.\n2. **Storm damage** — Trees from outside the right-of-way fall during storms; trimming would not have prevented them. These fall on major event days.\n3. **Device ID changes** — After a device replacement the same location has two device IDs and the repeat is split.\n4. **Tree-wire or covered conductor sections** — Contact without a fault is less likely; repeats there point to a different problem.\n\n**Suppression:** filter major event days with a lookup major_event_days.csv as a time-bound exception before counting, and drop cause codes ending in 'unknown' with a where clause.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help find places where faults caused by trees or vegetation keep coming back.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS with cause codes at outage closure (for example vegetation codes such as VEG-GROW-IN and VEG-FALL-IN) and a reporting database read with Splunk DB Connect (Splunkbase 2686).\n• Vegetation management records per feeder (last trim date and cycle) from the vegetation work management system.\n• The outage data model from UC-21.1.25 to UC-21.1.27.\n\n**Step 1 — Configure data collection**\nLoad outage status changes including `cause_code`, `device_id`, `feeder_id` and `customers_affected` into `index=energy`, `sourcetype=oms:event` with a DB Connect rising-column input every 15 minutes. Refresh `vegetation_cycle.csv` weekly with a DB Connect lookup query.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" status=\"restored\" cause_code=\"VEG*\" earliest=-90d\n| stats latest(device_id) as device_id, latest(feeder_id) as feeder_id, latest(customers_affected) as customers, min(_time) as restored by outage_id\n| stats count as veg_outages, sum(customers) as customers_affected, values(outage_id) as outages, max(restored) as last_outage by feeder_id, device_id\n| where veg_outages>=2\n| lookup vegetation_cycle feeder_id OUTPUT last_trim_date, trim_cycle_years\n| eval last_outage=strftime(last_outage, \"%F\")\n| sort - veg_outages, - customers_affected\n| table feeder_id, device_id, veg_outages, customers_affected, outages, last_outage, last_trim_date, trim_cycle_years\n```\nUnderstanding this SPL: restored outages with a vegetation cause code are reduced to one row per outage. They are counted per feeder and device over 90 days, and devices with two or more are listed with customers affected and the outage IDs. The trim lookup adds context: a repeat on a feeder trimmed last year points to a specific hazard rather than an overdue cycle.\n\n**Step 3 — Validate**\nFor two listed devices, review the outage notes in the OMS and confirm the vegetation cause. Check the trim dates with the vegetation program manager.\n\n**Step 4 — Operationalize**\nSchedule weekly on Monday to the vegetation management team, readable by the `veg_mgmt` role. Each listed device should get a hot-spot patrol; record the result to measure how many repeats are avoided.\n\n**Step 5 — Troubleshooting**\n• No vegetation outages: cause codes use another prefix (for example 'TREE'); adjust the wildcard.\n• Devices empty: the OMS stores the device only on the confirmed outage record.\n• Lookup returns nothing: feeder IDs differ between OMS and the vegetation system.",
+  "grandmaExplanation": "Trees touching power lines cause outages. We look for the places where trees caused outages more than once in three months, so tree crews can go there first.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load two restored oms:event outages O30 and O31 in the last 90 days on device FUSE-88 (feeder F5), cause_code VEG-GROW-IN, with 40 and 35 customers. Expect one row for FUSE-88 with veg_outages 2 and customers_affected 75.",
+    "negativeScenario": "Load one vegetation outage on device FUSE-89 and two equipment-failure outages on FUSE-90. Expect no rows."
+  },
+  "evidence": "Devices with two or more vegetation-caused outages in 90 days, with customers affected, outage IDs, last outage date and feeder trim history.",
+  "exclusions": "Transmission vegetation encroachments reported under FAC-003, satellite-based vegetation risk scoring and trimming work order tracking are not covered."
 }

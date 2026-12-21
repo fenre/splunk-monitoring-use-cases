@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:event`, a local convention for AMI meter events exported from the head-end (meter_id, event_type, transformer_id, feeder_id), loaded by Splunk DB Connect (Splunkbase 2686) from the head-end event tables or posted to HEC. Demand response signal records for load control devices reached through the AMI network: event_type dr_signal_sent and dr_signal_ack with meter_id and dr_event_id. Lookup `dr_enrollment` (meter_id, program_id) from the DRMS.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:event\" event_type IN (\"dr_signal_sent\", \"dr_signal_ack\") earliest=-30d\n| stats count(eval(event_type=\"dr_signal_sent\")) as sent, count(eval(event_type=\"dr_signal_ack\")) as acked by meter_id, dr_event_id\n| where sent>0\n| eval missed=if(acked=0, 1, 0)\n| stats count as dr_events, sum(missed) as missed_events, values(eval(if(missed=1, dr_event_id, null()))) as missed_event_ids by meter_id\n| where missed_events>=2\n| lookup dr_enrollment meter_id OUTPUT program_id\n| eval miss_pct=round(100*missed_events/dr_events, 0)\n| sort - missed_events\n| table meter_id, program_id, dr_events, missed_events, miss_pct, missed_event_ids",
+  "description": "Checks every demand response signal sent through the AMI network in the last 30 days and lists enrolled devices that did not acknowledge the signal in two or more DR events, with the event IDs they missed and their miss rate.",
+  "value": "A device that never receives the control signal cannot shed load, yet the customer may still be paid an incentive and the program counts the device as available capacity. Finding silent devices before the next peak keeps DR capacity estimates honest and directs field fixes to the right homes.",
+  "implementation": "Load DR signal send and acknowledgement events from the head-end or DRMS into `index=energy`, `sourcetype=smartgrid:event`. Run after each DR event and weekly over 30 days.",
+  "visualization": "Table of devices with repeated missed signals; bar chart of acknowledgement rate per DR event; single value of devices missing two or more events.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "OpenADR Alliance: Specification",
+      "url": "https://www.openadr.org/specification",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Customer opt-out** — Customers who opt out of an event may not acknowledge the signal, depending on the device.\n2. **Acknowledgement not logged** — Some head-ends log acknowledgements only for failed deliveries, so every device looks like it missed.\n3. **Device removed** — A load control switch removed during a home renovation still appears in enrolment.\n4. **Mesh network outage** — A collector outage stops acknowledgements for a whole neighbourhood; that is a network problem, not a device problem.\n\n**Suppression:** remove opted-out devices with a where clause against an opt-out lookup per dr_event_id, and group by collector first to separate network outages; no time-bound exception is needed.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists smart meter readings so you can check which customers did not cut their use when asked during a demand response event.",
+  "detailedImplementation": "**Prerequisites**\n• A DR program that sends control signals to load control switches or thermostats through the AMI network or a DRMS (for example using OpenADR between the utility and aggregator), with a record of each signal sent and acknowledged per device.\n• Splunk DB Connect (Splunkbase 2686) to read the signal log, and the `dr_enrollment.csv` lookup under Settings > Lookups already used for load-shed verification.\n\n**Step 1 — Configure data collection**\nLoad signal records with `event_type` dr_signal_sent or dr_signal_ack, `meter_id` and `dr_event_id` into `index=energy`, `sourcetype=smartgrid:event` with a DB Connect input every 15 minutes. Restrict the index to the `dr_program` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:event\" event_type IN (\"dr_signal_sent\", \"dr_signal_ack\") earliest=-30d\n| stats count(eval(event_type=\"dr_signal_sent\")) as sent, count(eval(event_type=\"dr_signal_ack\")) as acked by meter_id, dr_event_id\n| where sent>0\n| eval missed=if(acked=0, 1, 0)\n| stats count as dr_events, sum(missed) as missed_events, values(eval(if(missed=1, dr_event_id, null()))) as missed_event_ids by meter_id\n| where missed_events>=2\n| lookup dr_enrollment meter_id OUTPUT program_id\n| eval miss_pct=round(100*missed_events/dr_events, 0)\n| sort - missed_events\n| table meter_id, program_id, dr_events, missed_events, miss_pct, missed_event_ids\n```\nUnderstanding this SPL: per device and DR event, the search counts signals sent and acknowledgements. A device-event pair with a signal sent and no acknowledgement is a miss. Misses are totalled per device with the missed event IDs; devices with two or more misses are listed with their DR program and miss rate.\n\n**Step 3 — Validate**\nFor a listed device, check the head-end command history for the missed events. For one device with no misses, confirm acknowledgements exist.\n\n**Step 4 — Operationalize**\nSchedule weekly to the DR program manager and after each event. Send devices with three misses for a field check or communication repair; remove permanently failed devices from capacity estimates.\n\n**Step 5 — Troubleshooting**\n• Every device misses: acknowledgements use a different `dr_event_id` format; normalise.\n• No events at all: DR signals go through a separate DRMS database; add it to DB Connect.\n• `program_id` empty: enrolment lookup is out of date.",
+  "grandmaExplanation": "When the grid is short of power, the utility sends a signal to switch off some customers' air conditioners or water heaters for a while. We list devices that keep failing to confirm they got the message.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:event dr_signal_sent for meter M-7100 for DR events DR-01, DR-02 and DR-03, with dr_signal_ack only for DR-01. Expect one row for M-7100 with dr_events 3, missed_events 2 and missed_event_ids DR-02 and DR-03.",
+    "negativeScenario": "Load signals for meter M-7101 for DR-01 to DR-03 with acknowledgements for all three, and for M-7102 with one missed acknowledgement. Expect no rows."
+  },
+  "evidence": "Enrolled DR devices that did not acknowledge control signals in two or more DR events over 30 days, with program, miss count, rate and event IDs.",
+  "exclusions": "Measured load reduction during events (see UC-21.1.21), DR event scheduling and customer incentive calculations are not covered."
 }

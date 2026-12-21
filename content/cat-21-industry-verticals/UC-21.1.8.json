@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=\"scada:alarm\"` OR `sourcetype=\"scada:rtu\"` (unit_id, trip, relay_element, mw, hz) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk OT Intelligence, OT Security Add-on — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=scada` with `sourcetype=scada:alarm` (alarm journal: unit_id, relay_element, alarm text) and `sourcetype=scada:rtu` (unit analogs: unit_id, mw, hz), local conventions from the EMS. Alarms arrive through Splunk Connect for Syslog (Splunkbase 4740); analog samples through HEC or a historian export.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) and HTTP Event Collector; OT Security Add-on for Splunk (Splunkbase 5151) optional.",
   "spl": "index=scada sourcetype=\"scada:alarm\" (match(_raw,\"(?i)trip|generator\"))\n| bin _time span=1m\n| stats values(relay_element) as relays by unit_id, _time\n| join type=left max=1 unit_id _time [\n    search index=scada sourcetype=\"scada:rtu\"\n    | bin _time span=1m\n    | stats avg(mw) as mw_at_event, avg(hz) as hz_at_event by unit_id, _time\n]\n| eval trip_time=strftime(_time,\"%Y-%m-%d %H:%M:%S\")\n| table unit_id, trip_time, relays, mw_at_event, hz_at_event",
-  "implementation": "Normalize unit and breaker IDs across alarm and RTU streams. Prefer `transaction` or `stats` with `maxspan=120s` on `unit_id` if join cardinality is high. Store NERC reportable fields in summary indexing for audit. Edge Hub can timestamp-align IEC 61850 GOOSE if available. **Domain context:** NERC PRC-005 / regional reporting often requires auditable trip timelines; correlate generator trips with underfrequency, distance relay, or loss-of-field elements where present. **Splunk:** The sample uses `match(_raw,\"(?i)trip|generator\")`—prefer a structured `alarm_type` or `event_code` field from the EMS if available (faster, more accurate). For `join`, add `max=0` or a safe `max` and time-bin both sides to the same `_time` granularity to avoid cardinality blow-ups.",
+  "description": "Finds SCADA alarms that mention a trip or generator, groups them per unit per minute with the relay elements reported, and joins the unit's average MW and frequency from RTU data for the same minute.",
+  "value": "A generator trip takes megawatts off the system in an instant and starts a frequency response clock. A per-trip timeline with the protection element, output and frequency speeds up the post-event review and the reports the grid operator expects.",
+  "implementation": "Normalize unit and breaker IDs across alarm and RTU streams. Prefer `transaction` or `stats` with `maxspan=120s` on `unit_id` if join cardinality is high. Store NERC reportable fields in summary indexing for audit. **Domain context:** NERC PRC-005 / regional reporting often requires auditable trip timelines; correlate generator trips with underfrequency, distance relay, or loss-of-field elements where present. **Splunk:** The sample uses `match(_raw,\"(?i)trip|generator\")`—prefer a structured `alarm_type` or `event_code` field from the EMS if available (faster, more accurate). For `join`, add `max=0` or a safe `max` and time-bin both sides to the same `_time` granularity to avoid cardinality blow-ups.",
   "visualization": "Timeline (trip and relay sequence), Table (correlated events), Line chart (MW and Hz around trip), Sankey (optional cause paths).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "NERC PRC-004-6: Protection System Misoperation Identification and Correction",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/PRC-004-6.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "NERC BAL-001-2: Real Power Balancing Control Performance",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/BAL-001-2.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: join command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Join",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -47,11 +54,17 @@
     "Cloud"
   ],
   "premiumApps": [
-    "Splunk OT Intelligence",
-    "Splunk OT Security Add-on"
+    "Splunk OT Intelligence"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk OT Intelligence, OT Security Add-on.\n• Ensure the following data sources are available: `index=scada` `sourcetype=\"scada:alarm\"` OR `sourcetype=\"scada:rtu\"` (unit_id, trip, relay_element, mw, hz).\n\nStep 1 — Configure data collection\nNormalize unit and breaker IDs across alarm and RTU streams. Prefer `transaction` or `stats` with `maxspan=120s` on `unit_id` if join cardinality is high. Store NERC reportable fields in summary indexing for audit. Edge Hub can timestamp-align IEC 61850 GOOSE if available. **Domain context:** NERC PRC-005 / regional reporting often requires auditable trip timelines; correlate generator trips with underfrequency, distance relay, or loss-of-field elements where present. **Splunk:** The sample uses…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=scada sourcetype=\"scada:alarm\" (match(_raw,\"(?i)trip|generator\"))\n| bin _time span=1m\n| stats values(relay_element) as relays by unit_id, _time\n| join type=left max=1 unit_id _time [\n    search index=scada sourcetype=\"scada:rtu\"\n    | bin _time span=1m\n    | stats avg(mw) as mw_at_event, avg(hz) as hz_at_event by unit_id, _time\n]\n| eval trip_time=strftime(_time,\"%Y-%m-%d %H:%M:%S\")\n| table unit_id, trip_time, relays, mw_at_event, hz_at_event\n```\n\nUnderstanding this SPL\n\n**Generator Trip Event Correlation** — Linking generator trips to relay targets and SCADA analogs shortens root-cause analysis and supports NERC event reporting with defensible timelines.\n\nDocumented **Data sources**: `index=scada` `sourcetype=\"scada:alarm\"` OR `sourcetype=\"scada:rtu\"` (unit_id, trip, relay_element, mw, hz). **App/TA** (typical add-on context): Splunk OT Intelligence, OT Security Add-on.\n\nThe first pipeline stage scopes events using **index**: scada; **sourcetype**: scada:alarm.\n\n**Pipeline walkthrough**\n\n• Joins to a subsearch with `join` — set `max=` to match cardinality and avoid silent truncation.\n• Pipeline stage (see **Generator Trip Event Correlation**): table unit_id, trip_time, relays, mw_at_event, hz_at_event\n\nStep 3 — Validate\nCompare alarm rates and shelved alarm counts with the EMS or alarm master/operator HMI for the same substation and time range. Confirm severities, shelved flags, and timestamps match the control room view.\n\nStep 4 — Operationalize\nConsider visualizations: Timeline (trip and relay sequence), Table (correlated events), Line chart (MW and Hz around trip), Sankey (optional cause paths).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk OT Intelligence, OT Security Add-on — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=scada:alarm, scada:rtu into scada.",
+  "detailedImplementation": "**Prerequisites**\n• EMS alarm journal export that carries the generating unit identifier (`unit_id`) and the protection element (`relay_element`, for example 87G, 40, 81U) in each trip alarm.\n• Unit MW and system frequency samples, ideally every 2 to 4 seconds (the AGC scan), exported with the same `unit_id`.\n• Splunk Connect for Syslog (Splunkbase 4740) for alarms and a HEC token for analogs, both writing to `index=scada`.\n\n**Step 1 — Configure data collection**\nRoute the EMS alarm syslog to `sourcetype=scada:alarm` and extract `unit_id` and `relay_element` with a transform keyed on the EMS point naming. Post unit analogs to HEC (`/services/collector/event`) as `sourcetype=scada:rtu` with fields `unit_id`, `mw` and `hz`, one event per unit per scan. Both sources must use the EMS timestamp so they align to the same minute.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:alarm\" (match(_raw,\"(?i)trip|generator\"))\n| bin _time span=1m\n| stats values(relay_element) as relays by unit_id, _time\n| join type=left max=1 unit_id _time [\n    search index=scada sourcetype=\"scada:rtu\"\n    | bin _time span=1m\n    | stats avg(mw) as mw_at_event, avg(hz) as hz_at_event by unit_id, _time\n]\n| eval trip_time=strftime(_time,\"%Y-%m-%d %H:%M:%S\")\n| table unit_id, trip_time, relays, mw_at_event, hz_at_event\n```\nUnderstanding this SPL: the first part keeps alarm rows whose raw text contains trip or generator and lists the relay elements per unit per minute. The subsearch averages MW and frequency for the same unit and minute; `join type=left` keeps trips even when analog data is missing. `mw_at_event` is the average over the trip minute, so it mixes pre- and post-trip values; for the pre-trip output, shift the subsearch to the previous minute. The `match()` filter is broad: replace it with the EMS alarm type field when you have one. Subsearch limits (50,000 rows by default) mean you should keep the time range to a day or less.\n\n**Step 3 — Validate**\nCompare one known trip with the EMS sequence-of-events report and the unit's DCS trip report: the minute, unit and protection element should agree. Check `hz_at_event` against the PMU or frequency recorder for the same minute.\n\n**Step 4 — Operationalize**\nRun every 5 minutes over the last 15 minutes and alert the generation desk and the reliability engineer. Store rows in a summary index for the event-analysis and misoperation review under NERC PRC-004 and the frequency-response reporting under BAL-001.\n\n**Step 5 — Troubleshooting**\n• `mw_at_event` empty: unit_id naming differs between alarm and analog exports; build a lookup that maps both.\n• Duplicate rows for one trip: trip alarms span two minutes; increase the bin to 2 minutes or dedupe on unit.\n• Alarms like 'generator breaker closed' match the filter: add `NOT match(_raw,\"(?i)closed|reset\")` or use the alarm type field.",
   "grandmaExplanation": "We watch generator trips and nearby grid signals. We help you separate real unit faults from grid or protection noise.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Planned unit shutdown** — A normal shutdown opens the generator breaker and generates trip-like alarms. The dispatch schedule and the operator log show a planned shutdown.\n2. **Protection testing** — Relay technicians test 86 lockout or 87G elements during an outage; the unit is already off line with zero MW.\n3. **Alarm text contains 'generator' without a trip** — Messages like 'generator cooling fan fault' match the text filter. Use the alarm type or point name to separate them.\n4. **Trip of a unit's auxiliary equipment** — A feed pump or fan trip alarm contains 'trip' but the unit stays on line; `mw_at_event` remains normal.\n\n**Suppression:** filter the SPL with a lookup gen_planned_outages.csv (unit_id, start, end) so units under a planned outage are hidden as a time-bound exception, and add a where clause that drops rows with mw_at_event below 1 MW for units already off line.",
+  "controlTest": {
+    "positiveScenario": "Load a scada:alarm event for unit G2 with raw text 'G2 GEN BKR TRIP 87G' and relay_element 87G at 10:15:20, and scada:rtu samples for G2 in the 10:15 minute with mw values 180 and 0 and hz 59.95. Expect one row for G2 with relays 87G, mw_at_event 90 and hz_at_event 59.95.",
+    "negativeScenario": "Load scada:alarm events for unit G3 whose text is 'G3 lube oil temperature high', and a scada:rtu sample for G3 at 200 MW. Expect no rows, because no alarm text contains trip or generator."
+  },
+  "evidence": "Per-unit trip timeline with trip minute, protection elements reported, and average unit MW and system frequency in that minute.",
+  "exclusions": "Frequency response (BAL-003) calculations, sequence-of-events below 1-minute resolution and units not modelled in the EMS are not covered."
 }

@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:hmi`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:hmi\"\n| stats count as event_count dc(host) as distinct_assets by operator_id\n| where event_count > 0\n| table _time operator_id action asset_id session_id",
-  "implementation": "Ingest `scada:hmi` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:hmi`, a local convention for the HMI or EMS console audit trail, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740) or read from the HMI's SQL audit table with Splunk DB Connect (Splunkbase 2686). Fields: operator_id, event_type (login), result, console_id, src_ip. Lookup `hmi_operator_roles` (operator_id, authorized_role, shift_based) maintained by the control room manager.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for the HMI audit trail; OT Security Add-on for Splunk (Splunkbase 5151) optional for operator identities in Enterprise Security.",
+  "spl": "index=scada sourcetype=\"scada:hmi\" event_type=\"login\" result=\"success\" earliest=-24h\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role, shift_based\n| eval authorized_role=coalesce(authorized_role, \"not in roster\"), shift_based=coalesce(shift_based, \"N\")\n| eval hour=tonumber(strftime(_time, \"%H\")), weekday=tonumber(strftime(_time, \"%u\"))\n| where shift_based!=\"Y\" AND (hour<7 OR hour>=19 OR weekday>=6)\n| stats count as logins, values(console_id) as consoles, values(src_ip) as sources, min(_time) as first_login, max(_time) as last_login by operator_id, authorized_role\n| eval first_login=strftime(first_login, \"%F %T\"), last_login=strftime(last_login, \"%F %T\")\n| sort - logins\n| table operator_id, authorized_role, logins, consoles, sources, first_login, last_login",
+  "description": "Lists successful HMI and EMS console logins in the last 24 hours made outside weekday working hours (07:00 to 19:00) by people who are not shift-based control room operators, such as engineers, administrators and vendor accounts, together with consoles and source addresses.",
+  "value": "Control room operators log in around the clock, but SCADA engineers and support accounts rarely need to at night or at weekends. An off-hours login by one of them is either an urgent fault call, which should be on record, or a misused account on a system that operates the grid.",
+  "implementation": "Send HMI login records to `index=scada`, `sourcetype=scada:hmi` through SC4S or DB Connect, and mark shift-based operators in `hmi_operator_roles`. Run daily at 07:00 over 24 hours; adjust the hours to your site's working day and time zone.",
+  "visualization": "Table of off-hours logins by person; heat map of logins by hour and weekday for non-shift roles; single value of logins by accounts not in the roster.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC CIP-004-7: Cyber Security — Personnel & Training",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-004-7.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC CIP-007-6: Cyber Security — System Security Management",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-007-6.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ISA/IEC 62443 Series of Standards",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **On-call engineers** — The SCADA on-call engineer is paged at night and logs in to fix a fault. The call is in the on-call log.\n2. **Scheduled maintenance windows** — EMS upgrades and database promotions are done at night by engineers on purpose.\n3. **Public holidays** — Holidays on weekdays are treated as working days by the search.\n4. **Time zone of the HMI clock** — HMI servers running on UTC shift all login hours.\n\n**Suppression:** keep a time-bound exception lookup scada_maintenance_windows.csv (operator_id, start, end, change_id) and filter matching logins with `where`; do not exempt accounts permanently, because the point is to review each off-hours session.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +56,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Shows control-room screen activity per operator, so logins at unusual times can be picked out and reviewed.",
+  "detailedImplementation": "**Prerequisites**\n• An HMI or EMS (for example GE Vernova GridOS, Siemens Spectrum Power or Hitachi Energy Network Manager) that writes console login events with the user, console and source address.\n• Splunk Connect for Syslog (Splunkbase 4740) receiving the audit syslog, or Splunk DB Connect (Splunkbase 2686) reading the audit table.\n• The lookup `hmi_operator_roles.csv` under Settings > Lookups with `shift_based` set to Y for rostered control room operators.\n\n**Step 1 — Configure data collection**\nForward HMI audit events to SC4S on a dedicated port and route them to `index=scada`, `sourcetype=scada:hmi`. Make sure login events carry `event_type=login`, `result`, `operator_id`, `console_id` and `src_ip`, and that `_time` is in the site's local time zone (set TZ in props.conf if the HMI sends UTC without an offset). Restrict the index to the `scada_security` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:hmi\" event_type=\"login\" result=\"success\" earliest=-24h\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role, shift_based\n| eval authorized_role=coalesce(authorized_role, \"not in roster\"), shift_based=coalesce(shift_based, \"N\")\n| eval hour=tonumber(strftime(_time, \"%H\")), weekday=tonumber(strftime(_time, \"%u\"))\n| where shift_based!=\"Y\" AND (hour<7 OR hour>=19 OR weekday>=6)\n| stats count as logins, values(console_id) as consoles, values(src_ip) as sources, min(_time) as first_login, max(_time) as last_login by operator_id, authorized_role\n| eval first_login=strftime(first_login, \"%F %T\"), last_login=strftime(last_login, \"%F %T\")\n| sort - logins\n| table operator_id, authorized_role, logins, consoles, sources, first_login, last_login\n```\nUnderstanding this SPL: successful logins are enriched with the person's role and whether they work shifts. Missing roster entries become 'not in roster' and are treated as non-shift. Logins before 07:00, from 19:00, or on Saturday and Sunday are kept for non-shift people, then summarised per person with consoles, sources and first and last login times.\n\n**Step 3 — Validate**\nLog in on a test console with an engineer account outside working hours and confirm it appears. Check that a rostered operator logging in at 03:00 does not.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 to the SCADA security lead, who confirms each entry against the on-call log and change calendar. Keep confirmed entries as evidence for NERC CIP access reviews.\n\n**Step 5 — Troubleshooting**\n• Every login appears: `shift_based` is missing in the lookup; populate it.\n• Hours look shifted: the HMI timestamp has no time zone; fix TZ.\n• No logins: the HMI logs 'logon' or 'LOGIN_OK'; normalise `event_type` and `result` in props.conf.",
+  "grandmaExplanation": "Control room staff work day and night, but engineers and outside helpers normally work office hours. We list when those people logged in to the grid control screens at night or at weekends, so someone can check why.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set hmi_operator_roles for eng.kim to authorized_role scada_engineer, shift_based N. Load a scada:hmi login with result success for eng.kim at 02:15 on a Tuesday from console ENG-WS2. Expect one row for eng.kim with logins 1.",
+    "negativeScenario": "Load a 02:15 Tuesday login for rostered operator op.lee (shift_based Y), and a 10:00 Wednesday login for eng.kim. Expect no rows."
+  },
+  "evidence": "Successful console logins outside working hours by non-shift HMI users, with role, consoles, source addresses and first and last login times.",
+  "exclusions": "Failed logins, remote access through intermediate systems (see UC-21.1.31) and what the person did in the session (see UC-21.1.16) are not covered."
 }

@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=power` with `sourcetype=power:quality`, PQ events from fixed analyzers or relays (site_id, event_type, v_rms), and `index=customer` with `sourcetype=crm:case`, a local convention for customer cases (case_id, premise_id, case_type), both loaded with Splunk DB Connect (Splunkbase 2686). Lookups: `pq_site_feeder` (site_id, feeder_id) and `premise_feeder` (premise_id, feeder_id) from GIS.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the PQ software database and the CRM or CIS case tables; no Splunk add-on exists for either.",
+  "spl": "(index=power sourcetype=\"power:quality\" event_type=\"sag\") OR (index=customer sourcetype=\"crm:case\" case_type=\"voltage_complaint\") earliest=-7d\n| lookup pq_site_feeder site_id OUTPUT feeder_id as pq_feeder\n| lookup premise_feeder premise_id OUTPUT feeder_id as premise_feeder\n| eval feeder_id=coalesce(pq_feeder, premise_feeder), kind=if(sourcetype=\"power:quality\", \"sag\", \"complaint\")\n| where isnotnull(feeder_id)\n| bin _time span=2h\n| stats count(eval(kind=\"complaint\")) as complaints, count(eval(kind=\"sag\")) as sags, min(eval(if(kind=\"sag\", v_rms, null()))) as min_sag_v, values(eval(if(kind=\"complaint\", case_id, null()))) as cases by feeder_id, _time\n| where complaints>0\n| eval correlation=if(sags>0, \"complaint matches recorded sag\", \"no PQ event recorded\")\n| sort - complaints\n| table _time, feeder_id, complaints, cases, sags, min_sag_v, correlation",
+  "description": "Places customer voltage complaints and recorded voltage sags on their feeders in 2-hour windows over the last 7 days and lists every window with complaints, marking whether a sag was recorded on the same feeder in that window.",
+  "value": "Matching complaints with measured sags confirms the cause for the customer and points engineers at the feeder event behind it. Complaints with no recorded event are just as useful: they reveal feeders without PQ monitoring or problems inside the customer's premises.",
+  "implementation": "Load PQ sag events and customer voltage complaints with DB Connect into `index=power` and `index=customer`. Maintain GIS lookups that map PQ sites and premises to feeders. Run daily over 7 days.",
+  "visualization": "Table of complaint windows with correlation result; bar chart of complaints by feeder split by correlation; timeline of sags and complaints for a feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Complaint time is the call time** — Customers call hours after flicker started, so the sag falls in the previous 2-hour window. Widen the window or also check the previous bin.\n2. **Sag measured upstream only** — A substation analyzer records sags from transmission faults that customers on all feeders notice; one feeder's complaint matches a sag recorded elsewhere.\n3. **Premise-to-feeder mapping stale** — After feeder reconfiguration, premises map to the old feeder.\n4. **Complaint category misused** — Agents classify high-bill or outage calls as voltage complaints.\n\n**Suppression:** filter case_type values with a where clause after reviewing the CRM categories, and keep a lookup of feeders without PQ monitoring so their 'no PQ event recorded' rows are labelled rather than treated as a time-bound exception.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help match customer complaints about dips in voltage with what the grid equipment recorded.",
+  "detailedImplementation": "**Prerequisites**\n• PQ event data already in Splunk as `sourcetype=power:quality` (see UC-21.1.4), from analyzers such as Schneider ION or Dranetz through PQView or a vendor database.\n• Customer cases with a voltage-complaint category in the CRM or CIS (for example SAP IS-U or Salesforce), readable through Splunk DB Connect (Splunkbase 2686).\n• GIS exports for `pq_site_feeder.csv` and `premise_feeder.csv` under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect input on the case table every hour into `index=customer`, `sourcetype=crm:case`, keeping only `case_id`, `premise_id`, `case_type` and the reported time; leave names and phone numbers out. Restrict `index=customer` to a `customer_analytics` role.\n\n**Step 2 — Create the search and alert**\n```spl\n(index=power sourcetype=\"power:quality\" event_type=\"sag\") OR (index=customer sourcetype=\"crm:case\" case_type=\"voltage_complaint\") earliest=-7d\n| lookup pq_site_feeder site_id OUTPUT feeder_id as pq_feeder\n| lookup premise_feeder premise_id OUTPUT feeder_id as premise_feeder\n| eval feeder_id=coalesce(pq_feeder, premise_feeder), kind=if(sourcetype=\"power:quality\", \"sag\", \"complaint\")\n| where isnotnull(feeder_id)\n| bin _time span=2h\n| stats count(eval(kind=\"complaint\")) as complaints, count(eval(kind=\"sag\")) as sags, min(eval(if(kind=\"sag\", v_rms, null()))) as min_sag_v, values(eval(if(kind=\"complaint\", case_id, null()))) as cases by feeder_id, _time\n| where complaints>0\n| eval correlation=if(sags>0, \"complaint matches recorded sag\", \"no PQ event recorded\")\n| sort - complaints\n| table _time, feeder_id, complaints, cases, sags, min_sag_v, correlation\n```\nUnderstanding this SPL: both sources are read together and each event is mapped to a feeder through the matching lookup. Events are grouped into 2-hour windows per feeder; complaints, sags, the lowest sag voltage and the case IDs are collected. Every window with at least one complaint is listed, labelled by whether a sag was recorded on the same feeder in that window.\n\n**Step 3 — Validate**\nFor a known event (a fault that produced customer calls), confirm the complaint window and the matching sag. Check one premise's feeder in GIS.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 to the power quality engineer and the customer care team lead. Use 'no PQ event recorded' feeders to plan portable monitor deployments.\n\n**Step 5 — Troubleshooting**\n• No complaints: `case_type` values differ; list them with `stats count by case_type`.\n• Many unmapped events: premise IDs include leading zeros in one system only.\n• Sags never match: PQ time stamps in UTC and CRM times in local time; set the DB Connect input's time zone.",
+  "grandmaExplanation": "When customers call to say their lights dimmed, we check whether our power-quality meters on the same line saw a dip at the same time.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Map premise P-100 and PQ site PQ-7 to feeder F-40. Load a crm:case voltage_complaint for P-100 at 14:20 and a power:quality sag at PQ-7 at 14:05 with v_rms 98. Expect one row for F-40 with complaints 1, sags 1 and correlation 'complaint matches recorded sag'.",
+    "negativeScenario": "Load only power:quality sags on feeder F-41 and no customer cases. Expect no rows, because windows without complaints are not listed."
+  },
+  "evidence": "Per feeder and 2-hour window, customer voltage complaints with case IDs and whether a voltage sag was recorded on that feeder.",
+  "exclusions": "Customer-side wiring investigations, flicker severity indices and steady-state voltage compliance are not covered."
 }

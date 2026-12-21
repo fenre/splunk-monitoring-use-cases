@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, unit samples archived in AVEVA PI (OSIsoft PI) from the EMS AGC application and unit telemetry. Fields: unit_id, agc_setpoint_mw, actual_mw. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546) or posted to HEC by PI Integrator. Lookup `generating_unit_attributes` (unit_id, pmax_mw).",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=generation sourcetype=\"pi:historian\" agc_setpoint_mw=* actual_mw=* earliest=-4h\n| bin _time span=5m\n| stats avg(agc_setpoint_mw) as setpoint_mw, avg(actual_mw) as actual_mw by unit_id, _time\n| lookup generating_unit_attributes unit_id OUTPUT pmax_mw\n| eval dev_mw=round(actual_mw-setpoint_mw, 1), dev_pct=round(100*abs(dev_mw)/pmax_mw, 1), off=if(dev_pct>2, 1, 0)\n| sort 0 unit_id _time\n| streamstats window=3 sum(off) as off_last3 by unit_id\n| where off_last3=3 AND _time>=relative_time(now(), \"-30m\")\n| stats latest(setpoint_mw) as setpoint_mw, latest(actual_mw) as actual_mw, latest(dev_mw) as dev_mw, max(dev_pct) as max_dev_pct by unit_id\n| sort - max_dev_pct",
+  "description": "Averages each AGC-controlled unit's setpoint and actual output in 5-minute intervals and lists units whose output has been more than 2 percent of their maximum capacity away from the AGC setpoint for three intervals in a row within the last 30 minutes.",
+  "value": "Units that do not follow AGC leave the balancing authority short of regulation, which shows up as poor ACE performance and possible BAL-001 exposure. Knowing which unit is lagging lets the operator call the plant or move regulation to another unit.",
+  "implementation": "Archive AGC setpoints and unit MW in AVEVA PI and poll them through PI Web API into `index=generation`, `sourcetype=pi:historian`. Keep `generating_unit_attributes` with each unit's maximum capacity. Run every 5 minutes over 4 hours.",
+  "visualization": "Table of units off setpoint; line chart of setpoint and actual MW for a selected unit; single value of units not following AGC.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC BAL-001-2: Real Power Balancing Control Performance",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/BAL-001-2.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Unit at a limit** — A unit at its maximum, minimum or ramp limit cannot follow a setpoint beyond it. actual_mw sits flat at pmax_mw or the ramp limit.\n2. **Unit off AGC control** — The plant has taken the unit to local or base-load mode but the EMS still sends setpoints. The unit's control-mode point shows local.\n3. **Telemetry delay** — Actual MW from a slow RTU lags the setpoint by more than a few seconds on fast ramps.\n4. **Startup or shutdown** — During synchronization and shutdown the unit is outside its controllable range.\n\n**Suppression:** add an AGC control-mode point to the PI export and filter where control_mode=\"remote\" before the stats; time-bound exception entries in a lookup agc_unit_outages.csv cover planned unit tests.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a basis for comparing the output requested by automatic generation control with what units actually delivered.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS AGC application (for example GE Vernova e-terra, Hitachi Energy Network Manager or OSI monarch) whose per-unit setpoints are archived in AVEVA PI alongside unit MW.\n• PI Web API access with a read-only PI identity; the REST API Modular Input (Splunkbase 1546) or a PI Integrator job posting to HEC.\n• Lookup `generating_unit_attributes.csv` (unit_id, pmax_mw) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nPoll recorded values for the setpoint and MW points of each AGC unit every minute (`/piwebapi/streamsets/recorded`) and write one event per unit per sample with `unit_id`, `agc_setpoint_mw` and `actual_mw` to `index=generation`, `sourcetype=pi:historian`. A 2 to 4 second AGC cycle gives up to 43,200 samples per unit per day; 10-second samples are enough here.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" agc_setpoint_mw=* actual_mw=* earliest=-4h\n| bin _time span=5m\n| stats avg(agc_setpoint_mw) as setpoint_mw, avg(actual_mw) as actual_mw by unit_id, _time\n| lookup generating_unit_attributes unit_id OUTPUT pmax_mw\n| eval dev_mw=round(actual_mw-setpoint_mw, 1), dev_pct=round(100*abs(dev_mw)/pmax_mw, 1), off=if(dev_pct>2, 1, 0)\n| sort 0 unit_id _time\n| streamstats window=3 sum(off) as off_last3 by unit_id\n| where off_last3=3 AND _time>=relative_time(now(), \"-30m\")\n| stats latest(setpoint_mw) as setpoint_mw, latest(actual_mw) as actual_mw, latest(dev_mw) as dev_mw, max(dev_pct) as max_dev_pct by unit_id\n| sort - max_dev_pct\n```\nUnderstanding this SPL: setpoint and actual MW are averaged per unit in 5-minute bins. The deviation is expressed in MW and as a percentage of the unit's maximum capacity; more than 2 percent marks the interval as off. `streamstats window=3` sums the last three intervals per unit, so a value of 3 means three consecutive off intervals. Units meeting that in the last 30 minutes are listed with their latest values.\n\n**Step 3 — Validate**\nPick one unit and compare the 5-minute averages with the PI trend (PI Vision or PI ProcessBook) of the setpoint and MW points. Confirm that pmax_mw matches the unit's registered capability.\n\n**Step 4 — Operationalize**\nSchedule every 5 minutes with an alert to the generation dispatcher; throttle per unit for 30 minutes. Keep a daily summary of off intervals per unit for monthly regulation performance reviews.\n\n**Step 5 — Troubleshooting**\n• Every unit off: setpoint and MW are on different sign conventions (generation negative); adjust the eval.\n• No units: setpoint and MW come as separate events; use `stats avg(...)` without the `=*` filters on both fields.\n• `dev_pct` empty: missing `pmax_mw` in the lookup.",
+  "grandmaExplanation": "The control center tells each power plant how much power to make, every few seconds. We list plants that have been making noticeably more or less than they were told for the last quarter hour.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set pmax_mw 200 for unit GEN-3. Load pi:historian samples for GEN-3 over the last 20 minutes with agc_setpoint_mw 150 and actual_mw 140. Expect one row for GEN-3 with dev_mw -10 and max_dev_pct 5.",
+    "negativeScenario": "Load samples for unit GEN-4 (pmax_mw 300) with setpoint 200 and actual 198 for 20 minutes, and one 5-minute interval where GEN-5 was 20 MW off. Expect no rows: GEN-4 is within 2 percent and GEN-5 was off for only one interval."
+  },
+  "evidence": "AGC units whose 5-minute average output stayed more than 2 percent of capacity away from setpoint for three consecutive intervals, with setpoint, actual and deviation.",
+  "exclusions": "ACE and CPS calculations, AGC software health and unit ramp-rate compliance (see UC-21.1.50) are not covered."
 }

@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:tag`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:tag\"\n| stats count as event_count dc(host) as distinct_assets by tag_name\n| where event_count > 0\n| table _time tag_name value quality asset_id",
-  "implementation": "Ingest `scada:tag` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:tag`, a local convention for OPC UA tag samples polled by Splunk Edge Hub from the plant or substation OPC UA server (for example KEPServerEX or the SCADA front end) and managed with Splunk Operational Technology Intelligence (Splunkbase 5180). Fields: tag_name, value, quality (OPC UA status: Good, Uncertain, Bad...), asset_id, eng_unit. Lookup `tag_config` (tag_name, stale_after_min) for tags that legitimately hold one value for long periods.",
+  "app": "Splunk Operational Technology Intelligence (Splunkbase 5180) with Splunk Edge Hub as the OPC UA client; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:tag\" earliest=-24h\n| sort 0 tag_name _time\n| streamstats current=f window=1 last(value) as prev_value by tag_name\n| eval changed=if(isnull(prev_value) OR value!=prev_value, 1, 0)\n| stats max(eval(if(changed=1, _time, null()))) as last_change, latest(value) as value, latest(quality) as quality, latest(_time) as last_sample, latest(asset_id) as asset_id by tag_name\n| lookup tag_config tag_name OUTPUT stale_after_min\n| eval minutes_unchanged=round((last_sample-last_change)/60, 0), limit_min=coalesce(stale_after_min, 240)\n| where minutes_unchanged>limit_min AND match(quality, \"(?i)^good\")\n| eval last_change=strftime(last_change, \"%F %T\")\n| sort - minutes_unchanged\n| table asset_id, tag_name, value, quality, last_change, minutes_unchanged, limit_min",
+  "description": "Tracks the last time each OPC UA tag's value changed in the last 24 hours and lists tags that still report Good quality but have not changed for longer than their configured limit (240 minutes by default).",
+  "value": "A frozen value with Good quality is the most dangerous data problem because nothing looks wrong: the transmitter is stuck, a gateway is replaying the last value, or the source stopped updating. Operators may act on it, so stuck analog tags must be found by behaviour.",
+  "implementation": "Collect OPC UA tags with fixed sampling through Splunk Edge Hub into `index=scada`, `sourcetype=scada:tag`. Set per-tag limits in `tag_config` for setpoints and status tags. Run every hour over 24 hours.",
+  "visualization": "Table of stale tags by asset; single value of stale analog tags; timeline of last change per tag.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Docs: Splunk Edge Hub",
+      "url": "https://docs.splunk.com/Documentation/EdgeHub",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Operational Technology Intelligence (Splunkbase 5180)",
+      "url": "https://splunkbase.splunk.com/app/5180",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OPC Foundation: OPC Unified Architecture",
+      "url": "https://opcfoundation.org/about/opc-technologies/opc-ua/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Setpoints and configuration tags** — Setpoints, limits and mode tags rarely change. Give them a long stale_after_min or exclude them.\n2. **Digital status points** — Breaker positions stay the same for months.\n3. **Equipment off** — A pump that is off reports 0 flow steadily.\n4. **Deadband rounding** — Values rounded to a coarse resolution may not change for hours on stable processes.\n\n**Suppression:** classify tags in the lookup tag_config.csv (analog, setpoint, status) and filter non-analog classes with a where clause; equipment outages can be a time-bound exception per asset.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts readings per control system tag to help find values that have stopped changing, which may mean a frozen or disconnected sensor.",
+  "detailedImplementation": "**Prerequisites**\n• OPC UA tags collected with fixed sampling by Splunk Edge Hub, managed through Splunk Operational Technology Intelligence (Splunkbase 5180). With report-by-exception only, an unchanged value sends nothing and this logic needs the sample timestamps from the server instead.\n• Lookup `tag_config.csv` (tag_name, stale_after_min, tag_class) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nUse a fixed sampling interval of 30 to 60 seconds for analog tags in the Edge Hub OPC UA configuration and send them to `index=scada`, `sourcetype=scada:tag` with `value`, `quality` and `asset_id`. Restrict the index to the `ot_analyst` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:tag\" earliest=-24h\n| sort 0 tag_name _time\n| streamstats current=f window=1 last(value) as prev_value by tag_name\n| eval changed=if(isnull(prev_value) OR value!=prev_value, 1, 0)\n| stats max(eval(if(changed=1, _time, null()))) as last_change, latest(value) as value, latest(quality) as quality, latest(_time) as last_sample, latest(asset_id) as asset_id by tag_name\n| lookup tag_config tag_name OUTPUT stale_after_min\n| eval minutes_unchanged=round((last_sample-last_change)/60, 0), limit_min=coalesce(stale_after_min, 240)\n| where minutes_unchanged>limit_min AND match(quality, \"(?i)^good\")\n| eval last_change=strftime(last_change, \"%F %T\")\n| sort - minutes_unchanged\n| table asset_id, tag_name, value, quality, last_change, minutes_unchanged, limit_min\n```\nUnderstanding this SPL: samples are sorted per tag and `streamstats` compares each value with the previous one. The latest change time, value, quality and sample time are kept per tag. The limit comes from the lookup or defaults to 240 minutes. Tags unchanged for longer while still Good are listed. Tags that never changed in 24 hours have `last_change` at their first sample, so their age is capped at 24 hours.\n\n**Step 3 — Validate**\nFreeze a test tag in a simulator (or force a value in the OPC UA server) and confirm it appears after the limit. Pick a listed analog tag and check its trend in the HMI.\n\n**Step 4 — Operationalize**\nSchedule hourly with an alert to instrumentation and SCADA support; throttle per tag for 12 hours. Maintain the lookup as tags are added.\n\n**Step 5 — Troubleshooting**\n• Every tag stale: values arrive as strings with timestamps embedded; extract the numeric value.\n• Changes not detected for tiny variations: values are rounded by the server; check the OPC UA data type.\n• Search slow: limit to analog tags with a `tag_class` filter.",
+  "grandmaExplanation": "Sometimes a sensor gets stuck and keeps saying the same number while claiming it is fine. We look for readings that have not moved at all for hours.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
       "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "name": "Splunk Operational Technology Intelligence",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:tag samples every minute for tag_name SUB3.XFMR1.TEMP with value 65.2 and quality Good for 6 hours, with no tag_config entry. Expect one row with minutes_unchanged about 360 and limit_min 240.",
+    "negativeScenario": "Load samples for tag SUB3.XFMR1.LOAD changing every few minutes, and tag SUB3.BRK1.POS unchanged for 24 hours with stale_after_min 100000 in tag_config. Expect no rows."
+  },
+  "evidence": "Good-quality OPC UA tags whose value has not changed for longer than the configured limit, with last change time, value and age.",
+  "exclusions": "Bad or Uncertain quality tags (see UC-21.1.58), historian-side stale detection and digital status validation are not covered."
 }

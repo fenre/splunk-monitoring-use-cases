@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event and telemetry records. Fields: resource_id, resource_type, feeder_id, event_type, command_id, status, soc_pct. Battery telemetry samples (state of charge) reported by the DERMS for each storage resource, usually every 1 to 5 minutes. Loaded by Splunk DB Connect (Splunkbase 2686) or HEC. Lookup `bess_limits` (resource_id, soc_min, soc_max).",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type=\"telemetry\" resource_type=\"battery\" earliest=-24h\n| sort 0 resource_id _time\n| streamstats current=f window=1 last(soc_pct) as prev_soc, last(_time) as prev_time by resource_id\n| lookup bess_limits resource_id OUTPUT soc_min, soc_max\n| eval soc_jump=abs(soc_pct-prev_soc), gap_min=round((_time-prev_time)/60, 1)\n| eval issue=case(soc_pct<soc_min, \"below minimum SOC\", soc_pct>soc_max, \"above maximum SOC\", soc_jump>=20 AND gap_min<=15, \"SOC jump\", true(), null())\n| where isnotnull(issue)\n| table _time, resource_id, issue, soc_pct, prev_soc, soc_jump, gap_min, soc_min, soc_max",
+  "description": "Checks battery state-of-charge telemetry from the DERMS for the last 24 hours and flags samples below the resource's minimum, above its maximum, or jumping 20 percentage points or more within 15 minutes.",
+  "value": "A battery outside its operating band is either being dispatched past its warranty limits or reporting bad data, and both put grid services commitments at risk. A 20-point jump in minutes is physically unlikely and usually exposes a BMS or communication fault before a dispatch fails.",
+  "implementation": "Load battery telemetry (resource_id, resource_type=battery, soc_pct) from the DERMS into `index=energy`, `sourcetype=derms:event`. Maintain `bess_limits` with the operating SOC band from each site's operating agreement. Run every 15 minutes over 24 hours.",
+  "visualization": "Table of SOC anomalies; line chart of soc_pct for a selected battery with soc_min and soc_max overlays.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Calibration cycle** — Battery management systems recalibrate SOC after a full charge or discharge, and the reported value can step by 10 to 30 points. The site's maintenance calendar shows a calibration.\n2. **Telemetry gap** — When samples are missing for longer than 15 minutes the jump rule does not fire, but a DERMS that back-fills with the last value and then catches up can still create a step. Look at gap_min.\n3. **Limits table out of date** — A site whose operating band was widened by contract amendment still has the old limits in `bess_limits`.\n4. **Emergency dispatch** — During a grid emergency the operator may authorise dispatch below the normal minimum. The DERMS event log shows an operator override.\n\n**Suppression:** keep a time-bound exception lookup bess_maintenance.csv (resource_id, start, end) and filter calibration windows with `where`; update bess_limits instead of suppressing band violations.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Looks at the charge level of grid battery storage and reports readings that look out of the ordinary.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS or storage controls platform that reports state of charge per battery, for example GE Vernova GridOS DERMS, Generac PWRfleet or Tesla Opticaster, with a database or event export.\n• Splunk DB Connect (Splunkbase 2686) or a HEC token.\n• Lookup `bess_limits.csv` (resource_id, soc_min, soc_max as percentages) under Settings > Lookups with a definition of the same name.\n\n**Step 1 — Configure data collection**\nLoad telemetry samples with `event_type=telemetry`, `resource_type=battery`, `resource_id` and `soc_pct` into `index=energy`, `sourcetype=derms:event`. A sample every 1 to 5 minutes is normal; a DB Connect rising-column input every 5 minutes keeps the data close to real time. Telemetry volume is roughly 300 to 1,500 events per battery per day.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type=\"telemetry\" resource_type=\"battery\" earliest=-24h\n| sort 0 resource_id _time\n| streamstats current=f window=1 last(soc_pct) as prev_soc, last(_time) as prev_time by resource_id\n| lookup bess_limits resource_id OUTPUT soc_min, soc_max\n| eval soc_jump=abs(soc_pct-prev_soc), gap_min=round((_time-prev_time)/60, 1)\n| eval issue=case(soc_pct<soc_min, \"below minimum SOC\", soc_pct>soc_max, \"above maximum SOC\", soc_jump>=20 AND gap_min<=15, \"SOC jump\", true(), null())\n| where isnotnull(issue)\n| table _time, resource_id, issue, soc_pct, prev_soc, soc_jump, gap_min, soc_min, soc_max\n```\nUnderstanding this SPL: events are sorted by battery and time so `streamstats` can take the previous sample's SOC and time for each battery. The limits come from `bess_limits`. A sample is flagged when SOC is outside the band, or when it moved 20 points or more since a previous sample no more than 15 minutes earlier. Batteries without a `bess_limits` row are checked only for jumps.\n\n**Step 3 — Validate**\nFor a flagged battery, compare the SOC trend with the DERMS or BMS trend display for the same period. Check one `bess_limits` row against the site's operating agreement.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with throttling per resource_id for 2 hours. Send band violations to DER operations and SOC jumps to the asset owner's maintenance contact. Review monthly which sites trigger most often.\n\n**Step 5 — Troubleshooting**\n• Every sample flagged above maximum: `soc_pct` is a 0 to 1 fraction, not a percentage; multiply by 100.\n• No jumps found though the chart shows steps: samples for the battery arrive out of order; the `sort 0` fixes this only if `_time` is the sample time.\n• `prev_soc` empty for all: `resource_id` differs between telemetry and the lookup key.",
+  "grandmaExplanation": "Big batteries on the grid should stay between set charge levels. We watch how full each battery says it is and point out ones that go too low, too high, or jump in a way a real battery cannot.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set bess_limits for BESS-5 to soc_min 10 and soc_max 90. Load derms:event telemetry for BESS-5 with soc_pct 55 at 10:00 and 80 at 10:05. Expect one row for 10:05 with issue 'SOC jump' and soc_jump 25.",
+    "negativeScenario": "Load telemetry for BESS-5 with soc_pct 55 at 10:00, 57 at 10:05 and 59 at 10:10. Expect no rows: every sample is inside 10 to 90 and no step reaches 20 points."
+  },
+  "evidence": "Battery telemetry samples with state of charge outside the operating band or with implausible jumps, with previous value, time gap and configured limits.",
+  "exclusions": "Cell-level BMS alarms, thermal events, inverter faults and behind-the-meter residential batteries not managed by the DERMS are not covered."
 }

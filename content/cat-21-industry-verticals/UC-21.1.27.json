@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, OMS outage status records. Fields: outage_id, status (predicted, confirmed, restored), etr (estimated restoration time, epoch seconds), customers_affected, cause_code. Loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" earliest=-7d\n| stats earliest(etr) as first_etr, latest(etr) as final_etr, min(eval(if(status=\"restored\", _time, null()))) as restored, latest(customers_affected) as customers_affected, latest(cause_code) as cause_code by outage_id\n| where isnotnull(restored) AND isnotnull(first_etr)\n| eval first_err_min=round((restored-first_etr)/60, 0), final_err_min=round((restored-final_etr)/60, 0)\n| eval accuracy=case(abs(first_err_min)<=60, \"within 1 hour\", first_err_min>60, \"restored after ETR\", true(), \"restored before ETR\")\n| stats count as outages, sum(customers_affected) as customers, median(first_err_min) as median_first_err_min, perc90(first_err_min) as p90_first_err_min, median(final_err_min) as median_final_err_min by cause_code, accuracy\n| sort cause_code, accuracy",
+  "description": "For outages restored in the last 7 days, compares the actual restoration time with the first and the final estimated restoration time, and summarises by cause code how many were restored within an hour of the first ETR, after it or before it.",
+  "value": "Customers and regulators judge a utility by its restoration estimates. Measuring the error of the first ETR by cause shows where the estimates are systematically optimistic, such as vegetation or underground faults, so default ETR rules can be corrected.",
+  "implementation": "Load OMS outage status changes with the ETR (epoch seconds) and cause code into `index=energy`, `sourcetype=oms:event`. Run weekly over 7 days; use 30 days for quarterly reviews.",
+  "visualization": "Stacked bar chart of outages by cause and accuracy bucket; table of median and 90th percentile first-ETR error by cause.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Default ETRs** — Outages with a system default ETR (for example 4 hours for every outage) are less accurate by design. Separate them when the OMS marks them as defaults.\n2. **Momentary or self-restored outages** — Outages restored within minutes often had no ETR yet, or a default one. They land in 'restored before ETR'.\n3. **Storm global ETRs** — During major events, a single global ETR replaces per-outage estimates. Exclude declared major event days as IEEE 1366 does.\n4. **Missing cause code** — Outages closed without a cause group under an empty value.\n\n**Suppression:** filter declared major event days with a lookup ieee1366_med_days.csv and a where clause, and report default-ETR outages separately rather than dropping them.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Compares the restoration times promised during outages with when power actually came back, to show how reliable the estimates are.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS that stores ETR history per outage and a cause code at closure, for example Oracle Utilities Network Management System or GE Vernova PowerOn.\n• Splunk DB Connect (Splunkbase 2686) with read access to the outage history and ETR change tables, or HEC.\n• A list of major event days if your reliability reporting excludes them.\n\n**Step 1 — Configure data collection**\nLoad each outage status change and each ETR update as an event with `outage_id`, `status`, `etr` (epoch seconds), `customers_affected` and `cause_code` into `index=energy`, `sourcetype=oms:event`. Keep the original ETR events; overwriting the ETR in place loses the first estimate this UC needs.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" earliest=-7d\n| stats earliest(etr) as first_etr, latest(etr) as final_etr, min(eval(if(status=\"restored\", _time, null()))) as restored, latest(customers_affected) as customers_affected, latest(cause_code) as cause_code by outage_id\n| where isnotnull(restored) AND isnotnull(first_etr)\n| eval first_err_min=round((restored-first_etr)/60, 0), final_err_min=round((restored-final_etr)/60, 0)\n| eval accuracy=case(abs(first_err_min)<=60, \"within 1 hour\", first_err_min>60, \"restored after ETR\", true(), \"restored before ETR\")\n| stats count as outages, sum(customers_affected) as customers, median(first_err_min) as median_first_err_min, perc90(first_err_min) as p90_first_err_min, median(final_err_min) as median_final_err_min by cause_code, accuracy\n| sort cause_code, accuracy\n```\nUnderstanding this SPL: per outage, `earliest(etr)` is the first estimate given and `latest(etr)` the last, and the restoration time is the first `restored` status. Errors are restoration minus ETR in minutes, so positive means later than promised. Each outage gets an accuracy bucket based on the first ETR, and the final `stats` summarises per cause and bucket with median and 90th percentile errors. Outages restored more than 7 days ago or not yet restored are excluded.\n\n**Step 3 — Validate**\nFor three outages, compare the ETR history and restoration time with the OMS outage history screen. Check that ETR and `_time` are both in UTC epoch.\n\n**Step 4 — Operationalize**\nSchedule weekly to the operations performance team and keep a monthly summary in a summary index. Use the per-cause median error to adjust default ETR rules in the OMS.\n\n**Step 5 — Troubleshooting**\n• `first_etr` equals `final_etr` for all outages: the OMS only exports the current ETR; enable ETR history.\n• Huge negative errors: ETR is stored in local time; convert to epoch in the view.\n• Few restored outages: the restored status uses another value, such as `CLOSED`.",
+  "grandmaExplanation": "When the power goes out we tell people when it should be back. We check afterwards how close that first guess was, so the next guesses are better.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load oms:event records for outage O20 with cause_code VEG, a first etr of 14:00, and status restored at 16:30. Expect O20 counted under cause VEG with accuracy 'restored after ETR' and first_err_min 150.",
+    "negativeScenario": "Load records for outage O21 with cause_code EQP, etr 14:00 and status restored at 14:20, and an outage O22 with an etr but no restored status. Expect O21 under 'within 1 hour' and O22 not counted at all."
+  },
+  "evidence": "Per cause code, counts of restored outages within one hour, after or before the first ETR, with customers and median and 90th percentile ETR errors.",
+  "exclusions": "Crew arrival lateness (see UC-21.1.26), customer notification delivery and outages still open at the end of the window are not covered."
 }

@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, a local convention for OMS outage, crew and call records loaded by Splunk DB Connect (Splunkbase 2686) from the OMS reporting tables. Fields: outage_id, status (confirmed), event_type (crew_dispatched), customers_affected, district.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" (status=\"confirmed\" OR event_type=\"crew_dispatched\") earliest=-24h\n| stats min(eval(if(status=\"confirmed\", _time, null()))) as confirmed, min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as dispatched, latest(customers_affected) as customers_affected, latest(district) as district by outage_id\n| where isnotnull(confirmed)\n| eval wait_min=round((coalesce(dispatched, now())-confirmed)/60, 0), limit_min=if(customers_affected>=500, 15, 45)\n| where wait_min>limit_min\n| eval state=if(isnull(dispatched), \"no crew dispatched yet\", \"dispatched late\"), confirmed=strftime(confirmed, \"%F %T\")\n| sort - customers_affected\n| table outage_id, district, customers_affected, confirmed, state, wait_min, limit_min",
+  "description": "Measures, for outages confirmed in the last 24 hours, the time from confirmation to the first crew dispatch and lists outages waiting longer than 15 minutes when 500 or more customers are out, or longer than 45 minutes otherwise, including outages still without a crew.",
+  "value": "Every minute between confirming an outage and sending a crew adds directly to customer minutes interrupted and SAIDI. A live list of outages waiting for a crew, largest first, helps dispatchers find the ones that slipped through during busy periods.",
+  "implementation": "Load OMS outage status and crew assignment records with DB Connect into `index=energy`, `sourcetype=oms:event`. Run every 10 minutes over 24 hours; set the customer threshold and limits to your dispatch standard.",
+  "visualization": "Table of outages waiting for a crew; bar chart of late dispatches by district per week; single value of outages without a crew past the limit.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Remote restoration expected** — Outages on SCADA-controlled devices are often restored remotely without a crew. The OMS records a restoration method of remote.\n2. **Storm mode** — During major events crews are assigned in batches by area and individual dispatch records lag.\n3. **Customer-side issues** — Single-customer 'outages' that are the customer's breaker wait for a call-back, not a crew.\n4. **Dispatch recorded in another system** — Contractor crews dispatched through a mobile workforce system that does not update the OMS.\n\n**Suppression:** filter outages on devices in a lookup scada_controlled_devices.csv with a where clause, and declare storm mode as a time-bound exception that switches the search to a dashboard instead of alerts.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists outage events with affected customer counts and estimated restoration times, so slow dispatch of repair crews can be investigated.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS that records outage confirmation and crew dispatch time stamps (for example Oracle Utilities Network Management System or GE Vernova PowerOn), with a reporting database read by Splunk DB Connect (Splunkbase 2686).\n• A dispatch standard defining the target time from confirmation to dispatch.\n\n**Step 1 — Configure data collection**\nLoad outage status changes and crew assignment events with `outage_id`, `status`, `event_type`, `customers_affected` and `district` into `index=energy`, `sourcetype=oms:event` with a DB Connect rising-column input every 2 minutes. Restrict the index to the `oms_ops` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" (status=\"confirmed\" OR event_type=\"crew_dispatched\") earliest=-24h\n| stats min(eval(if(status=\"confirmed\", _time, null()))) as confirmed, min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as dispatched, latest(customers_affected) as customers_affected, latest(district) as district by outage_id\n| where isnotnull(confirmed)\n| eval wait_min=round((coalesce(dispatched, now())-confirmed)/60, 0), limit_min=if(customers_affected>=500, 15, 45)\n| where wait_min>limit_min\n| eval state=if(isnull(dispatched), \"no crew dispatched yet\", \"dispatched late\"), confirmed=strftime(confirmed, \"%F %T\")\n| sort - customers_affected\n| table outage_id, district, customers_affected, confirmed, state, wait_min, limit_min\n```\nUnderstanding this SPL: per outage, the first confirmation and the first crew dispatch times are taken. The wait is measured to the dispatch or to now when no crew has been dispatched. The limit is 15 minutes for outages with 500 or more customers and 45 minutes for the rest. Outages over their limit are listed, largest customer impact first.\n\n**Step 3 — Validate**\nPick two listed outages and compare the confirmation and dispatch times with the OMS outage history. Confirm customer counts match the OMS.\n\n**Step 4 — Operationalize**\nSchedule every 10 minutes with an alert to the dispatch supervisor for outages without a crew; throttle per outage for 30 minutes. Report weekly late dispatches by district.\n\n**Step 5 — Troubleshooting**\n• No confirmed outages: the OMS uses another status name (for example 'VERIFIED').\n• Dispatch never found: crew assignments live in a separate table; join it in the database view.\n• District empty: add it from a feeder lookup.",
+  "grandmaExplanation": "Once we know the power is out somewhere, a repair crew should be on its way quickly. We list outages that have waited too long for a crew, biggest ones first.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load an oms:event status confirmed for outage O40 with customers_affected 800 at 10:00, and crew_dispatched at 10:30. Expect one row for O40 with state 'dispatched late', wait_min 30 and limit_min 15.",
+    "negativeScenario": "Load outage O41 with 50 customers confirmed at 10:00 and a crew dispatched at 10:20. Expect no row for O41, because 20 minutes is within its 45-minute limit."
+  },
+  "evidence": "Confirmed outages waiting longer than the dispatch target for a crew, with customers affected, district, confirmation time, wait and limit.",
+  "exclusions": "Crew travel time and arrival against ETA (see UC-21.1.26), crew availability planning and mutual assistance logistics are not covered."
 }

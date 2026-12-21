@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=oms` `sourcetype=\"oms:outage\"` (device_id, status), `index=scada` `sourcetype=\"scada:alarm\"` or `sourcetype=\"scada:rtu\"` (device_id, breaker_state) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk OT Intelligence, custom HEC (OMS) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=oms` with `sourcetype=oms:outage` (device_id, status, outage_id) from the OMS, and `index=scada` with `sourcetype=scada:rtu` or `sourcetype=scada:alarm` (device_id, breaker_state, device_state) from the EMS/DMS. OMS rows come through Splunk DB Connect (Splunkbase 2686); SCADA status through Splunk Connect for Syslog (Splunkbase 4740) or HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for OMS tables; Splunk Connect for Syslog (Splunkbase 4740) or HTTP Event Collector for SCADA status.",
   "spl": "index=oms sourcetype=\"oms:outage\" status=\"open\"\n| fields device_id, _time, outage_id\n| join type=inner max=1 device_id [\n    search index=scada (sourcetype=\"scada:rtu\" OR sourcetype=\"scada:alarm\")\n    | eval breaker_state=coalesce(breaker_state, device_state)\n    | where lower(breaker_state) IN (\"closed\",\"energized\",\"1\")\n    | stats latest(breaker_state) as scada_state by device_id\n]\n| table outage_id, device_id, scada_state",
-  "implementation": "Maintain a canonical `device_id` lookup between OMS and SCADA naming. Schedule frequent correlation; handle multiphase devices with MVLV mapping table. Alert ETRM/OMS when mismatches exceed zero for active outages. Use Edge Hub only for SCADA side if needed. **Domain context:** OMS–DMS–SCADA alignment is central to safe switching and accurate SAIDI/SAIFI; energized devices during “open” outages are a safety and customer-trust issue. **Splunk:** `join type=inner` only shows matches—add a separate search for OMS open outages with *no* SCADA row (left anti-join pattern) to catch missing SCADA data. Ensure `breaker_state` enumerations match across sources.",
+  "description": "Joins open OMS outages to the latest SCADA state of the same device and lists outages where SCADA reports the device closed or energized, with the outage ID and SCADA state.",
+  "value": "An outage that is still open in the OMS while SCADA shows the device energized means either a crew is working near live equipment or customers are told they are out when they are not. Finding the mismatch quickly protects crews and keeps outage maps and restoration statistics honest.",
+  "implementation": "Maintain a canonical `device_id` lookup between OMS and SCADA naming. Schedule frequent correlation; handle multiphase devices with MVLV mapping table. Alert the OMS and SCADA operators when mismatches exceed zero for active outages. **Domain context:** OMS–DMS–SCADA alignment is central to safe switching and accurate SAIDI/SAIFI; energized devices during “open” outages are a safety and customer-trust issue. **Splunk:** `join type=inner` only shows matches—add a separate search for OMS open outages with *no* SCADA row (left anti-join pattern) to catch missing SCADA data. Ensure `breaker_state` enumerations match across sources.",
   "visualization": "Table (mismatched devices), Single value (mismatch count), Timeline (OMS vs SCADA changes), Map (optional).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "MultiSpeak Initiative",
+      "url": "https://www.multispeak.org/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: join command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Join",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -49,8 +56,15 @@
   "premiumApps": [
     "Splunk OT Intelligence"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk OT Intelligence, custom HEC (OMS).\n• Ensure the following data sources are available: `index=oms` `sourcetype=\"oms:outage\"` (device_id, status), `index=scada` `sourcetype=\"scada:alarm\"` or `sourcetype=\"scada:rtu\"` (device_id, breaker_state).\n\nStep 1 — Configure data collection\nMaintain a canonical `device_id` lookup between OMS and SCADA naming. Schedule frequent correlation; handle multiphase devices with MVLV mapping table. Alert ETRM/OMS when mismatches exceed zero for active outages. Use Edge Hub only for SCADA side if needed. **Domain context:** OMS–DMS–SCADA alignment is central to safe switching and accurate SAIDI/SAIFI; energized devices during “open” outages are a safety and customer-trust issue. **Splunk:** `join type=inner` only shows matches—add a separate…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=oms sourcetype=\"oms:outage\" status=\"open\"\n| fields device_id, _time, outage_id\n| join type=inner max=1 device_id [\n    search index=scada (sourcetype=\"scada:rtu\" OR sourcetype=\"scada:alarm\")\n    | eval breaker_state=coalesce(breaker_state, device_state)\n    | where lower(breaker_state) IN (\"closed\",\"energized\",\"1\")\n    | stats latest(breaker_state) as scada_state by device_id\n]\n| table outage_id, device_id, scada_state\n```\n\nUnderstanding this SPL\n\n**Outage Management System vs SCADA State Correlation** — Disconnected OMS tickets and energized SCADA devices delay restoration and confuse customers; alignment checks improve switching safety and SAIDI/SAIFI reporting quality.\n\nDocumented **Data sources**: `index=oms` `sourcetype=\"oms:outage\"` (device_id, status), `index=scada` `sourcetype=\"scada:alarm\"` or `sourcetype=\"scada:rtu\"` (device_id, breaker_state). **App/TA** (typical add-on context): Splunk OT Intelligence, custom HEC (OMS).\n\nThe first pipeline stage scopes events using **index**: oms; **sourcetype**: oms:outage.\n\n**Pipeline walkthrough**\n\n• Keeps or drops fields with `fields` to shape columns and size.\n• Joins to a subsearch with `join` — set `max=` to match cardinality and avoid silent truncation.\n• Pipeline stage (see **Outage Management System vs SCADA State Correlation**): table outage_id, device_id, scada_state\n\nStep 3 — Validate\nCompare alarm rates and shelved alarm counts with the EMS or alarm master/operator HMI for the same substation and time range. Confirm severities, shelved flags, and timestamps match the control room view.\n\nStep 4 — Operationalize\nConsider visualizations: Table (mismatched devices), Single value (mismatch count), Timeline (OMS vs SCADA changes), Map (optional).",
+  "detailedImplementation": "**Prerequisites**\n• An OMS or ADMS (for example GE Vernova ADMS, Schneider Electric EcoStruxure ADMS or Hitachi Energy Network Manager ADMS) with an outage table that names the isolating device.\n• SCADA status for the same switching devices: breakers, reclosers and SCADA-controlled switches.\n• A device-name lookup between OMS and SCADA naming (`device_id`), usually built from the GIS. This mapping is the hard part.\n\n**Step 1 — Configure data collection**\nOMS: DB Connect rising-column input on the outage table (rising column = last update time) every 2 minutes into `index=oms`, `sourcetype=oms:outage`, with `outage_id`, `device_id` and `status` (open, restored, cancelled). SCADA: status changes for switching devices as `sourcetype=scada:rtu` or `scada:alarm` into `index=scada` with `device_id` and `breaker_state` or `device_state` normalized to closed/open or energized/de-energized.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=oms sourcetype=\"oms:outage\" status=\"open\"\n| fields device_id, _time, outage_id\n| join type=inner max=1 device_id [\n    search index=scada (sourcetype=\"scada:rtu\" OR sourcetype=\"scada:alarm\")\n    | eval breaker_state=coalesce(breaker_state, device_state)\n    | where lower(breaker_state) IN (\"closed\",\"energized\",\"1\")\n    | stats latest(breaker_state) as scada_state by device_id\n]\n| table outage_id, device_id, scada_state\n```\nUnderstanding this SPL: the outer search takes open outage rows; the subsearch keeps SCADA rows whose state is closed or energized and returns the latest such state per device. Because the subsearch filters before `stats`, it returns the last time the device was closed, not its current state; a device that was closed earlier and then opened still matches. To use the current state, move the `where` after the `stats`. The search runs over the time range you choose, so use the last 24 hours. `max=1` keeps one SCADA row per device.\n\n**Step 3 — Validate**\nFor one listed outage, check the OMS operator console and the SCADA one-line for the device at the same time. If both show the device open, the subsearch ordering issue in Step 2 is the cause.\n\n**Step 4 — Operationalize**\nRun every 5 minutes over the last 24 hours. Alert the distribution operator and the OMS dispatcher; a mismatch on a device with a crew assigned should page the control room supervisor.\n\n**Step 5 — Troubleshooting**\n• No matches ever: device naming differs between OMS and SCADA; apply the mapping lookup on both sides before the join.\n• Too many matches: OMS outage status 'open' includes outages awaiting customer callback after restoration; filter on the restoration time being empty.\n• Subsearch truncated: more than 50,000 SCADA rows; aggregate the SCADA side with `stats` before filtering, or use a summary index.",
   "grandmaExplanation": "We watch whether outage tickets match live SCADA. We help you catch wrong customer comms before trust erodes.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Partial restoration** — The upstream breaker is closed and most customers are back, but a fuse downstream is still open; the outage is correctly open. The OMS shows a nested outage.\n2. **Outage not yet closed by the dispatcher** — Crews restored power but the OMS ticket is still open waiting for completion notes. The SCADA close time is before the crew's completion.\n3. **Device mapping error** — The OMS device maps to the wrong SCADA point. Check the GIS mapping for the device.\n4. **SCADA state was closed earlier in the window** — See the subsearch ordering note in Step 2; the device is open now.\n\n**Suppression:** filter the SPL with a lookup oms_device_map_exceptions.csv (device_id, reason, valid_until) for devices with known mapping problems, as a time-bound exception while GIS is corrected.",
+  "controlTest": {
+    "positiveScenario": "Load an oms:outage event with outage_id O-77, device_id RCL-12 and status open, and a scada:rtu event for RCL-12 with breaker_state closed in the same 24 hours. Expect one row with outage_id O-77, device_id RCL-12 and scada_state closed.",
+    "negativeScenario": "Load an open outage O-78 for device BRK-9 and only scada:rtu events for BRK-9 with breaker_state open. Expect no rows, because the subsearch returns no closed or energized state for BRK-9."
+  },
+  "evidence": "List of open OMS outages whose isolating device shows a closed or energized SCADA state, with outage ID, device and SCADA state.",
+  "exclusions": "Outages on devices without SCADA telemetry, AMI-based restoration verification and the opposite case (SCADA open with no OMS outage) are not covered."
 }

@@ -266,9 +266,45 @@ the release notes block in `index.html` by hand.
 - **`audit-spl-field-evidence`** checks that every `splStatus: verified`
   search reads only fields its add-on defines. It runs in CI with
   `--check`.
+- **`audit-gold-gap`** lists, per use case, what stands between it and full
+  Gold: the v1 Gold tier (with equipment tags computed the way the build
+  computes them) plus a pass on `audit-gold-profile-v2`. `--json` gives
+  one row per use case with its gaps; `--files` limits the run. It is a
+  report, not a CI gate.
+- **Domain packs for Cisco DC Networking and VMware NSX** in
+  `data/domain-packs/` give authors the add-ons, sourcetypes, API
+  classes, vendor UI paths, false-positive scenarios and troubleshooting
+  steps for category 18.
+- **Domain pack for energy and utilities OT** (`energy-utilities-ot`) gives
+  authors the collection paths (SC4S, DB Connect, PI Web API, Edge Hub),
+  local sourcetype conventions, NERC CIP evidence handling and vendor systems
+  used in category 21.1.
 
 ### Changed
 
+- **All 77 category 18 use cases are full Gold.** The 66 that had no
+  `description` or `value` after the category 18 review now have both,
+  written against the reviewed searches. UC-18.3.23 gets a reviewed
+  `cisco_hyperfabric` tag, and seven use cases that read local-convention
+  NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
+  tag in `data/equipment-tag-overrides.json`.
+- **VMware NSX has equipment models.** The `nsx` registry entry now lists
+  NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
+  and NSX Intelligence. Only use cases already tagged NSX gain a model.
+  Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
+  and `linux` from UC-18.3.9.
+- **All 85 Energy and Utilities use cases (UC-21.1.1 to 21.1.85) are full
+  Gold.** About 70 of them had a placeholder search that counted events per
+  asset and then tabled fields `stats` had already dropped; each one now has
+  a search written for its title, and the description, value, data sources,
+  steps, false positives, references, control test, evidence and exclusions
+  were written for that search. Where no Splunk add-on exists (SCADA, AMI,
+  OMS, DERMS and ETRM systems) the data sources say how the data actually
+  arrives: SC4S syslog, DB Connect, PI Web API or HEC. New equipment entries
+  for AVEVA PI System, Samsara, Geotab, openPDC and OCPP; the `AMI` acronym
+  no longer tags Asterisk; the stale `redis` tag on UC-21.1.6 is gone, and a
+  reviewed override removes the `splunk` tag that the field name
+  `position_internal` put on UC-21.1.9.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The

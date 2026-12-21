@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=\"scada:rtu\"` (rtu_id, poll_status, response_ms, substation_id) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk Edge Hub, Splunk OT Intelligence — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=scada` with `sourcetype=scada:rtu`, a local convention for front-end processor (FEP) or protocol gateway poll statistics. Fields: rtu_id, substation_id, poll_status, response_ms. Sent as syslog through Splunk Connect for Syslog (Splunkbase 4740) or written to HEC by a script that reads the FEP channel statistics.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or HTTP Event Collector; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
   "spl": "index=scada sourcetype=\"scada:rtu\"\n| stats latest(_time) as last_poll, latest(poll_status) as last_status, latest(response_ms) as last_ms by rtu_id, substation_id\n| eval age_sec=now()-last_poll\n| where lower(last_status)!=\"ok\" OR last_ms>5000 OR age_sec>600\n| table substation_id, rtu_id, last_status, last_ms, age_sec",
-  "implementation": "Forward RTU poll logs from the SCADA front end or protocol gateway (DNP3/IEC 104) via Edge Hub syslog or file monitor. Map poll success, timeout, and RTU identifiers. Alert when no successful poll is seen for longer than the expected scan period or when consecutive failures exceed threshold. **Domain context:** RTU/IED communication is the field-to-control-room path in IEC 60870-5-104 and IEEE 1815 (DNP3); silent polling loss often precedes visibility gaps during storms or cyber events—compare `age_sec` to your scan table (e.g. 2–10 s for critical RTUs). **Splunk:** Normalize `poll_status` values (OK, TIMEOUT, etc.) to lowercase in transforms; use `latest()` carefully in dashboards—pair with `age_sec` so stale “OK” rows do not hide a dead RTU.",
+  "description": "For each substation RTU, takes the latest poll result from the SCADA front end and lists RTUs whose last status is not ok, whose last response took more than 5,000 ms, or that have not been polled for more than 10 minutes.",
+  "value": "An RTU that stops answering leaves the control room blind to breaker positions and analog values in that substation. Catching it within one scan cycle lets dispatch send a technician or switch to the backup channel before an operator acts on stale data.",
+  "implementation": "Forward RTU poll logs from the SCADA front end or protocol gateway (DNP3/IEC 104) as syslog through Splunk Connect for Syslog or a file monitor on the front-end host. Map poll success, timeout, and RTU identifiers. Alert when no successful poll is seen for longer than the expected scan period or when consecutive failures exceed threshold. **Domain context:** RTU/IED communication is the field-to-control-room path in IEC 60870-5-104 and IEEE 1815 (DNP3); silent polling loss often precedes visibility gaps during storms or cyber events—compare `age_sec` to your scan table (e.g. 2–10 s for critical RTUs). **Splunk:** Normalize `poll_status` values (OK, TIMEOUT, etc.) to lowercase in transforms; use `latest()` carefully in dashboards—pair with `age_sec` so stale “OK” rows do not hide a dead RTU.",
   "visualization": "Status grid (RTU × health), Timeline (poll failures), Table (silent RTUs), Line chart (response time trend).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "DNP Users Group: Overview of DNP3 Protocol",
+      "url": "https://www.dnp.org/About/Overview-of-DNP3-Protocol",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "NIST SP 800-82 Rev. 3: Guide to Operational Technology (OT) Security",
+      "url": "https://csrc.nist.gov/pubs/sp/800/82/r3/final",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "OT Security Add-on for Splunk (Splunkbase 5151)",
+      "url": "https://splunkbase.splunk.com/app/5151",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -50,8 +57,15 @@
     "Splunk Edge Hub",
     "Splunk OT Intelligence"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk Edge Hub, Splunk OT Intelligence.\n• Ensure the following data sources are available: `index=scada` `sourcetype=\"scada:rtu\"` (rtu_id, poll_status, response_ms, substation_id).\n\nStep 1 — Configure data collection\nForward RTU poll logs from the SCADA front end or protocol gateway (DNP3/IEC 104) via Edge Hub syslog or file monitor. Map poll success, timeout, and RTU identifiers. Alert when no successful poll is seen for longer than the expected scan period or when consecutive failures exceed threshold. **Domain context:** RTU/IED communication is the field-to-control-room path in IEC 60870-5-104 and IEEE 1815 (DNP3); silent polling loss often precedes visibility gaps during storms or cyber events—compare `…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=scada sourcetype=\"scada:rtu\"\n| stats latest(_time) as last_poll, latest(poll_status) as last_status, latest(response_ms) as last_ms by rtu_id, substation_id\n| eval age_sec=now()-last_poll\n| where lower(last_status)!=\"ok\" OR last_ms>5000 OR age_sec>600\n| table substation_id, rtu_id, last_status, last_ms, age_sec\n```\n\nUnderstanding this SPL\n\n**Substation RTU Communication Failure** — Silent RTU loss leaves operators blind to field conditions; rapid detection of polling gaps avoids delayed switching decisions and compliance exposure for unmetered assets.\n\nDocumented **Data sources**: `index=scada` `sourcetype=\"scada:rtu\"` (rtu_id, poll_status, response_ms, substation_id). **App/TA** (typical add-on context): Splunk Edge Hub, Splunk OT Intelligence.\n\nThe first pipeline stage scopes events using **index**: scada; **sourcetype**: scada:rtu.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Substation RTU Communication Failure**): table substation_id, rtu_id, last_status, last_ms, age_sec\n\nStep 3 — Validate\nCompare poll health, timestamps, and quality bits with the SCADA front-end and field tech tickets for the same RTU or site. Confirm `_time` matches the protocol scan time you expect, not just log receipt time.\n\nStep 4 — Operationalize\nConsider visualizations: Status grid (RTU × health), Timeline (poll failures), Table (silent RTUs), Line chart (response time trend).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk Edge Hub, Splunk OT Intelligence — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=scada:rtu into scada.",
+  "detailedImplementation": "**Prerequisites**\n• A SCADA front end or gateway that logs each DNP3 or IEC 60870-5-104 poll per RTU: for example the EMS communication front end, a SEL RTAC or an Hitachi Energy RTU560 gateway with syslog enabled.\n• Splunk Connect for Syslog (Splunkbase 4740) inside the OT DMZ, or a HEC token restricted to `index=scada`.\n• The scan period per RTU; integrity polls are often 1 to 5 minutes and event polls a few seconds.\n\n**Step 1 — Configure data collection**\nExport one event per poll (or one summary per RTU per minute) with `rtu_id`, `substation_id`, `poll_status` (ok, timeout, crc_error, no_response) and `response_ms`. With SC4S, set the vendor filter to `sourcetype=scada:rtu` and `index=scada`; with HEC, POST to `/services/collector/event` with the FEP time in the `time` field. Expect about 1,440 events per RTU per day at one summary per minute.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:rtu\"\n| stats latest(_time) as last_poll, latest(poll_status) as last_status, latest(response_ms) as last_ms by rtu_id, substation_id\n| eval age_sec=now()-last_poll\n| where lower(last_status)!=\"ok\" OR last_ms>5000 OR age_sec>600\n| table substation_id, rtu_id, last_status, last_ms, age_sec\n```\nUnderstanding this SPL: `stats latest()` keeps only the newest poll per RTU, so a single failed poll followed by a good one clears the row. `age_sec` catches RTUs that dropped out of the export entirely. Run over the last 60 minutes so an RTU silent for 10 to 60 minutes is still in the result; an RTU silent for longer drops out, so pair the search with an inventory lookup of expected RTUs if that matters. Tune 5,000 ms to about three times the normal response for radio or cellular links.\n\n**Step 3 — Validate**\nCompare the listed RTUs with the EMS communication status display (channel or RTU status page) at the same time. Unplug or disable a test RTU channel in the lab and confirm it appears within one scheduled run.\n\n**Step 4 — Operationalize**\nRun every 5 minutes over the last 60 minutes. Page the SCADA communications on-call for critical substations and open a ticket for the rest. Show a map panel by substation if coordinates are in a lookup.\n\n**Step 5 — Troubleshooting**\n• No events: the FEP syslog target points at the wrong SC4S port, or the firewall between the OT network and the DMZ blocks UDP 514.\n• `response_ms` empty: the gateway logs only status; drop that condition rather than treating null as slow.\n• Every RTU listed with a large age_sec: the FEP stopped logging or SC4S is down, not the RTUs; check the collector first.",
   "grandmaExplanation": "We watch whether field devices answer on time. We help you catch silent RTU or radio problems before operators lose visibility.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Planned RTU firmware upgrade or configuration download** — The RTU is offline on purpose. The work order or switching order covers the substation and period.\n2. **Radio or cellular link fade during weather** — Licensed radio or LTE backhaul degrades during storms and slow polls recover on their own. Check whether several RTUs on the same tower or carrier are affected.\n3. **Front-end failover** — When the EMS switches to its backup FEP, the primary stops logging and every RTU looks stale for a few minutes. All RTUs share the same last_poll time.\n4. **Decommissioned or renamed RTU** — An RTU removed from the scan list stays in the result for up to an hour. Remove it from the expected-RTU lookup.\n5. **Test RTUs in the training simulator** — Dispatcher training simulator channels use similar names. Filter them by rtu_id prefix.\n\n**Suppression:** add a lookup `rtu_maintenance.csv` (rtu_id, start, end, ticket) and filter the search with `where` on the lookup's end time so only unexpired time-bound exceptions are hidden.",
+  "controlTest": {
+    "positiveScenario": "Load scada:rtu events for rtu_id RTU-401 at substation SUB-4 with poll_status ok every minute until 15 minutes ago, then nothing. Run the search over the last 60 minutes and expect one row for RTU-401 with age_sec of about 900. A second RTU whose latest poll_status is timeout must also be listed.",
+    "negativeScenario": "Load events for RTU-402 with poll_status ok and response_ms 300 every minute up to the present. Expect no row for RTU-402, because its latest status is ok, its response is under 5,000 ms and its age is under 600 seconds."
+  },
+  "evidence": "List of RTUs with a failed, slow or missing latest poll, with substation, last status, response time and seconds since the last poll.",
+  "exclusions": "Data quality of the values an RTU returns (see UC-21.1.58 for tag quality), protocol security events and IED-level faults behind the RTU are not covered."
 }

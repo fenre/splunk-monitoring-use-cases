@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=oms` `sourcetype=\"oms:outage\"` (feeder_id, outage_cause, work_order_id, work_type, completed_date) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (GIS / work management) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=oms` with `sourcetype=oms:outage`, OMS outage and vegetation work-order rows. Fields: feeder_id, outage_cause, work_order_id, work_type, completed_date. Loaded by Splunk DB Connect (Splunkbase 2686) from the OMS and the work-management system (for example IBM Maximo).",
+  "app": "Splunk DB Connect (Splunkbase 2686); no Splunk add-on exists for OMS or vegetation management systems.",
   "spl": "index=oms sourcetype=\"oms:outage\"\n| where work_type=\"vegetation\" OR match(lower(outage_cause),\"veg|tree|limb\")\n| eval completed=if(isnotnull(completed_date) AND completed_date!=\"\",1,0)\n| stats count as related_events, sum(completed) as completed_orders, dc(feeder_id) as feeders_affected by work_order_id\n| eval completion_rate=if(related_events>0, 100*completed_orders/related_events, 0)\n| where completed_orders < related_events\n| table work_order_id, related_events, completed_orders, feeders_affected, completion_rate",
+  "description": "Selects OMS and work-order records whose work type is vegetation or whose outage cause mentions vegetation, trees or limbs, and lists work orders with uncompleted records, the feeders involved and the completion rate.",
+  "value": "Trees cause a large share of distribution outages and the vegetation budget is one of a utility's biggest maintenance costs. Linking open vegetation work to the outages it is meant to prevent shows where trimming is behind and where the next storm will hurt.",
   "implementation": "Ingest vegetation work orders and outage records with shared feeder and span identifiers via HEC from the enterprise work system. Use lookups for span-to-feeder if needed. Monthly reporting for regulatory vegetation cycles; optional join with `fleet:gps` for crew verification. **Domain context:** Many jurisdictions require traceable vegetation clearance cycles near conductors; repeat vegetation-caused outages on uncleared spans are regulatory and wildfire risk signals (where applicable). **Splunk:** `match(lower(outage_cause),\"veg|tree|limb\")` complements structured `work_type`; tune regex for your OMS vocabulary.",
   "visualization": "Table (open vegetation orders), Bar chart (outages vs completed trims by feeder), Timeline (work order lifecycle), Map (feeder segments).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "NERC FAC-003-5: Transmission Vegetation Management",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/FAC-003-5.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (GIS / work management).\n• Ensure the following data sources are available: `index=oms` `sourcetype=\"oms:outage\"` (feeder_id, outage_cause, work_order_id, work_type, completed_date).\n\nStep 1 — Configure data collection\nIngest vegetation work orders and outage records with shared feeder and span identifiers via HEC from the enterprise work system. Use lookups for span-to-feeder if needed. Monthly reporting for regulatory vegetation cycles; optional join with `fleet:gps` for crew verification. **Domain context:** Many jurisdictions require traceable vegetation clearance cycles near conductors; repeat vegetation-caused outages on uncleared spans are regulatory and wildfire risk signals (where applicable). **Splun…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=oms sourcetype=\"oms:outage\"\n| where work_type=\"vegetation\" OR match(lower(outage_cause),\"veg|tree|limb\")\n| eval completed=if(isnotnull(completed_date) AND completed_date!=\"\",1,0)\n| stats count as related_events, sum(completed) as completed_orders, dc(feeder_id) as feeders_affected by work_order_id\n| eval completion_rate=if(related_events>0, 100*completed_orders/related_events, 0)\n| where completed_orders < related_events\n| table work_order_id, related_events, completed_orders, feeders_affected, completion_rate\n```\n\nUnderstanding this SPL\n\n**Vegetation Management Work Order Tracking** — Unexecuted clearance work correlates with repeat outages; tying work orders to feeder outage history prioritizes trims and documents regulatory readiness.\n\nDocumented **Data sources**: `index=oms` `sourcetype=\"oms:outage\"` (feeder_id, outage_cause, work_order_id, work_type, completed_date). **App/TA** (typical add-on context): Custom HEC (GIS / work management).\n\nThe first pipeline stage scopes events using **index**: oms; **sourcetype**: oms:outage.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Vegetation Management Work Order Tracking**): table work_order_id, related_events, completed_orders, feeders_affected, completion_rate\n\nStep 3 — Validate\nCompare alarm rates, SCADA values, or meter gaps with the EMS or SCADA operator display and, for AMI, the meter head-end system for the same substation, feeder, device, or trading book and time window. Spot-check a few raw events so field names match operations’ screens.\n\nStep 4 — Operationalize\nConsider visualizations: Table (open vegetation orders), Bar chart (outages vs completed trims by feeder), Timeline (work order lifecycle), Map (feeder segments).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (GIS / work management) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=oms:outage into oms.",
+  "detailedImplementation": "**Prerequisites**\n• OMS outage records with a cause code, and vegetation work orders from the work-management or vegetation system (for example IBM Maximo, or a vegetation platform such as Clearion or ArborMetrics) with a feeder ID.\n• Splunk DB Connect (Splunkbase 2686) with read access to both, or a view that unions them with the shared fields.\n• The utility's cause-code list so the text match catches every vegetation code.\n\n**Step 1 — Configure data collection**\nCreate DB Connect inputs, both writing `sourcetype=oms:outage` into `index=oms`: one on the outage table with `feeder_id` and `outage_cause`, one on the vegetation work-order table with `work_order_id`, `work_type` = vegetation, `feeder_id` and `completed_date`. Link outages to work orders with `work_order_id` where the OMS records the follow-up order. Daily loads are enough.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=oms sourcetype=\"oms:outage\"\n| where work_type=\"vegetation\" OR match(lower(outage_cause),\"veg|tree|limb\")\n| eval completed=if(isnotnull(completed_date) AND completed_date!=\"\",1,0)\n| stats count as related_events, sum(completed) as completed_orders, dc(feeder_id) as feeders_affected by work_order_id\n| eval completion_rate=if(related_events>0, 100*completed_orders/related_events, 0)\n| where completed_orders < related_events\n| table work_order_id, related_events, completed_orders, feeders_affected, completion_rate\n```\nUnderstanding this SPL: rows count as vegetation-related by work type or by cause text. Per work order, the search counts related rows and how many have a completion date, and keeps orders where some rows are still open. Outage rows without a `work_order_id` are dropped by the `stats ... by work_order_id`, so tree outages without a follow-up order do not appear; run a second search on those to find missing orders.\n\n**Step 3 — Validate**\nCompare two listed work orders with the work-management system's order status and the vegetation contractor's completion report. Check that the cause-code text matches what the OMS stores (for example 'TREE-ROW' versus 'Vegetation - Off ROW').\n\n**Step 4 — Operationalize**\nRun weekly over 365 days and send to the vegetation program manager. Monthly, chart open orders per feeder against tree-caused outages per feeder. For transmission lines under NERC FAC-003, keep the evidence in a restricted index.\n\n**Step 5 — Troubleshooting**\n• No rows: `work_type` values are capitalized ('Vegetation'); use `lower(work_type)`.\n• Every order 0 percent complete: `completed_date` arrives as the string 'NULL'; treat it as empty.\n• Feeders missing: the work-order table stores circuit names, not feeder IDs; map them with a lookup.",
   "grandmaExplanation": "We watch vegetation work near power lines. We help you see backlog before grow-in threatens reliability.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Cause text that mentions trees but was not vegetation** — 'Vehicle hit pole near tree' matches the text filter. Use the structured cause code where available.\n2. **Orders split between contractors** — One work order has several rows for different spans; partial completion is normal mid-cycle.\n3. **Deferred work for landowner refusal** — Trimming blocked by a customer stays open on purpose; the order has a deferral status.\n4. **Storm cleanup orders** — Emergency clearing after a storm is logged as vegetation work and closed later in bulk.\n\n**Suppression:** filter the SPL with a lookup veg_deferrals.csv (work_order_id, reason, valid_until) so orders deferred for landowner or permit reasons are hidden only for the time-bound exception.",
+  "controlTest": {
+    "positiveScenario": "Load three oms:outage rows for work_order_id WO-5 with work_type vegetation on feeders F1 and F2, one with completed_date set and two without. Expect one row for WO-5 with related_events 3, completed_orders 1, feeders_affected 2 and completion_rate about 33.",
+    "negativeScenario": "Load two rows for WO-6 with work_type vegetation, both with completed_date, and a row for WO-7 with outage_cause 'animal contact'. Expect no rows: WO-6 is complete and WO-7 is not vegetation."
+  },
+  "evidence": "Per vegetation work order, related outage and work rows, completed rows, feeders involved and completion percentage.",
+  "exclusions": "Tree-caused outages with no linked work order, LiDAR clearance measurements and contractor cost tracking are not covered."
 }

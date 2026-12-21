@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event and telemetry records. Fields: resource_id, resource_type, feeder_id, event_type, command_id, status, curtailment_mw, duration_min. One event per curtailment instruction issued to a solar resource. Loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC by the DERMS.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type=\"curtailment\" earliest=-7d\n| eval mwh_curtailed=curtailment_mw*duration_min/60\n| stats count as curtailments, max(curtailment_mw) as max_mw, sum(mwh_curtailed) as mwh_curtailed, sum(duration_min) as minutes_curtailed, latest(feeder_id) as feeder_id, latest(_time) as last_curtailment by resource_id\n| where curtailments>=3\n| eval mwh_curtailed=round(mwh_curtailed, 2), last_curtailment=strftime(last_curtailment, \"%F %T\")\n| sort - mwh_curtailed\n| table resource_id, feeder_id, curtailments, max_mw, minutes_curtailed, mwh_curtailed, last_curtailment",
+  "description": "Totals, per distributed solar resource, the curtailment instructions issued by the DERMS over 7 days, with the maximum MW curtailed, the minutes and the estimated MWh lost, and lists resources curtailed three or more times.",
+  "value": "Repeated curtailment of the same solar sites shows feeders that have run out of hosting capacity and customers who are losing export revenue. Planners use it to prioritise feeder upgrades and to answer interconnection complaints with facts.",
+  "implementation": "Load DERMS curtailment instructions (resource_id, feeder_id, curtailment_mw, duration_min) into `index=energy`, `sourcetype=derms:event` with DB Connect or HEC. Run weekly over 7 days for planning and daily for customer-facing teams.",
+  "visualization": "Table of frequently curtailed resources; bar chart of curtailed MWh by feeder; timechart of curtailment events per day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Planned feeder maintenance** — Resources on a feeder that is switched to an alternate source are curtailed for the duration of the work. A switching order covers the feeder.\n2. **Contracted flexible-interconnection sites** — Some sites accepted curtailment as a condition of a faster interconnection, so frequent curtailment is expected. The interconnection agreement flags them.\n3. **Test instructions** — DERMS commissioning or IEEE 2030.5 conformance testing issues curtailments with zero or nominal MW. curtailment_mw is 0.\n4. **Duplicate events** — A DERMS that logs both the instruction and its update produces two rows per curtailment. Count distinct command_id instead.\n\n**Suppression:** keep a lookup flexible_interconnection_sites.csv (resource_id, agreement) and filter those sites with `where` into a separate report rather than dropping them; ignore events where curtailment_mw is 0.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists events where distributed solar generation was cut back, with the resource and amount, so curtailments can be reviewed.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS that curtails distributed solar, for example GE Vernova GridOS DERMS, Schneider Electric EcoStruxure DERMS or Siemens EnergyIP DERMS, with a reporting database or event export.\n• Splunk DB Connect (Splunkbase 2686) with a read-only database account, or a HEC token for the export.\n• The `ot_analyst` and `der_planning` roles with read access to `index=energy`.\n\n**Step 1 — Configure data collection**\nLoad one event per curtailment instruction into `index=energy`, `sourcetype=derms:event`, with `event_type=curtailment`, `resource_id`, `feeder_id`, `curtailment_mw` (the MW reduction requested), `duration_min` and `command_id`. A DB Connect rising-column input every 15 minutes on the instruction table is typical. If the DERMS only logs start and end messages, compute `duration_min` in the database view.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type=\"curtailment\" earliest=-7d\n| eval mwh_curtailed=curtailment_mw*duration_min/60\n| stats count as curtailments, max(curtailment_mw) as max_mw, sum(mwh_curtailed) as mwh_curtailed, sum(duration_min) as minutes_curtailed, latest(feeder_id) as feeder_id, latest(_time) as last_curtailment by resource_id\n| where curtailments>=3\n| eval mwh_curtailed=round(mwh_curtailed, 2), last_curtailment=strftime(last_curtailment, \"%F %T\")\n| sort - mwh_curtailed\n| table resource_id, feeder_id, curtailments, max_mw, minutes_curtailed, mwh_curtailed, last_curtailment\n```\nUnderstanding this SPL: each curtailment's lost energy is estimated as MW times hours. The `stats` groups by resource over 7 days and keeps the count, the largest MW reduction, total minutes and estimated MWh. Resources curtailed three or more times are listed, largest energy loss first. The estimate assumes the full MW reduction for the whole duration; with actual inverter output in the DERMS you can replace it with measured lost generation.\n\n**Step 3 — Validate**\nFor one resource, compare the count and minutes with the DERMS curtailment history screen or report for the same 7 days. Check that `duration_min` matches the instruction end minus start.\n\n**Step 4 — Operationalize**\nSchedule weekly (Monday 06:00) to the distribution planning team and keep a 13-month summary in a summary index for hosting-capacity studies. Add a monthly per-feeder rollup for the interconnection team.\n\n**Step 5 — Troubleshooting**\n• `mwh_curtailed` empty: `duration_min` is missing; the DERMS records only start events.\n• Resources missing: the DERMS uses a different identifier for inverters versus sites; aggregate at the site level.\n• Counts doubled: see the duplicate event false positive; count `dc(command_id)`.",
+  "grandmaExplanation": "When the grid gets too full, the utility asks rooftop and community solar systems to produce less. This shows which solar sites get asked most often and how much energy they lose.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load three derms:event curtailment events in 7 days for resource_id PV-101 on feeder F12, each with curtailment_mw 2 and duration_min 60. Expect one row for PV-101 with curtailments 3 and mwh_curtailed 6.",
+    "negativeScenario": "Load two curtailment events for resource_id PV-102 and one telemetry event. Expect no row for PV-102, because it was curtailed fewer than three times."
+  },
+  "evidence": "Per solar resource, 7-day count of DERMS curtailment instructions with maximum MW, minutes and estimated MWh curtailed.",
+  "exclusions": "Inverter self-curtailment (volt-watt, frequency-watt), clipping (see UC-21.1.54) and utility-scale plants dispatched by the ISO are not covered."
 }

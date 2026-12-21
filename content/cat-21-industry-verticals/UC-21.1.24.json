@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\" latency_ms>500 OR delay_sec>60\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event and telemetry records. Fields: resource_id, resource_type, feeder_id, event_type, command_id, status. Two events per grid-services dispatch: dispatch_sent when the DERMS issues the command and dispatch_ack when the resource or aggregator acknowledges it, linked by command_id. Loaded by Splunk DB Connect (Splunkbase 2686) or HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" (event_type=\"dispatch_sent\" OR event_type=\"dispatch_ack\") earliest=-24h\n| stats min(eval(if(event_type=\"dispatch_sent\", _time, null()))) as sent_time, min(eval(if(event_type=\"dispatch_ack\", _time, null()))) as ack_time, latest(resource_id) as resource_id by command_id\n| where isnotnull(sent_time)\n| eval latency_sec=ack_time-sent_time\n| eval status=case(isnull(ack_time) AND now()-sent_time>300, \"no acknowledgement\", latency_sec>60, \"slow\", true(), \"ok\")\n| stats count as commands, count(eval(status=\"slow\")) as slow, count(eval(status=\"no acknowledgement\")) as unacked, perc95(latency_sec) as p95_latency_sec by resource_id\n| where slow>0 OR unacked>0\n| eval p95_latency_sec=round(p95_latency_sec, 1)\n| sort - unacked, - slow\n| table resource_id, commands, slow, unacked, p95_latency_sec",
+  "description": "Pairs each DERMS dispatch command with its acknowledgement and lists resources over the last 24 hours that acknowledged commands after more than 60 seconds or did not acknowledge within 5 minutes, with the 95th percentile latency.",
+  "value": "Grid services such as frequency response and peak shaving only work if resources respond within the contracted time. Slow or missing acknowledgements show which aggregators and devices would fail a performance test or a real event.",
+  "implementation": "Load DERMS dispatch and acknowledgement records with a shared command_id into `index=energy`, `sourcetype=derms:event`. Run hourly over 24 hours; adjust the 60-second and 5-minute thresholds to the service contract (for example IEEE 2030.5 or OpenADR response times).",
+  "visualization": "Table of resources with slow or missing acknowledgements; line chart of p95 latency per aggregator over 30 days.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OpenADR Alliance: Specification",
+      "url": "https://www.openadr.org/specification",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Aggregator batching** — Some aggregators acknowledge a batch of commands once a minute, so every command looks slow. The aggregator's contract allows it.\n2. **Clock skew** — The DERMS and the aggregator gateway stamp time differently; latency is negative or constant. Compare server clocks to NTP.\n3. **Commands to offline resources** — Resources already known to be offline never acknowledge. The DERMS availability status shows them unavailable.\n4. **Test commands** — Commissioning tests send commands to simulators that do not acknowledge.\n\n**Suppression:** filter with a lookup der_resource_status.csv (resource_id, availability) so commands to resources marked unavailable are excluded, and keep per-aggregator latency thresholds in a lookup instead of one global value.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=energy sourcetype=\"derms:event\" latency_ms>500 OR delay_sec>60\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Lists grid-service dispatch commands where the response was slow, using delay limits written into the search, so sluggish resources stand out.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS that logs outgoing dispatch commands and their acknowledgements (OpenADR 2.0b oadrCreatedEvent, IEEE 2030.5 response, or a vendor API reply) with a command identifier.\n• Splunk DB Connect (Splunkbase 2686) with read access to the command log, or HEC.\n• The contracted response time per program, from the grid services agreement.\n\n**Step 1 — Configure data collection**\nLoad one event when a command is sent (`event_type=dispatch_sent`) and one when it is acknowledged (`event_type=dispatch_ack`), both with `command_id` and `resource_id`, into `index=energy`, `sourcetype=derms:event`. Use the DERMS time stamps; if the acknowledgement time is a column on the command row, emit two events from the database view. A DB Connect input every 5 minutes is enough.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" (event_type=\"dispatch_sent\" OR event_type=\"dispatch_ack\") earliest=-24h\n| stats min(eval(if(event_type=\"dispatch_sent\", _time, null()))) as sent_time, min(eval(if(event_type=\"dispatch_ack\", _time, null()))) as ack_time, latest(resource_id) as resource_id by command_id\n| where isnotnull(sent_time)\n| eval latency_sec=ack_time-sent_time\n| eval status=case(isnull(ack_time) AND now()-sent_time>300, \"no acknowledgement\", latency_sec>60, \"slow\", true(), \"ok\")\n| stats count as commands, count(eval(status=\"slow\")) as slow, count(eval(status=\"no acknowledgement\")) as unacked, perc95(latency_sec) as p95_latency_sec by resource_id\n| where slow>0 OR unacked>0\n| eval p95_latency_sec=round(p95_latency_sec, 1)\n| sort - unacked, - slow\n| table resource_id, commands, slow, unacked, p95_latency_sec\n```\nUnderstanding this SPL: the first `stats` builds one row per command with send and acknowledgement times. Commands without a send event in the window are dropped. Latency is the difference; a command with no acknowledgement after 5 minutes is `no acknowledgement`, one over 60 seconds is `slow`. The second `stats` rolls up per resource with counts and the 95th percentile latency, and only resources with problems are listed.\n\n**Step 3 — Validate**\nSend a test dispatch to one resource and confirm both events appear and the latency matches the DERMS command log. Pick a resource with `unacked` and check its communication status in the DERMS.\n\n**Step 4 — Operationalize**\nSchedule hourly; alert DER operations when a resource has `unacked` at least 3 in 24 hours. Keep a daily summary of p95 latency per aggregator for contract performance reviews.\n\n**Step 5 — Troubleshooting**\n• Every command unacknowledged: `event_type` values differ (for example `CMD_SENT`); map them in the view.\n• Negative latency: clock skew between systems; see the false positive.\n• `resource_id` empty in results: only the send event carries it; the `latest()` handles this if the field is on at least one event.",
+  "grandmaExplanation": "When the utility tells batteries, solar and smart devices to help the grid, they must reply quickly. We time each reply and list the devices that answer slowly or not at all.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load a derms:event dispatch_sent for command_id C1 to resource AGG-2 at 12:00:00 and dispatch_ack for C1 at 12:01:30. Expect one row for AGG-2 with slow 1 and unacked 0.",
+    "negativeScenario": "Feed only fast handshakes: battery BESS-9 receives command C2 and replies five seconds later, and command C3 sent two minutes ago has no reply yet. Nothing should be returned, since five seconds is fast and the unanswered command is still inside its 5-minute grace period."
+  },
+  "evidence": "Per DER resource, 24-hour count of dispatch commands, slow and unacknowledged commands, and 95th percentile acknowledgement latency.",
+  "exclusions": "Actual MW response verification (see UC-21.1.49 and UC-21.1.21), resource availability forecasting and ISO-to-DERMS signalling are not covered."
 }

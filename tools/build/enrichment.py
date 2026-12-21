@@ -1547,6 +1547,48 @@ EQUIPMENT = [
             "vmware_nsx_addon",
             "NSX-T"
         ],
+        "models": [
+            {
+                "id": "manager",
+                "label": "NSX Manager",
+                "tas": [
+                    "NSX Manager"
+                ]
+            },
+            {
+                "id": "edge",
+                "label": "NSX Edge",
+                "tas": [
+                    "NSX Edge",
+                    "edge transport node",
+                    "Tier-0 gateway",
+                    "Tier-1 gateway"
+                ]
+            },
+            {
+                "id": "dfw",
+                "label": "NSX Distributed Firewall",
+                "tas": [
+                    "Distributed Firewall",
+                    "dfwpktlogs"
+                ]
+            },
+            {
+                "id": "transport_node",
+                "label": "NSX Host Transport Node",
+                "tas": [
+                    "host transport node",
+                    "transport node"
+                ]
+            },
+            {
+                "id": "intelligence",
+                "label": "NSX Intelligence",
+                "tas": [
+                    "NSX Intelligence"
+                ]
+            }
+        ],
         "kind": "equipment",
         "vendor": "VMware"
     },
@@ -2706,6 +2748,57 @@ EQUIPMENT = [
         "vendor": "OPC Foundation"
     },
     {
+        "id": "aveva_pi",
+        "label": "AVEVA PI System (OSIsoft PI)",
+        "tas": [
+            "AVEVA PI",
+            "OSIsoft PI",
+            "PI Web API",
+            "PI Integrator",
+            "PI Data Archive",
+            "PI System"
+        ],
+        "kind": "equipment",
+        "vendor": "AVEVA"
+    },
+    {
+        "id": "samsara",
+        "label": "Samsara (fleet telematics)",
+        "tas": [
+            "Samsara"
+        ],
+        "kind": "equipment",
+        "vendor": "Samsara"
+    },
+    {
+        "id": "geotab",
+        "label": "Geotab (fleet telematics)",
+        "tas": [
+            "Geotab",
+            "MyGeotab"
+        ],
+        "kind": "equipment",
+        "vendor": "Geotab"
+    },
+    {
+        "id": "openpdc",
+        "label": "openPDC (synchrophasor phasor data concentrator)",
+        "tas": [
+            "openPDC"
+        ],
+        "kind": "equipment",
+        "vendor": "Grid Protection Alliance"
+    },
+    {
+        "id": "ocpp",
+        "label": "OCPP (Open Charge Point Protocol, EV charging)",
+        "tas": [
+            "OCPP"
+        ],
+        "kind": "equipment",
+        "vendor": "Open Charge Alliance"
+    },
+    {
         "id": "mqtt",
         "label": "MQTT",
         "tas": [
@@ -2735,7 +2828,7 @@ EQUIPMENT = [
             "asterisk",
             "FreePBX",
             "freepbx",
-            "AMI"
+            "Asterisk Manager Interface"
         ],
         "kind": "equipment",
         "vendor": "Digium / Sangoma"

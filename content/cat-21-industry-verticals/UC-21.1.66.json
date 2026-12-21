@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event records loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Curtailment commands and releases with command_id, resource_id, issued_by, issue_mode (manual or automatic), reason_code and duration_min.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type IN (\"curtailment\", \"curtailment_release\") earliest=-7d\n| stats min(eval(if(event_type=\"curtailment\", _time, null()))) as issued, min(eval(if(event_type=\"curtailment_release\", _time, null()))) as released, latest(issued_by) as issued_by, latest(issue_mode) as issue_mode, latest(reason_code) as reason_code, latest(resource_id) as resource_id, latest(duration_min) as planned_min by command_id\n| where isnotnull(issued)\n| eval actual_min=round((coalesce(released, now())-issued)/60, 0)\n| eval finding=case(issue_mode=\"manual\" AND (isnull(reason_code) OR reason_code=\"\"), \"manual command without reason code\", isnull(released) AND actual_min>planned_min+30, \"not released after planned duration\", isnotnull(released) AND actual_min>planned_min+30, \"released late\", true(), null())\n| where isnotnull(finding)\n| eval issued=strftime(issued, \"%F %T\")\n| sort finding, - actual_min\n| table command_id, resource_id, issued, issued_by, issue_mode, reason_code, planned_min, actual_min, finding",
+  "description": "Audits each DER curtailment command from the last 7 days and lists manual commands issued without a reason code, and commands not released or released more than 30 minutes after their planned duration, with who issued them.",
+  "value": "Curtailing a customer's solar or storage has a cost to the customer and often a regulatory or contractual record-keeping duty. Every manual curtailment needs a documented reason, and a curtailment left in place too long loses energy and goodwill, so both are worth an audit trail.",
+  "implementation": "Load DERMS curtailment and release records with operator, mode, reason and planned duration into `index=energy`, `sourcetype=derms:event`. Run daily over 7 days and on demand for regulatory reporting.",
+  "visualization": "Table of audit findings; bar chart of findings by operator and type; count of curtailments by issue mode.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Reason entered after the fact** — Operators fill the reason code later; the export took the record before the update. Re-run after the shift.\n2. **Open-ended emergency curtailments** — Emergency commands have no planned duration, so planned_min is empty and lateness cannot be judged; they are listed only if released late compared with an empty plan.\n3. **Release logged under a new command ID** — Some DERMS release with a separate command; the original never sees a release.\n4. **Automatic schemes labelled manual** — Integration scripts using an operator account appear as manual.\n\n**Suppression:** map service accounts used by automatic schemes in a lookup der_automation_accounts.csv and filter them in a where clause; a time-bound exception is not appropriate for missing reason codes.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Records the commands that told distributed energy resources to cut back output, with the resource and amount, so they can be audited later.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS that records curtailment commands with the operator, whether the command was manual or automatic, a reason code and planned duration, and the release time (for example GE Vernova GridOS DERMS or Schneider Electric EcoStruxure DERMS).\n• Splunk DB Connect (Splunkbase 2686) with read access to the command history, or HEC.\n• Restrict `index=energy` to the `der_ops` and `compliance` roles because it contains operator names.\n\n**Step 1 — Configure data collection**\nLoad commands with `event_type=curtailment` and releases with `event_type=curtailment_release` sharing `command_id`, with `resource_id`, `issued_by`, `issue_mode`, `reason_code` and `duration_min`, into `index=energy`, `sourcetype=derms:event` every 15 minutes.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type IN (\"curtailment\", \"curtailment_release\") earliest=-7d\n| stats min(eval(if(event_type=\"curtailment\", _time, null()))) as issued, min(eval(if(event_type=\"curtailment_release\", _time, null()))) as released, latest(issued_by) as issued_by, latest(issue_mode) as issue_mode, latest(reason_code) as reason_code, latest(resource_id) as resource_id, latest(duration_min) as planned_min by command_id\n| where isnotnull(issued)\n| eval actual_min=round((coalesce(released, now())-issued)/60, 0)\n| eval finding=case(issue_mode=\"manual\" AND (isnull(reason_code) OR reason_code=\"\"), \"manual command without reason code\", isnull(released) AND actual_min>planned_min+30, \"not released after planned duration\", isnotnull(released) AND actual_min>planned_min+30, \"released late\", true(), null())\n| where isnotnull(finding)\n| eval issued=strftime(issued, \"%F %T\")\n| sort finding, - actual_min\n| table command_id, resource_id, issued, issued_by, issue_mode, reason_code, planned_min, actual_min, finding\n```\nUnderstanding this SPL: each command is reduced to one row with issue and release times and its attributes. Actual duration is measured to the release or to now. A manual command without a reason, a command still active 30 minutes past its plan, or one released more than 30 minutes late is a finding. Sorting by finding groups the audit types.\n\n**Step 3 — Validate**\nIssue a test manual curtailment without a reason in a test environment (or pick a known one) and confirm the finding. Compare durations with the DERMS command history screen.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 to the DER operations supervisor; keep monthly results for regulatory curtailment reporting where required.\n\n**Step 5 — Troubleshooting**\n• All commands manual: `issue_mode` is not populated; derive it from the command source field.\n• Releases never matched: release records use a different `command_id`; join on resource and time in the view.\n• planned_min empty: duration is stored as an end time; compute minutes in the view.",
+  "grandmaExplanation": "When the utility tells home solar or batteries to hold back, it should record why and lift the limit on time. We list limits that had no reason written down or stayed on too long.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load a derms:event curtailment for command_id CMD-50 on resource PV-300 with issue_mode manual, issued_by operator jlee and an empty reason_code, followed by a release within the planned 60 minutes. Expect one row for CMD-50 with finding 'manual command without reason code'.",
+    "negativeScenario": "Load an automatic curtailment CMD-51 with reason_code FEEDER_LIMIT and duration_min 60, released after 55 minutes. Expect no row for CMD-51."
+  },
+  "evidence": "DER curtailment commands that were manual without a reason code or were released late or not at all, with operator, mode, planned and actual duration.",
+  "exclusions": "Curtailment frequency and lost energy per site (see UC-21.1.22), inverter self-curtailment and DERMS user account administration are not covered."
 }

@@ -24,23 +24,37 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "Lookup `cip009_recovery_tests.csv` (plan_id, bcs_id, impact_rating, last_plan_test_date, last_backup_restore_test_date, last_operational_exercise_date as YYYY-MM-DD), refreshed from the CIP compliance tracking database by a Splunk DB Connect (Splunkbase 2686) lookup query.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the CIP compliance tracking database; no other add-on is needed.",
+  "spl": "| inputlookup cip009_recovery_tests.csv\n| eval plan_age=round((now()-strptime(last_plan_test_date, \"%Y-%m-%d\"))/86400, 0), backup_age=round((now()-strptime(last_backup_restore_test_date, \"%Y-%m-%d\"))/86400, 0), exercise_age=round((now()-strptime(last_operational_exercise_date, \"%Y-%m-%d\"))/86400, 0)\n| eval plan_status=case(isnull(plan_age) OR plan_age>456, \"overdue\", plan_age>396, \"due within 60 days\", true(), \"ok\")\n| eval backup_status=case(isnull(backup_age) OR backup_age>456, \"overdue\", backup_age>396, \"due within 60 days\", true(), \"ok\")\n| eval exercise_status=case(impact_rating!=\"high\", \"n/a\", isnull(exercise_age) OR exercise_age>1095, \"overdue\", exercise_age>1035, \"due within 60 days\", true(), \"ok\")\n| where plan_status!=\"ok\" OR backup_status!=\"ok\" OR exercise_status IN (\"overdue\", \"due within 60 days\")\n| table plan_id, bcs_id, impact_rating, last_plan_test_date, plan_status, last_backup_restore_test_date, backup_status, last_operational_exercise_date, exercise_status",
+  "description": "For each CIP-009 recovery plan and BES Cyber System, checks the dates of the last plan test, the last backup restore test and, for high impact systems, the last operational exercise against the 15-month and 36-month limits, and lists plans that are overdue or due within 60 days.",
+  "value": "A recovery plan that has not been tested may not work on the day a control center or substation system has to be rebuilt. Flagging tests 60 days before they lapse keeps the program inside CIP-009 R2 and the evidence ready for audit.",
+  "implementation": "Refresh `cip009_recovery_tests.csv` daily with DB Connect from the CIP tracking database. Run the search weekly and the first business day of each month. 456 days approximates 15 calendar months; 1,095 days approximates 36.",
+  "visualization": "Table of plans with status per test type; single value of overdue plans; calendar of upcoming due dates.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-009-6: Cyber Security — Recovery Plans for BES Cyber Systems",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-009-6.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: inputlookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Inputlookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Actual recovery counts as a test** — CIP-009 allows an actual recovery to stand in for a test. If the recovery was not recorded as a test date, the plan looks overdue.\n2. **Plan covers several systems** — A plan tested once for multiple BES Cyber Systems has one test date that must be copied to every system row.\n3. **Calendar-month rounding** — 456 days is an approximation of 15 calendar months; a test exactly on the boundary may be flagged a few days early.\n4. **Low impact rows in the file** — Systems without CIP-009 obligations appear as overdue when included in the export.\n\n**Suppression:** add where impact_rating IN (\"high\", \"medium\") after the inputlookup to drop systems without CIP-009 obligations, and record actual recoveries as tests in the tracking database rather than adding exceptions.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +65,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as supporting material when assembling evidence about recovery plan testing under NERC CIP-009.",
+  "detailedImplementation": "**Prerequisites**\n• A CIP compliance tracking database (GRC tool or SQL database) that holds the dates of each recovery plan test, backup restore test (CIP-009 R2.2) and operational exercise (R2.3, high impact only).\n• Splunk DB Connect (Splunkbase 2686) with a read-only connection; restrict the lookup to the `cip_compliance` role.\n• Backup restore tests themselves can be evidenced from the backup product, for example Veeam SureBackup or Commvault restore job reports, but the tracking database remains the record.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect lookup query (DB Connect > Data Lab > Lookups) or scheduled `dbxquery ... | outputlookup` that writes one row per plan and BES Cyber System to `cip009_recovery_tests.csv` daily. Use YYYY-MM-DD dates and leave a date empty if the test was never done.\n\n**Step 2 — Create the search and alert**\n```spl\n| inputlookup cip009_recovery_tests.csv\n| eval plan_age=round((now()-strptime(last_plan_test_date, \"%Y-%m-%d\"))/86400, 0), backup_age=round((now()-strptime(last_backup_restore_test_date, \"%Y-%m-%d\"))/86400, 0), exercise_age=round((now()-strptime(last_operational_exercise_date, \"%Y-%m-%d\"))/86400, 0)\n| eval plan_status=case(isnull(plan_age) OR plan_age>456, \"overdue\", plan_age>396, \"due within 60 days\", true(), \"ok\")\n| eval backup_status=case(isnull(backup_age) OR backup_age>456, \"overdue\", backup_age>396, \"due within 60 days\", true(), \"ok\")\n| eval exercise_status=case(impact_rating!=\"high\", \"n/a\", isnull(exercise_age) OR exercise_age>1095, \"overdue\", exercise_age>1035, \"due within 60 days\", true(), \"ok\")\n| where plan_status!=\"ok\" OR backup_status!=\"ok\" OR exercise_status IN (\"overdue\", \"due within 60 days\")\n| table plan_id, bcs_id, impact_rating, last_plan_test_date, plan_status, last_backup_restore_test_date, backup_status, last_operational_exercise_date, exercise_status\n```\nUnderstanding this SPL: ages in days are computed from the three test dates. Plan and backup tests are overdue after 456 days and due soon after 396; operational exercises apply only to high impact systems and are overdue after 1,095 days. An empty date is treated as overdue. Only rows with something overdue or due soon are shown.\n\n**Step 3 — Validate**\nCompare the output with the compliance calendar for the next quarter. Add a test row with a plan test 16 months ago and confirm it shows as overdue.\n\n**Step 4 — Operationalize**\nSchedule weekly (Monday) and send to the CIP-009 plan owners and the compliance manager. Save the monthly run to a restricted summary index as evidence of program oversight.\n\n**Step 5 — Troubleshooting**\n• Every plan overdue: date format mismatch; check `strptime` against the lookup values.\n• Medium impact systems show exercise 'overdue': `impact_rating` values are capitalised; use `lower()`.\n• Stale data: the DB Connect lookup refresh failed; check DB Connect > Health.",
+  "grandmaExplanation": "Power companies must practise rebuilding their grid computers after a disaster, and test that their backups really restore, on a fixed schedule. We list practice runs that are late or coming due.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Add a row to cip009_recovery_tests.csv for plan RP-EMS on BCS EMS-PRIMARY (impact high) with last_plan_test_date 500 days ago. Expect one row for RP-EMS with plan_status 'overdue'.",
+    "negativeScenario": "Add a row for plan RP-SUB on a medium impact substation system with plan and backup tests 100 days ago and no operational exercise date. Expect no row, because both tests are current and the exercise does not apply to medium impact."
+  },
+  "evidence": "Recovery plans and BES Cyber Systems with plan tests, backup restore tests or operational exercises overdue or due within 60 days, with the last test dates.",
+  "exclusions": "Backup job success monitoring, plan content review after a test (CIP-009 R3) and recovery time objectives are not covered."
 }

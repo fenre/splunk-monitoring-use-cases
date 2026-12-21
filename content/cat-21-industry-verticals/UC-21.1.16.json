@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:hmi`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:hmi\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_assets by operator_id\n| where event_count > 0\n| table _time operator_id action asset_id session_id",
-  "implementation": "Ingest `scada:hmi` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:hmi`, a local convention for the HMI or EMS console audit trail. Fields: operator_id, action, asset_id, session_id, event_type. Sent as syslog through Splunk Connect for Syslog (Splunkbase 4740), or read from the HMI's SQL audit table with Splunk DB Connect (Splunkbase 2686).",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686); OT Security Add-on for Splunk (Splunkbase 5151) optional for operator identities in Enterprise Security.",
+  "spl": "index=scada sourcetype=\"scada:hmi\" (action=* OR event_type=audit)\n| eval action_l=lower(action)\n| where match(action_l, \"control|operate|setpoint|override|force|inhibit|tag|user|config|database\")\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role\n| eval authorized=coalesce(authorized_role, \"not in roster\")\n| stats count as actions, values(action) as action_types, dc(asset_id) as assets_touched, dc(session_id) as sessions, latest(_time) as last_action by operator_id, authorized\n| eval last_action=strftime(last_action, \"%F %T\")\n| sort - actions\n| table operator_id, authorized, actions, action_types, assets_touched, sessions, last_action",
+  "description": "Lists, per HMI operator, privileged console actions such as control operations, setpoint changes, overrides, alarm inhibits, tagging and user or database edits, and marks operators who are not in the authorized-operator roster.",
+  "value": "Control actions from an HMI open breakers and change setpoints on the real grid. A per-operator record shows who did what, catches accounts that should not have control rights, and supplies the access evidence auditors ask for after an incident.",
+  "implementation": "Export the HMI or EMS console audit trail (control, setpoint, override, inhibit, tag and user-administration actions) to Splunk Connect for Syslog or read it from the HMI audit table with DB Connect into `index=scada`, `sourcetype=scada:hmi`. Maintain the `hmi_operator_roles` lookup of authorized operators. Run daily for review and hourly for actions by operators not in the roster.",
+  "visualization": "Table of operators with action counts and authorization status; bar chart of action types per operator; single value of actions by operators not in the roster.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ISA/IEC 62443 Series of Standards",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST SP 800-82 Rev. 3: Guide to Operational Technology (OT) Security",
+      "url": "https://csrc.nist.gov/pubs/sp/800/82/r3/final",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC CIP-004-7: Cyber Security — Personnel & Training",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-004-7.pdf",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Shift-change handover tagging** — Incoming operators place and clear information tags during handover, producing bursts of tag actions. The actions fall within 30 minutes of shift change.\n2. **Dispatcher training simulator** — Actions on the DTS console use real operator IDs but no real equipment. Filter the simulator console or asset prefix.\n3. **Vendor or integrator commissioning** — GE Vernova, Hitachi Energy or Siemens engineers working under a support contract perform database edits with temporary accounts. The change ticket lists the account and window.\n4. **Shared emergency accounts** — Break-glass accounts used during an EMS failover are not in the roster by design. Their use should still be reviewed.\n5. **Roster lookup out of date** — New operators qualified this month are missing from `hmi_operator_roles`. Compare with the training records.\n\n**Suppression:** keep a time-bound exception lookup hmi_vendor_access.csv (operator_id, ticket, valid_until) for commissioning accounts and filter with `where` after the lookup; never suppress control actions for accounts in the roster.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +56,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:hmi\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Summarizes what operators did at control-room screens for industrial systems, counted per operator, so privileged actions can be reviewed afterwards.",
+  "detailedImplementation": "**Prerequisites**\n• An HMI or EMS with an audit trail of operator actions: for example GE Vernova e-terra, Siemens Spectrum Power, AVEVA InTouch or GE iFIX with audit logging enabled.\n• A collector inside the OT DMZ: Splunk Connect for Syslog (Splunkbase 4740) for syslog audit export, or Splunk DB Connect (Splunkbase 2686) with read access to the audit table.\n• A roster of authorized operators and their role (operator, senior operator, engineer) maintained by operations training; upload it as `hmi_operator_roles.csv` under Settings > Lookups > Lookup table files and create the lookup definition `hmi_operator_roles`.\n\n**Step 1 — Configure data collection**\nEnable the HMI's audit categories for control commands, setpoint writes, alarm inhibit, manual overrides, tagging and user administration. Syslog: route to SC4S and set `sourcetype=scada:hmi`, `index=scada`; extract `operator_id`, `action`, `asset_id`, `session_id` and `event_type`. Database: a DB Connect rising-column input on the audit table every 5 minutes. Expect a few thousand rows per console per day. Restrict the index to a role such as `ot_audit` because operator activity is personnel data.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:hmi\" (action=* OR event_type=audit)\n| eval action_l=lower(action)\n| where match(action_l, \"control|operate|setpoint|override|force|inhibit|tag|user|config|database\")\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role\n| eval authorized=coalesce(authorized_role, \"not in roster\")\n| stats count as actions, values(action) as action_types, dc(asset_id) as assets_touched, dc(session_id) as sessions, latest(_time) as last_action by operator_id, authorized\n| eval last_action=strftime(last_action, \"%F %T\")\n| sort - actions\n| table operator_id, authorized, actions, action_types, assets_touched, sessions, last_action\n```\nUnderstanding this SPL: the base search keeps HMI rows that carry an action or are audit events. The `match()` keeps privileged action words; adjust the list to your HMI's action vocabulary (check it with `stats count by action`). The lookup adds the authorized role; operators missing from the roster are labelled `not in roster`. The `stats` produces one row per operator with action types, assets touched and sessions. For an alert, add `| where authorized=\"not in roster\"` and run it hourly.\n\n**Step 3 — Validate**\nPerform a test control on a training point (or an out-of-service point) and confirm the action appears with the right operator and asset within one collection cycle. Compare one day's counts for a busy operator with the HMI's own audit report or event log viewer.\n\n**Step 4 — Operationalize**\nSchedule a daily report for the operations supervisor and an hourly alert for actions by operators not in the roster. Keep 3 years of results in a restricted summary index when the console is a NERC CIP BES Cyber System. Review the roster monthly.\n\n**Step 5 — Troubleshooting**\n• No events: the HMI writes the audit trail locally only; enable syslog forwarding or use the DB path.\n• `operator_id` empty for some actions: actions issued by automatic sequences run as a service account; map that account in the roster.\n• Every operator not in roster: the lookup definition name or key field differs (`operator_id` versus `user`).",
+  "grandmaExplanation": "We keep a list of who used the control-room screens to operate equipment or change settings, and we point out anyone who is not on the approved list of operators.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:hmi events for operator_id op_tmp with action 'Setpoint change' on asset_id FDR-12 and 'Control operate' on BRK-4, and leave op_tmp out of hmi_operator_roles. Expect one row for op_tmp with authorized 'not in roster', actions 2 and assets_touched 2.",
+    "negativeScenario": "Load scada:hmi events for operator_id op_jane with action 'Display view' and 'Alarm acknowledge' only. Expect no row for op_jane, because neither action matches the privileged action list."
+  },
+  "evidence": "Per-operator table of privileged HMI actions with authorization status, action types, assets touched, sessions and time of the latest action.",
+  "exclusions": "Field-device local operations, engineering workstation configuration downloads (see UC-21.1.36) and remote vendor access sessions are not covered."
 }

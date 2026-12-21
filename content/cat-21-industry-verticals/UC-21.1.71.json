@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, a local convention for OMS outage, crew and call records loaded by Splunk DB Connect (Splunkbase 2686) from the OMS reporting tables. Fields: outage_id, call_id, event_type (callback_requested, callback_completed), status (restored).",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" (event_type IN (\"callback_requested\", \"callback_completed\") OR status=\"restored\") earliest=-48h\n| eventstats min(eval(if(status=\"restored\", _time, null()))) as restored by outage_id\n| where isnotnull(call_id)\n| stats min(eval(if(event_type=\"callback_completed\", _time, null()))) as completed, max(restored) as restored, latest(outage_id) as outage_id by call_id\n| where isnotnull(restored)\n| eval due=restored+3600, late_min=round((coalesce(completed, now())-due)/60, 0)\n| where late_min>0\n| eval state=if(isnull(completed), \"callback not made\", \"callback late\")\n| stats count as late_callbacks, count(eval(state=\"callback not made\")) as not_made, max(late_min) as max_late_min by outage_id\n| sort - late_callbacks",
+  "description": "For customers who asked for a callback on an outage restored in the last 48 hours, checks whether the callback was completed within 60 minutes of restoration and lists outages with late or missing callbacks, with the count not yet made and the worst delay.",
+  "value": "Callbacks after restoration confirm that each customer actually has power; a missed callback leaves nested outages (a blown service fuse behind a restored transformer) undiscovered for hours. The list per outage shows where customers may still be in the dark.",
+  "implementation": "Load OMS callback requests and completions with call and outage IDs, plus restoration status, into `index=energy`, `sourcetype=oms:event` with DB Connect. Run every 15 minutes over 48 hours; set the 60-minute target to your service standard.",
+  "visualization": "Table of outages with late callbacks; single value of callbacks not made; bar chart of late callbacks per day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: eventstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Eventstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Automated callbacks recorded elsewhere** — IVR or SMS callbacks are logged by the notification platform, not the OMS. The OMS shows no completion.\n2. **Customer unreachable** — The agent attempted the callback but could not reach the customer; the result is recorded as attempted, not completed.\n3. **Restoration reversed** — An outage restored and then re-opened gets a new restoration time; callbacks before it look early, after it late.\n4. **Duplicate call IDs** — Customers who called twice have two callback requests.\n\n**Suppression:** treat callback attempts as completed by including event_type callback_attempted in the base search, and filter re-opened outages with a where clause on a reopened flag; no time-bound exception is needed.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists outage records so teams can check whether customers who were promised a callback during an outage actually received it in time.",
+  "detailedImplementation": "**Prerequisites**\n• An OMS that records customer callback requests and completions per trouble call and links them to the outage (for example Oracle Utilities Network Management System callback lists), readable with Splunk DB Connect (Splunkbase 2686).\n• A callback service target after restoration (60 minutes is assumed here).\n\n**Step 1 — Configure data collection**\nLoad callback events (`event_type=callback_requested` and `callback_completed`, with `call_id` and `outage_id`) and outage status changes into `index=energy`, `sourcetype=oms:event` every 5 minutes. Leave customer names and phone numbers out of the export; `call_id` is enough. Restrict access to the `oms_ops` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" (event_type IN (\"callback_requested\", \"callback_completed\") OR status=\"restored\") earliest=-48h\n| eventstats min(eval(if(status=\"restored\", _time, null()))) as restored by outage_id\n| where isnotnull(call_id)\n| stats min(eval(if(event_type=\"callback_completed\", _time, null()))) as completed, max(restored) as restored, latest(outage_id) as outage_id by call_id\n| where isnotnull(restored)\n| eval due=restored+3600, late_min=round((coalesce(completed, now())-due)/60, 0)\n| where late_min>0\n| eval state=if(isnull(completed), \"callback not made\", \"callback late\")\n| stats count as late_callbacks, count(eval(state=\"callback not made\")) as not_made, max(late_min) as max_late_min by outage_id\n| sort - late_callbacks\n```\nUnderstanding this SPL: `eventstats` attaches each outage's restoration time to all its events. Only call events are then kept, and per call the completion time and restoration time are found. A callback is due 60 minutes after restoration; late or missing ones are counted per outage with the worst delay. Calls on outages not yet restored are excluded.\n\n**Step 3 — Validate**\nFor a listed outage, open the callback list in the OMS and confirm the pending callbacks. Check one completed callback's time.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the customer operations lead; throttle per outage for 1 hour. Weekly, report callback performance to customer service management.\n\n**Step 5 — Troubleshooting**\n• No callbacks: callback events are on a different table without `outage_id`; join through `call_id`.\n• Every callback late: restoration time is the outage close time rather than the energization time.\n• Results double: the OMS logs the callback request on each related call.",
+  "grandmaExplanation": "Some customers ask to be called back to confirm their power is really on again. We check those calls happen within an hour of the power coming back, and list outages where they did not.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load oms:event records for outage O60 restored at 12:00 with callback_requested for calls C1 and C2, and callback_completed for C1 at 13:30 only. Checked at 14:00, expect one row for O60 with late_callbacks 2 and not_made 1.",
+    "negativeScenario": "Load outage O61 restored at 12:00 with callback_requested for C3 completed at 12:20, and outage O62 still open with a callback request. Expect no rows."
+  },
+  "evidence": "Restored outages with customer callbacks completed more than 60 minutes after restoration or not made, with counts and worst delay.",
+  "exclusions": "Outbound restoration notifications by SMS or IVR, trouble call handling times and nested outage detection from AMI are not covered."
 }

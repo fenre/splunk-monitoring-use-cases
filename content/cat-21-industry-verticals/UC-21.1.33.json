@@ -24,23 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "Lookup `cip_patch_tracking.csv` (patch_id, patch_source, bcs_id, release_date, evaluated_date, decision, applied_date, mitigation_plan_id; dates as YYYY-MM-DD), refreshed daily from the CIP-007 patch management register by a Splunk DB Connect (Splunkbase 2686) lookup query. Missing-patch findings from the Tenable Add-On for Splunk (Splunkbase 4060, `sourcetype=tenable:sc:vuln`) can be used to confirm installation.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the patch tracking register; Tenable Add-On for Splunk (Splunkbase 4060) optional for scan confirmation.",
+  "spl": "| inputlookup cip_patch_tracking.csv\n| eval released=strptime(release_date, \"%Y-%m-%d\"), evaluated=strptime(evaluated_date, \"%Y-%m-%d\"), applied=strptime(applied_date, \"%Y-%m-%d\")\n| eval days_since_release=round((now()-released)/86400, 0), days_since_eval=round((now()-evaluated)/86400, 0)\n| eval status=case(isnull(evaluated) AND days_since_release>35, \"evaluation overdue (R2.2)\", decision=\"apply\" AND isnull(applied) AND isnull(mitigation_plan_id) AND days_since_eval>35, \"install or mitigation plan overdue (R2.3)\", true(), null())\n| where isnotnull(status)\n| stats count as patches, values(patch_id) as patch_ids, max(days_since_release) as oldest_release_days, max(days_since_eval) as oldest_eval_days by bcs_id, patch_source, status\n| sort - oldest_release_days",
+  "description": "Reads the CIP-007 security patch register and lists, per BES Cyber System and patch source, patches released more than 35 days ago that have not been evaluated, and patches evaluated for installation more than 35 days ago that are neither installed nor covered by a mitigation plan.",
+  "value": "CIP-007 R2 fixes two 35-day clocks: evaluate new patches and then install them or write a dated mitigation plan. Missing either clock is one of the most frequently cited CIP violations, and a daily view of what is about to go late gives the patch team time to act.",
+  "implementation": "Create a DB Connect lookup query that refreshes `cip_patch_tracking.csv` daily from the patch tracking register (GRC tool or patch management database). Run the search daily at 07:00 and before each monthly patch board.",
+  "visualization": "Table of overdue patches by BES Cyber System and status; single values for evaluation overdue and installation overdue counts.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-007-6: Cyber Security — System Security Management",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-007-6.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: inputlookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Inputlookup",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Tenable Add-On for Splunk (Splunkbase 4060)",
+      "url": "https://splunkbase.splunk.com/app/4060",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Patches not applicable** — Patches evaluated as not applicable still show if the decision field is blank. Require a decision at evaluation.\n2. **Mitigation plan recorded elsewhere** — The plan exists in the GRC tool but its ID was not copied to the register. Link it before the 35-day mark.\n3. **Release date of the source, not the patch** — Some sources (for example an OT vendor's qualified patch list) publish qualification dates later than the Microsoft release date. Record the date the patch became available from the tracked source.\n4. **Retired systems** — BES Cyber Systems decommissioned during the cycle still have open register rows.\n\n**Suppression:** filter with a where clause on decision=\"not_applicable\" and on a retired flag from the CIP-002 list; do not suppress overdue rows, close them in the register instead.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +70,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a starting point for reviewing patch status under NERC CIP-007; it does not itself compare against a patch baseline.",
+  "detailedImplementation": "**Prerequisites**\n• A CIP-007 R2 patch management register that lists, per patch source and BES Cyber System, each security patch with release, evaluation, decision, installation and mitigation plan dates. It can be a GRC tool, a SQL database behind the patch process, or SharePoint exported to SQL.\n• Splunk DB Connect (Splunkbase 2686) with a read-only connection to that database; the lookup is BES Cyber System Information, so restrict it to the `cip_compliance` role.\n• Optional: Tenable Add-On for Splunk (Splunkbase 4060) for scan results that confirm installation.\n\n**Step 1 — Configure data collection**\nIn DB Connect, create a lookup (DB Connect > Data Lab > Lookups) or a scheduled `dbxquery ... | outputlookup` that writes `cip_patch_tracking.csv` daily with the columns listed in Data Sources. Dates must be YYYY-MM-DD strings or the `strptime` format must be changed. One row per patch per BES Cyber System.\n\n**Step 2 — Create the search and alert**\n```spl\n| inputlookup cip_patch_tracking.csv\n| eval released=strptime(release_date, \"%Y-%m-%d\"), evaluated=strptime(evaluated_date, \"%Y-%m-%d\"), applied=strptime(applied_date, \"%Y-%m-%d\")\n| eval days_since_release=round((now()-released)/86400, 0), days_since_eval=round((now()-evaluated)/86400, 0)\n| eval status=case(isnull(evaluated) AND days_since_release>35, \"evaluation overdue (R2.2)\", decision=\"apply\" AND isnull(applied) AND isnull(mitigation_plan_id) AND days_since_eval>35, \"install or mitigation plan overdue (R2.3)\", true(), null())\n| where isnotnull(status)\n| stats count as patches, values(patch_id) as patch_ids, max(days_since_release) as oldest_release_days, max(days_since_eval) as oldest_eval_days by bcs_id, patch_source, status\n| sort - oldest_release_days\n```\nUnderstanding this SPL: `inputlookup` reads the register. Dates are converted to epoch and ages computed in days. A patch released more than 35 days ago with no evaluation date is 'evaluation overdue'; a patch whose decision was to apply, evaluated more than 35 days ago, with no installation date and no mitigation plan is 'install or mitigation plan overdue'. Results are grouped by system, source and status. CIP-007 measures the evaluation clock from the previous evaluation cycle rather than from each release, so 35 days from release is a conservative early warning.\n\n**Step 3 — Validate**\nAdd a test row with a release date 40 days ago and no evaluation, and confirm it appears. Compare the overdue list with the patch team's own tracker for one month.\n\n**Step 4 — Operationalize**\nSchedule daily and send to the patch coordinator; add a variant with 28 days to warn a week ahead. Archive the daily output to a restricted summary index as CIP-007 R2 evidence.\n\n**Step 5 — Troubleshooting**\n• Every row overdue: dates arrive as MM/DD/YYYY; fix the `strptime` format.\n• No rows but the register shows late patches: the lookup refresh failed; check the DB Connect job health dashboard.\n• `decision` values differ (Apply, APPLY): use `lower(decision)`.",
+  "grandmaExplanation": "Grid computers must have new security fixes reviewed within 35 days and then installed or covered by a written plan within another 35 days. We list fixes that have missed either deadline.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 4060,
+      "name": "Tenable Add-On for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Add a row to cip_patch_tracking.csv for patch KB5031354 on BCS EMS-PRIMARY with release_date 50 days ago and no evaluated_date. Expect a row for EMS-PRIMARY with status 'evaluation overdue (R2.2)' and oldest_release_days 50.",
+    "negativeScenario": "Add rows for a patch evaluated 20 days ago with decision apply and nothing installed yet, and for a patch evaluated 60 days ago with mitigation_plan_id MP-17. Expect no rows: the first is still within 35 days and the second has a plan."
+  },
+  "evidence": "Daily list of security patches per BES Cyber System that missed the 35-day evaluation or installation-or-mitigation-plan clock, with patch IDs and ages.",
+  "exclusions": "Patch source identification (CIP-007 R2.1), mitigation plan completion tracking and patch installation verification on the device are not covered."
 }

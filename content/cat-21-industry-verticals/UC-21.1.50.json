@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, unit MW samples from AVEVA PI (OSIsoft PI). Fields: unit_id, actual_mw. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546) or posted to HEC. Lookup `generating_unit_attributes` (unit_id, ramp_up_mw_min, ramp_down_mw_min) from the registered unit parameters.",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=generation sourcetype=\"pi:historian\" actual_mw=* earliest=-24h\n| bin _time span=1m\n| stats avg(actual_mw) as mw by unit_id, _time\n| sort 0 unit_id _time\n| streamstats current=f window=1 last(mw) as prev_mw, last(_time) as prev_time by unit_id\n| where _time-prev_time=60\n| eval ramp_mw_min=round(mw-prev_mw, 2), abs_ramp=abs(ramp_mw_min)\n| lookup generating_unit_attributes unit_id OUTPUT ramp_up_mw_min, ramp_down_mw_min\n| eval direction=case(ramp_mw_min>1.1*ramp_up_mw_min, \"up\", ramp_mw_min<-1.1*ramp_down_mw_min, \"down\", true(), null())\n| where isnotnull(direction)\n| stats count as minutes_violating, max(abs_ramp) as worst_ramp_mw_min, values(direction) as directions, latest(ramp_up_mw_min) as ramp_up_limit, latest(ramp_down_mw_min) as ramp_down_limit, latest(_time) as last_violation by unit_id\n| eval last_violation=strftime(last_violation, \"%F %T\")\n| sort - minutes_violating",
+  "description": "Computes each generating unit's minute-to-minute change in output over the last 24 hours and lists units whose ramp exceeded their registered up or down ramp-rate limit by more than 10 percent, with the number of violating minutes and the worst ramp.",
+  "value": "Registered ramp rates are what the ISO and the balancing authority plan around, and exceeding them stresses boilers and turbines and can breach interconnection or market rules. A daily list shows which units are being pushed harder than their limits allow.",
+  "implementation": "Poll unit MW from AVEVA PI at 1-minute or finer resolution into `index=generation`, `sourcetype=pi:historian`. Maintain the ramp limits in `generating_unit_attributes`. Run daily and every hour during high-ramp periods.",
+  "visualization": "Table of units with ramp violations; line chart of minute ramp for a selected unit with limit lines; count of violating minutes per unit per week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC BAL-001-2: Real Power Balancing Control Performance",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/BAL-001-2.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC MOD-026-1: Verification of Models and Data for Generator Excitation Control System or Plant Volt/Var Control Functions",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/MOD-026-1.pdf",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Unit trip or runback** — A trip drops output faster than any ramp limit; that is a protection action, not a dispatch violation. Output falls to zero.\n2. **Synchronization and shutdown** — The first and last minutes on line produce large steps.\n3. **Telemetry spikes** — A single bad MW sample creates an up ramp followed by a down ramp.\n4. **Limits differ by operating range** — Some units have different ramp limits above and below a load point; one value per unit is too strict.\n\n**Suppression:** filter trips and startups with a where clause on mw and prev_mw greater than the unit's minimum load, and maintain range-specific limits in a lookup instead of a time-bound exception.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help identify generating units that changed output faster or slower than their permitted ramp rate.",
+  "detailedImplementation": "**Prerequisites**\n• Unit gross or net MW archived in AVEVA PI at 1-minute or faster resolution, available through PI Web API.\n• REST API Modular Input (Splunkbase 1546) or a PI Integrator job posting to HEC.\n• `generating_unit_attributes.csv` with ramp limits in MW per minute, taken from the unit's registered data with the ISO or the interconnection agreement.\n\n**Step 1 — Configure data collection**\nPoll recorded or 1-minute average MW per unit (`/piwebapi/streams/{webId}/summary` with a 1-minute interval works well) into `index=generation`, `sourcetype=pi:historian`, with `unit_id` and `actual_mw`. About 1,440 events per unit per day.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" actual_mw=* earliest=-24h\n| bin _time span=1m\n| stats avg(actual_mw) as mw by unit_id, _time\n| sort 0 unit_id _time\n| streamstats current=f window=1 last(mw) as prev_mw, last(_time) as prev_time by unit_id\n| where _time-prev_time=60\n| eval ramp_mw_min=round(mw-prev_mw, 2), abs_ramp=abs(ramp_mw_min)\n| lookup generating_unit_attributes unit_id OUTPUT ramp_up_mw_min, ramp_down_mw_min\n| eval direction=case(ramp_mw_min>1.1*ramp_up_mw_min, \"up\", ramp_mw_min<-1.1*ramp_down_mw_min, \"down\", true(), null())\n| where isnotnull(direction)\n| stats count as minutes_violating, max(abs_ramp) as worst_ramp_mw_min, values(direction) as directions, latest(ramp_up_mw_min) as ramp_up_limit, latest(ramp_down_mw_min) as ramp_down_limit, latest(_time) as last_violation by unit_id\n| eval last_violation=strftime(last_violation, \"%F %T\")\n| sort - minutes_violating\n```\nUnderstanding this SPL: MW is averaged per unit per minute, and `streamstats` gives the previous minute's value. Only consecutive minutes are compared, so gaps do not produce false ramps. The ramp is compared with the registered limits plus a 10 percent margin. Violating minutes are counted per unit with the worst ramp and the direction.\n\n**Step 3 — Validate**\nPick a known fast ramp (for example a unit responding to a large AGC move) and compare the computed ramp with the PI trend. Confirm the limits in the lookup with the unit's registered parameters.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 for the generation operations engineer, with the `gen_ops` role able to read the results. Repeat offenders are discussed with plant operations and the dispatcher.\n\n**Step 5 — Troubleshooting**\n• No consecutive minutes: PI returns irregular time stamps; use the PI summary call with 1-minute averages.\n• All units violate: limits are in MW per hour; divide by 60.\n• Trips counted: add the minimum-load filter from the false positives.",
+  "grandmaExplanation": "Power plants can only increase or decrease their output so fast without strain. We find plants that changed their output faster than their agreed safe limit.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set ramp_up_mw_min 5 for unit CT-2. Load pi:historian 1-minute samples for CT-2: 100, 108, 116 MW. Expect one row for CT-2 with minutes_violating 2 and worst_ramp_mw_min 8.",
+    "negativeScenario": "Load samples for CT-3 (ramp limit 5) rising 100, 104, 108, 112 MW, and a gap of 10 minutes for CT-4 between 50 and 90 MW. Expect no rows: CT-3 stays within limit and CT-4's samples are not consecutive."
+  },
+  "evidence": "Generating units whose minute-to-minute output change exceeded registered ramp limits by more than 10 percent, with violating minutes, worst ramp and limits.",
+  "exclusions": "AGC setpoint tracking (see UC-21.1.44), ISO dispatch compliance (see UC-21.1.49) and boiler or turbine stress analytics are not covered."
 }

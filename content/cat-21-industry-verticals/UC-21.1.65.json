@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:event\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id event_type severity",
-  "implementation": "Ingest `smartgrid:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, 15-minute interval demand per meter (meter_id, demand_kw) from the MDMS, loaded by Splunk DB Connect (Splunkbase 2686). Lookups: `meter_location` (meter_id, transformer_id) and `transformer_ratings` (transformer_id, kva_rating) from GIS.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the MDMS interval data; no Splunk add-on exists for MDMS platforms.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" demand_kw=* earliest=-7d\n| lookup meter_location meter_id OUTPUT transformer_id\n| lookup transformer_ratings transformer_id OUTPUT kva_rating\n| where isnotnull(kva_rating)\n| bin _time span=15m\n| stats sum(demand_kw) as kw, dc(meter_id) as meters, max(kva_rating) as kva_rating by transformer_id, _time\n| eval loading_pct=round(100*(kw/0.95)/kva_rating, 0)\n| where loading_pct>=120\n| stats count as overload_intervals, max(loading_pct) as peak_loading_pct, max(meters) as meters, latest(_time) as last_overload by transformer_id, kva_rating\n| eval overload_hours=overload_intervals/4, last_overload=strftime(last_overload, \"%F %T\")\n| where overload_intervals>=4\n| sort - peak_loading_pct",
+  "description": "Adds up 15-minute interval demand from all meters behind each service transformer over the last 7 days, converts it to estimated kVA, and lists transformers that ran at 120 percent of rating or more for at least an hour in total, with peak loading.",
+  "value": "Service transformers are sized for loads that change slowly, and heat pumps, EV chargers and new homes can push them past their rating. Overloaded transformers age quickly and fail on the hottest or coldest day. AMI data shows the overload without any sensor on the transformer.",
+  "implementation": "Load 15-minute interval demand from the MDMS with DB Connect into `index=energy`, `sourcetype=smartgrid:meter`. Maintain meter-to-transformer and transformer rating lookups from GIS. Run weekly over 7 days and daily during peak seasons.",
+  "visualization": "Table of overloaded transformers; histogram of peak loading; map of overloaded transformers coloured by peak loading.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Wrong meter-to-transformer mapping** — GIS errors add meters from a neighbouring transformer. Check the meter count against the field records.\n2. **Rating unknown or wrong** — Replaced transformers keep the old rating in GIS.\n3. **Power factor assumption** — The search assumes 0.95; loads with poor power factor are underestimated, very good power factor slightly overestimated.\n4. **Short emergency loading** — Transformers tolerate short overloads during cold-load pickup after an outage.\n\n**Suppression:** filter intervals within two hours of a restoration on the transformer with a where clause against a lookup of OMS restorations, and correct GIS ratings rather than adding time-bound exception entries.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts smart grid events per meter, as a starting point for finding transformers that are carrying more load than they should.",
+  "detailedImplementation": "**Prerequisites**\n• 15-minute interval demand (kW) for all meters, from an MDMS such as Itron Enterprise Edition or Siemens EnergyIP, read with Splunk DB Connect (Splunkbase 2686).\n• GIS exports for `meter_location.csv` (meter_id, transformer_id) and `transformer_ratings.csv` (transformer_id, kva_rating) under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect input that loads validated interval data daily into `index=energy`, `sourcetype=smartgrid:meter`, with `meter_id`, `demand_kw` and the interval end time as `_time`. A utility with 500,000 meters produces 48 million interval events per day, so consider loading only the evening and morning peak hours or a pre-aggregated per-transformer view.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" demand_kw=* earliest=-7d\n| lookup meter_location meter_id OUTPUT transformer_id\n| lookup transformer_ratings transformer_id OUTPUT kva_rating\n| where isnotnull(kva_rating)\n| bin _time span=15m\n| stats sum(demand_kw) as kw, dc(meter_id) as meters, max(kva_rating) as kva_rating by transformer_id, _time\n| eval loading_pct=round(100*(kw/0.95)/kva_rating, 0)\n| where loading_pct>=120\n| stats count as overload_intervals, max(loading_pct) as peak_loading_pct, max(meters) as meters, latest(_time) as last_overload by transformer_id, kva_rating\n| eval overload_hours=overload_intervals/4, last_overload=strftime(last_overload, \"%F %T\")\n| where overload_intervals>=4\n| sort - peak_loading_pct\n```\nUnderstanding this SPL: meters are mapped to transformers and ratings; transformers without a rating are skipped. Demand is summed per transformer per 15 minutes, divided by a 0.95 power factor to estimate kVA, and expressed as a percentage of rating. Intervals at 120 percent or above are counted, and transformers with at least four such intervals (one hour) in 7 days are listed with the peak.\n\n**Step 3 — Validate**\nFor a listed transformer, compare the meter count with field records and, if possible, take a clamp-on reading during a peak. Check the rating against the nameplate.\n\n**Step 4 — Operationalize**\nSchedule weekly to distribution planning and daily during heat waves, readable by the `grid_planning` role. Feed confirmed overloads into the transformer replacement program.\n\n**Step 5 — Troubleshooting**\n• Search too slow: use a database view that sums kW per transformer per interval.\n• All loading near zero: demand is in W; divide by 1000.\n• Transformers missing: meters lack a transformer mapping in GIS.",
+  "grandmaExplanation": "Each street transformer serves a group of homes. We add up how much power all those homes use at the same time and flag transformers being pushed well beyond their size.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Map 10 meters to transformer TX-25 with kva_rating 25. Load smartgrid:meter intervals for 5 consecutive 15-minute periods where the meters sum to 30 kW. Expect one row for TX-25 with overload_intervals 5 and peak_loading_pct 126.",
+    "negativeScenario": "Load intervals summing to 20 kW for TX-25 all week, and 40 kW for one interval only on TX-26 (rating 25). Expect no rows: TX-25 stays near 84 percent and TX-26 was overloaded for 15 minutes."
+  },
+  "evidence": "Service transformers estimated at 120 percent of rating or more for at least one hour in 7 days, with overload hours, peak loading and meter count.",
+  "exclusions": "Transformer thermal ageing models, feeder-level loading (see UC-21.1.47) and transformers serving unmetered loads are not covered."
 }

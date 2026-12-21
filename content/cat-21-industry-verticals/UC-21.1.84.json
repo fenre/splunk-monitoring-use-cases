@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, a local convention for AMI register, interval and status reads exported from the head-end or MDMS, loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Interval voltage reads with meter_id, voltage_v, transformer_id and feeder_id. Lookup `ami_service_attributes` (meter_id, nominal_v) for services that are not 120 V nominal.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" voltage_v=* earliest=-7d@d latest=@d\n| lookup ami_service_attributes meter_id OUTPUT nominal_v\n| eval nominal_v=coalesce(nominal_v, 120), v_pu=voltage_v/nominal_v\n| eval band=case(v_pu<110/120, \"below Range B\", v_pu<114/120, \"Range B low\", true(), \"Range A or above\")\n| stats count as intervals, count(eval(band!=\"Range A or above\")) as low_intervals, count(eval(band=\"below Range B\")) as below_b, min(voltage_v) as min_v, latest(nominal_v) as nominal_v, latest(transformer_id) as transformer_id, latest(feeder_id) as feeder_id by meter_id\n| eval low_pct=round(100*low_intervals/intervals, 1)\n| where low_intervals>=8 OR below_b>=1\n| sort - below_b, - low_pct\n| table feeder_id, transformer_id, meter_id, nominal_v, min_v, intervals, low_intervals, low_pct, below_b",
+  "description": "Compares 7 days of AMI interval voltage reads per meter with the ANSI C84.1 service voltage ranges (114 V Range A and 110 V Range B lower limits on a 120 V base, scaled to the service's nominal voltage) and lists meters with eight or more low intervals or any interval below Range B.",
+  "value": "Sustained low service voltage makes motors run hot, lights dim and electronics reset, and it is the most common voltage complaint. AMI voltage reads let engineers find undersized transformers or long secondaries before customers call, and show whether conservation voltage reduction is pushing ends of feeders too low.",
+  "implementation": "Configure the head-end to collect interval voltage, load it into `index=energy`, `sourcetype=smartgrid:meter` with DB Connect, and set `nominal_v` for 208, 240 and 277 V services. Run daily over 7 days.",
+  "visualization": "Table of meters with low voltage; map by transformer; histogram of minimum voltage per feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OSTI: Analysis of Performance and Efficiency of Conservation Voltage Optimization Considering Load Model Uncertainty",
+      "url": "https://www.osti.gov/biblio/1373939",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Wrong nominal voltage** — A 208 V service compared with a 240 V base looks permanently low. Fix `nominal_v`.\n2. **Meter voltage accuracy** — Some meter models measure voltage under load at the socket with a few volts of error.\n3. **Outage and restoration intervals** — Intervals around an outage carry partial-interval voltages.\n4. **Customer-side load starts** — Large motor starts at the customer drop voltage briefly; this is customer equipment.\n\n**Suppression:** filter intervals flagged as partial or outage-related with a where clause on a quality flag, and keep a lookup voltage_projects.csv (transformer_id, project_id, valid_until) as a time-bound exception for transformers already scheduled for upgrade.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists smart meter reports of voltage dips, by meter, to show where customers are seeing weak power.",
+  "detailedImplementation": "**Prerequisites**\n• AMI meters configured to record interval voltage (average or minimum per interval) and a head-end or MDMS that exports it, readable with Splunk DB Connect (Splunkbase 2686).\n• `ami_service_attributes.csv` under Settings > Lookups with `nominal_v` per meter; 120 V is assumed when missing.\n• Copy of ANSI C84.1 for the utility's voltage standards; Range A for 120 V service is 114 to 126 V and Range B 110 to 127 V.\n\n**Step 1 — Configure data collection**\nLoad interval voltage reads into `index=energy`, `sourcetype=smartgrid:meter` with `voltage_v`, `transformer_id` and `feeder_id`, using a DB Connect rising-column input every hour. Restrict the index to the `distribution_eng` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" voltage_v=* earliest=-7d@d latest=@d\n| lookup ami_service_attributes meter_id OUTPUT nominal_v\n| eval nominal_v=coalesce(nominal_v, 120), v_pu=voltage_v/nominal_v\n| eval band=case(v_pu<110/120, \"below Range B\", v_pu<114/120, \"Range B low\", true(), \"Range A or above\")\n| stats count as intervals, count(eval(band!=\"Range A or above\")) as low_intervals, count(eval(band=\"below Range B\")) as below_b, min(voltage_v) as min_v, latest(nominal_v) as nominal_v, latest(transformer_id) as transformer_id, latest(feeder_id) as feeder_id by meter_id\n| eval low_pct=round(100*low_intervals/intervals, 1)\n| where low_intervals>=8 OR below_b>=1\n| sort - below_b, - low_pct\n| table feeder_id, transformer_id, meter_id, nominal_v, min_v, intervals, low_intervals, low_pct, below_b\n```\nUnderstanding this SPL: each read is converted to per-unit of the service's nominal voltage. Reads below 110/120 per unit are below Range B; reads below 114/120 are in Range B. Per meter, the search counts intervals, low intervals and reads below Range B, with the minimum voltage and location. Meters with eight or more low intervals or any read below Range B are listed, worst first.\n\n**Step 3 — Validate**\nFor two listed meters, compare voltage reads with a portable recorder or the MDMS voltage chart. Check one meter with a 240 V `nominal_v` to confirm scaling.\n\n**Step 4 — Operationalize**\nSchedule daily to distribution planning; summarise by transformer weekly to drive transformer upgrades and secondary reconductoring. Share feeder-level results with the CVR team.\n\n**Step 5 — Troubleshooting**\n• Every meter low: `voltage_v` is reported as a 240 V reading while `nominal_v` defaults to 120 V; fill the lookup.\n• No reads: voltage is a separate channel in the MDMS; add it to the view.\n• Too few intervals: the head-end collects voltage hourly; lower the eight-interval threshold.",
+  "grandmaExplanation": "Each home should get electricity within a standard voltage range. Smart meters measure it, and we list homes where it keeps dropping too low, which can harm appliances.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 10 smartgrid:meter interval reads for meter M-8800 (no lookup entry, 120 V) with voltage_v 112 and 2 reads at 109. Expect one row for M-8800 with low_intervals 12 and below_b 2.",
+    "negativeScenario": "Load 96 reads at 230 V for meter M-8801 with nominal_v 240 in the lookup (0.958 per unit, inside Range A). Expect no row for M-8801."
+  },
+  "evidence": "Meters with service voltage below ANSI C84.1 Range A for eight or more intervals or below Range B at least once over 7 days, with minimum voltage and location.",
+  "exclusions": "Momentary sags and voltage sag event trends (see UC-21.1.64), overvoltage above 126 V and primary feeder voltage from SCADA are not covered."
 }

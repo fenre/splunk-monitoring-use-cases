@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:event\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id event_type severity",
-  "implementation": "Ingest `smartgrid:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:event`, a local convention for AMI meter events exported from the head-end (meter_id, event_type, severity, transformer_id, feeder_id), loaded by Splunk DB Connect (Splunkbase 2686) from the head-end event tables or posted to HEC. Uses voltage_sag events raised by meters with voltage monitoring.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end event export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:event\" event_type=\"voltage_sag\" earliest=-8w@w latest=@w\n| bin _time span=1w\n| stats count as sags, dc(meter_id) as meters by feeder_id, _time\n| eval period=if(_time>=relative_time(now(), \"-1w@w\"), \"last\", \"prior\")\n| stats sum(eval(if(period=\"last\", sags, 0))) as sags_last_week, avg(eval(if(period=\"prior\", sags, null()))) as avg_prior_weeks, max(eval(if(period=\"last\", meters, 0))) as meters_last_week by feeder_id\n| eval avg_prior_weeks=round(avg_prior_weeks, 1), ratio=if(avg_prior_weeks>0, round(sags_last_week/avg_prior_weeks, 1), null())\n| where sags_last_week>=20 AND (isnull(avg_prior_weeks) OR sags_last_week>2*avg_prior_weeks)\n| sort - sags_last_week\n| table feeder_id, sags_last_week, meters_last_week, avg_prior_weeks, ratio",
+  "description": "Counts meter-reported voltage sag events per feeder per week for 8 weeks and lists feeders whose last full week had at least 20 sags and more than twice their average weekly count over the previous 7 weeks.",
+  "value": "A feeder whose sag count suddenly doubles has a new problem, such as a failing regulator, a new large motor load or recurring faults, that customers will soon notice. Weekly trending catches it before complaints and equipment damage.",
+  "implementation": "Enable voltage sag event reporting on meters and export events with feeder into `index=energy`, `sourcetype=smartgrid:event`. Run weekly on Monday over the previous 8 full weeks.",
+  "visualization": "Table of feeders with rising sag counts; line chart of weekly sags per feeder; bar chart of sag counts by feeder for last week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Storm week** — Faults during a storm cause sags on many feeders at once. The increase is not feeder-specific.\n2. **Threshold changes** — A head-end configuration change to the sag threshold (for example from 88 to 90 percent) increases counts everywhere.\n3. **New meters enabled** — A deployment wave turns on sag reporting for more meters.\n4. **Weeks without sags are absent** — The prior average ignores zero weeks, so it can be slightly high; this hides small increases rather than causing false alarms.\n\n**Suppression:** normalise by meters reporting (sags per 100 meters) when deployments are under way, and keep a lookup ami_config_changes.csv as a time-bound exception for the week of a threshold change.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts smart grid events per meter to help follow how often brief voltage dips occur over time.",
+  "detailedImplementation": "**Prerequisites**\n• Meters that detect and report voltage sags (most modern residential meters can, if enabled in the head-end) and a head-end export, read with Splunk DB Connect (Splunkbase 2686).\n• Meter to feeder mapping in the export or from GIS.\n\n**Step 1 — Configure data collection**\nEnable sag event reporting with a threshold aligned with ANSI C84.1 ranges (for example below 90 percent of nominal for more than a few cycles) and load events with `meter_id`, `feeder_id` and `event_type=voltage_sag` into `index=energy`, `sourcetype=smartgrid:event` every hour.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:event\" event_type=\"voltage_sag\" earliest=-8w@w latest=@w\n| bin _time span=1w\n| stats count as sags, dc(meter_id) as meters by feeder_id, _time\n| eval period=if(_time>=relative_time(now(), \"-1w@w\"), \"last\", \"prior\")\n| stats sum(eval(if(period=\"last\", sags, 0))) as sags_last_week, avg(eval(if(period=\"prior\", sags, null()))) as avg_prior_weeks, max(eval(if(period=\"last\", meters, 0))) as meters_last_week by feeder_id\n| eval avg_prior_weeks=round(avg_prior_weeks, 1), ratio=if(avg_prior_weeks>0, round(sags_last_week/avg_prior_weeks, 1), null())\n| where sags_last_week>=20 AND (isnull(avg_prior_weeks) OR sags_last_week>2*avg_prior_weeks)\n| sort - sags_last_week\n| table feeder_id, sags_last_week, meters_last_week, avg_prior_weeks, ratio\n```\nUnderstanding this SPL: sags are counted per feeder per week over 8 complete weeks. The last week is compared with the average of the previous weeks; feeders with 20 or more sags and more than double the average (or no history) are listed. The ratio shows the size of the jump.\n\n**Step 3 — Validate**\nFor a listed feeder, check the substation PQ monitor (UC-21.1.4) and the feeder's fault history for the week. Confirm the meter counts with the head-end.\n\n**Step 4 — Operationalize**\nSchedule weekly on Monday at 07:00 to the power quality engineer, readable by the `ami_ops` role. Keep weekly counts per feeder in a summary index to show long-term trends.\n\n**Step 5 — Troubleshooting**\n• Every feeder flagged: a head-end threshold change; see the false positives.\n• `feeder_id` empty: the export lacks connectivity data.\n• Counts too low: meters report sags only in a daily summary event; count the summary's sag count field instead.",
+  "grandmaExplanation": "Smart meters can notice when the voltage briefly dips. We count those dips line by line each week and point out lines where the dips suddenly doubled.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:event voltage_sag events for feeder F14: about 10 per week for the previous 7 weeks and 35 last week from 12 meters. Expect one row for F14 with sags_last_week 35 and ratio 3.5.",
+    "negativeScenario": "Load about 30 sags per week for feeder F15 every week including last week, and 15 sags last week on new feeder F16. Expect no rows: F15 is steady and F16 is under 20."
+  },
+  "evidence": "Feeders whose weekly meter-reported voltage sags rose above 20 and more than doubled against the prior 7-week average, with counts and ratio.",
+  "exclusions": "Steady-state service voltage compliance (see UC-21.1.84), substation PQ analysis (see UC-21.1.4) and customer complaint matching (see UC-21.1.55) are not covered."
 }

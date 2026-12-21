@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:tag`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:tag\"\n| stats count as event_count dc(host) as distinct_assets by tag_name\n| where event_count > 0\n| table _time tag_name value quality asset_id",
-  "implementation": "Ingest `scada:tag` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:tag`, a local convention for OPC UA tag samples polled by Splunk Edge Hub from the plant or substation OPC UA server (for example KEPServerEX or the SCADA front end) and managed with Splunk Operational Technology Intelligence (Splunkbase 5180). Fields: tag_name, value, quality (OPC UA status: Good, Uncertain, Bad...), asset_id, eng_unit.",
+  "app": "Splunk Operational Technology Intelligence (Splunkbase 5180) with Splunk Edge Hub as the OPC UA client; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:tag\" earliest=-7d@h latest=@h\n| bin _time span=1h\n| stats count as samples, dc(tag_name) as tags by asset_id, _time\n| eventstats median(samples) as median_samples by asset_id\n| where _time>=relative_time(now(), \"-1h@h\") AND samples<0.5*median_samples\n| eval drop_pct=round(100*(median_samples-samples)/median_samples, 1)\n| sort - drop_pct\n| table _time, asset_id, samples, median_samples, drop_pct, tags",
+  "description": "Counts OPC UA tag samples per asset per hour for 7 days and lists assets whose sample count in the last complete hour fell below half of their 7-day hourly median, with the drop percentage and the tags still reporting.",
+  "value": "A drop in samples means tags are being scanned less often or not at all, so trends and alarms run on old data. It is often the first sign of an overloaded OPC UA server, a slow radio link or an Edge Hub problem, well before tags go Bad.",
+  "implementation": "Collect OPC UA tags through Splunk Edge Hub into `index=scada`, `sourcetype=scada:tag` at a fixed sampling interval. Run hourly at 5 minutes past the hour over 7 days.",
+  "visualization": "Table of assets with sample drops; timechart of hourly samples per asset with the median line.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Docs: Splunk Edge Hub",
+      "url": "https://docs.splunk.com/Documentation/EdgeHub",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Operational Technology Intelligence (Splunkbase 5180)",
+      "url": "https://splunkbase.splunk.com/app/5180",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OPC Foundation: OPC Unified Architecture",
+      "url": "https://opcfoundation.org/about/opc-technologies/opc-ua/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: eventstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Eventstats",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Report-by-exception subscriptions** — Tags subscribed with a deadband send fewer samples when values are steady, such as at night. Use fixed sampling for this UC or compare like hours.\n2. **Tags removed** — Decommissioned tags reduce the sample count permanently; the median catches up after a few days.\n3. **Edge Hub buffering** — During a network outage Edge Hub buffers and later sends a burst; the outage hour drops and the next spikes.\n4. **Planned outage** — Equipment de-energized for maintenance stops changing and, under report-by-exception, stops sending.\n\n**Suppression:** keep a lookup tag_config.csv with a sampling_mode column and filter exception-based tags with `where`; planned outages can be added as a time-bound exception per asset.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts tag readings per tag so a tag that is being updated less often than normal can be picked out.",
+  "detailedImplementation": "**Prerequisites**\n• OPC UA tags collected by Splunk Edge Hub, managed with Splunk Operational Technology Intelligence (Splunkbase 5180), with a fixed sampling interval rather than pure report-by-exception.\n• At least 7 days of `index=scada` data for baselines.\n\n**Step 1 — Configure data collection**\nIn the Edge Hub OPC UA configuration, use a fixed sampling interval (for example 30 seconds) for the tags you want to monitor here, and send them to `index=scada`, `sourcetype=scada:tag` with `asset_id`. Check expected volume with `| tstats count where index=scada sourcetype=\"scada:tag\" by _time span=1h`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:tag\" earliest=-7d@h latest=@h\n| bin _time span=1h\n| stats count as samples, dc(tag_name) as tags by asset_id, _time\n| eventstats median(samples) as median_samples by asset_id\n| where _time>=relative_time(now(), \"-1h@h\") AND samples<0.5*median_samples\n| eval drop_pct=round(100*(median_samples-samples)/median_samples, 1)\n| sort - drop_pct\n| table _time, asset_id, samples, median_samples, drop_pct, tags\n```\nUnderstanding this SPL: samples are counted per asset per hour over the last 7 days. `eventstats` adds each asset's median hourly count, which is robust to a few outage hours. The last complete hour is kept if it has fewer than half the median. The tags count shows whether all tags slowed down or a subset stopped.\n\n**Step 3 — Validate**\nChange the sampling interval of a test tag group from 10 to 60 seconds and confirm the asset appears in the next hourly run. Compare counts with the OPC UA server's diagnostics (monitored items and publish rate).\n\n**Step 4 — Operationalize**\nSchedule hourly at 5 minutes past the hour with an alert to the SCADA or OT support team; throttle per asset for 4 hours. Run under a service account with the `ot_analyst` role.\n\n**Step 5 — Troubleshooting**\n• Every asset flagged once a day: a daily Edge Hub restart; check the device logs.\n• Median zero: the asset reports only by exception; see the false positives.\n• Results lag: Edge Hub buffering delays data beyond 5 minutes; schedule at 15 minutes past.",
+  "grandmaExplanation": "Each sensor is read again and again, like taking a pulse. We spot equipment where the readings suddenly arrive much less often than normal.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
       "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "name": "Splunk Operational Technology Intelligence",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:tag samples for asset_id PLC-4 at 1,200 per hour for 7 days and 400 in the last complete hour. Expect one row for PLC-4 with samples 400, median_samples 1200 and drop_pct 66.7.",
+    "negativeScenario": "Load 1,200 samples per hour for asset PLC-5 including 1,150 in the last complete hour. Expect no row for PLC-5."
+  },
+  "evidence": "Assets whose hourly OPC UA sample count fell below half of their 7-day median, with counts and drop percentage.",
+  "exclusions": "Tag quality (see UC-21.1.58), value staleness (see UC-21.1.60) and OPC UA server performance counters are not covered."
 }

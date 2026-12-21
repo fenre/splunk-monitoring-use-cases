@@ -33,11 +33,11 @@ var EQUIPMENT_GROUPS = [
   { name: 'DevOps & CI/CD', ids: ['jenkins','github','gitlab','ansible','controlm'] },
   { name: 'Splunk Products', ids: ['splunk','splunk_es','splunk_soar','itsi','stream','opentelemetry','prometheus','grafana','log_pipeline','edge_hub'] },
   { name: 'ITSM & Collaboration', ids: ['servicenow','jira','pagerduty','salesforce','sap'] },
-  { name: 'OT Vendor Systems', ids: ['siemens','rockwell','schneider','abb','honeywell','emerson','ge_vernova','yokogawa','aveva','fanuc','kuka','beckhoff','phoenix_contact','wago','copa_data','ignition','vtscada','tridium','jci_metasys','ibm_maximo','sap_pm'] },
-  { name: 'OT Systems & Equipment', ids: ['scada_hmi','dcs','historian','mes','plc_rtu','safety_system','energy_meter','vibration_sensor','bacnet_devices'] },
-  { name: 'OT / IoT Protocols', ids: ['modbus','opcua','mqtt','dnp3','iec104','iec61850','profinet','ethernetip','ethercat','s7comm','mtconnect','profibus','hart','knx','lorawan','zigbee','coap','aranet','asterisk'] },
+  { name: 'OT Vendor Systems', ids: ['siemens','rockwell','schneider','abb','honeywell','emerson','ge_vernova','yokogawa','aveva','aveva_pi','fanuc','kuka','beckhoff','phoenix_contact','wago','copa_data','ignition','vtscada','tridium','jci_metasys','ibm_maximo','sap_pm'] },
+  { name: 'OT Systems & Equipment', ids: ['scada_hmi','dcs','historian','mes','plc_rtu','safety_system','energy_meter','vibration_sensor','bacnet_devices','openpdc'] },
+  { name: 'OT / IoT Protocols', ids: ['modbus','opcua','mqtt','dnp3','iec104','iec61850','profinet','ethernetip','ethercat','s7comm','mtconnect','profibus','hart','knx','lorawan','zigbee','coap','aranet','asterisk','ocpp'] },
   { name: 'Storage & Backup', ids: ['netapp','pure_storage','dell_emc','truenas','ceph','veeam','commvault'] },
-  { name: 'Industry & Vertical Systems', ids: ['pos','scada','fiveg','smartgrid','ehr','oilgas','pipeline','fleet','water','claims','contact_center','cx'] },
+  { name: 'Industry & Vertical Systems', ids: ['pos','scada','fiveg','smartgrid','ehr','oilgas','pipeline','fleet','water','claims','contact_center','cx','samsara','geotab'] },
   { name: 'Physical Infrastructure', ids: ['hardware_bmc','apc_dc','cctv','hashicorp'] }
 ];
 

@@ -24,23 +24,47 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`sourcetype=XmlWinEventLog` from the Splunk Add-on for Microsoft Windows (Splunkbase 742): System log EventCode 7045 (ServiceName, ImagePath, AccountName) and Security log EventCode 4697 (ServiceName, ServiceFileName, SubjectUserName). Lookups: `cip_bes_cyber_assets` (asset_name, bcs_id, impact_rating) and `cip_change_windows`, a time-based lookup (host, change_id, start_epoch, end_epoch) exported from approved CIP-010 change records.",
+  "app": "Splunk Add-on for Microsoft Windows (Splunkbase 742, package Splunk_TA_windows); Industrial Defender Add-on for Splunk (Splunkbase 5457) optional where Industrial Defender already tracks full CIP-010 baselines.",
+  "spl": "index=wineventlog sourcetype=\"XmlWinEventLog\" ((source=\"XmlWinEventLog:System\" EventCode=7045) OR (source=\"XmlWinEventLog:Security\" EventCode=4697)) earliest=-24h\n| lookup cip_bes_cyber_assets asset_name as host OUTPUT bcs_id, impact_rating\n| where isnotnull(bcs_id)\n| lookup cip_change_windows host OUTPUT change_id, end_epoch\n| eval authorized=if(isnotnull(change_id) AND _time<=end_epoch, \"yes\", \"no\")\n| where authorized=\"no\"\n| eval binary=coalesce(ImagePath, ServiceFileName), account=coalesce(AccountName, SubjectUserName)\n| stats count as installs, values(ServiceName) as services, values(binary) as binaries, values(account) as accounts, min(_time) as first_seen by host, bcs_id, impact_rating\n| eval first_seen=strftime(first_seen, \"%F %T\")\n| sort - installs",
+  "description": "Lists Windows BES Cyber Assets where a new service was installed in the last 24 hours outside any approved change window, with the service names, executable paths and accounts involved.",
+  "value": "A new service changes the CIP-010 baseline (installed software and logical ports), and CIP-010 R1 requires every baseline change to be authorized in advance. Service installs outside a change window are also how remote-access tools and malware persist, so the same alert serves compliance and security.",
+  "implementation": "Collect Windows System and Security logs with the Splunk Add-on for Microsoft Windows on BES Cyber Assets (enable Audit Security System Extension for 4697). Export approved change windows to `cip_change_windows` as a time-based lookup. Run hourly over 24 hours.",
+  "visualization": "Table of unauthorized service installs by host; timeline of installs against change windows; single value of affected BES Cyber Assets.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-010-4: Cyber Security — Configuration Change Management and Vulnerability Assessments",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-010-4.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Microsoft Learn: 4697(S) A service was installed in the system",
+      "url": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for Microsoft Windows (Splunkbase 742)",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Configure CSV lookups",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/ConfigureCSVlookups",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Industrial Defender Add-on for Splunk (Splunkbase 5457)",
+      "url": "https://splunkbase.splunk.com/app/5457",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Antivirus and agent updates** — Endpoint protection and the Splunk forwarder reinstall services during automatic updates. Their ImagePath is a known vendor path.\n2. **Driver services after Windows patching** — Patching installs kernel driver services. They fall inside the patch change window if the window is recorded correctly.\n3. **Change window recorded late** — The change was approved but the window was entered after the work. Check the change record history.\n4. **Vendor-managed HMI updates** — An OT vendor's update service installs components on its own schedule.\n\n**Suppression:** keep a lookup cip_service_allowlist.csv (ServiceName, ImagePath, baseline_ref) for services that are part of the documented baseline and filter matches with `where`; extend change windows in the change system rather than adding exceptions here.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +75,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a starting point for noticing changes to approved equipment configurations, as NERC CIP-010 expects to be tracked.",
+  "detailedImplementation": "**Prerequisites**\n• Universal forwarders with the Splunk Add-on for Microsoft Windows (Splunkbase 742) on Windows BES Cyber Assets, with `renderXml = true` for the System and Security logs.\n• Audit policy: Advanced Audit Policy > System > Audit Security System Extension = Success for Event 4697. Event 7045 is written to the System log by default.\n• `cip_bes_cyber_assets` lookup keyed on host name, and `cip_change_windows.csv` with a lookup definition configured as time-based: time_field = start_epoch, time_format = %s, max_offset_secs = 604800 (the longest change window).\n\n**Step 1 — Configure data collection**\nEnable `[WinEventLog://System]` and `[WinEventLog://Security]` in the add-on's inputs.conf with `index = wineventlog`. Export approved changes (host, change_id, start_epoch, end_epoch) from the change management system daily, for example from ServiceNow change requests through the Splunk Add-on for ServiceNow and an `outputlookup` search, or with DB Connect.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=wineventlog sourcetype=\"XmlWinEventLog\" ((source=\"XmlWinEventLog:System\" EventCode=7045) OR (source=\"XmlWinEventLog:Security\" EventCode=4697)) earliest=-24h\n| lookup cip_bes_cyber_assets asset_name as host OUTPUT bcs_id, impact_rating\n| where isnotnull(bcs_id)\n| lookup cip_change_windows host OUTPUT change_id, end_epoch\n| eval authorized=if(isnotnull(change_id) AND _time<=end_epoch, \"yes\", \"no\")\n| where authorized=\"no\"\n| eval binary=coalesce(ImagePath, ServiceFileName), account=coalesce(AccountName, SubjectUserName)\n| stats count as installs, values(ServiceName) as services, values(binary) as binaries, values(account) as accounts, min(_time) as first_seen by host, bcs_id, impact_rating\n| eval first_seen=strftime(first_seen, \"%F %T\")\n| sort - installs\n```\nUnderstanding this SPL: 7045 and 4697 both record a new service; one install often produces both. The asset lookup keeps BES Cyber Assets. The time-based change lookup returns the most recent change window that started before the event for the host; if the event is before that window's end, the install is authorized. Unauthorized installs are grouped by host with service names, binaries and accounts. This is a focused check on one baseline element; full CIP-010 baselines (ports, firmware, patches) need a baseline tool such as Industrial Defender or Tripwire Enterprise.\n\n**Step 3 — Validate**\nOn a test BES Cyber Asset, install a harmless service with `sc create` outside a change window and confirm it appears. Create a change window for the host, repeat, and confirm it does not.\n\n**Step 4 — Operationalize**\nSchedule hourly with an alert to the OT security team and the CIP-010 change owner; throttle per host for 4 hours. Each finding needs either a retroactive change record (and a possible self-report) or incident handling. Archive results for the audit period.\n\n**Step 5 — Troubleshooting**\n• No 4697 events: audit subcategory not enabled; 7045 alone still works.\n• Authorized installs flagged: the lookup is not time-based, so only one window per host is returned; check the lookup definition.\n• `host` does not match: forwarders report FQDNs; normalize before the lookup.",
+  "grandmaExplanation": "Any new program installed on a computer that runs the grid must be approved first. We spot programs that were installed as background services when no approved change was scheduled.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5457,
+      "name": "Industrial Defender Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load an XmlWinEventLog EventCode 7045 event on host EMS-APP01 (a BES Cyber Asset) with ServiceName 'AnyDeskSvc' at 02:00, with no window in cip_change_windows for EMS-APP01. Expect one row for EMS-APP01 listing AnyDeskSvc.",
+    "negativeScenario": "Load 7045 on EMS-APP01 at 10:30 with change CHG-881 in cip_change_windows for EMS-APP01 from 10:00 to 12:00, and a 7045 on corporate host LAP-44 at 02:00. Expect no rows."
+  },
+  "evidence": "Windows BES Cyber Assets with new services installed outside approved change windows, with service names, executable paths, accounts and first time seen.",
+  "exclusions": "Non-Windows assets, firmware and logical port baseline changes, software installed without a service, and the 35-day baseline comparison (CIP-010 R2) are not covered."
 }

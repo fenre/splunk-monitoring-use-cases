@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:hmi`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:hmi\"\n| stats count as event_count dc(host) as distinct_assets by operator_id\n| where event_count > 0\n| table _time operator_id action asset_id session_id",
-  "implementation": "Ingest `scada:hmi` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:hmi`, a local convention for the HMI or EMS console audit trail, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740) or read from the HMI's SQL audit table with Splunk DB Connect (Splunkbase 2686). Session records with event_type login, logout or session_timeout, session_id, operator_id, console_id and src_ip; login events are successful logins only. Lookup `hmi_operator_roles` (operator_id, authorized_role, max_sessions).",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for the HMI audit trail; OT Security Add-on for Splunk (Splunkbase 5151) optional for operator identities in Enterprise Security.",
+  "spl": "index=scada sourcetype=\"scada:hmi\" event_type IN (\"login\", \"logout\", \"session_timeout\") earliest=-12h\n| stats min(eval(if(event_type=\"login\", _time, null()))) as started, max(eval(if(event_type!=\"login\", _time, null()))) as ended, latest(operator_id) as operator_id, latest(console_id) as console_id, latest(src_ip) as src_ip by session_id\n| where isnotnull(started) AND isnull(ended)\n| stats dc(session_id) as open_sessions, values(console_id) as consoles, values(src_ip) as sources, min(started) as oldest_start by operator_id\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role, max_sessions\n| eval max_sessions=coalesce(max_sessions, 1), oldest_start=strftime(oldest_start, \"%F %T\")\n| where open_sessions>max_sessions\n| table operator_id, authorized_role, open_sessions, max_sessions, consoles, sources, oldest_start",
+  "description": "Reconstructs HMI and EMS console sessions that started in the last 12 hours and are still open, counts them per person and lists people with more open sessions than their policy allows (one by default), with the consoles and source addresses involved.",
+  "value": "One person logged in at two consoles at once usually means a shared password, a session left open on an unattended console, or a stolen credential being used in parallel. Each of these defeats the individual accountability that NERC CIP access controls rely on.",
+  "implementation": "Send HMI login, logout and timeout events with session IDs to `index=scada`, `sourcetype=scada:hmi`. Set `max_sessions` for roles that legitimately use two consoles (for example a supervisor desk with two screens on different servers). Run every 15 minutes over 12 hours.",
+  "visualization": "Table of people over their session limit; timeline of sessions per person; single value of people with concurrent sessions now.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC CIP-004-7: Cyber Security — Personnel & Training",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-004-7.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC CIP-007-6: Cyber Security — System Security Management",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-007-6.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ISA/IEC 62443 Series of Standards",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Missing logout events** — Consoles that crash or lose power do not log a logout, so the session looks open until the 12-hour window passes.\n2. **Multi-screen workstations** — Some EMS clients open one session per screen server; a single operator legitimately has two sessions.\n3. **Reconnect after network loss** — The HMI creates a new session on reconnect before timing out the old one.\n4. **Service accounts** — Display servers that log in as a service account on many consoles.\n\n**Suppression:** raise `max_sessions` in the lookup for multi-screen roles and service accounts with a recorded reason, and filter sessions whose console was rebooted using a where clause against a console restart lookup; no time-bound exception is needed.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts control-room screen activity per operator, so you can see if one login appears to be running many sessions at once.",
+  "detailedImplementation": "**Prerequisites**\n• An HMI or EMS that logs session start, end and timeout with a session identifier.\n• Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for the audit trail.\n• `hmi_operator_roles.csv` under Settings > Lookups with `max_sessions` per person (default 1).\n\n**Step 1 — Configure data collection**\nRoute session events to `index=scada`, `sourcetype=scada:hmi` with `event_type` login, logout or session_timeout. Make sure every event has `session_id`; if the HMI does not provide one, build it from console and login time in a props.conf EVAL. Restrict access to the `scada_security` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:hmi\" event_type IN (\"login\", \"logout\", \"session_timeout\") earliest=-12h\n| stats min(eval(if(event_type=\"login\", _time, null()))) as started, max(eval(if(event_type!=\"login\", _time, null()))) as ended, latest(operator_id) as operator_id, latest(console_id) as console_id, latest(src_ip) as src_ip by session_id\n| where isnotnull(started) AND isnull(ended)\n| stats dc(session_id) as open_sessions, values(console_id) as consoles, values(src_ip) as sources, min(started) as oldest_start by operator_id\n| lookup hmi_operator_roles operator_id OUTPUT authorized_role, max_sessions\n| eval max_sessions=coalesce(max_sessions, 1), oldest_start=strftime(oldest_start, \"%F %T\")\n| where open_sessions>max_sessions\n| table operator_id, authorized_role, open_sessions, max_sessions, consoles, sources, oldest_start\n```\nUnderstanding this SPL: per session, the login time and any end time (logout or timeout) are found. Sessions with a login and no end are open. Open sessions are counted per person with consoles, sources and the oldest start. The person's allowed number of sessions comes from the lookup, and people above it are listed. Sessions started more than 12 hours ago are outside the window, matching a typical maximum shift length.\n\n**Step 3 — Validate**\nLog in with a test account on two training consoles and confirm it appears with open_sessions 2. Log out of one and confirm it disappears on the next run.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes; alert the shift supervisor and the SCADA security lead, throttled per person for 1 hour. Repeated findings for the same person lead to a credential reset and a conversation about password sharing.\n\n**Step 5 — Troubleshooting**\n• Many people with stale sessions: logouts are not being logged; check the HMI audit settings.\n• `session_id` reused across days: include the console in the key.\n• Nobody ever listed: logins and logouts use different field names for the session.",
+  "grandmaExplanation": "Each person should normally be signed in at one control desk at a time. We list people who are signed in at more desks at once than they are allowed, which can mean a shared or stolen password.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:hmi login events for op.lee with session_id S1 on console CR-01 at 08:00 and session_id S2 on console CR-04 at 09:00, with no logout. Expect one row for op.lee with open_sessions 2 and max_sessions 1.",
+    "negativeScenario": "Load a login for op.ray on CR-02 at 08:00 with a logout at 16:00, and a new login on CR-02 at 16:05. Expect no row for op.ray, because only one session is open."
+  },
+  "evidence": "People with more open HMI or EMS sessions than allowed, with role, open session count, consoles, source addresses and oldest open session.",
+  "exclusions": "Remote access sessions through intermediate systems, failed logins and Windows desktop sessions on the console workstation are not covered."
 }

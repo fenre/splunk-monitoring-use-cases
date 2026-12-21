@@ -24,23 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`sourcetype=XmlWinEventLog` (source XmlWinEventLog:Security) from the Splunk Add-on for Microsoft Windows (Splunkbase 742), EventCode 6416 'A new external device was recognized by the system'. Fields: DeviceId, DeviceDescription, ClassName, SubjectUserName, host. Lookups: `cip_low_impact_hosts` (host, asset_name, bes_site) and `cip_authorized_removable_media` (DeviceId, media_id, approved_by).",
+  "app": "Splunk Add-on for Microsoft Windows (Splunkbase 742, package Splunk_TA_windows) with the Audit PNP Activity policy enabled on the Windows hosts at low impact BES sites.",
+  "spl": "index=wineventlog sourcetype=\"XmlWinEventLog\" EventCode=6416\n| lookup cip_low_impact_hosts host OUTPUT asset_name, bes_site\n| where isnotnull(bes_site)\n| lookup cip_authorized_removable_media DeviceId OUTPUT media_id, approved_by\n| where isnull(media_id)\n| stats count as insertions, values(DeviceDescription) as device_description, values(ClassName) as device_class, values(SubjectUserName) as user, latest(_time) as last_seen by host, asset_name, bes_site, DeviceId\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - last_seen\n| table bes_site, host, asset_name, DeviceId, device_description, device_class, user, insertions, last_seen",
+  "description": "Lists external devices such as USB drives that Windows recognized on hosts at low impact BES sites and that are not on the approved removable-media list, with the device description, class, user and number of insertions.",
+  "value": "CIP-003 requires low impact entities to mitigate malicious code on removable media and transient devices. Unapproved USB storage on a substation HMI or engineering PC is the most common way malware crosses into OT, and this search turns the policy into an alert instead of a paper control.",
+  "implementation": "Enable Audit PNP Activity (Success) by Group Policy on Windows hosts at low impact BES sites and collect the Security log with the Splunk Add-on for Microsoft Windows (renderXml = true). Maintain `cip_low_impact_hosts` and `cip_authorized_removable_media`. Run hourly.",
+  "visualization": "Table of unapproved device insertions by site; bar chart of insertions per site per month; single value of unapproved insertions in 24 hours.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-003-9: Cyber Security — Security Management Controls",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-003-9.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Microsoft Learn: 6416(S) A new external device was recognized by the system",
+      "url": "https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-6416",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for Microsoft Windows (Splunkbase 742)",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Built-in or docked devices** — Docking stations, keyboards, webcams and smart-card readers also raise 6416. Filter on ClassName (for example keep DiskDrive, WPD and USB mass storage) after the first week.\n2. **Approved media not yet registered** — Scanned and approved USB drives whose DeviceId has not been added to the approved list. The removable media log shows the approval.\n3. **Vendor diagnostic tools** — Relay and RTU configuration cables (USB-serial adapters) recognized as new devices. Their DeviceId is stable and can be listed.\n4. **Driver reinstall after patching** — Windows re-recognizes existing devices after a driver update, producing a burst on one host.\n\n**Suppression:** add approved DeviceIds to cip_authorized_removable_media with an approver, and use a where clause on ClassName to drop human-interface devices; time-bound exception entries for vendor visits should carry a valid_until date.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +70,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts alarm records per substation as raw material for reviewing security management policy under NERC CIP-003; it does not itself decide whether a policy was broken.",
+  "detailedImplementation": "**Prerequisites**\n• Windows hosts at low impact BES sites (HMIs, engineering workstations, substation PCs) with a universal forwarder and the Splunk Add-on for Microsoft Windows (Splunkbase 742).\n• Group Policy: Computer Configuration > Windows Settings > Security Settings > Advanced Audit Policy > Detailed Tracking > Audit PNP Activity = Success. Without it Event 6416 is not written.\n• Lookups `cip_low_impact_hosts.csv` (host, asset_name, bes_site) and `cip_authorized_removable_media.csv` (DeviceId, media_id, approved_by) under Settings > Lookups, readable by the `cip_compliance` role.\n\n**Step 1 — Configure data collection**\nIn inputs.conf for the Windows add-on, enable `[WinEventLog://Security]` with `renderXml = true` and `index = wineventlog`. Check with `index=wineventlog EventCode=6416 | stats count by host` after plugging a test USB drive into one host. Event volume is low (a few events per host per week).\n\n**Step 2 — Create the search and alert**\n```spl\nindex=wineventlog sourcetype=\"XmlWinEventLog\" EventCode=6416\n| lookup cip_low_impact_hosts host OUTPUT asset_name, bes_site\n| where isnotnull(bes_site)\n| lookup cip_authorized_removable_media DeviceId OUTPUT media_id, approved_by\n| where isnull(media_id)\n| stats count as insertions, values(DeviceDescription) as device_description, values(ClassName) as device_class, values(SubjectUserName) as user, latest(_time) as last_seen by host, asset_name, bes_site, DeviceId\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - last_seen\n| table bes_site, host, asset_name, DeviceId, device_description, device_class, user, insertions, last_seen\n```\nUnderstanding this SPL: Event 6416 is written every time Windows recognizes a new external device. The first lookup keeps only hosts at low impact BES sites. The second lookup marks approved media by `DeviceId` (which includes the device serial number for most USB storage), and only unapproved devices remain. Results are grouped per host and device with the user from `SubjectUserName`, which is often the SYSTEM account because the Plug and Play service writes the event.\n\n**Step 3 — Validate**\nInsert an unapproved USB drive into a test host at a low impact site and confirm a row within one scheduled run. Add its DeviceId to the approved list and confirm the next run no longer shows it.\n\n**Step 4 — Operationalize**\nSchedule hourly with an alert to the site's CIP contact and the OT security team; throttle per host and DeviceId for 24 hours. Keep results in a restricted summary index as evidence of the CIP-003 Attachment 1 Section 5 control operating.\n\n**Step 5 — Troubleshooting**\n• No 6416 events: the audit subcategory is not applied; run `auditpol /get /subcategory:\"Plug and Play Events\"` on the host.\n• Field names with spaces (for example `Device_ID`): the input uses classic rendering; set renderXml = true or rename fields.\n• Every insertion flagged: DeviceId in the lookup uses a different case or escaping of backslashes.",
+  "grandmaExplanation": "Plugging an unknown USB stick into a computer that helps run the power grid can let in a virus. We watch for USB devices that are not on the approved list being plugged into those computers.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load an XmlWinEventLog EventCode 6416 event from host SUB12-HMI (in cip_low_impact_hosts) with DeviceId 'USBSTOR\\DISK&VEN_SANDISK\\4C53' and ClassName DiskDrive, not in cip_authorized_removable_media. Expect one row for SUB12-HMI with that DeviceId and insertions 1.",
+    "negativeScenario": "Load a 6416 event on SUB12-HMI whose DeviceId is listed in cip_authorized_removable_media, and an unapproved device on corporate laptop LAP-221 that is not a low impact host. Expect no rows."
+  },
+  "evidence": "Unapproved removable devices recognized on Windows hosts at low impact BES sites, with device identifier, description, class, user, insertion count and last time seen.",
+  "exclusions": "Non-Windows devices, removable media scanning results, medium and high impact Transient Cyber Assets (CIP-010 R4) and other CIP-003 Attachment 1 sections are not covered."
 }

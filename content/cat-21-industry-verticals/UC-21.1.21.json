@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:meter`, AMI interval reads (15-minute or hourly). Fields: meter_id, account_id, consumption_kwh. Loaded by Splunk DB Connect (Splunkbase 2686) from the MDMS. Lookups: `dr_enrollment` (meter_id, program_id) and `dr_event_windows` (program_id, event_id, event_start, event_end in epoch seconds) from the DRMS.",
+  "app": "Splunk DB Connect (Splunkbase 2686); no Splunk add-on exists for DRMS or MDMS data.",
+  "spl": "index=energy sourcetype=\"smartgrid:meter\" earliest=-2d\n| lookup dr_enrollment meter_id OUTPUT program_id\n| where isnotnull(program_id)\n| lookup dr_event_windows program_id OUTPUT event_id, event_start, event_end\n| where isnotnull(event_id)\n| eval period=case(_time>=event_start AND _time<event_end, \"event\", _time>=event_start-(event_end-event_start) AND _time<event_start, \"pre\", true(), null())\n| where isnotnull(period)\n| stats sum(eval(if(period=\"pre\", consumption_kwh, 0))) as pre_kwh, sum(eval(if(period=\"event\", consumption_kwh, 0))) as event_kwh by event_id, program_id, meter_id\n| eval shed_pct=if(pre_kwh>0, round(100*(pre_kwh-event_kwh)/pre_kwh, 1), null())\n| where shed_pct<10\n| table event_id, program_id, meter_id, pre_kwh, event_kwh, shed_pct",
+  "description": "For each meter enrolled in a demand-response program, compares interval consumption during the latest DR event with the same length of time just before it, and lists meters that shed less than 10 percent.",
+  "value": "Load-control switches and smart thermostats fail silently, and a program that pays for control it does not get is both a cost and a capacity shortfall. Meter-level verification shows which devices need a service visit before the next peak.",
+  "implementation": "Load AMI interval reads into `index=energy`, `sourcetype=smartgrid:meter`. Publish `dr_enrollment` and `dr_event_windows` lookups from the DRMS (one latest event per program). Run after interval data for the event is loaded (usually the next morning) over the last 2 days.",
+  "visualization": "Table of non-responding meters per event; bar chart of non-responders by program; single value of the share of enrolled meters that shed less than 10 percent.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "OpenADR Alliance: Specification",
+      "url": "https://www.openadr.org/specification",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Configure CSV lookups (max_matches)",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/ConfigureCSVlookups",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Customer override** — Smart thermostat programs let customers opt out during an event; the device reports the override. Check the DRMS device event log.\n2. **Low pre-event load** — If the house used little power before the event (nobody home, AC already off), there is nothing to shed. pre_kwh is small.\n3. **Interval data not yet final** — Estimated intervals before VEE completes can show flat consumption. Re-run after the MDMS validation.\n4. **Weather change at event start** — A storm front lowers load before the event, so the pre-event window is not a fair comparison.\n\n**Suppression:** filter with a lookup dr_device_overrides.csv (meter_id, event_id) to drop meters with a recorded opt-out for that event, and add `where pre_kwh>0.5` so empty homes are not counted as failures; both are per-event, time-bound exceptions.",
   "mitreAttack": [
     "T1078"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Checks smart meter readings during demand response events to see whether customers' load actually dropped when asked.",
+  "detailedImplementation": "**Prerequisites**\n• AMI interval data (15-minute or hourly) in an MDMS, loaded with Splunk DB Connect (Splunkbase 2686).\n• A DRMS (for example Itron IntelliSOURCE or an OpenADR 2.0b VTN) that can export enrolled meters and event windows.\n• Lookups: `dr_enrollment.csv` (meter_id, program_id) and `dr_event_windows.csv` (program_id, event_id, event_start, event_end as epoch seconds). Define `dr_event_windows` with max_matches = 1 and keep only the latest event per program in the file, otherwise the lookup returns multivalue fields.\n\n**Step 1 — Configure data collection**\nLoad interval reads with `meter_id`, `account_id`, `consumption_kwh` per interval and the interval end time as `_time` into `index=energy`, `sourcetype=smartgrid:meter`. After each event, refresh the two lookups from the DRMS with a DB Connect lookup query or a scheduled `outputlookup` search.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:meter\" earliest=-2d\n| lookup dr_enrollment meter_id OUTPUT program_id\n| where isnotnull(program_id)\n| lookup dr_event_windows program_id OUTPUT event_id, event_start, event_end\n| where isnotnull(event_id)\n| eval period=case(_time>=event_start AND _time<event_end, \"event\", _time>=event_start-(event_end-event_start) AND _time<event_start, \"pre\", true(), null())\n| where isnotnull(period)\n| stats sum(eval(if(period=\"pre\", consumption_kwh, 0))) as pre_kwh, sum(eval(if(period=\"event\", consumption_kwh, 0))) as event_kwh by event_id, program_id, meter_id\n| eval shed_pct=if(pre_kwh>0, round(100*(pre_kwh-event_kwh)/pre_kwh, 1), null())\n| where shed_pct<10\n| table event_id, program_id, meter_id, pre_kwh, event_kwh, shed_pct\n```\nUnderstanding this SPL: enrolled meters get their program from `dr_enrollment` and the event window from `dr_event_windows`. Each interval is labelled `event` (inside the window) or `pre` (the same length immediately before the window); other intervals are dropped. `pre_kwh` and `event_kwh` are summed per meter and `shed_pct` is the percentage reduction. Meters below 10 percent are listed. This is a simple before/after comparison, not a settlement baseline; UC-21.1.11 covers program-level settlement.\n\n**Step 3 — Validate**\nPick two listed meters and compare their interval data in the MDMS for the event day. Check the device status in the DRMS (switch or thermostat event acknowledgement) to see whether the device received the event.\n\n**Step 4 — Operationalize**\nRun the morning after each event over the last 2 days. Send results to the DR program team; meters failing three events in a row go to a field service order. Track the non-response rate per program on a dashboard.\n\n**Step 5 — Troubleshooting**\n• No rows and no errors: `event_start` and `event_end` are strings, not epoch seconds; convert in the lookup or with `strptime`.\n• All meters fail: the interval timestamp is the interval start, shifting every interval by one; check the MDMS convention.\n• Lookup returns several events: max_matches is not 1; see Prerequisites.",
+  "grandmaExplanation": "When we ask enrolled homes to cut their power use during a peak, we check each smart meter to see whether its use actually went down, and list the ones where it did not.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set dr_event_windows for program DR1 to an event from 16:00 to 18:00. Load smartgrid:meter intervals for meter MTR-30 (enrolled in DR1) totalling 4.0 kWh from 14:00 to 16:00 and 3.8 kWh from 16:00 to 18:00. Expect one row for MTR-30 with shed_pct 5.",
+    "negativeScenario": "Load intervals for meter MTR-31 (enrolled in DR1) totalling 4.0 kWh before and 1.5 kWh during the event, and intervals for a meter not in dr_enrollment. Expect no rows: MTR-31 shed 62.5 percent and the other meter is not enrolled."
+  },
+  "evidence": "Per DR event and enrolled meter, consumption before and during the event and the percentage reduction for meters that shed less than 10 percent.",
+  "exclusions": "Settlement baselines, weather normalization and devices that are not metered separately (whole-house only) are not covered."
 }

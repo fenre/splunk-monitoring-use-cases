@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS status-change (sequence-of-events) records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: asset_id, substation_id, feeder_id, point_class, point_name, event_type, state. Breaker open and trip status changes with point_class=breaker.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" point_class=\"breaker\" (state=\"open\" OR state=\"tripped\") earliest=-30d@d\n| eval period=if(_time>=relative_time(now(), \"-24h\"), \"last24h\", \"baseline\")\n| stats count(eval(period=\"last24h\")) as ops_24h, count(eval(period=\"baseline\")) as ops_baseline, latest(substation_id) as substation_id by asset_id\n| eval baseline_daily=round(ops_baseline/29, 2)\n| where ops_24h>=3 AND ops_24h>3*baseline_daily\n| sort - ops_24h\n| table substation_id, asset_id, ops_24h, baseline_daily",
+  "description": "Counts substation breaker open and trip operations in the last 24 hours and lists breakers with at least three operations and more than three times their average daily count over the previous 29 days.",
+  "value": "Each fault interruption wears a breaker's contacts and mechanism, and a burst of operations usually means a recurring fault on the protected line or a protection problem. Spotting the spike the same day lets protection engineers investigate before a breaker fails to interrupt.",
+  "implementation": "Forward EMS breaker status changes through Splunk Connect for Syslog to `index=scada`, `sourcetype=scada:event`, with point_class=breaker. Run daily at 06:00 and hourly during storms; the search uses 30 days of history.",
+  "visualization": "Table of breakers with operation spikes; column chart of daily operations for a selected breaker; single value of breakers over threshold.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "IEC 61850-7-2:2010 Communication networks and systems for power utility automation (IEC Webstore)",
+      "url": "https://webstore.iec.ch/en/publication/6015",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "DNP Users Group: Overview of DNP3 Protocol",
+      "url": "https://www.dnp.org/About/Overview-of-DNP3-Protocol",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC PRC-005-6: Protection System, Automatic Reclosing, and Sudden Pressure Relaying Maintenance",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/PRC-005-6.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Switching for maintenance** — Planned outages and bus transfers open and close breakers several times in a day. The switching order lists the breaker.\n2. **Storm-related faults** — Lines through storm areas trip and reclose repeatedly. Many breakers in one region spike together.\n3. **Protection testing** — Relay testing with trip outputs enabled operates the breaker. The test plan covers the date.\n4. **Status chatter** — A bad auxiliary contact reports open and closed alternately without the breaker moving. Check UC-21.1.80 for chattering points.\n\n**Suppression:** keep a time-bound exception lookup switching_orders.csv (asset_id, start, end) and filter with `where` during planned switching; do not suppress trips during storms, report them separately.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts alarm records per substation to help spot unusually many circuit breaker operations, which can signal stress or a developing equipment problem.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or substation automation system that journals breaker status changes with a stable breaker identifier, for example GE Vernova e-terra, Hitachi Energy Network Manager or SEL RTAC event logs.\n• Splunk Connect for Syslog (Splunkbase 4740) and `index=scada` with at least 30 days of retention.\n• A point classification so breaker points can be selected (`point_class=breaker`), from the EMS point database or a lookup.\n\n**Step 1 — Configure data collection**\nForward status-change records to SC4S, set `sourcetype=scada:event`, `index=scada`, and extract `asset_id`, `substation_id`, `point_class`, `state`. If the EMS message has no class, add it with an automatic lookup from the point database export. Use the RTU or relay time stamp for `_time`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" point_class=\"breaker\" (state=\"open\" OR state=\"tripped\") earliest=-30d@d\n| eval period=if(_time>=relative_time(now(), \"-24h\"), \"last24h\", \"baseline\")\n| stats count(eval(period=\"last24h\")) as ops_24h, count(eval(period=\"baseline\")) as ops_baseline, latest(substation_id) as substation_id by asset_id\n| eval baseline_daily=round(ops_baseline/29, 2)\n| where ops_24h>=3 AND ops_24h>3*baseline_daily\n| sort - ops_24h\n| table substation_id, asset_id, ops_24h, baseline_daily\n```\nUnderstanding this SPL: open and trip status changes for breakers are counted in two periods: the last 24 hours and the rest of the 30-day window (about 29 days). The baseline is the average per day. Breakers with at least 3 operations and more than three times their baseline in the last day are listed. A breaker that never operated in the baseline has a baseline of 0, so 3 operations is enough to list it.\n\n**Step 3 — Validate**\nFor a listed breaker, compare the count with the EMS event summary or the relay's operation counter for the same day. Check that both the open command and the resulting status change are not counted twice.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to the protection and substation maintenance engineers. Feed monthly totals into the breaker maintenance program (PRC-005 maintenance intervals can be performance-based).\n\n**Step 5 — Troubleshooting**\n• Double counts: the EMS logs both 'open' and 'tripped' for one trip; count `dc(_time)` per breaker or keep one state.\n• No breakers: point_class is missing on most events; check the automatic lookup.\n• Every breaker spikes after an EMS failover: the new primary re-reported all current states.",
+  "grandmaExplanation": "Breakers are big switches that cut power when something goes wrong. We count how often each one opened today and flag any that opened far more than usual.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:event records for asset_id BRK-21 (point_class breaker) with 2 operations in the previous 29 days and 4 state=tripped events in the last 24 hours. Expect one row for BRK-21 with ops_24h 4 and baseline_daily 0.07.",
+    "negativeScenario": "Load 60 operations for breaker BRK-22 over the previous 29 days and 3 in the last 24 hours, plus 5 trips on a recloser (point_class recloser). Expect no rows: BRK-22 is near its normal rate and reclosers are excluded."
+  },
+  "evidence": "Breakers whose open and trip operations in the last 24 hours exceeded three times their 29-day daily average, with counts and substation.",
+  "exclusions": "Breaker interrupting duty (I squared t) accumulation, reclosers (see UC-21.1.41) and breaker timing tests are not covered."
 }

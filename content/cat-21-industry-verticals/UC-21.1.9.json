@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=trading` `sourcetype=\"energy:trade\"` (trade_id, product, mw, side, position_internal, position_settlement, trade_date) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (ETRM / settlement system) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=trading` with `sourcetype=energy:trade`, a local convention for the daily reconciliation extract. Fields: trade_id, product, mw, side, position_internal, position_settlement, trade_date. Loaded by a Splunk DB Connect (Splunkbase 2686) input on the ETRM and settlement staging tables, or posted to HEC by the settlement job.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on exists for ETRM systems.",
   "spl": "index=trading sourcetype=\"energy:trade\"\n| eval diff_mw=abs(position_internal-position_settlement)\n| where diff_mw>0.1\n| stats sum(diff_mw) as total_abs_diff_mw, count as mismatch_trades, values(trade_id) as trade_ids by product, trade_date\n| sort - total_abs_diff_mw\n| table trade_date, product, mismatch_trades, total_abs_diff_mw, trade_ids",
+  "description": "Compares the internal ETRM position with the settlement position for every trade, and totals per trade date and product the trades whose positions differ by more than 0.1 MW, listing the trade IDs.",
+  "value": "A position that disagrees with the ISO or counterparty settlement means money is being paid or received for energy that was not traded as booked. Catching the mismatch daily lets settlement analysts file a dispute inside the market's dispute window.",
   "implementation": "Ingest internal ETRM positions and ISO/utility settlement extracts on the same schedule via HEC. Use lookups for product naming alignment. Alert on any non-zero difference above tolerance; restrict dashboards to trading operations roles. **Domain context:** ISO/RTO settlements (e.g. day-ahead/real-time) use defined shadow settlement and true-up timelines—reconciliation tolerances are often contract-specific (MW or $). **Splunk:** Restrict `index=trading` with role-based access; use HEC tokens per environment; never log customer PII in raw trade events.",
   "visualization": "Table (mismatches by product), Bar chart (diff MW by day), Single value (open reconciliation count), Line chart (reconciliation trend).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "PJM: Energy Market",
+      "url": "https://www.pjm.com/markets-and-operations/energy",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "ERCOT",
+      "url": "https://www.ercot.com/",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (ETRM / settlement system).\n• Ensure the following data sources are available: `index=trading` `sourcetype=\"energy:trade\"` (trade_id, product, mw, side, position_internal, position_settlement, trade_date).\n\nStep 1 — Configure data collection\nIngest internal ETRM positions and ISO/utility settlement extracts on the same schedule via HEC. Use lookups for product naming alignment. Alert on any non-zero difference above tolerance; restrict dashboards to trading operations roles. **Domain context:** ISO/RTO settlements (e.g. day-ahead/real-time) use defined shadow settlement and true-up timelines—reconciliation tolerances are often contract-specific (MW or $). **Splunk:** Restrict `index=trading` with role-based access; use HEC tokens pe…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=trading sourcetype=\"energy:trade\"\n| eval diff_mw=abs(position_internal-position_settlement)\n| where diff_mw>0.1\n| stats sum(diff_mw) as total_abs_diff_mw, count as mismatch_trades, values(trade_id) as trade_ids by product, trade_date\n| sort - total_abs_diff_mw\n| table trade_date, product, mismatch_trades, total_abs_diff_mw, trade_ids\n```\n\nUnderstanding this SPL\n\n**Energy Trading Position Reconciliation** — Position mismatches against ISO settlement expose mark-to-market errors and credit risk; automated reconciliation catches booking and tag errors before invoice disputes.\n\nDocumented **Data sources**: `index=trading` `sourcetype=\"energy:trade\"` (trade_id, product, mw, side, position_internal, position_settlement, trade_date). **App/TA** (typical add-on context): Custom HEC (ETRM / settlement system).\n\nThe first pipeline stage scopes events using **index**: trading; **sourcetype**: energy:trade.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Energy Trading Position Reconciliation**): table trade_date, product, mismatch_trades, total_abs_diff_mw, trade_ids\n\nStep 3 — Validate\nCompare alert windows with the trading or payment front-end, risk blotter, or gateway reconciliation for the same instruments and accounts. Confirm timestamps use exchange or system time consistently with your feed.\n\nStep 4 — Operationalize\nConsider visualizations: Table (mismatches by product), Bar chart (diff MW by day), Single value (open reconciliation count), Line chart (reconciliation trend).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (ETRM / settlement system) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=energy:trade into trading.",
+  "detailedImplementation": "**Prerequisites**\n• An ETRM (for example ION Allegro, ION Openlink Endur or Hitachi Energy PCI) with positions per trade, and settlement statements from the ISO/RTO or counterparties loaded into a staging database.\n• Splunk DB Connect (Splunkbase 2686) with a read-only account on a view that joins the two by trade_id, or a HEC token for the reconciliation job.\n• Restricted access: trading data is commercially sensitive, so use a dedicated index and a role limited to settlements and risk.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect batch input that runs once after each settlement statement load (for example 06:00 daily) and returns one row per trade with `trade_id`, `product`, `mw`, `side`, `position_internal`, `position_settlement` and `trade_date`. Write to `index=trading`, `sourcetype=energy:trade`. Both positions must be in the same unit (MW or MWh) and sign convention; convert in the SQL view.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=trading sourcetype=\"energy:trade\"\n| eval diff_mw=abs(position_internal-position_settlement)\n| where diff_mw>0.1\n| stats sum(diff_mw) as total_abs_diff_mw, count as mismatch_trades, values(trade_id) as trade_ids by product, trade_date\n| sort - total_abs_diff_mw\n| table trade_date, product, mismatch_trades, total_abs_diff_mw, trade_ids\n```\nUnderstanding this SPL: per trade, `diff_mw` is the absolute difference between the two positions; trades with more than 0.1 MW difference are kept to ignore rounding. The `stats` rolls them up by product and trade date so analysts see where the money is. Trades with no settlement row have a null `position_settlement` and are dropped by the `where`; add a separate check with `isnull(position_settlement)` for missing settlements.\n\n**Step 3 — Validate**\nPick one listed trade and compare the ETRM deal ticket position with the ISO settlement statement line (for example the PJM or ERCOT settlement statement for the operating day). Run the search for a day with a known, resolved dispute and confirm the trade appears.\n\n**Step 4 — Operationalize**\nRun daily after the statement load over the last 7 trade dates. Send results to the settlements team with the dispute deadline in the alert text, and keep monthly summaries for audit.\n\n**Step 5 — Troubleshooting**\n• Every trade listed: units or sign differ (MW versus MWh, buy positive versus negative); fix in the view.\n• Zero rows on a day with known issues: the DB Connect input ran before the statement load; move the schedule.\n• Trade IDs truncated in the table: `values()` returns up to 100 values; drill into the product and date.",
   "grandmaExplanation": "We watch trading positions against schedules and market data. We help you catch reconciliation breaks before settlement or credit risk grows.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Preliminary versus final settlement** — Initial statements are revised in later resettlements; a difference on the preliminary statement can disappear on the final one. Check the statement version.\n2. **Late trade amendments** — A trader amends volume after the cutoff; the ETRM has the new value and settlement the old one until resubmission.\n3. **Hourly versus daily granularity** — Comparing a daily total with an hourly sum gives differences when hours are missing in one system.\n4. **Rounding in ISO statements** — Some markets round to 0.01 MWh per interval; differences close to 0.1 MW over many intervals can add up.\n\n**Suppression:** filter the SPL with a lookup settlement_disputes.csv (trade_id, dispute_id, valid_until) so trades with an open dispute are hidden only until the time-bound exception expires.",
+  "controlTest": {
+    "positiveScenario": "Load energy:trade events for trade_date 2026-11-02 and product PJM-WEST-DA: trade T1 with position_internal 50 and position_settlement 45, and trade T2 with 20 and 20. Expect one row for that date and product with mismatch_trades 1, total_abs_diff_mw 5 and trade_ids T1.",
+    "negativeScenario": "Load trades where position_internal and position_settlement differ by 0.05 or less, and a trade whose position_settlement is empty. Expect no rows, because 0.05 is under the tolerance and the empty settlement gives a null difference."
+  },
+  "evidence": "Per trade date and product, the number of trades whose ETRM and settlement positions differ, the total absolute difference and the trade IDs.",
+  "exclusions": "Price and charge-code reconciliation, missing settlement rows and credit exposure are not covered."
 }

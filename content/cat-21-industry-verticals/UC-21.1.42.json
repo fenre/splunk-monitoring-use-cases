@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=pi:historian`, system frequency samples (1 to 4 seconds) from AVEVA PI (OSIsoft PI) points fed by EMS or PMU measurements. Fields: area_id, frequency_hz. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546) or posted to HEC by a PI Integrator job.",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=scada sourcetype=\"pi:historian\" frequency_hz=* earliest=-24h\n| eval dev_hz=round(frequency_hz-60, 4), out=if(abs(dev_hz)>=0.1, 1, 0)\n| sort 0 area_id _time\n| streamstats current=f window=1 last(out) as prev_out by area_id\n| eval starts=if(out=1 AND coalesce(prev_out, 0)=0, 1, 0)\n| streamstats sum(starts) as excursion_id by area_id\n| where out=1\n| stats min(_time) as start_time, max(_time) as end_time, min(frequency_hz) as min_hz, max(frequency_hz) as max_hz, count as samples by area_id, excursion_id\n| eval duration_sec=end_time-start_time, start_time=strftime(start_time, \"%F %T\")\n| where duration_sec>=10\n| table area_id, start_time, duration_sec, min_hz, max_hz, samples",
+  "description": "Finds periods in the last 24 hours when measured system frequency stayed 0.1 Hz or more away from 60 Hz for at least 10 seconds, per balancing area, with the start time, duration and minimum and maximum frequency.",
+  "value": "Sustained frequency deviations follow generation trips or load losses and show how well the interconnection and the balancing authority responded. The event list is the starting point for BAL-003 frequency response analysis and for post-event reviews with generators.",
+  "implementation": "Archive system frequency (from the EMS or a PMU) in AVEVA PI and poll it into `index=scada`, `sourcetype=pi:historian` at 1 to 4 second resolution through PI Web API. Run every 15 minutes over 24 hours; use 50 Hz in the eval for 50 Hz systems.",
+  "visualization": "Table of excursions; line chart of frequency with a band at 60 plus and minus 0.1 Hz; count of excursions per day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC BAL-003-2: Frequency Response and Frequency Bias Setting",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/BAL-003-2.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC BAL-001-2: Real Power Balancing Control Performance",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/BAL-001-2.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Measurement dropouts** — A frequency point that goes to 0 or a stale value when the PMU or RTU loses communication looks like a huge excursion. min_hz is 0 or the duration covers a gap.\n2. **Islanded measurement** — A PMU in a substation that is islanded measures the island, not the interconnection.\n3. **Time-error correction** — During time-error correction the scheduled frequency is 60.02 or 59.98 Hz; the 0.1 Hz threshold is well clear of this, but tighter thresholds are not.\n4. **Interpolated historian values** — PI interpolation can stretch a short excursion if values are retrieved with interpolation instead of recorded values.\n\n**Suppression:** filter samples with PI quality flags marked bad, and keep a lookup frequency_source_status.csv for known faulty points as a time-bound exception; check in the where clause that min_hz is above 55.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help find moments when grid frequency strayed from its normal value, a sign of imbalance between supply and demand.",
+  "detailedImplementation": "**Prerequisites**\n• System frequency archived in AVEVA PI (OSIsoft PI) at 1 to 4 second resolution, from the EMS or a PMU via the PI interface for IEEE C37.118.\n• PI Web API reachable from the Splunk collection tier, with a read-only PI identity, and the REST API Modular Input (Splunkbase 1546) or a PI Integrator job that posts to HEC.\n• One frequency point per balancing area or interconnection, mapped to `area_id`.\n\n**Step 1 — Configure data collection**\nPoll recorded values (`/piwebapi/streams/{webId}/recorded`) for the frequency point every 1 to 5 minutes and write one event per sample to `index=scada`, `sourcetype=pi:historian` with `area_id` and `frequency_hz`. Use recorded values, not interpolated ones. Volume is about 86,400 events per point per day at 1-second resolution.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"pi:historian\" frequency_hz=* earliest=-24h\n| eval dev_hz=round(frequency_hz-60, 4), out=if(abs(dev_hz)>=0.1, 1, 0)\n| sort 0 area_id _time\n| streamstats current=f window=1 last(out) as prev_out by area_id\n| eval starts=if(out=1 AND coalesce(prev_out, 0)=0, 1, 0)\n| streamstats sum(starts) as excursion_id by area_id\n| where out=1\n| stats min(_time) as start_time, max(_time) as end_time, min(frequency_hz) as min_hz, max(frequency_hz) as max_hz, count as samples by area_id, excursion_id\n| eval duration_sec=end_time-start_time, start_time=strftime(start_time, \"%F %T\")\n| where duration_sec>=10\n| table area_id, start_time, duration_sec, min_hz, max_hz, samples\n```\nUnderstanding this SPL: each sample is marked out of band when the absolute deviation from 60 Hz is at least 0.1 Hz. The first `streamstats` compares each sample with the previous one per area; the second numbers excursions by summing the starts. Only out-of-band samples are kept and grouped per excursion with start, end, minimum and maximum. Excursions shorter than 10 seconds are dropped.\n\n**Step 3 — Validate**\nPick a known event (a unit trip from the EMS log or a NERC-reported frequency event) and confirm its excursion and minimum frequency match the EMS frequency trend.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the reliability coordinator desk for excursions longer than 30 seconds. Keep events for the BAL-003 annual frequency response survey.\n\n**Step 5 — Troubleshooting**\n• Large gaps: the collector polls interpolated summaries; switch to recorded values.\n• Every sample out of band: the point is in mHz deviation, not Hz; adjust the eval.\n• Excursions split in two: a missing sample in the middle; tolerate gaps with a time-based streamstats if needed.",
+  "grandmaExplanation": "The grid normally runs at a steady 60 cycles per second. When a big power plant trips, the speed dips. We record every time it moved noticeably away from normal for more than a few seconds.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load pi:historian samples for area_id WECC-BA1 at 1-second intervals: 60.00 Hz, then 59.88 Hz for 25 seconds, then back to 59.99 Hz. Expect one row with duration_sec 24 and min_hz 59.88.",
+    "negativeScenario": "Load samples between 59.95 and 60.04 Hz for an hour, and a 5-second dip to 59.85 Hz. Expect no rows: the first never crosses 0.1 Hz and the dip is shorter than 10 seconds."
+  },
+  "evidence": "Frequency excursions of at least 0.1 Hz lasting 10 seconds or more, per balancing area, with start time, duration and frequency extremes.",
+  "exclusions": "Frequency response measure calculation, ACE and AGC performance (see UC-21.1.44) and oscillation detection are not covered."
 }

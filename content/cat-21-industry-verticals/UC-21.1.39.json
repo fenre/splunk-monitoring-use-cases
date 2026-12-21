@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=relay:event`, a local convention for protective relay fault summaries collected by SEL-5045 acSELerator TEAM or a similar relay event retrieval system and read with Splunk DB Connect (Splunkbase 2686). Fields: line_id, relay_id, event_type, method (traveling_wave or impedance), fault_location_km, line_length_km.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the relay event retrieval database; no Splunk add-on exists for relay event reports.",
+  "spl": "index=scada sourcetype=\"relay:event\" event_type=\"fault\" earliest=-7d\n| eval loc_tw=if(method=\"traveling_wave\", fault_location_km, null()), loc_imp=if(method=\"impedance\", fault_location_km, null())\n| bin _time span=2s\n| stats max(loc_tw) as tw_km, max(loc_imp) as impedance_km, values(relay_id) as relays, max(line_length_km) as line_length_km by line_id, _time\n| where isnotnull(tw_km) AND isnotnull(impedance_km)\n| eval diff_km=round(abs(tw_km-impedance_km), 2), diff_pct_of_line=round(100*diff_km/line_length_km, 1)\n| where diff_pct_of_line>5\n| sort - diff_pct_of_line\n| table _time, line_id, relays, tw_km, impedance_km, diff_km, line_length_km, diff_pct_of_line",
+  "description": "Pairs traveling-wave and impedance-based fault locations reported for the same transmission line fault in the last 7 days and lists faults where the two estimates differ by more than 5 percent of the line length.",
+  "value": "Line crews are sent to the fault location the relays report. When the traveling-wave and impedance estimates disagree, one of them is wrong because of settings, line data or CT problems, and patrols waste hours searching the wrong span. Each disagreement is a lead for protection engineering.",
+  "implementation": "Collect relay fault summaries (location, method, line) from the relay event retrieval system into `index=scada`, `sourcetype=relay:event` with DB Connect. Run daily over 7 days and after major fault events.",
+  "visualization": "Table of disagreeing fault locations; scatter chart of traveling-wave versus impedance location per line.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "SEL-5045 acSELerator TEAM Software (Schweitzer Engineering Laboratories)",
+      "url": "https://selinc.com/products/5045/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEC 61850-7-2:2010 Communication networks and systems for power utility automation (IEC Webstore)",
+      "url": "https://webstore.iec.ch/en/publication/6015",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC PRC-004-6: Protection System Misoperation Identification and Correction",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/PRC-004-6.pdf",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Evolving or multiple faults** — A fault that moves (conductor clash) or two faults within 2 seconds produce different locations legitimately. The relay records show several fault types.\n2. **Series-compensated or tapped lines** — Impedance methods are less accurate on lines with series capacitors or taps. Accept wider differences for those lines.\n3. **Units mismatch** — One relay reports miles, the other kilometres. The difference is consistently about 1.6 times.\n4. **Line length out of date** — After a reconductoring or re-routing, `line_length_km` differs from the relay setting.\n\n**Suppression:** keep a lookup line_fault_tolerance.csv (line_id, tolerance_pct) and filter where diff_pct_of_line is above the line's own tolerance instead of the fixed 5 percent.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to support working out where on a transmission line a fault happened, using the timing of the signals.",
+  "detailedImplementation": "**Prerequisites**\n• Line relays that report both traveling-wave and impedance fault locations, for example SEL-T400L or SEL-411L (traveling-wave) with SEL-421 or similar impedance relays, and event retrieval through SEL-5045 acSELerator TEAM or a vendor equivalent.\n• Splunk DB Connect (Splunkbase 2686) with read access to the event retrieval database's fault summary table.\n• Line length per line in the fault summary or a lookup.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect rising-column input on the fault summary table every 15 minutes into `index=scada`, `sourcetype=relay:event`, emitting one event per relay per fault with `line_id`, `relay_id`, `method`, `fault_location_km` and `line_length_km`. Use the relay's fault time as `_time`; GPS-synchronized relays will agree within milliseconds.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"relay:event\" event_type=\"fault\" earliest=-7d\n| eval loc_tw=if(method=\"traveling_wave\", fault_location_km, null()), loc_imp=if(method=\"impedance\", fault_location_km, null())\n| bin _time span=2s\n| stats max(loc_tw) as tw_km, max(loc_imp) as impedance_km, values(relay_id) as relays, max(line_length_km) as line_length_km by line_id, _time\n| where isnotnull(tw_km) AND isnotnull(impedance_km)\n| eval diff_km=round(abs(tw_km-impedance_km), 2), diff_pct_of_line=round(100*diff_km/line_length_km, 1)\n| where diff_pct_of_line>5\n| sort - diff_pct_of_line\n| table _time, line_id, relays, tw_km, impedance_km, diff_km, line_length_km, diff_pct_of_line\n```\nUnderstanding this SPL: each relay record contributes either a traveling-wave or an impedance location. Grouping by line in 2-second bins pairs the records from the same fault. The difference in kilometres and as a percentage of line length is computed and only differences above 5 percent are listed. A fault that straddles a bin boundary is not paired; widen the bin if your relay clocks are not synchronized.\n\n**Step 3 — Validate**\nFor one listed fault, open both relay event reports in TEAM or the relay software and confirm the locations. Compare with the location the patrol actually found, if recorded.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:30 to protection engineering, with `index=scada` readable only by the `protection_eng` role. After each confirmed fault, record the found location in a lookup (Settings > Lookups > Lookup table files) to measure which method is more accurate per line over time.\n\n**Step 5 — Troubleshooting**\n• No pairs: the two relay types are on different `line_id` naming schemes (terminal versus line name).\n• Everything disagrees by a fixed factor: units; convert miles to kilometres in the input.\n• Duplicate rows: the database stores one row per terminal; both terminals' estimates pair with each other.",
+  "grandmaExplanation": "When a power line breaks, two different kinds of equipment each estimate where the break is. We flag cases where their guesses are far apart, so repair crews are not sent to the wrong place.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load relay:event records for line_id L-345 at the same second: method traveling_wave with fault_location_km 42.0 and method impedance with fault_location_km 51.5, line_length_km 100. Expect one row with diff_km 9.5 and diff_pct_of_line 9.5.",
+    "negativeScenario": "Load a matching pair on L-346 with 30.2 and 31.0 km on a 100 km line, and a single impedance-only record on L-347. Expect no rows: the pair differs by 0.8 percent and L-347 has nothing to compare."
+  },
+  "evidence": "Transmission line faults where traveling-wave and impedance fault locations differ by more than 5 percent of line length, with both estimates and relays.",
+  "exclusions": "Fault location for distribution feeders, relay misoperation analysis (UC-21.1.2) and fault recorder waveform analysis are not covered."
 }

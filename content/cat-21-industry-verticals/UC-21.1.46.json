@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=microgrid:event`, a local convention for microgrid controller transition events sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: microgrid_id, event_type (island, reconnect_attempt, reconnect), result, island_cause.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the microgrid controller event log; no Splunk add-on exists for microgrid controllers.",
+  "spl": "index=scada sourcetype=\"microgrid:event\" event_type IN (\"island\", \"reconnect_attempt\", \"reconnect\") earliest=-7d\n| sort 0 microgrid_id _time\n| streamstats count(eval(event_type=\"island\")) as island_seq by microgrid_id\n| stats min(eval(if(event_type=\"island\", _time, null()))) as islanded, count(eval(event_type=\"reconnect_attempt\" AND result=\"failed\")) as failed_attempts, min(eval(if(event_type=\"reconnect\", _time, null()))) as reconnected, values(island_cause) as island_cause by microgrid_id, island_seq\n| where isnotnull(islanded)\n| eval island_min=round((coalesce(reconnected, now())-islanded)/60, 1), state=if(isnull(reconnected), \"still islanded\", \"reconnected\")\n| where failed_attempts>0 OR isnull(reconnected) OR island_min>60\n| eval islanded=strftime(islanded, \"%F %T\")\n| table microgrid_id, islanded, island_cause, state, island_min, failed_attempts",
+  "description": "Rebuilds each microgrid islanding episode from the controller's events over 7 days and lists episodes that had failed reconnection attempts, are still islanded, or lasted longer than 60 minutes.",
+  "value": "A microgrid that islands correctly but cannot resynchronize keeps critical loads on batteries and generators longer than planned, burning fuel and state of charge. Failed reconnect attempts usually point to synchronization settings or a utility-side voltage problem that engineers can fix.",
+  "implementation": "Forward the microgrid controller's island and reconnect events through Splunk Connect for Syslog into `index=scada`, `sourcetype=microgrid:event`. Run every 15 minutes over 7 days.",
+  "visualization": "Table of islanding episodes; timeline per microgrid of island, attempt and reconnect events; single value of microgrids currently islanded.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Planned islanding tests** — Periodic island tests run longer than an hour by design. The test schedule covers them.\n2. **Intentional island during grid outage** — When the utility feeder is out, the microgrid should stay islanded until restoration. OMS shows the feeder outage.\n3. **Controller restart** — A restart can resend the current island state without a real transition.\n4. **Attempts blocked by permissive** — The utility withholds reconnect permission; attempts fail by design until the permissive is given.\n\n**Suppression:** keep a time-bound exception lookup microgrid_tests.csv (microgrid_id, start, end) and filter with `where`; correlate with OMS feeder outages so islands during grid outages are labelled rather than dropped.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help follow when a microgrid disconnects from the main grid and when it reconnects.",
+  "detailedImplementation": "**Prerequisites**\n• A microgrid controller that logs transitions, for example SEL POWERMAX, Schneider Electric EcoStruxure Microgrid Operation or Hitachi Energy e-mesh.\n• Splunk Connect for Syslog (Splunkbase 4740) reachable from the controller network, and `index=scada`.\n\n**Step 1 — Configure data collection**\nConfigure the controller to send syslog for island, reconnect attempt (with result and the reason a synchronization check failed) and reconnect events. In SC4S, set `sourcetype=microgrid:event` and extract `microgrid_id`, `event_type`, `result` and `island_cause`. Use the controller's time stamp.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"microgrid:event\" event_type IN (\"island\", \"reconnect_attempt\", \"reconnect\") earliest=-7d\n| sort 0 microgrid_id _time\n| streamstats count(eval(event_type=\"island\")) as island_seq by microgrid_id\n| stats min(eval(if(event_type=\"island\", _time, null()))) as islanded, count(eval(event_type=\"reconnect_attempt\" AND result=\"failed\")) as failed_attempts, min(eval(if(event_type=\"reconnect\", _time, null()))) as reconnected, values(island_cause) as island_cause by microgrid_id, island_seq\n| where isnotnull(islanded)\n| eval island_min=round((coalesce(reconnected, now())-islanded)/60, 1), state=if(isnull(reconnected), \"still islanded\", \"reconnected\")\n| where failed_attempts>0 OR isnull(reconnected) OR island_min>60\n| eval islanded=strftime(islanded, \"%F %T\")\n| table microgrid_id, islanded, island_cause, state, island_min, failed_attempts\n```\nUnderstanding this SPL: events are sorted per microgrid and `streamstats` numbers islanding episodes by counting island events, so attempts and reconnects belong to the most recent island. Each episode gets its island time, failed attempts, first reconnect time and cause. Episodes with failures, still islanded, or longer than 60 minutes are listed. Events before the first island in the window are dropped.\n\n**Step 3 — Validate**\nDuring a planned island test, confirm the episode appears with the right island and reconnect times. Compare failed attempt counts with the controller's event log.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the DER operations desk for failed attempts. Report monthly islanding hours per microgrid to the microgrid owner.\n\n**Step 5 — Troubleshooting**\n• Episodes never close: the reconnect event uses another type name (for example `grid_parallel`).\n• Attempts attached to the wrong island: controller time stamps are not synchronised; configure NTP on the controller.\n• No events: the controller sends syslog over TCP with TLS; configure an SC4S TLS listener.",
+  "grandmaExplanation": "A microgrid is a small local power network that can disconnect from the main grid and run on its own. We check that each time it disconnects, it reconnects properly, and flag ones that struggle.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load microgrid:event events for MG-CAMPUS: island at 10:00, reconnect_attempt failed at 10:20 and 10:40, reconnect at 11:10. Expect one row with state 'reconnected', island_min 70 and failed_attempts 2.",
+    "negativeScenario": "Load events for MG-BASE: island at 09:00 and reconnect at 09:15 with no failed attempts. Expect no row for MG-BASE."
+  },
+  "evidence": "Microgrid islanding episodes with failed reconnection attempts, still islanded, or longer than 60 minutes, with times, causes and durations.",
+  "exclusions": "Microgrid resource dispatch, battery state of charge (see UC-21.1.23) and anti-islanding protection of individual inverters are not covered."
 }

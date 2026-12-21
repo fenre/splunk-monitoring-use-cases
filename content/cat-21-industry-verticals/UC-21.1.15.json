@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=billing` `sourcetype=\"billing:exception\"` (account_id, bill_cycle, read_type, variance_pct, amount_due, flag_estimated) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (CIS/billing) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=billing` with `sourcetype=billing:exception`, a local convention for the CIS bill-exception queue. Fields: account_id, bill_cycle, read_type, variance_pct, amount_due, flag_estimated. Loaded nightly by Splunk DB Connect (Splunkbase 2686) from the CIS bill-exception tables (for example SAP IS-U outsorting).",
+  "app": "Splunk DB Connect (Splunkbase 2686); no Splunk add-on exists for utility CIS billing exceptions.",
   "spl": "index=billing sourcetype=\"billing:exception\"\n| eval estimated=if(lower(flag_estimated) IN (\"true\",\"1\",\"y\"),1,0)\n| where estimated=1 OR abs(variance_pct)>30 OR amount_due>10000\n| stats count as exception_count, sum(amount_due) as total_at_risk by bill_cycle, read_type\n| sort - exception_count\n| table bill_cycle, read_type, exception_count, total_at_risk",
+  "description": "Filters CIS billing exceptions that are estimated, have a variance above 30 percent against the prior period, or a bill above 10,000, and totals them per bill cycle and read type with the amount at risk.",
+  "value": "Estimated and outlier bills drive customer complaints, regulatory complaints and costly rebills. Seeing exceptions per bill cycle before bills print gives billing operations time to get a real read or correct the bill.",
   "implementation": "CIS exports exception flags and variance versus prior period to Splunk nightly via HEC. Join AMI gap detection (UC-21.1.3) for upstream cause analysis. Route alerts to billing operations before print/mail. Mask PII in dashboards using Splunk field filters or role-based search filters. **Domain context:** Estimated reads and exceptional bills are common PUC complaint drivers; many regulators require investigation SLAs for high-bill disputes. **Splunk:** Do not expose full `account_id` in shared panels—use tokenization or last-4; confirm `variance_pct` uses the same billing period as CIS.",
   "visualization": "Bar chart (exceptions by cycle), Table (top accounts — masked), Line chart (estimated read rate trend), Single value (exceptions pending review).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: About lookups",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/Aboutlookupsandfieldactions",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Use summary indexing for increased reporting efficiency",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/Usesummaryindexing",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (CIS/billing).\n• Ensure the following data sources are available: `index=billing` `sourcetype=\"billing:exception\"` (account_id, bill_cycle, read_type, variance_pct, amount_due, flag_estimated).\n\nStep 1 — Configure data collection\nCIS exports exception flags and variance versus prior period to Splunk nightly via HEC. Join AMI gap detection (UC-21.1.3) for upstream cause analysis. Route alerts to billing operations before print/mail. Mask PII in dashboards using Splunk field filters or role-based search filters. **Domain context:** Estimated reads and exceptional bills are common PUC complaint drivers; many regulators require investigation SLAs for high-bill disputes. **Splunk:** Do not expose full `account_id` in shared p…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=billing sourcetype=\"billing:exception\"\n| eval estimated=if(lower(flag_estimated) IN (\"true\",\"1\",\"y\"),1,0)\n| where estimated=1 OR abs(variance_pct)>30 OR amount_due>10000\n| stats count as exception_count, sum(amount_due) as total_at_risk by bill_cycle, read_type\n| sort - exception_count\n| table bill_cycle, read_type, exception_count, total_at_risk\n```\n\nUnderstanding this SPL\n\n**Customer Billing Exception Monitoring** — Estimated reads and bill spikes drive complaints and regulatory inquiries; catching exceptions before invoice release protects customer trust and reduces rework.\n\nDocumented **Data sources**: `index=billing` `sourcetype=\"billing:exception\"` (account_id, bill_cycle, read_type, variance_pct, amount_due, flag_estimated). **App/TA** (typical add-on context): Custom HEC (CIS/billing).\n\nThe first pipeline stage scopes events using **index**: billing; **sourcetype**: billing:exception.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Customer Billing Exception Monitoring**): table bill_cycle, read_type, exception_count, total_at_risk\n\nStep 3 — Validate\nCompare alarm rates, SCADA values, or meter gaps with the EMS or SCADA operator display and, for AMI, the meter head-end system for the same substation, feeder, device, or trading book and time window. Spot-check a few raw events so field names match operations’ screens.\n\nStep 4 — Operationalize\nConsider visualizations: Bar chart (exceptions by cycle), Table (top accounts — masked), Line chart (estimated read rate trend), Single value (exceptions pending review).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (CIS/billing) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=billing:exception into billing.",
+  "detailedImplementation": "**Prerequisites**\n• A customer information system with a bill-exception or bill-review queue (for example SAP IS-U outsorting, Oracle Customer Care and Billing bill exceptions) and a read-only reporting account.\n• Splunk DB Connect (Splunkbase 2686) installed on a heavy forwarder that can reach the CIS reporting database.\n• A billing index with restricted roles: account IDs and amounts are customer data.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect batch or rising-column input that runs after the nightly billing batch (for example 02:30) on the exception view, returning `account_id`, `bill_cycle`, `read_type` (actual, estimated, customer), `variance_pct` against the prior period, `amount_due` and `flag_estimated`. Write to `index=billing`, `sourcetype=billing:exception`. Do not export names or addresses; `account_id` is enough to look the customer up in the CIS.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=billing sourcetype=\"billing:exception\"\n| eval estimated=if(lower(flag_estimated) IN (\"true\",\"1\",\"y\"),1,0)\n| where estimated=1 OR abs(variance_pct)>30 OR amount_due>10000\n| stats count as exception_count, sum(amount_due) as total_at_risk by bill_cycle, read_type\n| sort - exception_count\n| table bill_cycle, read_type, exception_count, total_at_risk\n```\nUnderstanding this SPL: an account is an exception when the bill is estimated, its variance against the prior period is above 30 percent either way, or the amount is above 10,000 (in the CIS currency). The `stats` rolls exceptions up per bill cycle and read type so billing operations see where the backlog sits; `total_at_risk` is the sum of amounts on those bills. Commercial accounts can legitimately exceed 10,000; split residential and commercial with a rate-class field if you have it.\n\n**Step 3 — Validate**\nCompare the count for one bill cycle with the CIS exception or outsorting worklist for the same cycle and date. Spot-check two accounts in the CIS bill history to confirm the variance and estimate flags.\n\n**Step 4 — Operationalize**\nRun nightly after the load and alert when a cycle's exception count is above its 30-day average. Link with UC-21.1.3 (meter data gaps) to find whether estimates come from communication failures in particular areas.\n\n**Step 5 — Troubleshooting**\n• Zero estimated bills: `flag_estimated` is a code like 'E' rather than true/1/y; extend the IN list.\n• Amounts in cents: `amount_due` is an integer in minor units; divide by 100.\n• Input returns nothing: the DB Connect query uses the billing date, and the batch ran after midnight; use the run date.",
   "grandmaExplanation": "We watch billing exceptions and odd usage patterns. We help you catch mistakes before wrong bills go out the door.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Seasonal variance** — Heating and cooling seasons change consumption by more than 30 percent compared with the previous bill. Compare with the same period last year.\n2. **First bill after move-in** — New accounts have no prior period or a partial one, so variance is meaningless.\n3. **Large commercial accounts** — Industrial customers routinely exceed 10,000 per bill. Use the rate class to separate them.\n4. **Planned estimation during a meter exchange program** — Accounts in an AMI rollout are estimated by design for one cycle.\n\n**Suppression:** filter the SPL with a lookup billing_rate_class.csv (account_id, rate_class) and a where clause that applies the amount test only to residential classes; meter-exchange accounts go in a time-bound exception list that expires after the cycle.",
+  "controlTest": {
+    "positiveScenario": "Load billing:exception rows for bill_cycle 07 and read_type estimated: account A1 with flag_estimated Y and amount_due 120, and account A2 with variance_pct -45 and amount_due 80. Expect one row for cycle 07 with exception_count 2 and total_at_risk 200.",
+    "negativeScenario": "Load rows for bill_cycle 08 where every account has flag_estimated N, variance_pct between -20 and 20 and amount_due under 500. Expect no rows for cycle 08."
+  },
+  "evidence": "Per bill cycle and read type, the number of estimated, high-variance or high-amount bills and the total amount on those bills.",
+  "exclusions": "Rate and tariff correctness, payment processing and customer-level PII review are not covered."
 }

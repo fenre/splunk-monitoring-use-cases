@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:event\"\n| stats count as event_count dc(host) as distinct_assets by asset_id\n| where event_count > 0\n| table _time asset_id event_type state severity",
-  "implementation": "Ingest `scada:event` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS event journal records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Status change records with asset_id, point_name, substation_id, event_type (status_change) and state.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" event_type=\"status_change\" earliest=-24h\n| streamstats time_window=60s count as changes_60s by asset_id, point_name\n| where changes_60s>=3\n| bin _time span=10m\n| stats dc(_time) as chatter_windows, max(changes_60s) as max_changes_60s, latest(substation_id) as substation_id by asset_id, point_name\n| where chatter_windows>=2\n| sort - chatter_windows\n| table substation_id, asset_id, point_name, chatter_windows, max_changes_60s",
+  "description": "Finds SCADA status points that changed state three or more times within 60 seconds (the ISA-18.2 chattering pattern) in at least two separate 10-minute periods of the last 24 hours, with the number of periods and the highest change count in a minute.",
+  "value": "Chattering points fill the event list, hide real alarms, and usually point to a failing auxiliary contact, loose wiring or a bad RTU input card. A ranked list of the worst points gives substation technicians a concrete maintenance target and helps the alarm management team decide where to add debounce or deadband.",
+  "implementation": "Send EMS or DMS status change events to `index=scada`, `sourcetype=scada:event` through SC4S. Run daily over 24 hours and send the list to substation maintenance.",
+  "visualization": "Table of chattering points; bar chart of chatter periods per substation; timeline of state changes for one selected point.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Reclosing sequences** — A breaker reclosing two or three times in a fault produces rapid open and close changes that are genuine.\n2. **Tap changers** — On-load tap changer position points move step by step during voltage regulation.\n3. **Integrity polls** — An RTU reconnection reports the same state again; some front ends log it as a change.\n4. **Testing** — Relay testing in a substation produces bursts of changes on test points.\n\n**Suppression:** exclude point classes that change by design (tap positions, recloser counters) with a where clause on point_class, and keep a time-bound exception lookup substation_test_windows.csv (substation_id, start, end) for planned testing.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts event and state changes per industrial asset, so an item that keeps flipping back and forth can be spotted.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or DMS event journal with each status point change as its own record, sent as syslog to Splunk Connect for Syslog (Splunkbase 4740).\n• Accurate timestamps: use the RTU or IED time stamp (sequence of events) as `_time` when it is available, not the EMS receipt time.\n\n**Step 1 — Configure data collection**\nRoute status change events to `index=scada`, `sourcetype=scada:event` with `event_type=status_change`, `asset_id`, `point_name` and `substation_id`. Check that `_time` has at least one-second resolution. Allow the `scada_ops` and `substation_maint` roles to read the index.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" event_type=\"status_change\" earliest=-24h\n| streamstats time_window=60s count as changes_60s by asset_id, point_name\n| where changes_60s>=3\n| bin _time span=10m\n| stats dc(_time) as chatter_windows, max(changes_60s) as max_changes_60s, latest(substation_id) as substation_id by asset_id, point_name\n| where chatter_windows>=2\n| sort - chatter_windows\n| table substation_id, asset_id, point_name, chatter_windows, max_changes_60s\n```\nUnderstanding this SPL: `streamstats` with a 60-second time window counts how many changes each point had in the minute up to each event. Events where the count reached three mark chattering. Those events are put into 10-minute buckets, and per point the search counts how many buckets had chattering and the highest count seen. Points chattering in at least two buckets are listed. Events must stay in time order for `time_window`, so the search does not sort before `streamstats`.\n\n**Step 3 — Validate**\nPick the top point and view its raw changes in the event list; confirm three or more changes within a minute in at least two periods. Compare with the EMS's own chattering alarm report if it has one.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to substation maintenance and the alarm management team. Raise maintenance work orders for points that chatter on three days in a week.\n\n**Step 5 — Troubleshooting**\n• Error about time order: a command before `streamstats` reordered events; remove it.\n• Too many points: tap changer and counter points are included; filter their class.\n• Timestamps all on whole minutes: EMS receipt time is used; switch to the SOE time.",
+  "grandmaExplanation": "Some sensors in substations flicker on and off many times a minute, usually because of a loose wire or worn switch. We list the worst ones so a technician can fix them.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:event status_change events for point SUB7.CB2.AUX: 4 changes within 40 seconds at 09:02 and 3 changes within 30 seconds at 13:15. Expect one row for SUB7.CB2.AUX with chatter_windows 2 and max_changes_60s 4.",
+    "negativeScenario": "Load point SUB7.CB3.STATUS with changes at 09:00, 09:05 and 09:20, and point SUB7.CB4.STATUS with 3 changes in 20 seconds once only. Expect no rows."
+  },
+  "evidence": "SCADA status points with three or more state changes within 60 seconds in at least two 10-minute periods over 24 hours, with substation and peak change count.",
+  "exclusions": "Analog points oscillating around a limit, area-wide event floods (see UC-21.1.78) and hourly transition anomalies per asset (see UC-21.1.17) are not covered."
 }

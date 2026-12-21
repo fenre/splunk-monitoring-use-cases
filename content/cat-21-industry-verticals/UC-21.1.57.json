@@ -9,23 +9,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=relay:event`, feeder relay event summaries collected by SEL-5045 acSELerator TEAM or a similar relay event retrieval system and read with Splunk DB Connect (Splunkbase 2686). Fields: feeder_id, relay_id, event_type (incipient_fault for self-clearing sub-cycle faults), fault_current_a, phase.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the relay event retrieval database; no Splunk add-on exists for relay event reports.",
+  "spl": "index=scada sourcetype=\"relay:event\" event_type=\"incipient_fault\" earliest=-30d\n| stats count as events_30d, count(eval(_time>=relative_time(now(), \"-7d\"))) as events_7d, max(fault_current_a) as max_fault_a, values(phase) as phases, latest(_time) as last_event by feeder_id, relay_id\n| where events_30d>=3\n| eval rate_7d=events_7d/7, rate_prior=(events_30d-events_7d)/23, trend=if(rate_7d>2*rate_prior, \"accelerating\", \"steady\")\n| eval last_event=strftime(last_event, \"%F %T\")\n| sort - events_7d\n| table feeder_id, relay_id, events_30d, events_7d, trend, max_fault_a, phases, last_event",
+  "description": "Counts self-clearing (incipient) cable fault events reported by feeder relays over 30 days and lists relays with three or more, marking those whose rate in the last 7 days is more than twice the rate of the prior 23 days.",
+  "value": "Water-treed or splice-damaged underground cable produces short self-clearing faults for weeks before it fails permanently. Acting on an accelerating pattern lets the utility test and replace the section on a planned outage instead of a long emergency repair.",
+  "implementation": "Enable incipient cable fault detection in the feeder relays and collect the events through the relay event retrieval system and DB Connect into `index=scada`, `sourcetype=relay:event`. Run daily over 30 days.",
+  "visualization": "Table of relays with incipient faults and trend; column chart of daily events per feeder; single value of accelerating feeders.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "SEL-5045 acSELerator TEAM Software (Schweitzer Engineering Laboratories)",
+      "url": "https://selinc.com/products/5045/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Overhead sections on mixed feeders** — Tree contact on an overhead part of the feeder produces similar short faults. The feeder is not all underground.\n2. **Motor starting or transformer inrush** — Large load starts can trip a poorly set detection element. Fault currents are low and phases are all three.\n3. **Duplicate retrieval** — The same event report retrieved twice by the event system.\n4. **Settings change** — A new detection sensitivity raises the count overnight.\n\n**Suppression:** keep a lookup feeder_construction.csv (feeder_id, underground_pct) and filter where underground_pct is low, and record detection settings changes as a time-bound exception for the following week.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +50,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help pinpoint the likely position of a fault in an underground cable before crews dig.",
+  "detailedImplementation": "**Prerequisites**\n• Feeder relays with incipient or self-clearing cable fault detection enabled (for example SEL-751 or SEL-351 with the incipient cable fault element), and event retrieval through SEL-5045 acSELerator TEAM or a vendor equivalent.\n• Splunk DB Connect (Splunkbase 2686) with read access to the event summary table.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect rising-column input every 15 minutes on the event summary table into `index=scada`, `sourcetype=relay:event`, emitting `event_type=incipient_fault` for the incipient element's events with `feeder_id`, `relay_id`, `fault_current_a` and `phase`. Restrict `index=scada` to the `protection_eng` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"relay:event\" event_type=\"incipient_fault\" earliest=-30d\n| stats count as events_30d, count(eval(_time>=relative_time(now(), \"-7d\"))) as events_7d, max(fault_current_a) as max_fault_a, values(phase) as phases, latest(_time) as last_event by feeder_id, relay_id\n| where events_30d>=3\n| eval rate_7d=events_7d/7, rate_prior=(events_30d-events_7d)/23, trend=if(rate_7d>2*rate_prior, \"accelerating\", \"steady\")\n| eval last_event=strftime(last_event, \"%F %T\")\n| sort - events_7d\n| table feeder_id, relay_id, events_30d, events_7d, trend, max_fault_a, phases, last_event\n```\nUnderstanding this SPL: incipient fault events are counted per relay over 30 days and in the last 7 days. Relays with three or more events are listed. The daily rate in the last 7 days is compared with the prior 23 days; more than twice the rate marks the feeder as accelerating, which is the pattern before a permanent failure. Phases help the crew narrow down the cable.\n\n**Step 3 — Validate**\nFor one listed relay, open the event reports in TEAM and confirm sub-cycle fault signatures. Check with the underground crew whether the feeder had recent cable failures.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to the underground cable engineering team. Accelerating feeders should go to cable testing (for example VLF tan delta) and section replacement planning.\n\n**Step 5 — Troubleshooting**\n• No events: the relay event type for incipient faults is mapped differently in the database.\n• Counts too high: TEAM retrieves both the event and its summary; de-duplicate on the event ID.\n• Phase empty: the relay reports phase only in the full event report.",
+  "grandmaExplanation": "Underground power cables often give small warning sparks before they fail completely. We count those warnings and flag cables where they are coming faster.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load relay:event incipient_fault events for relay REL-F12 on feeder F12: 2 in the prior 23 days and 4 in the last 7 days. Expect one row for REL-F12 with events_30d 6, events_7d 4 and trend 'accelerating'.",
+    "negativeScenario": "Load 2 incipient_fault events in 30 days for relay REL-F13 and 6 overcurrent trips. Expect no rows: REL-F13 has fewer than three incipient events and trips are not counted."
+  },
+  "evidence": "Feeder relays with three or more self-clearing cable fault events in 30 days, with recent counts, trend, maximum fault current and phases.",
+  "exclusions": "Cable test results, partial discharge monitoring and permanent fault location (see UC-21.1.39) are not covered."
 }

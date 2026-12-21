@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:tag`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:tag\"\n| stats count as event_count dc(host) as distinct_assets by tag_name\n| where event_count > 0\n| table _time tag_name value quality asset_id",
-  "implementation": "Ingest `scada:tag` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:tag`, a local convention for OPC UA tag samples polled by Splunk Edge Hub from the plant or substation OPC UA server (for example KEPServerEX or the SCADA front end) and managed with Splunk Operational Technology Intelligence (Splunkbase 5180). Fields: tag_name, value, quality (OPC UA status: Good, Uncertain, Bad...), asset_id, eng_unit.",
+  "app": "Splunk Operational Technology Intelligence (Splunkbase 5180) with Splunk Edge Hub as the OPC UA client; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:tag\" earliest=-1h\n| eval bad=if(match(quality, \"(?i)^bad\"), 1, 0), uncertain=if(match(quality, \"(?i)^uncertain\"), 1, 0)\n| stats count as samples, sum(bad) as bad_samples, sum(uncertain) as uncertain_samples, dc(tag_name) as tags, dc(eval(if(bad=1, tag_name, null()))) as tags_bad by asset_id\n| eval bad_pct=round(100*bad_samples/samples, 2)\n| where bad_pct>=5 OR tags_bad>=10\n| sort - bad_pct\n| table asset_id, tags, tags_bad, samples, bad_samples, uncertain_samples, bad_pct",
+  "description": "Calculates, per asset over the last hour, the share of OPC UA tag samples with a Bad quality status and the number of tags affected, and lists assets where at least 5 percent of samples or 10 or more tags are Bad.",
+  "value": "Bad-quality tags feed operators and historians with values that cannot be trusted, and they usually mean a failed field device, a communication path down or a misconfigured server. Grouping by asset shows whether one RTU or a single sensor is the problem.",
+  "implementation": "Configure Splunk Edge Hub to poll the OPC UA server's tags with their status codes into `index=scada`, `sourcetype=scada:tag`, mapping each tag to an asset. Run every 15 minutes over 1 hour.",
+  "visualization": "Table of assets with bad-quality tags; single value of tags with bad quality; timechart of bad percentage per asset.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Docs: Splunk Edge Hub",
+      "url": "https://docs.splunk.com/Documentation/EdgeHub",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Operational Technology Intelligence (Splunkbase 5180)",
+      "url": "https://splunkbase.splunk.com/app/5180",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OPC Foundation: OPC Unified Architecture",
+      "url": "https://opcfoundation.org/about/opc-technologies/opc-ua/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Equipment out of service** — Tags on equipment taken out of service read Bad (for example Bad_OutOfService). The asset is on the outage schedule.\n2. **Server restart** — After an OPC UA server or Edge Hub restart, tags read Bad_WaitingForInitialData for a few minutes.\n3. **Unused tags** — Tags configured for spare points never get values and stay Bad permanently.\n4. **Status text formats** — Some servers report numeric status codes instead of names; the match on 'bad' then misses them.\n\n**Suppression:** keep a lookup tag_config.csv with an in_service flag per tag and filter spares with a where clause; schedule a time-bound exception for planned server maintenance windows.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts readings from control system tags to help show how often their quality is flagged as bad, which suggests a failing sensor or link.",
+  "detailedImplementation": "**Prerequisites**\n• An OPC UA server exposing the tags, such as KEPServerEX, Ignition or the SCADA front end, reachable from a Splunk Edge Hub device.\n• Splunk Operational Technology Intelligence (Splunkbase 5180) to manage Edge Hub and its OPC UA configuration, and HEC for Edge Hub to send data.\n• A tag-to-asset mapping, carried in the tag name path or in a lookup `tag_config.csv`.\n\n**Step 1 — Configure data collection**\nIn the Edge Hub OPC UA configuration, add the server endpoint with a dedicated OPC UA user and Sign and Encrypt security, browse and select the tags, and set a sampling interval of 10 to 60 seconds. Send to `index=scada` with `sourcetype=scada:tag`, keeping the OPC UA status code as `quality`. A 1,000-tag server at 30-second sampling sends about 2.9 million samples per day.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:tag\" earliest=-1h\n| eval bad=if(match(quality, \"(?i)^bad\"), 1, 0), uncertain=if(match(quality, \"(?i)^uncertain\"), 1, 0)\n| stats count as samples, sum(bad) as bad_samples, sum(uncertain) as uncertain_samples, dc(tag_name) as tags, dc(eval(if(bad=1, tag_name, null()))) as tags_bad by asset_id\n| eval bad_pct=round(100*bad_samples/samples, 2)\n| where bad_pct>=5 OR tags_bad>=10\n| sort - bad_pct\n| table asset_id, tags, tags_bad, samples, bad_samples, uncertain_samples, bad_pct\n```\nUnderstanding this SPL: each sample is marked Bad or Uncertain from the start of its OPC UA status name. Per asset, the search counts samples, bad and uncertain samples, distinct tags and distinct tags with at least one bad sample. Assets with 5 percent bad samples or 10 bad tags are listed. A single bad sensor on an asset with few tags can exceed 5 percent; that is intentional.\n\n**Step 3 — Validate**\nDisconnect a test device (or disable a test channel in the OPC UA server) and confirm its tags turn Bad and the asset appears within 15 minutes. Compare with the OPC UA server's own diagnostics.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the SCADA support team; throttle per asset for 2 hours. Weekly, review assets that appear most often for maintenance.\n\n**Step 5 — Troubleshooting**\n• No quality field: the Edge Hub output does not include status; enable it in the data configuration.\n• All tags Bad: the OPC UA session lost its certificate trust; re-trust the Edge Hub certificate on the server.\n• `asset_id` empty: add the tag-to-asset lookup as an automatic lookup.",
+  "grandmaExplanation": "Sensors in power plants and substations report a value and a note saying whether the value can be trusted. We find equipment where many readings are marked as untrustworthy.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
       "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "name": "Splunk Operational Technology Intelligence",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load scada:tag samples in the last hour for asset_id RTU-14 with 100 samples, 12 of them with quality 'Bad_CommunicationFailure'. Expect one row for RTU-14 with bad_pct 12.",
+    "negativeScenario": "Load 500 samples for RTU-15 with 2 Bad and the rest Good, from 3 tags. Expect no row for RTU-15: 0.4 percent bad and only one bad tag."
+  },
+  "evidence": "Assets with a high share of Bad-quality OPC UA tag samples in the last hour, with tag and sample counts.",
+  "exclusions": "Stale values with Good quality (see UC-21.1.60), scan rate drops (see UC-21.1.59) and historian compression settings are not covered."
 }
