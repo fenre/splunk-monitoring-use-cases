@@ -266,9 +266,45 @@ the release notes block in `index.html` by hand.
 - **`audit-spl-field-evidence`** checks that every `splStatus: verified`
   search reads only fields its add-on defines. It runs in CI with
   `--check`.
+- **`audit-gold-gap`** lists, per use case, what stands between it and full
+  Gold: the v1 Gold tier (with equipment tags computed the way the build
+  computes them) plus a pass on `audit-gold-profile-v2`. `--json` gives
+  one row per use case with its gaps; `--files` limits the run. It is a
+  report, not a CI gate.
+- **Domain packs for Cisco DC Networking and VMware NSX** in
+  `data/domain-packs/` give authors the add-ons, sourcetypes, API
+  classes, vendor UI paths, false-positive scenarios and troubleshooting
+  steps for category 18.
 
 ### Changed
 
+- **All 77 category 18 use cases are full Gold.** The 66 that had no
+  `description` or `value` after the category 18 review now have both,
+  written against the reviewed searches. UC-18.3.23 gets a reviewed
+  `cisco_hyperfabric` tag, and seven use cases that read local-convention
+  NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
+  tag in `data/equipment-tag-overrides.json`.
+- **VMware NSX has equipment models.** The `nsx` registry entry now lists
+  NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
+  and NSX Intelligence. Only use cases already tagged NSX gain a model.
+  Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
+  and `linux` from UC-18.3.9.
+- **455 more category 25 use cases are full Gold.** Thirteen new equipment
+  entries cover the consumer and hobby products that category 25 reads:
+  fitness platforms, health wearables, smart home, home media and gaming,
+  personal finance, food and drink, reading and learning, family and
+  school, music practice, travel and vehicles, amateur radio and
+  astronomy, collecting and craft, and social and life-admin services
+  (229 product models such as Strava, Oura, Home Assistant, Plex,
+  TurboTax, Duolingo, ForeFlight, APRS and Discogs). The entries have no
+  patterns of their own, so every tag names a specific product. They
+  appear in a new "Personal, Home & Hobby Platforms" group in the
+  equipment picker. Category 25 use cases with an equipment tag go from
+  1,963 to 5,586. Outside category 25, only UC-14.4.4 and UC-14.4.19
+  (Home Assistant) and UC-22.60.10 (OpenSky Network) gain a tag. The 103
+  category 25 use cases still without one read self-logged data with no
+  product named, such as weather-station readings or bank-export
+  categories.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The

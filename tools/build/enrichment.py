@@ -1547,6 +1547,48 @@ EQUIPMENT = [
             "vmware_nsx_addon",
             "NSX-T"
         ],
+        "models": [
+            {
+                "id": "manager",
+                "label": "NSX Manager",
+                "tas": [
+                    "NSX Manager"
+                ]
+            },
+            {
+                "id": "edge",
+                "label": "NSX Edge",
+                "tas": [
+                    "NSX Edge",
+                    "edge transport node",
+                    "Tier-0 gateway",
+                    "Tier-1 gateway"
+                ]
+            },
+            {
+                "id": "dfw",
+                "label": "NSX Distributed Firewall",
+                "tas": [
+                    "Distributed Firewall",
+                    "dfwpktlogs"
+                ]
+            },
+            {
+                "id": "transport_node",
+                "label": "NSX Host Transport Node",
+                "tas": [
+                    "host transport node",
+                    "transport node"
+                ]
+            },
+            {
+                "id": "intelligence",
+                "label": "NSX Intelligence",
+                "tas": [
+                    "NSX Intelligence"
+                ]
+            }
+        ],
         "kind": "equipment",
         "vendor": "VMware"
     },
@@ -3093,6 +3135,1812 @@ EQUIPMENT = [
             "campus switching",
             "campus LAN"
         ]
+    },
+    # Consumer and hobbyist platforms (cat-25). Patterns live only on the models,
+    # so every tag on these entries names the specific product it came from.
+    {
+        "id": "fitness_platforms",
+        "label": "Fitness & Sports Training Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "strava",
+                "label": "Strava",
+                "tas": [
+                    "Strava"
+                ]
+            },
+            {
+                "id": "garmin_connect",
+                "label": "Garmin Connect (activities, multisport FIT, running dynamics)",
+                "tas": [
+                    "Garmin Connect",
+                    "Garmin multisport",
+                    "garmin:activity",
+                    "garmin:multisport",
+                    "garmin:runningdynamics",
+                    "Garmin Running Dynamics"
+                ]
+            },
+            {
+                "id": "garmin_golf",
+                "label": "Garmin Golf / Approach S62",
+                "tas": [
+                    "Garmin S62",
+                    "Approach S62",
+                    "Garmin Golf",
+                    "garmin:golf"
+                ]
+            },
+            {
+                "id": "fitbit",
+                "label": "Fitbit",
+                "tas": [
+                    "Fitbit"
+                ]
+            },
+            {
+                "id": "peloton",
+                "label": "Peloton",
+                "tas": [
+                    "Peloton"
+                ]
+            },
+            {
+                "id": "zwift",
+                "label": "Zwift",
+                "tas": [
+                    "Zwift"
+                ]
+            },
+            {
+                "id": "trainingpeaks",
+                "label": "TrainingPeaks",
+                "tas": [
+                    "TrainingPeaks"
+                ]
+            },
+            {
+                "id": "tridot",
+                "label": "TriDot",
+                "tas": [
+                    "TriDot"
+                ]
+            },
+            {
+                "id": "runkeeper",
+                "label": "Runkeeper",
+                "tas": [
+                    "Runkeeper"
+                ]
+            },
+            {
+                "id": "polar_flow",
+                "label": "Polar Flow",
+                "tas": [
+                    "Polar Flow",
+                    "polar:activity"
+                ]
+            },
+            {
+                "id": "suunto",
+                "label": "Suunto",
+                "tas": [
+                    "Suunto"
+                ]
+            },
+            {
+                "id": "intervals_icu",
+                "label": "Intervals.icu",
+                "tas": [
+                    "Intervals.icu",
+                    "intervalsicu"
+                ]
+            },
+            {
+                "id": "final_surge",
+                "label": "Final Surge",
+                "tas": [
+                    "Final Surge",
+                    "finalsurge"
+                ]
+            },
+            {
+                "id": "ride_with_gps",
+                "label": "Ride with GPS",
+                "tas": [
+                    "Ride with GPS",
+                    "ridewithgps"
+                ]
+            },
+            {
+                "id": "hevy",
+                "label": "Hevy",
+                "tas": [
+                    "Hevy"
+                ]
+            },
+            {
+                "id": "myswimpro",
+                "label": "MySwimPro",
+                "tas": [
+                    "MySwimPro"
+                ]
+            },
+            {
+                "id": "swim_com",
+                "label": "Swim.com",
+                "tas": [
+                    "Swim.com",
+                    "swimcom"
+                ]
+            },
+            {
+                "id": "down_dog",
+                "label": "Down Dog",
+                "tas": [
+                    "Down Dog",
+                    "downdog"
+                ]
+            },
+            {
+                "id": "glo",
+                "label": "Glo (yoga and Pilates streaming)",
+                "tas": [
+                    "Glo streaming",
+                    "glo:"
+                ]
+            },
+            {
+                "id": "swingvision",
+                "label": "SwingVision",
+                "tas": [
+                    "SwingVision"
+                ]
+            },
+            {
+                "id": "utr",
+                "label": "UTR Sports (Universal Tennis Rating)",
+                "tas": [
+                    "UTR rating",
+                    "utr:rating"
+                ]
+            },
+            {
+                "id": "kaya",
+                "label": "Kaya climbing app",
+                "tas": [
+                    "Kaya app",
+                    "kaya:"
+                ]
+            },
+            {
+                "id": "moonboard",
+                "label": "MoonBoard",
+                "tas": [
+                    "MoonBoard"
+                ]
+            },
+            {
+                "id": "tension_board",
+                "label": "Tension Board",
+                "tas": [
+                    "Tension Board"
+                ]
+            },
+            {
+                "id": "eight_a_nu",
+                "label": "8a.nu",
+                "tas": [
+                    "8a.nu",
+                    "eighta:"
+                ]
+            },
+            {
+                "id": "gymaware",
+                "label": "GymAware",
+                "tas": [
+                    "GymAware"
+                ]
+            },
+            {
+                "id": "push_band",
+                "label": "PUSH Band",
+                "tas": [
+                    "Push Band",
+                    "pushband"
+                ]
+            },
+            {
+                "id": "trackman",
+                "label": "TrackMan",
+                "tas": [
+                    "TrackMan"
+                ]
+            },
+            {
+                "id": "arccos",
+                "label": "Arccos Golf",
+                "tas": [
+                    "Arccos"
+                ]
+            },
+            {
+                "id": "udisc",
+                "label": "UDisc",
+                "tas": [
+                    "UDisc"
+                ]
+            },
+            {
+                "id": "racketpal",
+                "label": "RacketPal",
+                "tas": [
+                    "RacketPal"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "health_apps",
+        "label": "Health Wearables & Personal Health Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "apple_health",
+                "label": "Apple Health / Apple Watch",
+                "tas": [
+                    "Apple Health",
+                    "Apple Watch",
+                    "Health Auto Export"
+                ]
+            },
+            {
+                "id": "oura",
+                "label": "Oura Ring",
+                "tas": [
+                    "Oura"
+                ]
+            },
+            {
+                "id": "whoop",
+                "label": "WHOOP",
+                "tas": [
+                    "Whoop"
+                ]
+            },
+            {
+                "id": "withings",
+                "label": "Withings",
+                "tas": [
+                    "Withings"
+                ]
+            },
+            {
+                "id": "dexcom",
+                "label": "Dexcom CGM",
+                "tas": [
+                    "Dexcom"
+                ]
+            },
+            {
+                "id": "biostrap",
+                "label": "Biostrap",
+                "tas": [
+                    "Biostrap"
+                ]
+            },
+            {
+                "id": "spire",
+                "label": "Spire Health Tag",
+                "tas": [
+                    "spire:breath",
+                    "Spire Respiration"
+                ]
+            },
+            {
+                "id": "muse",
+                "label": "Muse headband (Interaxon)",
+                "tas": [
+                    "muse:session",
+                    "Muse Meditation"
+                ]
+            },
+            {
+                "id": "emfit",
+                "label": "Emfit QS",
+                "tas": [
+                    "Emfit"
+                ]
+            },
+            {
+                "id": "lumen",
+                "label": "Lumen metabolism tracker",
+                "tas": [
+                    "lumen:metabolism",
+                    "Lumen Metabolism"
+                ]
+            },
+            {
+                "id": "nutrisense",
+                "label": "Nutrisense",
+                "tas": [
+                    "Nutrisense"
+                ]
+            },
+            {
+                "id": "insidetracker",
+                "label": "InsideTracker",
+                "tas": [
+                    "InsideTracker"
+                ]
+            },
+            {
+                "id": "neurosity",
+                "label": "Neurosity Crown",
+                "tas": [
+                    "Neurosity"
+                ]
+            },
+            {
+                "id": "oscar",
+                "label": "OSCAR (CPAP data viewer)",
+                "tas": [
+                    "OSCAR CPAP"
+                ]
+            },
+            {
+                "id": "bearable",
+                "label": "Bearable",
+                "tas": [
+                    "Bearable"
+                ]
+            },
+            {
+                "id": "mytherapy",
+                "label": "MyTherapy",
+                "tas": [
+                    "MyTherapy"
+                ]
+            },
+            {
+                "id": "goodrx",
+                "label": "GoodRx",
+                "tas": [
+                    "GoodRx"
+                ]
+            },
+            {
+                "id": "cvs",
+                "label": "CVS Pharmacy",
+                "tas": [
+                    "CVS"
+                ]
+            },
+            {
+                "id": "open_dental",
+                "label": "Open Dental",
+                "tas": [
+                    "Open Dental",
+                    "opendental"
+                ]
+            },
+            {
+                "id": "zocdoc",
+                "label": "Zocdoc",
+                "tas": [
+                    "Zocdoc"
+                ]
+            },
+            {
+                "id": "simplepractice",
+                "label": "SimplePractice",
+                "tas": [
+                    "SimplePractice"
+                ]
+            },
+            {
+                "id": "headway",
+                "label": "Headway (therapy booking)",
+                "tas": [
+                    "Headway appointment",
+                    "Headway appointments",
+                    "headway:"
+                ]
+            },
+            {
+                "id": "betterhelp",
+                "label": "BetterHelp",
+                "tas": [
+                    "BetterHelp"
+                ]
+            },
+            {
+                "id": "daylio",
+                "label": "Daylio",
+                "tas": [
+                    "Daylio"
+                ]
+            },
+            {
+                "id": "how_we_feel",
+                "label": "How We Feel",
+                "tas": [
+                    "How We Feel"
+                ]
+            },
+            {
+                "id": "headspace",
+                "label": "Headspace",
+                "tas": [
+                    "Headspace"
+                ]
+            },
+            {
+                "id": "insight_timer",
+                "label": "Insight Timer",
+                "tas": [
+                    "Insight Timer"
+                ]
+            },
+            {
+                "id": "medbridge",
+                "label": "MedBridge",
+                "tas": [
+                    "MedBridge"
+                ]
+            },
+            {
+                "id": "hinge_health",
+                "label": "Hinge Health",
+                "tas": [
+                    "Hinge Health",
+                    "hingehealth"
+                ]
+            },
+            {
+                "id": "curology",
+                "label": "Curology",
+                "tas": [
+                    "Curology"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "smart_home",
+        "label": "Smart Home Devices, Hubs & Companion Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "home_assistant",
+                "label": "Home Assistant",
+                "tas": [
+                    "Home Assistant"
+                ]
+            },
+            {
+                "id": "shelly",
+                "label": "Shelly",
+                "tas": [
+                    "Shelly"
+                ]
+            },
+            {
+                "id": "govee",
+                "label": "Govee",
+                "tas": [
+                    "Govee"
+                ]
+            },
+            {
+                "id": "sensorpush",
+                "label": "SensorPush",
+                "tas": [
+                    "SensorPush"
+                ]
+            },
+            {
+                "id": "philips_hue",
+                "label": "Philips Hue",
+                "tas": [
+                    "Philips Hue"
+                ]
+            },
+            {
+                "id": "planta",
+                "label": "Planta",
+                "tas": [
+                    "Planta"
+                ]
+            },
+            {
+                "id": "ecobee",
+                "label": "ecobee",
+                "tas": [
+                    "ecobee"
+                ]
+            },
+            {
+                "id": "lg_thinq",
+                "label": "LG ThinQ",
+                "tas": [
+                    "LG ThinQ",
+                    "thinq"
+                ]
+            },
+            {
+                "id": "home_connect",
+                "label": "Home Connect (BSH)",
+                "tas": [
+                    "Home Connect",
+                    "homeconnect"
+                ]
+            },
+            {
+                "id": "roborock",
+                "label": "Roborock",
+                "tas": [
+                    "Roborock"
+                ]
+            },
+            {
+                "id": "elgato",
+                "label": "Elgato Key Light",
+                "tas": [
+                    "Elgato"
+                ]
+            },
+            {
+                "id": "uplift_desk",
+                "label": "Uplift Desk",
+                "tas": [
+                    "Uplift desk"
+                ]
+            },
+            {
+                "id": "hot_spring",
+                "label": "Hot Spring spas",
+                "tas": [
+                    "Hot Spring",
+                    "hotspring"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "media_gaming",
+        "label": "Home Media, Streaming & Gaming Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "plex",
+                "label": "Plex Media Server (incl. Plexamp, Tautulli)",
+                "tas": [
+                    "Plex Media Server",
+                    "Plexamp",
+                    "Tautulli",
+                    "plex:"
+                ]
+            },
+            {
+                "id": "jellyfin",
+                "label": "Jellyfin",
+                "tas": [
+                    "Jellyfin"
+                ]
+            },
+            {
+                "id": "sonos",
+                "label": "Sonos",
+                "tas": [
+                    "Sonos"
+                ]
+            },
+            {
+                "id": "spotify",
+                "label": "Spotify",
+                "tas": [
+                    "Spotify"
+                ]
+            },
+            {
+                "id": "steam",
+                "label": "Steam",
+                "tas": [
+                    "Steam"
+                ]
+            },
+            {
+                "id": "xbox",
+                "label": "Xbox",
+                "tas": [
+                    "Xbox"
+                ]
+            },
+            {
+                "id": "playstation",
+                "label": "PlayStation Network",
+                "tas": [
+                    "PSN",
+                    "PlayStation"
+                ]
+            },
+            {
+                "id": "sonarr",
+                "label": "Sonarr",
+                "tas": [
+                    "Sonarr"
+                ]
+            },
+            {
+                "id": "radarr",
+                "label": "Radarr",
+                "tas": [
+                    "Radarr"
+                ]
+            },
+            {
+                "id": "lidarr",
+                "label": "Lidarr",
+                "tas": [
+                    "Lidarr"
+                ]
+            },
+            {
+                "id": "lastfm",
+                "label": "Last.fm",
+                "tas": [
+                    "Last.fm",
+                    "lastfm"
+                ]
+            },
+            {
+                "id": "trakt",
+                "label": "Trakt",
+                "tas": [
+                    "Trakt"
+                ]
+            },
+            {
+                "id": "twitch",
+                "label": "Twitch",
+                "tas": [
+                    "Twitch"
+                ]
+            },
+            {
+                "id": "gog",
+                "label": "GOG Galaxy",
+                "tas": [
+                    "GOG Galaxy",
+                    "gog:"
+                ]
+            },
+            {
+                "id": "antennapod",
+                "label": "AntennaPod",
+                "tas": [
+                    "AntennaPod"
+                ]
+            },
+            {
+                "id": "audible",
+                "label": "Audible",
+                "tas": [
+                    "Audible progress",
+                    "Audible listening",
+                    "audible:"
+                ]
+            },
+            {
+                "id": "boardgamegeek",
+                "label": "BoardGameGeek",
+                "tas": [
+                    "BoardGameGeek"
+                ]
+            },
+            {
+                "id": "poker_now",
+                "label": "Poker Now",
+                "tas": [
+                    "Poker Now"
+                ]
+            },
+            {
+                "id": "bridge_base",
+                "label": "Bridge Base Online",
+                "tas": [
+                    "Bridge Base Online",
+                    "bridgebase"
+                ]
+            },
+            {
+                "id": "lichess",
+                "label": "Lichess",
+                "tas": [
+                    "Lichess"
+                ]
+            },
+            {
+                "id": "chess_com",
+                "label": "Chess.com",
+                "tas": [
+                    "Chess.com"
+                ]
+            },
+            {
+                "id": "yucata",
+                "label": "Yucata",
+                "tas": [
+                    "Yucata"
+                ]
+            },
+            {
+                "id": "roll20",
+                "label": "Roll20",
+                "tas": [
+                    "Roll20"
+                ]
+            },
+            {
+                "id": "foundry_vtt",
+                "label": "Foundry VTT",
+                "tas": [
+                    "Foundry VTT"
+                ]
+            },
+            {
+                "id": "world_anvil",
+                "label": "World Anvil",
+                "tas": [
+                    "World Anvil"
+                ]
+            },
+            {
+                "id": "fastf1",
+                "label": "FastF1",
+                "tas": [
+                    "FastF1"
+                ]
+            },
+            {
+                "id": "ergast",
+                "label": "Ergast F1 API",
+                "tas": [
+                    "Ergast"
+                ]
+            },
+            {
+                "id": "f1_fantasy",
+                "label": "F1 Fantasy",
+                "tas": [
+                    "F1 Fantasy",
+                    "f1fantasy"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "personal_finance",
+        "label": "Personal Finance, Insurance, Rental & Shopping Services",
+        "tas": [],
+        "models": [
+            {
+                "id": "rocket_money",
+                "label": "Rocket Money",
+                "tas": [
+                    "Rocket Money",
+                    "rocketmoney"
+                ]
+            },
+            {
+                "id": "stripe",
+                "label": "Stripe (invoices)",
+                "tas": [
+                    "Stripe invoice",
+                    "Stripe invoices",
+                    "stripe:invoice"
+                ]
+            },
+            {
+                "id": "google_workspace",
+                "label": "Google Workspace (licences)",
+                "tas": [
+                    "Google Workspace license",
+                    "Google Workspace licenses",
+                    "googleworkspace:license"
+                ]
+            },
+            {
+                "id": "turbotax",
+                "label": "TurboTax",
+                "tas": [
+                    "TurboTax"
+                ]
+            },
+            {
+                "id": "lemonade",
+                "label": "Lemonade Insurance",
+                "tas": [
+                    "Lemonade"
+                ]
+            },
+            {
+                "id": "trupanion",
+                "label": "Trupanion",
+                "tas": [
+                    "Trupanion"
+                ]
+            },
+            {
+                "id": "airbnb",
+                "label": "Airbnb",
+                "tas": [
+                    "Airbnb"
+                ]
+            },
+            {
+                "id": "vrbo",
+                "label": "Vrbo",
+                "tas": [
+                    "Vrbo"
+                ]
+            },
+            {
+                "id": "zillow",
+                "label": "Zillow Zestimate",
+                "tas": [
+                    "Zestimate",
+                    "Zillow"
+                ]
+            },
+            {
+                "id": "amazon_retail",
+                "label": "Amazon orders and wish lists",
+                "tas": [
+                    "Amazon wishlist",
+                    "Amazon wishlists",
+                    "Amazon order history",
+                    "Amazon order records",
+                    "amazon:order",
+                    "amazon:wishlist"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "food_drink",
+        "label": "Food, Coffee & Cellar Apps and Devices",
+        "tas": [],
+        "models": [
+            {
+                "id": "beanconqueror",
+                "label": "Beanconqueror",
+                "tas": [
+                    "Beanconqueror"
+                ]
+            },
+            {
+                "id": "acaia",
+                "label": "Acaia scales",
+                "tas": [
+                    "Acaia"
+                ]
+            },
+            {
+                "id": "decent_espresso",
+                "label": "Decent Espresso",
+                "tas": [
+                    "Decent Espresso"
+                ]
+            },
+            {
+                "id": "brewfather",
+                "label": "Brewfather",
+                "tas": [
+                    "Brewfather"
+                ]
+            },
+            {
+                "id": "mealime",
+                "label": "Mealime",
+                "tas": [
+                    "Mealime"
+                ]
+            },
+            {
+                "id": "anylist",
+                "label": "AnyList",
+                "tas": [
+                    "AnyList"
+                ]
+            },
+            {
+                "id": "instacart",
+                "label": "Instacart",
+                "tas": [
+                    "Instacart"
+                ]
+            },
+            {
+                "id": "paprika",
+                "label": "Paprika Recipe Manager",
+                "tas": [
+                    "Paprika recipe",
+                    "Paprika recipes",
+                    "paprika:recipe"
+                ]
+            },
+            {
+                "id": "cellartracker",
+                "label": "CellarTracker",
+                "tas": [
+                    "CellarTracker"
+                ]
+            },
+            {
+                "id": "vivino",
+                "label": "Vivino",
+                "tas": [
+                    "Vivino"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "learning_apps",
+        "label": "Reading, Learning & Personal Productivity Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "readwise",
+                "label": "Readwise",
+                "tas": [
+                    "Readwise"
+                ]
+            },
+            {
+                "id": "kindle",
+                "label": "Amazon Kindle",
+                "tas": [
+                    "Kindle"
+                ]
+            },
+            {
+                "id": "goodreads",
+                "label": "Goodreads",
+                "tas": [
+                    "Goodreads"
+                ]
+            },
+            {
+                "id": "storygraph",
+                "label": "The StoryGraph",
+                "tas": [
+                    "StoryGraph"
+                ]
+            },
+            {
+                "id": "zotero",
+                "label": "Zotero",
+                "tas": [
+                    "Zotero"
+                ]
+            },
+            {
+                "id": "obsidian",
+                "label": "Obsidian",
+                "tas": [
+                    "Obsidian"
+                ]
+            },
+            {
+                "id": "notion",
+                "label": "Notion",
+                "tas": [
+                    "Notion page",
+                    "notion:page"
+                ]
+            },
+            {
+                "id": "trello",
+                "label": "Trello",
+                "tas": [
+                    "Trello"
+                ]
+            },
+            {
+                "id": "duolingo",
+                "label": "Duolingo",
+                "tas": [
+                    "Duolingo"
+                ]
+            },
+            {
+                "id": "babbel",
+                "label": "Babbel",
+                "tas": [
+                    "Babbel"
+                ]
+            },
+            {
+                "id": "anki",
+                "label": "Anki",
+                "tas": [
+                    "Anki"
+                ]
+            },
+            {
+                "id": "habitica",
+                "label": "Habitica",
+                "tas": [
+                    "Habitica"
+                ]
+            },
+            {
+                "id": "streaks_app",
+                "label": "Streaks (habit tracker)",
+                "tas": [
+                    "Streaks app"
+                ]
+            },
+            {
+                "id": "beeminder",
+                "label": "Beeminder",
+                "tas": [
+                    "Beeminder"
+                ]
+            },
+            {
+                "id": "pomofocus",
+                "label": "Pomofocus",
+                "tas": [
+                    "Pomofocus"
+                ]
+            },
+            {
+                "id": "stretchly",
+                "label": "Stretchly",
+                "tas": [
+                    "Stretchly"
+                ]
+            },
+            {
+                "id": "metaculus",
+                "label": "Metaculus",
+                "tas": [
+                    "Metaculus"
+                ]
+            },
+            {
+                "id": "youversion",
+                "label": "YouVersion Bible App",
+                "tas": [
+                    "YouVersion"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "family_apps",
+        "label": "Family, Childcare & School Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "brightwheel",
+                "label": "brightwheel",
+                "tas": [
+                    "brightwheel"
+                ]
+            },
+            {
+                "id": "procare",
+                "label": "Procare",
+                "tas": [
+                    "Procare"
+                ]
+            },
+            {
+                "id": "huckleberry",
+                "label": "Huckleberry",
+                "tas": [
+                    "Huckleberry"
+                ]
+            },
+            {
+                "id": "baby_daybook",
+                "label": "Baby Daybook",
+                "tas": [
+                    "Baby Daybook"
+                ]
+            },
+            {
+                "id": "nanit",
+                "label": "Nanit",
+                "tas": [
+                    "Nanit"
+                ]
+            },
+            {
+                "id": "hatch",
+                "label": "Hatch (sleep and routine devices)",
+                "tas": [
+                    "Hatch routine",
+                    "Hatch routines",
+                    "hatch:routine"
+                ]
+            },
+            {
+                "id": "canvas_lms",
+                "label": "Canvas LMS",
+                "tas": [
+                    "Canvas LMS",
+                    "canvas:assignment"
+                ]
+            },
+            {
+                "id": "khan_academy",
+                "label": "Khan Academy",
+                "tas": [
+                    "Khan Academy",
+                    "khan:"
+                ]
+            },
+            {
+                "id": "family_link",
+                "label": "Google Family Link",
+                "tas": [
+                    "Google Family Link"
+                ]
+            },
+            {
+                "id": "ourhome",
+                "label": "OurHome",
+                "tas": [
+                    "OurHome"
+                ]
+            },
+            {
+                "id": "cozi",
+                "label": "Cozi",
+                "tas": [
+                    "Cozi"
+                ]
+            },
+            {
+                "id": "famcal",
+                "label": "FamCal",
+                "tas": [
+                    "FamCal"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "music_creator",
+        "label": "Music Practice & Creator Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "yousician",
+                "label": "Yousician",
+                "tas": [
+                    "Yousician"
+                ]
+            },
+            {
+                "id": "simply_piano",
+                "label": "Simply Piano",
+                "tas": [
+                    "Simply Piano",
+                    "simplypiano"
+                ]
+            },
+            {
+                "id": "tonalenergy",
+                "label": "TonalEnergy",
+                "tas": [
+                    "TonalEnergy"
+                ]
+            },
+            {
+                "id": "pro_metronome",
+                "label": "Pro Metronome",
+                "tas": [
+                    "Pro Metronome",
+                    "prometronome"
+                ]
+            },
+            {
+                "id": "forscore",
+                "label": "forScore",
+                "tas": [
+                    "forScore"
+                ]
+            },
+            {
+                "id": "modacity",
+                "label": "Modacity",
+                "tas": [
+                    "Modacity"
+                ]
+            },
+            {
+                "id": "spotify_for_artists",
+                "label": "Spotify for Artists",
+                "tas": [
+                    "Spotify for Artists"
+                ]
+            },
+            {
+                "id": "youtube_studio",
+                "label": "YouTube Studio",
+                "tas": [
+                    "YouTube Studio"
+                ]
+            },
+            {
+                "id": "distrokid",
+                "label": "DistroKid",
+                "tas": [
+                    "DistroKid"
+                ]
+            },
+            {
+                "id": "bandcamp",
+                "label": "Bandcamp",
+                "tas": [
+                    "Bandcamp"
+                ]
+            },
+            {
+                "id": "reaper",
+                "label": "Cockos REAPER",
+                "tas": [
+                    "Cockos Reaper"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "travel_vehicle",
+        "label": "Travel, Aviation, Marine & Vehicle Telemetry",
+        "tas": [],
+        "models": [
+            {
+                "id": "adsb_decoders",
+                "label": "dump1090 / readsb / tar1090 ADS-B decoders",
+                "tas": [
+                    "dump1090",
+                    "readsb",
+                    "tar1090"
+                ]
+            },
+            {
+                "id": "opensky",
+                "label": "OpenSky Network",
+                "tas": [
+                    "OpenSky"
+                ]
+            },
+            {
+                "id": "wanderlog",
+                "label": "Wanderlog",
+                "tas": [
+                    "Wanderlog"
+                ]
+            },
+            {
+                "id": "gasbuddy",
+                "label": "GasBuddy",
+                "tas": [
+                    "GasBuddy"
+                ]
+            },
+            {
+                "id": "citymapper",
+                "label": "Citymapper",
+                "tas": [
+                    "Citymapper"
+                ]
+            },
+            {
+                "id": "google_timeline",
+                "label": "Google Maps Timeline",
+                "tas": [
+                    "Google Timeline",
+                    "Google Maps Timeline"
+                ]
+            },
+            {
+                "id": "foreflight",
+                "label": "ForeFlight",
+                "tas": [
+                    "ForeFlight"
+                ]
+            },
+            {
+                "id": "logten",
+                "label": "LogTen Pro",
+                "tas": [
+                    "LogTen"
+                ]
+            },
+            {
+                "id": "stratux",
+                "label": "Stratux",
+                "tas": [
+                    "Stratux"
+                ]
+            },
+            {
+                "id": "msfs",
+                "label": "Microsoft Flight Simulator",
+                "tas": [
+                    "Microsoft Flight Simulator"
+                ]
+            },
+            {
+                "id": "xplane",
+                "label": "X-Plane",
+                "tas": [
+                    "X-Plane"
+                ]
+            },
+            {
+                "id": "simbrief",
+                "label": "SimBrief",
+                "tas": [
+                    "SimBrief"
+                ]
+            },
+            {
+                "id": "vatsim",
+                "label": "VATSIM",
+                "tas": [
+                    "VATSIM"
+                ]
+            },
+            {
+                "id": "signalk",
+                "label": "Signal K",
+                "tas": [
+                    "SignalK",
+                    "Signal K"
+                ]
+            },
+            {
+                "id": "nmea2000",
+                "label": "NMEA 2000 marine networks",
+                "tas": [
+                    "NMEA 2000"
+                ]
+            },
+            {
+                "id": "victron",
+                "label": "Victron Energy (BMV, Cerbo GX)",
+                "tas": [
+                    "Victron"
+                ]
+            },
+            {
+                "id": "garmin_zumo",
+                "label": "Garmin zumo",
+                "tas": [
+                    "Garmin Zumo",
+                    "garmin:zumo"
+                ]
+            },
+            {
+                "id": "garmin_inreach",
+                "label": "Garmin inReach",
+                "tas": [
+                    "inReach"
+                ]
+            },
+            {
+                "id": "racechrono",
+                "label": "RaceChrono",
+                "tas": [
+                    "RaceChrono"
+                ]
+            },
+            {
+                "id": "rever",
+                "label": "REVER",
+                "tas": [
+                    "REVER"
+                ]
+            },
+            {
+                "id": "revzilla",
+                "label": "RevZilla",
+                "tas": [
+                    "RevZilla"
+                ]
+            },
+            {
+                "id": "ioverlander",
+                "label": "iOverlander",
+                "tas": [
+                    "iOverlander"
+                ]
+            },
+            {
+                "id": "mopeka",
+                "label": "Mopeka tank sensors",
+                "tas": [
+                    "Mopeka"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "radio_astronomy",
+        "label": "Amateur Radio, SDR & Astronomy Systems",
+        "tas": [],
+        "models": [
+            {
+                "id": "aprs",
+                "label": "APRS (Automatic Packet Reporting System)",
+                "tas": [
+                    "APRS"
+                ]
+            },
+            {
+                "id": "wspr",
+                "label": "WSPR (Weak Signal Propagation Reporter)",
+                "tas": [
+                    "WSPR"
+                ]
+            },
+            {
+                "id": "fldigi",
+                "label": "Fldigi",
+                "tas": [
+                    "Fldigi"
+                ]
+            },
+            {
+                "id": "project_horus",
+                "label": "Project Horus (Horus Binary telemetry)",
+                "tas": [
+                    "horus:telemetry"
+                ]
+            },
+            {
+                "id": "nina",
+                "label": "N.I.N.A. (Nighttime Imaging 'N' Astronomy)",
+                "tas": [
+                    "N.I.N.A."
+                ]
+            },
+            {
+                "id": "kstars_ekos",
+                "label": "KStars / Ekos",
+                "tas": [
+                    "KStars",
+                    "Ekos"
+                ]
+            },
+            {
+                "id": "phd2",
+                "label": "PHD2 Guiding",
+                "tas": [
+                    "PHD2"
+                ]
+            },
+            {
+                "id": "ascom",
+                "label": "ASCOM",
+                "tas": [
+                    "ASCOM"
+                ]
+            },
+            {
+                "id": "sky_quality_meter",
+                "label": "Unihedron Sky Quality Meter",
+                "tas": [
+                    "Sky Quality Meter",
+                    "Sky Quality Meters"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "hobby_platforms",
+        "label": "Collecting, Craft, Photography & Resale Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "ravelry",
+                "label": "Ravelry",
+                "tas": [
+                    "Ravelry"
+                ]
+            },
+            {
+                "id": "knitcompanion",
+                "label": "knitCompanion",
+                "tas": [
+                    "knitCompanion"
+                ]
+            },
+            {
+                "id": "discogs",
+                "label": "Discogs",
+                "tas": [
+                    "Discogs"
+                ]
+            },
+            {
+                "id": "bricklink",
+                "label": "BrickLink",
+                "tas": [
+                    "BrickLink"
+                ]
+            },
+            {
+                "id": "comic_vine",
+                "label": "Comic Vine",
+                "tas": [
+                    "Comic Vine"
+                ]
+            },
+            {
+                "id": "lightroom",
+                "label": "Adobe Lightroom",
+                "tas": [
+                    "Lightroom"
+                ]
+            },
+            {
+                "id": "flickr",
+                "label": "Flickr",
+                "tas": [
+                    "Flickr"
+                ]
+            },
+            {
+                "id": "shuttercount",
+                "label": "ShutterCount",
+                "tas": [
+                    "ShutterCount"
+                ]
+            },
+            {
+                "id": "f3",
+                "label": "F3 (Fight Flash Fraud)",
+                "tas": [
+                    "F3 SD",
+                    "f3:card"
+                ]
+            },
+            {
+                "id": "fishbrain",
+                "label": "Fishbrain",
+                "tas": [
+                    "Fishbrain"
+                ]
+            },
+            {
+                "id": "whering",
+                "label": "Whering",
+                "tas": [
+                    "Whering"
+                ]
+            },
+            {
+                "id": "stylebook",
+                "label": "Stylebook",
+                "tas": [
+                    "Stylebook"
+                ]
+            },
+            {
+                "id": "stockx",
+                "label": "StockX",
+                "tas": [
+                    "StockX"
+                ]
+            },
+            {
+                "id": "goat",
+                "label": "GOAT",
+                "tas": [
+                    "GOAT listing",
+                    "GOAT listings",
+                    "goat:listing"
+                ]
+            },
+            {
+                "id": "alias",
+                "label": "Alias (GOAT seller app)",
+                "tas": [
+                    "Alias seller",
+                    "Alias sales",
+                    "alias:sale"
+                ]
+            },
+            {
+                "id": "chrono24",
+                "label": "Chrono24",
+                "tas": [
+                    "Chrono24"
+                ]
+            },
+            {
+                "id": "watchbox",
+                "label": "WatchBox",
+                "tas": [
+                    "WatchBox"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
+    },
+    {
+        "id": "social_services",
+        "label": "Social, Community & Life-Admin Services",
+        "tas": [],
+        "models": [
+            {
+                "id": "nextdoor",
+                "label": "Nextdoor",
+                "tas": [
+                    "Nextdoor"
+                ]
+            },
+            {
+                "id": "ring_neighbors",
+                "label": "Ring Neighbors",
+                "tas": [
+                    "Ring Neighbors"
+                ]
+            },
+            {
+                "id": "linkedin",
+                "label": "LinkedIn (connections)",
+                "tas": [
+                    "LinkedIn connection",
+                    "LinkedIn connections",
+                    "linkedin:connection"
+                ]
+            },
+            {
+                "id": "monica",
+                "label": "Monica personal CRM",
+                "tas": [
+                    "Monica contact",
+                    "Monica contacts",
+                    "monica:contact"
+                ]
+            },
+            {
+                "id": "clay",
+                "label": "Clay (personal CRM)",
+                "tas": [
+                    "Clay network",
+                    "Clay relationships",
+                    "clay:relationship"
+                ]
+            },
+            {
+                "id": "zola",
+                "label": "Zola",
+                "tas": [
+                    "Zola"
+                ]
+            },
+            {
+                "id": "the_knot",
+                "label": "The Knot",
+                "tas": [
+                    "The Knot"
+                ]
+            },
+            {
+                "id": "ancestry",
+                "label": "Ancestry",
+                "tas": [
+                    "Ancestry hint",
+                    "Ancestry hints"
+                ]
+            },
+            {
+                "id": "familysearch",
+                "label": "FamilySearch",
+                "tas": [
+                    "FamilySearch"
+                ]
+            },
+            {
+                "id": "twentythree_and_me",
+                "label": "23andMe",
+                "tas": [
+                    "23andMe"
+                ]
+            },
+            {
+                "id": "myheritage",
+                "label": "MyHeritage",
+                "tas": [
+                    "MyHeritage"
+                ]
+            },
+            {
+                "id": "google_photos",
+                "label": "Google Photos",
+                "tas": [
+                    "Google Photos"
+                ]
+            },
+            {
+                "id": "immich",
+                "label": "Immich",
+                "tas": [
+                    "Immich"
+                ]
+            },
+            {
+                "id": "hibp",
+                "label": "Have I Been Pwned",
+                "tas": [
+                    "Have I Been Pwned",
+                    "Have-I-Been-Pwned",
+                    "hibp:alert"
+                ]
+            },
+            {
+                "id": "olio",
+                "label": "Olio",
+                "tas": [
+                    "Olio"
+                ]
+            },
+            {
+                "id": "repair_cafe",
+                "label": "Repair Café",
+                "tas": [
+                    "Repair Cafe",
+                    "Repair Café"
+                ]
+            },
+            {
+                "id": "usps",
+                "label": "USPS change of address",
+                "tas": [
+                    "USPS change-of-address",
+                    "usps:change"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
