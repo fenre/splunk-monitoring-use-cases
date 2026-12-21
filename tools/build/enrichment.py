@@ -4595,6 +4595,80 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "radio_astronomy",
+        "label": "Amateur Radio, SDR & Astronomy Systems",
+        "tas": [],
+        "models": [
+            {
+                "id": "aprs",
+                "label": "APRS (Automatic Packet Reporting System)",
+                "tas": [
+                    "APRS"
+                ]
+            },
+            {
+                "id": "wspr",
+                "label": "WSPR (Weak Signal Propagation Reporter)",
+                "tas": [
+                    "WSPR"
+                ]
+            },
+            {
+                "id": "fldigi",
+                "label": "Fldigi",
+                "tas": [
+                    "Fldigi"
+                ]
+            },
+            {
+                "id": "project_horus",
+                "label": "Project Horus (Horus Binary telemetry)",
+                "tas": [
+                    "horus:telemetry"
+                ]
+            },
+            {
+                "id": "nina",
+                "label": "N.I.N.A. (Nighttime Imaging 'N' Astronomy)",
+                "tas": [
+                    "N.I.N.A."
+                ]
+            },
+            {
+                "id": "kstars_ekos",
+                "label": "KStars / Ekos",
+                "tas": [
+                    "KStars",
+                    "Ekos"
+                ]
+            },
+            {
+                "id": "phd2",
+                "label": "PHD2 Guiding",
+                "tas": [
+                    "PHD2"
+                ]
+            },
+            {
+                "id": "ascom",
+                "label": "ASCOM",
+                "tas": [
+                    "ASCOM"
+                ]
+            },
+            {
+                "id": "sky_quality_meter",
+                "label": "Unihedron Sky Quality Meter",
+                "tas": [
+                    "Sky Quality Meter",
+                    "Sky Quality Meters"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
