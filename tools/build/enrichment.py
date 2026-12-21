@@ -4669,6 +4669,139 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "hobby_platforms",
+        "label": "Collecting, Craft, Photography & Resale Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "ravelry",
+                "label": "Ravelry",
+                "tas": [
+                    "Ravelry"
+                ]
+            },
+            {
+                "id": "knitcompanion",
+                "label": "knitCompanion",
+                "tas": [
+                    "knitCompanion"
+                ]
+            },
+            {
+                "id": "discogs",
+                "label": "Discogs",
+                "tas": [
+                    "Discogs"
+                ]
+            },
+            {
+                "id": "bricklink",
+                "label": "BrickLink",
+                "tas": [
+                    "BrickLink"
+                ]
+            },
+            {
+                "id": "comic_vine",
+                "label": "Comic Vine",
+                "tas": [
+                    "Comic Vine"
+                ]
+            },
+            {
+                "id": "lightroom",
+                "label": "Adobe Lightroom",
+                "tas": [
+                    "Lightroom"
+                ]
+            },
+            {
+                "id": "flickr",
+                "label": "Flickr",
+                "tas": [
+                    "Flickr"
+                ]
+            },
+            {
+                "id": "shuttercount",
+                "label": "ShutterCount",
+                "tas": [
+                    "ShutterCount"
+                ]
+            },
+            {
+                "id": "f3",
+                "label": "F3 (Fight Flash Fraud)",
+                "tas": [
+                    "F3 SD",
+                    "f3:card"
+                ]
+            },
+            {
+                "id": "fishbrain",
+                "label": "Fishbrain",
+                "tas": [
+                    "Fishbrain"
+                ]
+            },
+            {
+                "id": "whering",
+                "label": "Whering",
+                "tas": [
+                    "Whering"
+                ]
+            },
+            {
+                "id": "stylebook",
+                "label": "Stylebook",
+                "tas": [
+                    "Stylebook"
+                ]
+            },
+            {
+                "id": "stockx",
+                "label": "StockX",
+                "tas": [
+                    "StockX"
+                ]
+            },
+            {
+                "id": "goat",
+                "label": "GOAT",
+                "tas": [
+                    "GOAT listing",
+                    "GOAT listings",
+                    "goat:listing"
+                ]
+            },
+            {
+                "id": "alias",
+                "label": "Alias (GOAT seller app)",
+                "tas": [
+                    "Alias seller",
+                    "Alias sales",
+                    "alias:sale"
+                ]
+            },
+            {
+                "id": "chrono24",
+                "label": "Chrono24",
+                "tas": [
+                    "Chrono24"
+                ]
+            },
+            {
+                "id": "watchbox",
+                "label": "WatchBox",
+                "tas": [
+                    "WatchBox"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
