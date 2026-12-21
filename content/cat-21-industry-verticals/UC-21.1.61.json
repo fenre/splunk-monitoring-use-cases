@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:tag`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:tag\"\n| stats count as event_count dc(host) as distinct_assets by tag_name\n| where event_count > 0\n| table _time tag_name value quality asset_id",
-  "implementation": "Ingest `scada:tag` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:tag`, a local convention for OPC UA tag samples polled by Splunk Edge Hub from the plant or substation OPC UA server (for example KEPServerEX or the SCADA front end) and managed with Splunk Operational Technology Intelligence (Splunkbase 5180). Fields: tag_name, value, quality (OPC UA status: Good, Uncertain, Bad...), asset_id, eng_unit. Lookup `tag_config` (tag_name, expected_unit, range_min, range_max) exported from the SCADA or historian tag master.",
+  "app": "Splunk Operational Technology Intelligence (Splunkbase 5180) with Splunk Edge Hub as the OPC UA client; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:tag\" earliest=-24h\n| stats latest(eng_unit) as eng_unit, values(eng_unit) as units_seen, min(value) as min_value, max(value) as max_value, latest(asset_id) as asset_id by tag_name\n| lookup tag_config tag_name OUTPUT expected_unit, range_min, range_max\n| where isnotnull(expected_unit)\n| eval issue=case(lower(eng_unit)!=lower(expected_unit), \"unit differs from tag master\", mvcount(units_seen)>1, \"unit changed during period\", max_value>10*range_max, \"values far above range (scaling or unit error)\", true(), null())\n| where isnotnull(issue)\n| table asset_id, tag_name, issue, eng_unit, expected_unit, units_seen, min_value, max_value, range_min, range_max",
+  "description": "Compares each OPC UA tag's reported engineering unit and value range over the last 24 hours with the tag master and lists tags whose unit differs, whose unit changed during the period, or whose values exceed ten times the configured range.",
+  "value": "A kV tag configured as V or a temperature in Fahrenheit where Celsius is expected silently breaks alarms, calculations and historian archives. Catching unit and scaling mismatches after each configuration change prevents wrong values reaching operators and reports.",
+  "implementation": "Collect OPC UA tags with their EngineeringUnits property through Splunk Edge Hub into `index=scada`, `sourcetype=scada:tag`. Export the tag master's expected units and ranges to `tag_config`. Run daily and after configuration changes.",
+  "visualization": "Table of tags with unit or scaling issues by asset; count of issues per asset.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Docs: Splunk Edge Hub",
+      "url": "https://docs.splunk.com/Documentation/EdgeHub",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Operational Technology Intelligence (Splunkbase 5180)",
+      "url": "https://splunkbase.splunk.com/app/5180",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OPC Foundation: OPC Unified Architecture",
+      "url": "https://opcfoundation.org/about/opc-technologies/opc-ua/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Unit spelling differences** — 'degC', '°C' and 'C' mean the same unit. Normalize spellings in the lookup.\n2. **Tag master out of date** — A deliberate unit change (for example to kW from MW) was made in the server but not in the tag master.\n3. **Transient spikes** — A single spike above ten times the range from a noisy signal triggers the scaling rule.\n4. **Tags without units** — Counters and states report an empty unit.\n\n**Suppression:** keep a lookup unit_aliases.csv to normalize unit spellings before comparing, and filter tags where expected_unit is 'none' with a where clause; update the tag master instead of adding exceptions.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts readings per control system tag as a starting point for spotting values reported in the wrong measurement units.",
+  "detailedImplementation": "**Prerequisites**\n• OPC UA tags collected by Splunk Edge Hub (managed with Splunk Operational Technology Intelligence, Splunkbase 5180) including the EngineeringUnits property of each variable.\n• A tag master (SCADA database, historian point table or engineering spreadsheet) exported as `tag_config.csv` with expected_unit, range_min and range_max.\n\n**Step 1 — Configure data collection**\nIn the Edge Hub OPC UA configuration, include the EngineeringUnits display name in the data sent to `index=scada`, `sourcetype=scada:tag` as `eng_unit`. If the server does not expose units, read them once a day with a separate configuration and keep them in a lookup. Refresh the tag master export weekly.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:tag\" earliest=-24h\n| stats latest(eng_unit) as eng_unit, values(eng_unit) as units_seen, min(value) as min_value, max(value) as max_value, latest(asset_id) as asset_id by tag_name\n| lookup tag_config tag_name OUTPUT expected_unit, range_min, range_max\n| where isnotnull(expected_unit)\n| eval issue=case(lower(eng_unit)!=lower(expected_unit), \"unit differs from tag master\", mvcount(units_seen)>1, \"unit changed during period\", max_value>10*range_max, \"values far above range (scaling or unit error)\", true(), null())\n| where isnotnull(issue)\n| table asset_id, tag_name, issue, eng_unit, expected_unit, units_seen, min_value, max_value, range_min, range_max\n```\nUnderstanding this SPL: per tag, the latest unit, every unit seen, and the minimum and maximum values over 24 hours are kept. The tag master adds the expected unit and range; tags without an entry are skipped. A tag is listed when its unit differs from the master, more than one unit was seen, or the maximum is more than ten times the range maximum, which catches factor-of-1000 errors such as V versus kV.\n\n**Step 3 — Validate**\nChange the unit of a test tag in the OPC UA server (or in a simulator) and confirm the next run lists it. Check two listed tags against the HMI faceplate.\n\n**Step 4 — Operationalize**\nSchedule daily at 05:00 and run on demand after OPC UA server configuration changes; send results to the SCADA database administrator, who holds the `scada_admin` role.\n\n**Step 5 — Troubleshooting**\n• Every tag differs: the unit field contains the full EUInformation structure; extract the display name.\n• No tags compared: tag names in the lookup use another path separator.\n• Range rule never fires: range_max is empty; fill ranges for analog tags.",
+  "grandmaExplanation": "Every sensor reading comes with a unit, like volts or degrees. We check that each reading uses the unit we expect, so a reading of 13 kilovolts is not mistaken for 13 volts.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
       "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "name": "Splunk Operational Technology Intelligence",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set tag_config for SUB2.BUS1.KV to expected_unit kV and range_max 15. Load scada:tag samples for SUB2.BUS1.KV with eng_unit 'V' and values around 13,200. Expect one row with issue 'unit differs from tag master'.",
+    "negativeScenario": "Load samples for SUB2.BUS1.KV with eng_unit 'kV' and values between 12.9 and 13.4, and samples for a tag that has no tag_config entry. Expect no rows."
+  },
+  "evidence": "OPC UA tags whose engineering unit differs from the tag master, changed during the day, or whose values exceed ten times the configured range.",
+  "exclusions": "Calibration accuracy, historian unit conversions and digital status mapping are not covered."
 }
