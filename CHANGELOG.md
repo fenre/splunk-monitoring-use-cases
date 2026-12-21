@@ -164,6 +164,16 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **`data/audits/placeholders-baseline.json` and the `--baseline`,
+  `--no-baseline` and `--write-baseline` options of `audit-placeholders` are
+  gone.** The baseline held 84 use cases (UC-22.17.\* to UC-22.19.\*) whose titles
+  still read "control theme N", "control point N" or "indicator N". Each now has
+  a title that says what its search finds, and the same text is updated inside
+  `detailedImplementation`. Two sample lookup rows that used `TBD` for an
+  unassigned value now say `none` (UC-5.20.81, UC-5.20.90). The gate has no
+  tolerated findings left: any `TBD`, `FIXME` or templated title fails it. The
+  other 280 baseline entries were `example.com` and `<your-...>` notes, which
+  are medium severity and never failed the gate.
 - **`reports/claim-consistency.json`, `reports/cisco-tag-audit.csv` and
   `reports/quality-audit.json` are no longer committed.** Nothing read them or
   refreshed them, so they went stale. The commands that write them still run

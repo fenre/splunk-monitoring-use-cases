@@ -16,9 +16,7 @@ content:
 
 Marker matching is gated by ``is_spl_safe`` so legitimate SPL identifiers
 that happen to contain marker substrings don't false-positive on SPL
-fields. Findings are filtered through a JSON baseline of accepted debt
-before the ``--check`` exit-code gate fires — CI fails only on NEW
-findings until the backlog is cleared.
+fields. Findings at or above ``--severity`` fail ``--check``.
 
 Tests are hermetic — they build a synthetic ``content/cat-<n>-<slug>/``
 corpus under ``tmp_path`` and monkey-patch the underlying ``_uc_walk``
@@ -88,16 +86,6 @@ def make_uc(fake_repo: pathlib.Path) -> MakeUC:
 
 
 # ----------------------------------------------------------- module-level --
-
-
-def test_default_baseline_resolves_under_data_audits_dir() -> None:
-    """``DEFAULT_BASELINE`` resolves to
-    ``<repo>/data/audits/placeholders-baseline.json`` via 4-parents-up
-    + the ``data/audits/`` path components.
-    """
-    assert ph.DEFAULT_BASELINE.name == "placeholders-baseline.json"
-    assert ph.DEFAULT_BASELINE.parent.name == "audits"
-    assert ph.DEFAULT_BASELINE.parent.parent.name == "data"
 
 
 def test_prose_fields_contains_documented_eleven_entries() -> None:
@@ -454,140 +442,14 @@ def test_check_cim_models_na_literal_flags_high() -> None:
 
 
 def test_check_cim_models_na_real_models_silent() -> None:
-    assert ph._check_cim_models_na(
-        "UC-1.1.1",
-        "UC-1.1.1.json",
-        {"id": "1.1.1", "cimModels": ["Authentication"]},
-    ) == []
-
-
-# ----------------------------------------------------------- _load_baseline --
-
-
-def test_load_baseline_missing_file_returns_empty(tmp_path: pathlib.Path) -> None:
-    """A nonexistent baseline returns an empty set without warning."""
-    assert ph._load_baseline(tmp_path / "missing.json") == set()
-
-
-def test_load_baseline_invalid_json_returns_empty_with_warn(
-    tmp_path: pathlib.Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """Malformed JSON returns an empty set and emits a WARN to stderr."""
-    p = tmp_path / "bad.json"
-    p.write_text("{ not valid", encoding="utf-8")
-    assert ph._load_baseline(p) == set()
-    assert "WARN: could not read baseline" in capsys.readouterr().err
-
-
-def test_load_baseline_io_error_returns_empty_with_warn(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """``OSError`` on read is caught and emits the same WARN."""
-    p = tmp_path / "unreadable.json"
-    p.write_text("{}", encoding="utf-8")
-
-    original_read_text = pathlib.Path.read_text
-
-    def _raise_os_error(self: pathlib.Path, *args: Any, **kwargs: Any) -> str:
-        if self == p:
-            raise OSError("io fail")
-        return original_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(pathlib.Path, "read_text", _raise_os_error)
-    assert ph._load_baseline(p) == set()
-    assert "WARN: could not read baseline" in capsys.readouterr().err
-
-
-def test_load_baseline_dict_with_entries_extracts_triples(tmp_path: pathlib.Path) -> None:
-    """Schema-versioned baselines wrap entries under ``"entries"``."""
-    p = tmp_path / "b.json"
-    p.write_text(
-        json.dumps(
-            {
-                "schema": "placeholders-baseline.v1",
-                "entries": [
-                    {"uc_id": "UC-1.1.1", "file": "UC-1.1.1.json", "category": "literal-tbd"},
-                    {"uc_id": "UC-1.1.2", "file": "UC-1.1.2.json", "category": "literal-todo"},
-                ],
-            }
-        ),
-        encoding="utf-8",
+    assert (
+        ph._check_cim_models_na(
+            "UC-1.1.1",
+            "UC-1.1.1.json",
+            {"id": "1.1.1", "cimModels": ["Authentication"]},
+        )
+        == []
     )
-    triples = ph._load_baseline(p)
-    assert triples == {
-        ("UC-1.1.1", "UC-1.1.1.json", "literal-tbd"),
-        ("UC-1.1.2", "UC-1.1.2.json", "literal-todo"),
-    }
-
-
-def test_load_baseline_bare_list_accepts_legacy_shape(tmp_path: pathlib.Path) -> None:
-    """A bare-list baseline (legacy) is also accepted via the
-    ``else: data`` branch of the ``isinstance(data, dict)`` check.
-    """
-    p = tmp_path / "b.json"
-    p.write_text(
-        json.dumps(
-            [
-                {"uc_id": "UC-1.1.1", "file": "UC-1.1.1.json", "category": "literal-tbd"},
-            ]
-        ),
-        encoding="utf-8",
-    )
-    assert ph._load_baseline(p) == {("UC-1.1.1", "UC-1.1.1.json", "literal-tbd")}
-
-
-def test_load_baseline_skips_non_dict_entries(tmp_path: pathlib.Path) -> None:
-    """Non-dict entries are silently skipped."""
-    p = tmp_path / "b.json"
-    p.write_text(
-        json.dumps(
-            {
-                "entries": [
-                    "not a dict",
-                    42,
-                    None,
-                    {"uc_id": "UC-1.1.1", "file": "UC-1.1.1.json", "category": "literal-tbd"},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert ph._load_baseline(p) == {("UC-1.1.1", "UC-1.1.1.json", "literal-tbd")}
-
-
-def test_load_baseline_skips_entries_missing_keys(tmp_path: pathlib.Path) -> None:
-    """Entries missing any of (uc_id, file, category) are skipped."""
-    p = tmp_path / "b.json"
-    p.write_text(
-        json.dumps(
-            {
-                "entries": [
-                    {"uc_id": "UC-1.1.1", "file": "UC-1.1.1.json"},
-                    {"file": "UC-1.1.2.json", "category": "literal-tbd"},
-                    {"uc_id": "UC-1.1.3", "category": "literal-tbd"},
-                    {"uc_id": "", "file": "x", "category": "y"},
-                    {"uc_id": "UC-1.1.4", "file": "UC-1.1.4.json", "category": "literal-tbd"},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert ph._load_baseline(p) == {("UC-1.1.4", "UC-1.1.4.json", "literal-tbd")}
-
-
-def test_baseline_key_extracts_uc_id_file_category() -> None:
-    """``_baseline_key`` returns the canonical triple."""
-    f = ph.Finding(
-        file="UC-1.1.1.json",
-        uc_id="UC-1.1.1",
-        severity="HIGH",
-        category="literal-tbd",
-        message="msg",
-    )
-    assert ph._baseline_key(f) == ("UC-1.1.1", "UC-1.1.1.json", "literal-tbd")
 
 
 # ---------------------------------------------------------------- main() --
@@ -603,11 +465,10 @@ def test_main_clean_corpus_emits_no_findings_exit_zero(
         "1.1.1",
         body={"id": "1.1.1", "title": "Clean title", "description": "Real description."},
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 0
     out = capsys.readouterr().out
     assert "Sidecars scanned: 1" in out
-    assert "Baseline: disabled (--no-baseline)" in out
 
 
 def test_main_finds_literal_tbd_in_description_high(
@@ -622,7 +483,7 @@ def test_main_finds_literal_tbd_in_description_high(
         "1.1.1",
         body={"id": "1.1.1", "title": "X", "description": "Status: TBD pending."},
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 1
     out = capsys.readouterr().out
     assert "literal-tbd" in out
@@ -640,7 +501,7 @@ def test_main_severity_threshold_med_promotes_med_findings_to_blocking(
         "1.1.1",
         body={"id": "1.1.1", "implementation": "Set token to <YOUR_HEC_TOKEN>."},
     )
-    rc = ph.main(["--no-baseline", "--check", "--severity", "MED"])
+    rc = ph.main(["--check", "--severity", "MED"])
     assert rc == 1
 
 
@@ -655,7 +516,7 @@ def test_main_severity_default_high_lets_med_findings_pass(
         "1.1.1",
         body={"id": "1.1.1", "implementation": "Set token to <YOUR_HEC_TOKEN>."},
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 0
 
 
@@ -664,89 +525,18 @@ def test_main_json_mode_outputs_array_of_surfaced_findings(
     make_uc: MakeUC,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """``--json`` emits the surfaced (post-baseline-filter) findings as
+    """``--json`` emits the surfaced findings as
     a JSON array.
     """
     make_uc(
         "1.1.1",
         body={"id": "1.1.1", "description": "Status: TBD"},
     )
-    ph.main(["--no-baseline", "--json"])
+    ph.main(["--json"])
     out = capsys.readouterr().out
     findings = json.loads(out)
     assert isinstance(findings, list)
     assert any(f["category"] == "literal-tbd" for f in findings)
-
-
-def test_main_baseline_filters_findings(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A baseline entry matching ``(uc_id, file, category)`` suppresses
-    the corresponding finding from the surfaced list (and from the
-    ``--check`` exit code).
-    """
-    make_uc(
-        "1.1.1",
-        body={"id": "1.1.1", "description": "Status: TBD"},
-    )
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "entries": [
-                    {
-                        "uc_id": "UC-1.1.1",
-                        "file": "UC-1.1.1.json",
-                        "category": "literal-tbd",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    rc = ph.main(["--baseline", str(baseline), "--check"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "1 accepted entries; 1 matched + suppressed" in out
-
-
-def test_main_baseline_missing_file_default_path_message(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: pathlib.Path,
-) -> None:
-    """When the default baseline path doesn't exist, the human report
-    says ``(missing)``.
-    """
-    make_uc("1.1.1")
-    missing = tmp_path / "definitely-missing.json"
-    rc = ph.main(["--baseline", str(missing)])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "(missing)" in out
-
-
-def test_main_baseline_empty_file_message(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """When the baseline file exists but has no entries, the human
-    report prints ``(empty / not present)``.
-    """
-    make_uc("1.1.1")
-    empty = tmp_path / "empty.json"
-    empty.write_text(json.dumps({"entries": []}), encoding="utf-8")
-    rc = ph.main(["--baseline", str(empty)])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "(empty / not present)" in out
 
 
 def test_main_findings_by_severity_renders_sorted(
@@ -765,7 +555,7 @@ def test_main_findings_by_severity_renders_sorted(
             "implementation": "Token: <YOUR_HEC_TOKEN>",
         },
     )
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "HIGH=" in out
     assert "MED=" in out
@@ -777,13 +567,13 @@ def test_main_findings_by_severity_none_when_empty(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """When there are no surfaced findings, the report shows
-    ``(none after baseline)`` for the severity line.
+    ``(none)`` for the severity line.
     """
     make_uc("1.1.1")
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
-    assert "Findings by severity: (none after baseline)" in out
-    assert "(none after baseline)" in out
+    assert "Findings by severity: (none)" in out
+    assert "(none)" in out
 
 
 def test_main_findings_by_category_lists_sorted_by_count_desc(
@@ -802,7 +592,7 @@ def test_main_findings_by_category_lists_sorted_by_count_desc(
             "value": "TODO",
         },
     )
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "literal-tbd" in out
     assert "literal-todo" in out
@@ -819,7 +609,7 @@ def test_main_findings_section_shows_first_50_only(
             f"1.1.{i}",
             body={"id": f"1.1.{i}", "description": "Status: TBD"},
         )
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "FINDINGS (first 50 shown):" in out
     assert "... and 5 more" in out
@@ -834,7 +624,7 @@ def test_main_findings_section_omitted_when_no_findings(
     not printed at all.
     """
     make_uc("1.1.1")
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "FINDINGS" not in out
 
@@ -849,7 +639,7 @@ def test_main_finds_known_fp_blank_in_kfp_field(
         "1.1.1",
         body={"id": "1.1.1", "knownFalsePositives": "   "},
     )
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "known-fp-blank" in out
 
@@ -864,7 +654,7 @@ def test_main_finds_known_fp_placeholder(
         "1.1.1",
         body={"id": "1.1.1", "knownFalsePositives": "TBD"},
     )
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "known-fp-placeholder" in out
 
@@ -886,7 +676,7 @@ def test_main_finds_calculated_value_stub_via_spl_field(
             "spl": '... | eval foo="calculated_value"',
         },
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 1
     out = capsys.readouterr().out
     assert "calculated-value" in out
@@ -904,7 +694,7 @@ def test_main_skips_non_string_prose_fields(
         "1.1.1",
         body={"id": "1.1.1", "title": ["not", "a", "string"], "description": None},
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 0
 
 
@@ -919,7 +709,7 @@ def test_main_skips_empty_string_prose_fields(
         "1.1.1",
         body={"id": "1.1.1", "title": "", "description": ""},
     )
-    rc = ph.main(["--no-baseline", "--check"])
+    rc = ph.main(["--check"])
     assert rc == 0
 
 
@@ -930,7 +720,7 @@ def test_main_missing_id_renders_as_uc_unknown(
 ) -> None:
     """A UC without an ``id`` field renders as ``UC-<unknown>``."""
     make_uc("1.1.1", body={"description": "TBD"})
-    ph.main(["--no-baseline"])
+    ph.main([])
     out = capsys.readouterr().out
     assert "UC-<unknown>" in out
 
@@ -943,7 +733,7 @@ def test_main_argv_none_falls_through_to_sys_argv(
 ) -> None:
     """``main(None)`` parses ``sys.argv[1:]``."""
     make_uc("1.1.1")
-    monkeypatch.setattr("sys.argv", ["audit-placeholders", "--no-baseline"])
+    monkeypatch.setattr("sys.argv", ["audit-placeholders"])
     assert ph.main(None) == 0
 
 
@@ -952,141 +742,6 @@ def test_main_help_exits_zero() -> None:
     with pytest.raises(SystemExit) as exc_info:
         ph.main(["--help"])
     assert exc_info.value.code == 0
-
-
-# ---------------------------------------------------- --write-baseline path --
-
-
-def test_main_write_baseline_emits_high_and_med_findings(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """``--write-baseline`` snapshots HIGH+MED findings to the baseline
-    path and returns 0; LOW (none exist in this audit by default) is
-    excluded.
-    """
-    make_uc(
-        "1.1.1",
-        body={
-            "id": "1.1.1",
-            "description": "Status: TBD",
-            "implementation": "Token: <YOUR_HEC_TOKEN>",
-        },
-    )
-    target = tmp_path / "out" / "baseline.json"
-    rc = ph.main(["--baseline", str(target), "--write-baseline"])
-    assert rc == 0
-    written = json.loads(target.read_text(encoding="utf-8"))
-    assert written["schema"] == "placeholders-baseline.v1"
-    assert written["entry_count"] == 2
-    cats = {e["category"] for e in written["entries"]}
-    assert cats == {"literal-tbd", "angle-placeholder"}
-    assert "Wrote 2 accepted-debt entries" in capsys.readouterr().err
-
-
-def test_main_write_baseline_deduplicates_entries(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-) -> None:
-    """When two UCs in the same file share the same ``(uc_id, file,
-    category)`` triple (which can't happen across files but CAN happen
-    if the same SPL pattern fires twice in different prose fields of
-    the same UC), the baseline is deduplicated.
-    """
-    make_uc(
-        "1.1.1",
-        body={
-            "id": "1.1.1",
-            "description": "Status: TBD",
-            "value": "TBD pending review",
-        },
-    )
-    target = tmp_path / "baseline.json"
-    rc = ph.main(["--baseline", str(target), "--write-baseline"])
-    assert rc == 0
-    written = json.loads(target.read_text(encoding="utf-8"))
-    triples = {(e["uc_id"], e["file"], e["category"]) for e in written["entries"]}
-    assert len(triples) == len(written["entries"])
-
-
-def test_main_write_baseline_sorts_entries_deterministically(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-) -> None:
-    """``deduped.sort(key=lambda e: (e["category"], e["uc_id"], e["file"]))``
-    means the on-disk baseline is byte-stable across runs.
-    """
-    make_uc("2.1.1", cat="cat-2-bar", body={"id": "2.1.1", "description": "Status: TBD"})
-    make_uc("1.1.1", body={"id": "1.1.1", "description": "Status: TBD"})
-    target = tmp_path / "baseline.json"
-    ph.main(["--baseline", str(target), "--write-baseline"])
-    written = json.loads(target.read_text(encoding="utf-8"))
-    uc_ids = [e["uc_id"] for e in written["entries"]]
-    assert uc_ids == sorted(uc_ids)
-
-
-def test_main_write_baseline_creates_parent_directory(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-) -> None:
-    """``baseline_path.parent.mkdir(parents=True, exist_ok=True)`` means
-    nested directories don't have to exist before ``--write-baseline``.
-    """
-    make_uc("1.1.1", body={"id": "1.1.1", "description": "TBD"})
-    target = tmp_path / "deeply" / "nested" / "path" / "baseline.json"
-    ph.main(["--baseline", str(target), "--write-baseline"])
-    assert target.exists()
-
-
-def test_main_write_baseline_emits_empty_baseline_on_clean_corpus(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-) -> None:
-    """Clean corpus produces a baseline with ``entry_count: 0``."""
-    make_uc("1.1.1")
-    target = tmp_path / "baseline.json"
-    ph.main(["--baseline", str(target), "--write-baseline"])
-    written = json.loads(target.read_text(encoding="utf-8"))
-    assert written["entry_count"] == 0
-    assert written["entries"] == []
-
-
-def test_main_baseline_with_entries_renders_path_and_counts(
-    fake_repo: pathlib.Path,
-    make_uc: MakeUC,
-    tmp_path: pathlib.Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """When the baseline file exists and contains entries, the human
-    report shows ``Baseline: <path> (N accepted entries; M matched +
-    suppressed)``.
-    """
-    make_uc("1.1.1", body={"id": "1.1.1", "description": "Status: TBD"})
-    baseline = tmp_path / "baseline.json"
-    baseline.write_text(
-        json.dumps(
-            {
-                "entries": [
-                    {
-                        "uc_id": "UC-1.1.1",
-                        "file": "UC-1.1.1.json",
-                        "category": "literal-tbd",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    ph.main(["--baseline", str(baseline)])
-    out = capsys.readouterr().out
-    assert "1 accepted entries" in out
-    assert "1 matched + suppressed" in out
 
 
 # ----------------------------------------------------- __main__ smoke --
