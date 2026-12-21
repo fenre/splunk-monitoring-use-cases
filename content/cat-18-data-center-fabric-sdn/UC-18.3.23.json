@@ -9,13 +9,13 @@
   ],
   "splunkPillar": "Observability",
   "exclusions": "Counts webhook notifications in the index named on the Hyperfabric endpoint. Cisco publishes no sourcetype and no JSON field names, so criticality and commit summaries are not separated.",
-  "evidence": "Hourly notification counts for 30 days.",
+  "evidence": "Hourly notification counts for the last 24 hours, from the index named on the Hyperfabric Splunk webhook endpoint.",
   "controlTest": {
     "positiveScenario": "Latch an assertion on a lab fabric. Within 30 seconds, the delay Cisco documents for the Splunk endpoint, the current hour's count increases.",
     "negativeScenario": "Disable the webhook endpoint. The next hour stays at zero while the fabric blueprint still shows the assertion."
   },
   "dataSources": "`index=hyperfabric` written by the Cisco Nexus Hyperfabric Splunk webhook. In Notifications > Notification endpoints > Webhooks, the type is Splunk, and the endpoint takes an HEC URL, token, and index name. Cisco says each notification includes a timestamp, a criticality, a breadcrumb to the fabric blueprint, and summaries of configuration commits, and that Splunk notifications are sent at most 30 seconds after a latched assertion changes. Cisco does not publish the JSON keys or a sourcetype, so this search counts events in the index you enter on the endpoint.",
-  "app": "Cisco Nexus Hyperfabric Splunk webhook (HTTP Event Collector). No Splunk add-on.",
+  "app": "Cisco Nexus Hyperfabric Splunk webhook (HTTP Event Collector). No Splunk add-on. Cisco DC Networking (Splunkbase 7777) is the separate polling app; this search does not use it.",
   "spl": "index=hyperfabric earliest=-24h\n| timechart span=1h count as notifications",
   "description": "Counts Cisco Nexus Hyperfabric assertion notifications per hour in the index named on the Splunk webhook endpoint. Cisco documents the webhook and what each notification contains, and does not publish field names, so the search counts events.",
   "value": "A failed fabric health check should page the network team before users notice. The webhook is that page. If the count stops while fabrics are still asserted in the blueprint, the page is not arriving.",
@@ -26,15 +26,25 @@
     {
       "title": "Cisco Nexus Hyperfabric: Notifications",
       "url": "https://www.cisco.com/c/en/us/td/docs/dcn/hyperfabric/software/cisco-nexus-hyperfabric-notifications.html",
-      "retrieved": "2026-11-04"
+      "retrieved": "2026-12-21"
     },
     {
       "title": "Splunk HTTP Event Collector",
       "url": "https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-with-http-event-collector/set-up-and-use-http-event-collector-in-splunk-web",
       "retrieved": "2026-12-18"
+    },
+    {
+      "title": "Splunk HTTP Event Collector: Troubleshoot HTTP Event Collector",
+      "url": "https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-with-http-event-collector/troubleshoot-http-event-collector",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk HTTP Event Collector: Format events for HTTP Event Collector",
+      "url": "https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/10.6/get-data-with-http-event-collector/format-events-for-http-event-collector",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "1. **Quiet fabrics** — notifications are sent only when a latched assertion changes, so a healthy fabric produces long gaps. Do not page on a single quiet hour.\n\n2. **Other data in the index** — if the index is shared, the count includes those events. Use an index that only this webhook writes.\n\n**Suppression:** none by default. Investigate a sudden spike, which is a burst of assertion changes.",
+  "knownFalsePositives": "1. **Quiet healthy fabric** — notifications are sent only when a latched assertion changes, so a healthy fabric produces long gaps. Do not page on a single quiet hour.\n\n2. **Other data in a shared index** — if the index also receives other events, the count includes them. Use an index that only this webhook writes.\n\n3. **Lab or staging fabrics in the same notification policy** — a Hyperfabric lab fabric attached to the same endpoint adds notifications that are not production. Check the fabric name in the breadcrumb link and detach the lab fabric from the policy.\n\n4. **Configuration commit bursts during a change window** — each notification includes summaries of configuration change commits, so a planned change produces a burst. Match the hour to the change ticket before you treat it as a fault.\n\n5. **Two Hyperfabric endpoints writing to one index** — a second Splunk webhook endpoint, for example one for a test stack, doubles the count. Check the endpoint list under Notifications > Notification endpoints.\n\n**Safe suppression:** keep the search unchanged. For planned change windows, use a time-bound exception: a lookup hyperfabric_change_windows with `start`, `end`, `fabric` and `ticket`, and filter the SPL against it in your alert copy. Without that, nothing is suppressed.",
   "detectionType": "Baseline",
   "securityDomain": "network",
   "requiredFields": [],
@@ -45,8 +55,9 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• An HTTP Event Collector token on Splunk Enterprise or Splunk Cloud, and an index named hyperfabric that only this webhook writes.\n• For Splunk Enterprise behind a firewall, allow the ten Hyperfabric regional source addresses listed in the notifications guide, because any of them may send.\n• A role with srchIndexesAllowed on index=hyperfabric.\n\nStep 1 — Configure data collection\n• In Hyperfabric choose Notifications > Notification endpoints > Webhooks > Add. Leave Webhook Type as Splunk. Enter the HEC URL, the token, and the index name hyperfabric.\n• Under Notifications > Notification policies, attach that endpoint to the fabrics you want.\n• Cisco sends a notification only when a latched assertion changes, at most 30 seconds later, and includes commit summaries in the same notification.\n\nStep 2 — Create the search\n```spl\nindex=hyperfabric earliest=-24h\n| timechart span=1h count as notifications\n```\n\nUnderstanding this SPL\n• The count is events in the index. There is no sourcetype to filter on, because Cisco does not name one.\n• Criticality and the commit summary are in the payload, and Cisco does not publish the JSON keys, so they are not columns.\n\nStep 3 — Validate\n• Latch an assertion on a lab fabric and confirm the blueprint shows it. Within a minute, index=hyperfabric should gain an event.\n• Open the event and confirm it contains the breadcrumb link back to that fabric, which the guide says every notification includes.\n\n• Confirm in the vendor console that the same hour shows the same kind of event before trusting a zero or a spike.\n\nStep 4 — Operationalize\n• Hourly column chart on the data-center dashboard.\n• A spike is a burst of assertion changes and is the page. A long zero is normal on a healthy fabric and is not, by itself, an incident.\n\nStep 5 — Troubleshooting\n• The blueprint shows a new assertion and Splunk does not: the HEC token, URL, or index name on the endpoint does not match, or the firewall is dropping one of the ten source addresses.\n• Events land in the wrong index: the index field on the webhook endpoint overrides the token's default index. Set it to hyperfabric.\n• No data for index=hyperfabric, with an HEC input error, means the webhook token is incorrect.\n",
+  "detailedImplementation": "Prerequisites\n• An HTTP Event Collector token on Splunk Enterprise or Splunk Cloud, and an index named hyperfabric that only this webhook writes.\n• For Splunk Enterprise behind a firewall, allow all 10 Hyperfabric regional source addresses listed in the notifications guide, because any of them may send.\n• A role with srchIndexesAllowed on index=hyperfabric.\n• Splunk side: Settings > Data inputs > HTTP Event Collector holds the token and its allowed indexes. The URL you give Hyperfabric is that input's URL (normally port 8088, for example a /services/collector/event path); use the form your Splunk deployment and the Hyperfabric endpoint form accept.\n\nStep 1 — Configure data collection\n• In Hyperfabric choose Notifications > Notification endpoints > Webhooks > Add. Leave Webhook Type as Splunk. Enter the HEC URL, the token, and the index name hyperfabric.\n• Under Notifications > Notification policies, attach that endpoint to the fabrics you want.\n• Cisco sends a notification only when a latched assertion changes, at most 30 seconds later, and includes commit summaries in the same notification.\n\nStep 2 — Create the search\n```spl\nindex=hyperfabric earliest=-24h\n| timechart span=1h count as notifications\n```\n\nUnderstanding this SPL\n• The count is events in the index. There is no sourcetype to filter on, because Cisco does not name one.\n• Criticality and the commit summary are in the payload, and Cisco does not publish the JSON keys, so they are not columns.\n\nStep 3 — Validate\n• Latch an assertion on a lab fabric and confirm the blueprint shows it. Within 1 minute, index=hyperfabric should gain an event.\n• Open the event and confirm it contains the breadcrumb link back to that fabric, which the guide says every notification includes.\n• Confirm in the vendor console that the same hour shows the same kind of event before trusting a zero or a spike.\n\nStep 4 — Operationalize\n• Hourly column chart on the data-center dashboard.\n• A spike is a burst of assertion changes and is the page. A long zero is normal on a healthy fabric and is not, by itself, an incident.\n\nStep 5 — Troubleshooting\n• The blueprint shows a new assertion and Splunk does not: the HEC token, URL, or index name on the endpoint does not match, or the firewall is dropping one of the ten source addresses.\n• Events land in the wrong index: the index field on the webhook endpoint overrides the token's default index. Set it to hyperfabric.\n• HEC logs an error and nothing is indexed: the token is wrong or disabled, or hyperfabric is not in the token's allowed indexes.\n",
   "grandmaExplanation": "We count the fabric health alerts Cisco Hyperfabric sends, so a failed check still reaches the network team.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "splStatus": "example"
 }
