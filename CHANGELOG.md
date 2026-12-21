@@ -289,6 +289,22 @@ the release notes block in `index.html` by hand.
   and NSX Intelligence. Only use cases already tagged NSX gain a model.
   Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
   and `linux` from UC-18.3.9.
+- **455 more category 25 use cases are full Gold.** Thirteen new equipment
+  entries cover the consumer and hobby products that category 25 reads:
+  fitness platforms, health wearables, smart home, home media and gaming,
+  personal finance, food and drink, reading and learning, family and
+  school, music practice, travel and vehicles, amateur radio and
+  astronomy, collecting and craft, and social and life-admin services
+  (229 product models such as Strava, Oura, Home Assistant, Plex,
+  TurboTax, Duolingo, ForeFlight, APRS and Discogs). The entries have no
+  patterns of their own, so every tag names a specific product. They
+  appear in a new "Personal, Home & Hobby Platforms" group in the
+  equipment picker. Category 25 use cases with an equipment tag go from
+  1,963 to 5,586. Outside category 25, only UC-14.4.4 and UC-14.4.19
+  (Home Assistant) and UC-22.60.10 (OpenSky Network) gain a tag. The 103
+  category 25 use cases still without one read self-logged data with no
+  product named, such as weather-station readings or bank-export
+  categories.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The
