@@ -300,6 +300,10 @@ the release notes block in `index.html` by hand.
   network) and 25.11 (pets, feeders, wildlife and pet care costs) have a
   `value` on every use case.** 239 use cases (141 and 98) gained a
   hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.10 (weather, sky, citizen science,
+  wildlife and houseplants) has a `value` on every use case.** The 250
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
