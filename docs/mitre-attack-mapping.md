@@ -140,8 +140,7 @@ the STIX bundles by the build pipeline.
 
 Where Atomic Red Team has a test for a technique, the catalogue carries
 a cross-reference under `data/crosswalks/atomic-red-team/`. This is
-*not* exposed in the catalogue UI today, but is consumed by the
-[Knowledge Graph](knowledge-graph-guide.md) and is available for
+*not* exposed in the catalogue UI today, but is available for
 agents fetching the underlying crosswalk JSON.
 
 ## Anti-patterns to avoid
@@ -159,8 +158,6 @@ agents fetching the underlying crosswalk JSON.
 
 ## Where to go next
 
-- [Knowledge Graph](knowledge-graph-guide.md) — visualises MITRE
-  techniques as nodes and lets you see clusters with shared coverage.
 - [Site User Guide](site-user-guide.md) — for the in-catalogue MITRE
   filter and coverage map.
 - [API Docs page](api-docs-guide.md) — for endpoint detail and

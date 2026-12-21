@@ -18,7 +18,7 @@ The header is sticky and stays in view as you scroll.
 |---|---|
 | ☰ **Hamburger** | Mobile-only — opens the category sidebar. |
 | **Use Case Catalog** logo | Returns to the home view. |
-| **Catalog / Documentation / Graph** | Switches between the three principal sites: this catalogue (`index.html`), the [documentation wiki](../docs.html), and the [knowledge graph](knowledge-graph-guide.md). |
+| **Catalog / Documentation** | Switches between the two principal sites: this catalogue (`index.html`) and the [documentation wiki](../docs.html). |
 | **Equipment** dropdown | Filters use cases by what hardware/vendor you have. See [Inventory & Sizing](inventory-and-sizing.md). |
 | **My Inventory** | Opens the equipment-selection modal. Selections persist across visits in `localStorage`. |
 | 🔍 **Mobile search** | Compact search input on small screens. |

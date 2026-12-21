@@ -164,6 +164,13 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **Three unused tools and the retired knowledge graph guide are gone.**
+  `tools/build-graph-data.py` wrote a `graph-data.json` that nothing loaded,
+  because `graph.html` has been a redirect stub since the graph was retired.
+  `tools/audits/splunkbase_coverage.py` was not wired into any gate or
+  workflow, and its list of allowed `role` values had fallen behind the schema.
+  `docs/knowledge-graph-guide.md` described the retired page. Their tests and
+  links go with them.
 - **`data/audits/placeholders-baseline.json` and the `--baseline`,
   `--no-baseline` and `--write-baseline` options of `audit-placeholders` are
   gone.** The baseline held 84 use cases (UC-22.17.\* to UC-22.19.\*) whose titles
