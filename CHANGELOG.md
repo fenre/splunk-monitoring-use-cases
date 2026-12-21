@@ -284,6 +284,22 @@ the release notes block in `index.html` by hand.
   `cisco_hyperfabric` tag, and seven use cases that read local-convention
   NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
   tag in `data/equipment-tag-overrides.json`.
+- **The first 78 AWS use cases (UC-4.1.1 to UC-4.1.78) are full Gold.**
+  Each has a hand-written description, value, data sources, five-step
+  implementation, known false positives with a suppression, control
+  tests, evidence, exclusions and checked references. 63 of the searches
+  could not return what their titles describe and were corrected against
+  the Splunk Add-on for AWS 7.10 configuration and the AWS documentation:
+  CloudWatch metrics are matched on `source` because the add-on extracts
+  no `namespace` field, EventBridge events use `aws:firehose:cloudwatchevents`
+  or the add-on's finding sourcetypes instead of the undefined
+  `aws:cloudwatch:events`, and Cost and Usage Report, Config rule, load
+  balancer, GuardDuty, VPC flow, Inspector v2 and Lambda CloudTrail field
+  and event names now match what the add-on and AWS produce. The
+  identifier changes are recorded in
+  `data/uc-id-migrations/2026-12-21-cat-04-aws-spl-fixes.json`, and a new
+  domain pack, `data/domain-packs/aws.json`, records the verified
+  sourcetypes and fields.
 - **VMware NSX has equipment models.** The `nsx` registry entry now lists
   NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
   and NSX Intelligence. Only use cases already tagged NSX gain a model.
