@@ -3928,6 +3928,96 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "personal_finance",
+        "label": "Personal Finance, Insurance, Rental & Shopping Services",
+        "tas": [],
+        "models": [
+            {
+                "id": "rocket_money",
+                "label": "Rocket Money",
+                "tas": [
+                    "Rocket Money",
+                    "rocketmoney"
+                ]
+            },
+            {
+                "id": "stripe",
+                "label": "Stripe (invoices)",
+                "tas": [
+                    "Stripe invoice",
+                    "Stripe invoices",
+                    "stripe:invoice"
+                ]
+            },
+            {
+                "id": "google_workspace",
+                "label": "Google Workspace (licences)",
+                "tas": [
+                    "Google Workspace license",
+                    "Google Workspace licenses",
+                    "googleworkspace:license"
+                ]
+            },
+            {
+                "id": "turbotax",
+                "label": "TurboTax",
+                "tas": [
+                    "TurboTax"
+                ]
+            },
+            {
+                "id": "lemonade",
+                "label": "Lemonade Insurance",
+                "tas": [
+                    "Lemonade"
+                ]
+            },
+            {
+                "id": "trupanion",
+                "label": "Trupanion",
+                "tas": [
+                    "Trupanion"
+                ]
+            },
+            {
+                "id": "airbnb",
+                "label": "Airbnb",
+                "tas": [
+                    "Airbnb"
+                ]
+            },
+            {
+                "id": "vrbo",
+                "label": "Vrbo",
+                "tas": [
+                    "Vrbo"
+                ]
+            },
+            {
+                "id": "zillow",
+                "label": "Zillow Zestimate",
+                "tas": [
+                    "Zestimate",
+                    "Zillow"
+                ]
+            },
+            {
+                "id": "amazon_retail",
+                "label": "Amazon orders and wish lists",
+                "tas": [
+                    "Amazon wishlist",
+                    "Amazon wishlists",
+                    "Amazon order history",
+                    "Amazon order records",
+                    "amazon:order",
+                    "amazon:wishlist"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
