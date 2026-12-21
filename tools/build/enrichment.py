@@ -3382,6 +3382,234 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "health_apps",
+        "label": "Health Wearables & Personal Health Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "apple_health",
+                "label": "Apple Health / Apple Watch",
+                "tas": [
+                    "Apple Health",
+                    "Apple Watch",
+                    "Health Auto Export"
+                ]
+            },
+            {
+                "id": "oura",
+                "label": "Oura Ring",
+                "tas": [
+                    "Oura"
+                ]
+            },
+            {
+                "id": "whoop",
+                "label": "WHOOP",
+                "tas": [
+                    "Whoop"
+                ]
+            },
+            {
+                "id": "withings",
+                "label": "Withings",
+                "tas": [
+                    "Withings"
+                ]
+            },
+            {
+                "id": "dexcom",
+                "label": "Dexcom CGM",
+                "tas": [
+                    "Dexcom"
+                ]
+            },
+            {
+                "id": "biostrap",
+                "label": "Biostrap",
+                "tas": [
+                    "Biostrap"
+                ]
+            },
+            {
+                "id": "spire",
+                "label": "Spire Health Tag",
+                "tas": [
+                    "spire:breath",
+                    "Spire Respiration"
+                ]
+            },
+            {
+                "id": "muse",
+                "label": "Muse headband (Interaxon)",
+                "tas": [
+                    "muse:session",
+                    "Muse Meditation"
+                ]
+            },
+            {
+                "id": "emfit",
+                "label": "Emfit QS",
+                "tas": [
+                    "Emfit"
+                ]
+            },
+            {
+                "id": "lumen",
+                "label": "Lumen metabolism tracker",
+                "tas": [
+                    "lumen:metabolism",
+                    "Lumen Metabolism"
+                ]
+            },
+            {
+                "id": "nutrisense",
+                "label": "Nutrisense",
+                "tas": [
+                    "Nutrisense"
+                ]
+            },
+            {
+                "id": "insidetracker",
+                "label": "InsideTracker",
+                "tas": [
+                    "InsideTracker"
+                ]
+            },
+            {
+                "id": "neurosity",
+                "label": "Neurosity Crown",
+                "tas": [
+                    "Neurosity"
+                ]
+            },
+            {
+                "id": "oscar",
+                "label": "OSCAR (CPAP data viewer)",
+                "tas": [
+                    "OSCAR CPAP"
+                ]
+            },
+            {
+                "id": "bearable",
+                "label": "Bearable",
+                "tas": [
+                    "Bearable"
+                ]
+            },
+            {
+                "id": "mytherapy",
+                "label": "MyTherapy",
+                "tas": [
+                    "MyTherapy"
+                ]
+            },
+            {
+                "id": "goodrx",
+                "label": "GoodRx",
+                "tas": [
+                    "GoodRx"
+                ]
+            },
+            {
+                "id": "cvs",
+                "label": "CVS Pharmacy",
+                "tas": [
+                    "CVS"
+                ]
+            },
+            {
+                "id": "open_dental",
+                "label": "Open Dental",
+                "tas": [
+                    "Open Dental",
+                    "opendental"
+                ]
+            },
+            {
+                "id": "zocdoc",
+                "label": "Zocdoc",
+                "tas": [
+                    "Zocdoc"
+                ]
+            },
+            {
+                "id": "simplepractice",
+                "label": "SimplePractice",
+                "tas": [
+                    "SimplePractice"
+                ]
+            },
+            {
+                "id": "headway",
+                "label": "Headway (therapy booking)",
+                "tas": [
+                    "Headway appointment",
+                    "Headway appointments",
+                    "headway:"
+                ]
+            },
+            {
+                "id": "betterhelp",
+                "label": "BetterHelp",
+                "tas": [
+                    "BetterHelp"
+                ]
+            },
+            {
+                "id": "daylio",
+                "label": "Daylio",
+                "tas": [
+                    "Daylio"
+                ]
+            },
+            {
+                "id": "how_we_feel",
+                "label": "How We Feel",
+                "tas": [
+                    "How We Feel"
+                ]
+            },
+            {
+                "id": "headspace",
+                "label": "Headspace",
+                "tas": [
+                    "Headspace"
+                ]
+            },
+            {
+                "id": "insight_timer",
+                "label": "Insight Timer",
+                "tas": [
+                    "Insight Timer"
+                ]
+            },
+            {
+                "id": "medbridge",
+                "label": "MedBridge",
+                "tas": [
+                    "MedBridge"
+                ]
+            },
+            {
+                "id": "hinge_health",
+                "label": "Hinge Health",
+                "tas": [
+                    "Hinge Health",
+                    "hingehealth"
+                ]
+            },
+            {
+                "id": "curology",
+                "label": "Curology",
+                "tas": [
+                    "Curology"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
