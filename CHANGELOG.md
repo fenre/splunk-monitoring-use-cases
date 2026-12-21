@@ -313,6 +313,10 @@ the release notes block in `index.html` by hand.
   learning and note-taking) and 25.14 (travel, aircraft spotting, commuting
   and transit) have a `value` on every use case.** 275 use cases (208 and
   67) gained a hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.15 (cooking, coffee and tea, homebrewing,
+  groceries, wine and spirits) has a `value` on every use case.** The 251
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
