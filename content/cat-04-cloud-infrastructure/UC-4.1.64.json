@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatchlogs` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs\" log_group=\"/aws/eks/*/cluster\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.64_eks_control_plane_audit_64\"\n| sort -_time",
+  "dataSources": "EKS control-plane audit logs (log group /aws/eks/<cluster>/cluster, streams kube-apiserver-audit-*) from CloudWatch Logs, sourcetype=aws:cloudwatchlogs in index=aws, via the Splunk Add-on for AWS (Splunkbase 1876) CloudWatch Logs input or Firehose. Fields: user.username, verb, objectRef.resource, responseStatus.code, sourceIPs{}.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudWatch Logs input (or a Firehose subscription to HEC).",
+  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs\" source=\"*:/aws/eks/*/cluster:kube-apiserver-audit-*\"\n| table _time source user.username verb objectRef.resource objectRef.namespace objectRef.name responseStatus.code sourceIPs{}\n| eval uc_marker=\"UC-4.1.64_eks_control_plane_audit_64\"\n| sort -_time",
+  "description": "Lists Kubernetes API server audit records from EKS control-plane logging, with user, verb, resource, namespace, response code and source IP, for review of privileged and unexpected API activity in each cluster.",
+  "value": "Who created a cluster-admin binding or read secrets in kube-system is only recorded in the audit log. Without it in Splunk, a compromised service account or a misused admin role leaves no trail the SOC can search.",
   "implementation": "Enable EKS audit logging to CloudWatch Logs and subscribe to Splunk. Optionally include CloudTrail for `CreateCluster`, `AssociateIdentityProviderConfig`. Alert on cluster-admin bindings, anonymous access, or secret reads from unexpected service accounts.",
   "visualization": "Table (user, resource, count), Timeline (privileged API calls), Sankey (user→namespace).",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "Amazon EKS: Send control plane logs to CloudWatch Logs",
+      "url": "https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Kubernetes: Auditing",
+      "url": "https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "MITRE ATT&CK: Container and Resource Discovery (T1613)",
+      "url": "https://attack.mitre.org/techniques/T1613/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Platform or GitOps that edits `clusterroles` or `secrets` during a cluster upgrade; compare with the release runbook.",
+  "knownFalsePositives": "1. **Controllers and operators** — Controllers list and watch resources constantly as service accounts. The username starts with system:serviceaccount.\n\n2. **GitOps reconcilers** — Argo CD or Flux patch roles and bindings during syncs. The user is the reconciler's service account.\n\n3. **Cluster upgrades** — EKS upgrades and add-on updates rewrite system roles. An upgrade is in progress for the cluster.\n\n4. **Break-glass admins** — Platform engineers use cluster-admin during incidents. An incident ticket exists.\n\n**Suppression:** keep known controller and GitOps service accounts in lookup eks_trusted_principals and drop them with a where clause for read verbs only; never suppress writes to clusterrolebindings.",
   "mitreAttack": [
     "T1613",
     "T1609"
@@ -39,7 +56,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable EKS audit logging to CloudWatch Logs and subscribe to Splunk. Optionally include CloudTrail for `CreateCluster`, `AssociateIdentityProviderConfig`. Alert on cluster-admin bindings, anonymous access, or secret reads from unexpected service accounts.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs\" log_group=\"/aws/eks/*/cluster\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.64_eks_control_plane_audit_64\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (user, resource, count), Timeline (privileged API calls), Sankey (user→namespace)..",
+  "detailedImplementation": "Prerequisites\n• EKS control-plane logging with the audit log type enabled (EKS console > cluster > Observability > Control plane logging, or `aws eks update-cluster-config --logging`).\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch Logs input on log group /aws/eks/<cluster>/cluster, or a subscription filter to Firehose and HEC, writing aws:cloudwatchlogs to index=aws.\n\nStep 1 — Configure data collection\n• The add-on has no field extraction for aws:cloudwatchlogs; the log group and stream are only in source (region:log_group:stream with the pull input), which is why the search filters on source.\n• Audit records are JSON, so user.username, verb, objectRef.* and responseStatus.code are extracted automatically.\n• Filter only kube-apiserver-audit-* streams; the same log group also holds authenticator, scheduler and controller-manager logs.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs\" source=\"*:/aws/eks/*/cluster:kube-apiserver-audit-*\"\n| table _time source user.username verb objectRef.resource objectRef.namespace objectRef.name responseStatus.code sourceIPs{}\n| eval uc_marker=\"UC-4.1.64_eks_control_plane_audit_64\"\n| sort -_time\n```\nUnderstanding this SPL\n• Cluster-admin grants: `| search objectRef.resource=clusterrolebindings (verb=create OR verb=patch OR verb=update)`.\n• Secret reads by humans: `objectRef.resource=secrets verb=get NOT user.username=\"system:*\"`.\n• Anonymous access: `user.username=\"system:anonymous\" responseStatus.code<400`.\n• The cluster name is the third path element of the log group in source.\n\nStep 3 — Validate\n• Compare with CloudWatch console > Logs Insights on the same log group: `fields @timestamp, user.username, verb, objectRef.resource | filter @logStream like /kube-apiserver-audit/`.\n• Run `kubectl get secrets -n kube-system` with a test user and look for the matching get record.\n\nStep 4 — Operationalize\n• Alert on new clusterrolebindings to cluster-admin, on anonymous requests that succeed, and on secret reads from users outside a platform allow-list.\n• Map IAM principals to Kubernetes users through the aws-auth ConfigMap or access entries for investigation.\n\nStep 5 — Troubleshooting\n• No events: audit logging is off, or the add-on input lists a different log group; check the add-on's cloudwatch_logs log for API errors or throttling.\n• Very high volume: exclude get, list and watch by system:serviceaccount users at the subscription filter if licence is tight, keeping writes.",
   "grandmaExplanation": "Looks through audit logs from the EKS Kubernetes control plane, showing who did what to the cluster.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +69,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Audit trail of privileged Kubernetes API actions per cluster with review outcomes.",
+  "exclusions": "Workload logs, node-level host logs and self-managed Kubernetes clusters outside EKS.",
+  "controlTest": {
+    "positiveScenario": "Load an audit record from source eu-west-1:/aws/eks/prod/cluster:kube-apiserver-audit-abc123 with user.username alice@example.com, verb create, objectRef.resource clusterrolebindings, responseStatus.code 201. Expect one row with verb create.",
+    "negativeScenario": "Records from stream authenticator-abc123 in the same log group, and CloudTrail CreateCluster events, should not appear."
+  }
 }

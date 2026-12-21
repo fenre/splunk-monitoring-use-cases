@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SNS\" metric_name=\"NumberOfNotificationsFailed\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.37_sns_delivery_failures_an_37\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/SNS (dimension TopicName) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/SNS, index=aws. Fields: metric_name, metric_dimensions, Sum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/SNS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SNS\" metric_name=\"NumberOfNotificationsFailed\"\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.37_sns_delivery_failures_an_37\"\n| sort -_time",
+  "description": "Lists Amazon SNS NumberOfNotificationsFailed datapoints per topic from CloudWatch, with the number of deliveries that failed in each period.",
+  "value": "SNS often carries alerts, order events and customer messages. A failed delivery means a subscriber never got the message, and when the subscriber is your paging system, the failure hides every other alert.",
   "implementation": "Collect SNS metrics. Alert when NumberOfNotificationsFailed > 0. For email subscriptions, enable bounce/complaint feedback and ingest via SNS or EventBridge. Track delivery success rate.",
   "visualization": "Line chart (failures by topic), Table (topic, failure count), Single value (failed notifications).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon SNS: Monitoring Amazon SNS topics using CloudWatch",
+      "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-monitoring-using-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon SNS: Message delivery status",
+      "url": "https://docs.aws.amazon.com/sns/latest/dg/sns-topic-attributes.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Unsubscribed or deleted endpoints** — Old HTTP endpoints or deleted Lambda functions remain subscribed. The failing subscription points to a decommissioned endpoint.\n\n2. **Mobile push tokens expired** — Application endpoints for uninstalled apps fail. The topic fans out to mobile platform endpoints.\n\n3. **Planned endpoint maintenance** — Receiving services down for maintenance fail deliveries temporarily. A change window covers the receiver.\n\n4. **SMS spend limit reached** — SMS deliveries fail when the account's monthly spend limit is hit. The failures are SMS and the limit is reached.\n\n**Suppression:** remove dead subscriptions rather than suppressing them; meanwhile filter non-critical topics with lookup aws_sns_topics (topic_name, criticality) in a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect SNS metrics. Alert when NumberOfNotificationsFailed > 0. For email subscriptions, enable bounce/complaint feedback and ingest via SNS or EventBridge. Track delivery success rate.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SNS\" metric_name=\"NumberOfNotificationsFailed\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.37_sns_delivery_failures_an_37\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (failures by topic), Table (topic, failure count), Single value (failed notifications)..",
+  "detailedImplementation": "Prerequisites\n• SNS publishes NumberOfMessagesPublished, NumberOfNotificationsDelivered and NumberOfNotificationsFailed per topic every minute while the topic is active.\n• The add-on's IAM role allows cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/SNS, metrics NumberOfNotificationsFailed and NumberOfNotificationsDelivered, dimension TopicName, statistic Sum, period 300.\n• For the reason behind failures, enable delivery status logging on the topic (Lambda, SQS, HTTP/S, application endpoints) to CloudWatch Logs.\n• Topic coverage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/SNS\" | stats sum(Sum) by metric_dimensions metric_name`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SNS\" metric_name=\"NumberOfNotificationsFailed\"\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.37_sns_delivery_failures_an_37\"\n| sort -_time\n```\nUnderstanding this SPL\n• Sum is the number of failed deliveries after SNS's retries for that protocol. HTTP/S endpoints use the delivery policy's retry schedule before counting a failure.\n• Email bounces and complaints are not part of this metric; they are reported by Amazon SES, not SNS.\n\nStep 3 — Validate\n• Compare with the CloudWatch console > All metrics > SNS > Topic Metrics for the topic and window.\n• Subscribe an HTTPS endpoint that returns 500 to a test topic and publish one message; a failure should be counted once retries are exhausted.\n\nStep 4 — Operationalize\n• Alert on any failure for topics that feed paging or customer messaging; dashboard failures and deliveries per topic.\n• Configure a dead-letter queue on subscriptions so failed messages are kept.\n\nStep 5 — Troubleshooting\n• No SNS events: idle topics publish no datapoints.\n• Lambda subscription failures with throttling: the function's reserved concurrency is too low; check UC-4.1.12.",
   "grandmaExplanation": "Counts failed notification deliveries from SNS, showing when messages meant for people or systems are not getting through.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Delivery failure history per topic for the period with the fix for each failing subscription.",
+  "exclusions": "SES email bounces and complaints, SNS FIFO ordering issues, and message content.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/SNS, metric_name NumberOfNotificationsFailed, metric_dimensions TopicName=[pager-alerts] and Sum 3. Expect one row for that topic with Sum 3.",
+    "negativeScenario": "Expect no row for NumberOfNotificationsDelivered or NumberOfMessagesPublished for the same topic."
+  }
 }

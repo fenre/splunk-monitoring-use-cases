@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "EC2 management events for network ACL entries (eventSource ec2.amazonaws.com) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Rule details sit in requestParameters (networkAclId, ruleNumber, ruleAction, egress, cidrBlock, portRange).",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateNetworkAclEntry\" OR eventName=\"ReplaceNetworkAclEntry\" OR eventName=\"DeleteNetworkAclEntry\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.61_network_acl_changes_61\"\n| sort -_time",
+  "description": "Lists CreateNetworkAclEntry, ReplaceNetworkAclEntry and DeleteNetworkAclEntry calls from CloudTrail with the principal, source IP and region, so every edit to subnet-level network ACL rules is reviewed.",
+  "value": "A network ACL rule allowing 0.0.0.0/0, or one deleted deny rule, opens every instance in the subnet at once. Because NACLs change rarely, each edit in production deserves a look and a matching change record.",
   "implementation": "Require change tickets in deployment pipeline metadata where possible. Alert on any prod NACL change. Visualize before/after rule numbers and CIDR blocks from `requestParameters`. Weekly review with network team.",
   "visualization": "Table (NACL, user, action), Timeline (changes), Single value (changes 24h).",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "Amazon VPC: Control subnet traffic with network access control lists",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EC2 API Reference: CreateNetworkAclEntry",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateNetworkAclEntry.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "MITRE ATT&CK: Impair Defenses: Disable or Modify Cloud Firewall (T1562.007)",
+      "url": "https://attack.mitre.org/techniques/T1562/007/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Automation that refreshes the same NACL or SG rule during migration; change ticket should name the CIDRs.",
+  "knownFalsePositives": "1. **Pipeline deployments** — Terraform or CloudFormation re-applies NACL entries during stack updates. The userAgent shows terraform-provider-aws, or userIdentity.invokedBy is cloudformation.amazonaws.com.\n\n2. **Migrations** — Network teams rewrite rule sets when moving CIDR ranges. A change ticket lists the CIDRs.\n\n3. **Incident containment** — Responders add deny rules to isolate a subnet. An incident is open.\n\n4. **Landing-zone baselines** — Account vending tooling writes default rules in new accounts. The account is new.\n\n**Suppression:** keep pipeline roles in lookup aws_iac_principals and drop them with a where clause unless the rule allows 0.0.0.0/0; record containment changes as time-bound exceptions.",
   "mitreAttack": [
     "T1562.007"
   ],
@@ -38,7 +55,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nRequire change tickets in deployment pipeline metadata where possible. Alert on any prod NACL change. Visualize before/after rule numbers and CIDR blocks from `requestParameters`. Weekly review with network team.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateNetworkAclEntry\" OR eventName=\"ReplaceNetworkAclEntry\" OR eventName=\"DeleteNetworkAclEntry\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.61_network_acl_changes_61\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (NACL, user, action), Timeline (changes), Single value (changes 24h)..",
+  "detailedImplementation": "Prerequisites\n• A multi-region trail for management write events, ingested as aws:cloudtrail into index=aws by the Splunk Add-on for AWS (Splunkbase 1876).\n• A lookup of production VPCs or NACL IDs (for example aws_prod_nacls with networkAclId, vpc, owner) to rank alerts.\n\nStep 1 — Configure data collection\n• No extra input. The rule is in requestParameters: networkAclId, ruleNumber, ruleAction (allow or deny), egress (true for outbound), cidrBlock or ipv6CidrBlock, and portRange.from/to.\n• Creating or deleting whole NACLs (CreateNetworkAcl, DeleteNetworkAcl) and subnet re-association (ReplaceNetworkAclAssociation) are separate events worth adding to the dashboard.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateNetworkAclEntry\" OR eventName=\"ReplaceNetworkAclEntry\" OR eventName=\"DeleteNetworkAclEntry\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.61_network_acl_changes_61\"\n| sort -_time\n```\nUnderstanding this SPL\n• For triage add requestParameters.networkAclId, requestParameters.ruleNumber, requestParameters.ruleAction, requestParameters.cidrBlock and errorCode to the table.\n• Risky pattern: `| where 'requestParameters.ruleAction'=\"allow\" AND 'requestParameters.cidrBlock'=\"0.0.0.0/0\" AND 'requestParameters.egress'=\"false\"`.\n• Failed calls (errorCode AccessDenied) are kept and can show someone probing permissions.\n\nStep 3 — Validate\n• Compare with VPC console > Network ACLs > the ACL > Inbound rules and Outbound rules, and with CloudTrail console > Event history filtered on the event name.\n• Add and remove a test rule on a sandbox NACL; expect two rows within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert on any change to a NACL in aws_prod_nacls without a change ticket, and immediately on allow rules from 0.0.0.0/0 to admin ports.\n• Weekly review of all NACL changes with the network team.\n\nStep 5 — Troubleshooting\n• No NACL events: the trail covers a single region, or write events are excluded.\n• requestParameters missing: the event was truncated; raise TRUNCATE for aws:cloudtrail only if events exceed the default.",
   "grandmaExplanation": "Lists changes to network access control list entries, which filter traffic in and out of networks, along with who made them.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +68,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "NACL change log with rule details, approver and ticket reference for each production change.",
+  "exclusions": "Security group rules (covered by the security group change use case) and firewall appliance policies.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail CreateNetworkAclEntry event with requestParameters.ruleAction allow, cidrBlock 0.0.0.0/0, egress false, portRange 22 by arn:aws:iam::111122223333:user/ops-admin. Expect one row with eventName CreateNetworkAclEntry.",
+    "negativeScenario": "AuthorizeSecurityGroupIngress and DescribeNetworkAcls events should not appear; this search covers NACL entries only."
+  }
 }

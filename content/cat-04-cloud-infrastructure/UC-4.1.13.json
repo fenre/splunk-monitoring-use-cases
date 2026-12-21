@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ECS\" metric_name=\"CPUUtilization\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.13_eks_ecs_cluster_health_13\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/ECS from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), index=aws, sourcetype=aws:cloudwatch, source=<region>:AWS/ECS. Fields: metric_name, metric_dimensions (ClusterName, ServiceName), Average, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input; EKS clusters are better served by the Splunk Distribution of the OpenTelemetry Collector (see category 3.2).",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ECS\" metric_name=\"CPUUtilization\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.13_eks_ecs_cluster_health_13\"\n| sort -_time",
+  "description": "Lists Amazon ECS CPUUtilization datapoints from CloudWatch per cluster and service, with the region, unit and the Average and Maximum statistics, as a first health signal for container workloads.",
+  "value": "When an ECS service runs hot, tasks slow down, health checks start failing and the scheduler begins replacing containers. Watching service CPU against its reservation shows the squeeze before customers notice and tells the team whether to scale out or fix the code.",
   "implementation": "Enable Container Insights for EKS/ECS. Collect metrics via CloudWatch. For deeper Kubernetes visibility in EKS, deploy Splunk OTel Collector as described in Category 3.2.",
   "visualization": "Line chart per service, Cluster status panel, Table.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon ECS: Amazon ECS CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon CloudWatch: Container Insights",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContainerInsights.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Rolling deployment overlap** — During a rolling update old and new tasks both run and CPU spikes as new tasks start. The spike follows an ECS deployment event and clears when the deployment completes.\n\n2. **Tasks without a hard CPU limit** — Services whose task definition sets no CPU limit can exceed 100 percent of the reservation while the host has spare capacity. Latency stays normal.\n\n3. **Scheduled batch services** — Cron-style ECS tasks or nightly workers run at full CPU by design. The service name belongs to a batch workload.\n\n4. **Auto scaling lag** — Target tracking scales out after a few minutes, so short peaks appear before new tasks arrive. Running task count rises shortly after.\n\n**Suppression:** keep the listing complete; in the alert, exclude batch services through lookup aws_ecs_services (cluster, service, alert_cpu) with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable Container Insights for EKS/ECS. Collect metrics via CloudWatch. For deeper Kubernetes visibility in EKS, deploy Splunk OTel Collector as described in Category 3.2.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ECS\" metric_name=\"CPUUtilization\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.13_eks_ecs_cluster_health_13\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart per service, Cluster status panel, Table..",
+  "detailedImplementation": "Prerequisites\n• ECS publishes CPUUtilization and MemoryUtilization per cluster and per service to AWS/ECS every minute at no charge. EKS does not publish to AWS/ECS; for EKS use Container Insights or the OpenTelemetry Collector, so this search covers ECS only despite the title.\n• The add-on role needs cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Add a CloudWatch input in the Splunk Add-on for AWS (Splunkbase 1876): namespace AWS/ECS, metrics CPUUtilization and MemoryUtilization, dimensions ClusterName and ServiceName, statistics Average and Maximum, period 300.\n• Datapoints with only ClusterName describe the whole cluster; those with ServiceName as well describe one service.\n• Expect at least one series per service from `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/ECS\" | stats dc(metric_dimensions) by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ECS\" metric_name=\"CPUUtilization\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.13_eks_ecs_cluster_health_13\"\n| sort -_time\n```\nUnderstanding this SPL\n• ECS CPUUtilization is the percentage of the CPU units reserved by the service's tasks, so values above 100 are possible when tasks have no hard CPU limit.\n• Alert idea: `| where match(metric_dimensions,\"ServiceName\") | stats avg(Average) as cpu by metric_dimensions | where cpu>85` over 15 minutes.\n\nStep 3 — Validate\n• Compare with the ECS console: Clusters > the cluster > Services > the service > Health and metrics, CPU utilization chart for the same hour.\n• Scale a test service to two tasks and run a CPU stress container; the Maximum should rise within one period.\n\nStep 4 — Operationalize\n• Dashboard per cluster: service CPU and memory, plus running task count from ECS events. Alert per production service on sustained high CPU, routed to the service owner.\n• Review auto scaling target tracking settings when alerts repeat.\n\nStep 5 — Troubleshooting\n• No ECS events: the input's region list misses the cluster region, or the role cannot ListMetrics; check index=_internal sourcetype=aws:cloudwatch:log.\n• Fargate tasks report the same metrics; missing services usually mean the dimension list on the input lacks ServiceName.",
   "grandmaExplanation": "Shows processor use across AWS container clusters, helping spot clusters that are running hot or sitting underused.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Service CPU listing and trend for the period with scaling or capacity tickets that reference it.",
+  "exclusions": "EKS and self-managed Kubernetes clusters, container-level metrics from Container Insights, task failures and stopped-task reasons.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/ECS, metric_name CPUUtilization, metric_dimensions ClusterName=[prod],ServiceName=[checkout], Average 91 and Maximum 140. Expect one row with region us-east-1, that dimension string, Unit Percent and both values.",
+    "negativeScenario": "Expect no rows for MemoryUtilization on the same service or for CPUUtilization with source us-east-1:AWS/EC2, because the search filters on both the ECS namespace and the CPU metric."
+  }
 }

@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "CloudTrail management events from ec2.amazonaws.com in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, userIdentity.arn, sourceIPAddress, awsRegion, and for triage requestParameters.groupId and requestParameters.ipPermissions.items{}.ipRanges.items{}.cidrIp.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"AuthorizeSecurityGroupIngress\" OR eventName=\"AuthorizeSecurityGroupEgress\" OR eventName=\"RevokeSecurityGroup*\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.3_security_group_changes_3\"\n| sort -_time",
+  "description": "Lists security group rule changes recorded in CloudTrail (AuthorizeSecurityGroupIngress, AuthorizeSecurityGroupEgress and the RevokeSecurityGroup calls) with who made each change, from which IP address and in which region.",
+  "value": "Security groups are the instance-level firewall for most AWS workloads; one added 0.0.0.0/0 rule can expose a database or SSH port to the internet within seconds, and a removed rule can take an application offline. A reviewable change trail lets teams catch both before they cause harm.",
   "implementation": "Alert on any security group modification. Extra-critical alert when `0.0.0.0/0` is added as a source (exposes to internet). Correlate with change tickets.",
   "visualization": "Table (who, what, when), Timeline, Single value (changes last 24h).",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "Amazon EC2 API Reference: AuthorizeSecurityGroupIngress",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AuthorizeSecurityGroupIngress.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon VPC: Security group rules",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Auto scaling, Elastic Beanstalk, or verified Terraform/CloudFormation that updates the same CIDRs or rules during a ticketed change.",
+  "knownFalsePositives": "1. **Infrastructure as code apply** — Terraform or AWS CloudFormation pipelines authorise and revoke rules as part of a deployment. The principal is the pipeline's deployment role and userAgent names the tool.\n\n2. **Kubernetes load balancer controller** — The AWS Load Balancer Controller on EKS edits node security groups when Services change. The principal is the controller's IAM role for service accounts.\n\n3. **Elastic Beanstalk environment updates** — Beanstalk rewrites its own security groups during environment updates. The group name starts with awseb- and the role is the Beanstalk service role.\n\n4. **Temporary admin access for a support session** — An engineer opens SSH from an office IP for an incident and revokes it afterwards. Both calls appear within the incident window.\n\n**Suppression:** keep all rows for the change report. For alerting, filter deployment roles with lookup aws_iac_roles (role_arn, pipeline, owner) and use a where clause, but never suppress 0.0.0.0/0 additions.",
   "mitreAttack": [
     "T1562.007",
     "T1578"
@@ -39,7 +56,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nAlert on any security group modification. Extra-critical alert when `0.0.0.0/0` is added as a source (exposes to internet). Correlate with change tickets.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"AuthorizeSecurityGroupIngress\" OR eventName=\"AuthorizeSecurityGroupEgress\" OR eventName=\"RevokeSecurityGroup*\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.3_security_group_changes_3\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (who, what, when), Timeline, Single value (changes last 24h)..",
+  "detailedImplementation": "Prerequisites\n• Management events from all regions in the trail; security groups are regional, so a single-region trail misses most changes.\n• Splunk Add-on for AWS (Splunkbase 1876) collecting the trail into index=aws with sourcetype aws:cloudtrail.\n• Read access for the analysts to the VPC console to compare rules.\n\nStep 1 — Configure data collection\n• Nothing beyond the CloudTrail input is needed. The rule detail is in requestParameters: groupId, and ipPermissions.items{} with fromPort, toPort, ipProtocol and ipRanges.items{}.cidrIp.\n• Check that the fields extract: `index=aws sourcetype=aws:cloudtrail eventName=AuthorizeSecurityGroupIngress | fieldsummary | search field=requestParameters*`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"AuthorizeSecurityGroupIngress\" OR eventName=\"AuthorizeSecurityGroupEgress\" OR eventName=\"RevokeSecurityGroup*\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.3_security_group_changes_3\"\n| sort -_time\n```\nUnderstanding this SPL\n• The wildcard RevokeSecurityGroup* covers both RevokeSecurityGroupIngress and RevokeSecurityGroupEgress.\n• ModifySecurityGroupRules, the newer API that edits a rule in place, is not in the list; add it if your teams use rule IDs.\n• For the internet-exposure alert, add `| where match('requestParameters.ipPermissions.items{}.ipRanges.items{}.cidrIp', \"^0\\.0\\.0\\.0/0$\")` before the table and keep the full listing for the change report.\n\nStep 3 — Validate\n• VPC console > Security groups > the group > Inbound rules: the rule added in the change should be there, and CloudTrail console > Event history should show the same event ID.\n• Add and then remove a rule on a test group; two rows should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Dashboard: change table for 24 hours with a count per principal; a separate critical alert for 0.0.0.0/0 or ::/0 on ports other than 80 and 443.\n• Reconcile daily against approved change tickets; unmatched changes go to the cloud platform owner.\n\nStep 5 — Troubleshooting\n• requestParameters fields empty: very large requests are truncated by CloudTrail; look at the raw event and the group in the console.\n• Changes made by Elastic Beanstalk, EKS or load balancer controllers show invokedBy or a service role; they are real changes but usually expected.",
   "grandmaExplanation": "Lists changes to AWS security groups, the rules that open or close network access to servers, along with who changed them.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +69,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Daily security-group change table (time, principal, API, group, source IP, region) reconciled to change tickets, with the 0.0.0.0/0 alert history.",
+  "exclusions": "Network ACL changes (UC-4.1.61), security group creation and deletion (UC-4.1.96), and the effective rule set itself, which needs AWS Config or a configuration snapshot rather than CloudTrail.",
+  "controlTest": {
+    "positiveScenario": "Load an AuthorizeSecurityGroupIngress event for groupId sg-0a1b2c3d with cidrIp 0.0.0.0/0 on port 22 by arn:aws:iam::111122223333:user/alice, and a RevokeSecurityGroupEgress event on the same group. Expect two rows showing alice's ARN, both event names, the source IP and the region.",
+    "negativeScenario": "Expect no rows for CreateSecurityGroup or DescribeSecurityGroups calls, for a network ACL change (CreateNetworkAclEntry), or for ModifySecurityGroupRules until that API is added to the search."
+  }
 }

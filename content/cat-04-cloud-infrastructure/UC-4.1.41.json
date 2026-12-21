@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Redshift\" metric_name=\"DatabaseConnections\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.41_redshift_cluster_health_41\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/Redshift (dimension ClusterIdentifier) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/Redshift, index=aws. Fields: metric_name, metric_dimensions, Average, Maximum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/Redshift.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Redshift\" metric_name=\"DatabaseConnections\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.41_redshift_cluster_health_41\"\n| sort -_time",
+  "description": "Lists Amazon Redshift DatabaseConnections datapoints per cluster from CloudWatch, with the Average and Maximum number of open connections in each period.",
+  "value": "Redshift clusters have a hard connection limit (500 on most node types). Dashboards and ETL tools that leak connections reach it suddenly, after which every new query fails, including the morning business reports.",
   "implementation": "Collect Redshift metrics. Alert when DatabaseConnections approaches max (e.g. 90% of limit) or CPUUtilization/PercentageDiskSpaceUsed is high. Correlate with query queue length.",
   "visualization": "Line chart (connections, CPU, disk by cluster), Table (cluster, metrics), Gauge (connection %).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon Redshift: Amazon Redshift performance data",
+      "url": "https://docs.aws.amazon.com/redshift/latest/mgmt/metrics-listing.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Redshift: Quotas and limits in Amazon Redshift",
+      "url": "https://docs.aws.amazon.com/redshift/latest/mgmt/amazon-redshift-limits.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Month-end and quarter-end reporting** — Report bursts open many connections at once. The peak lines up with the reporting calendar.\n\n2. **ETL tools opening parallel connections** — Loaders use one connection per slice or thread. The peak matches the ETL schedule and drops after.\n\n3. **Maintenance window reconnect storms** — After the weekly maintenance window, clients reconnect at once. The spike follows the maintenance window.\n\n4. **Resize or snapshot restore** — Connections drop to zero and then surge during resizes. A resize event appears in the cluster's events.\n\n**Suppression:** use time-bound exceptions for reporting peaks via lookup aws_redshift_windows (cluster, start, end) and a where clause; keep the full history.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect Redshift metrics. Alert when DatabaseConnections approaches max (e.g. 90% of limit) or CPUUtilization/PercentageDiskSpaceUsed is high. Correlate with query queue length.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Redshift\" metric_name=\"DatabaseConnections\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.41_redshift_cluster_health_41\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (connections, CPU, disk by cluster), Table (cluster, metrics), Gauge (connection %)..",
+  "detailedImplementation": "Prerequisites\n• Provisioned Redshift clusters publish DatabaseConnections, CPUUtilization, PercentageDiskSpaceUsed and HealthStatus every minute. Redshift Serverless uses the AWS/Redshift-Serverless namespace instead.\n• The add-on role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/Redshift, metrics DatabaseConnections, CPUUtilization, PercentageDiskSpaceUsed, HealthStatus, dimension ClusterIdentifier, statistics Average and Maximum, period 300.\n• Per-node series (NodeID dimension) exist too; the cluster-level series is enough for connections.\n• `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Redshift\" metric_name=DatabaseConnections | stats max(Maximum) by metric_dimensions` gives the peak per cluster.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Redshift\" metric_name=\"DatabaseConnections\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.41_redshift_cluster_health_41\"\n| sort -_time\n```\nUnderstanding this SPL\n• The value is the number of open connections; compare it with the cluster's max_connections (500 by default, set per user or in the parameter group).\n• Alert sketch: `| where Maximum>450` for production clusters.\n\nStep 3 — Validate\n• Compare with the Redshift console > Clusters > the cluster > Cluster performance tab, Database connections chart.\n• Run `select count(*) from stv_sessions;` on the cluster at a known time; the count should match the Maximum for that minute.\n\nStep 4 — Operationalize\n• Alert at 90 percent of the limit; dashboard connections with CPU and disk space per cluster. When alerts repeat, find the top users with `select user_name, count(*) from stv_sessions group by 1`.\n• Encourage connection pooling in BI tools.\n\nStep 5 — Troubleshooting\n• No Redshift events: paused clusters publish nothing, and serverless workgroups use a different namespace.\n• Connections stuck high overnight: idle sessions from BI tools; set an idle session timeout on users.",
   "grandmaExplanation": "Tracks the number of connections to Redshift data warehouse clusters, helping show when a cluster is busy or unusually quiet.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Connection history per cluster for the period with the actions taken on threshold breaches.",
+  "exclusions": "Redshift Serverless, query queue and WLM metrics, audit logs of user activity, and Spectrum usage.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/Redshift, metric_name DatabaseConnections, metric_dimensions ClusterIdentifier=[analytics-prod], Average 380 and Maximum 472. Expect one row for that cluster.",
+    "negativeScenario": "Expect no row for CPUUtilization or PercentageDiskSpaceUsed datapoints of the same cluster, nor for AWS/Redshift-Serverless metrics."
+  }
 }

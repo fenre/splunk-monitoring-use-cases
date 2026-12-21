@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "EC2 Elastic IP management events in index=aws, sourcetype=aws:cloudtrail, collected by the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, requestParameters.allocationId, requestParameters.instanceId, requestParameters.publicIp, responseElements.publicIp, userIdentity.arn, awsRegion.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"AllocateAddress\" OR eventName=\"AssociateAddress\" OR eventName=\"DisassociateAddress\" OR eventName=\"ReleaseAddress\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.17_elastic_ip_association_17\"\n| sort -_time",
+  "description": "Lists Elastic IP address activity from CloudTrail: AllocateAddress, AssociateAddress, DisassociateAddress and ReleaseAddress, with the user, source IP and region, newest first.",
+  "value": "Elastic IPs are public entry points that DNS records and allow-lists depend on. Moving one to another instance can redirect traffic, and an allocated but unattached address costs money every hour, so both the security and FinOps teams use this trail.",
   "implementation": "Forward CloudTrail. Create weekly report of EIP allocations vs. associations. Flag unassociated EIPs for cleanup.",
   "visualization": "Table, Single value (unassociated EIPs), Bar chart.",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "Amazon EC2: Elastic IP addresses",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EC2 API Reference: AssociateAddress",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_AssociateAddress.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EC2: Log Amazon EC2 API calls using AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitor-with-cloudtrail.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Elastic IP moves during failover drills, load-balancer rebinds, and documented network refactors.",
+  "knownFalsePositives": "1. **Failover drills** — Disaster-recovery runbooks move an EIP to a standby instance. The move is in the drill calendar and the address returns afterwards.\n\n2. **Instance replacement by automation** — Auto-healing scripts re-associate an EIP to a replacement instance. The actor is the automation role and the old instance was terminated just before.\n\n3. **Infrastructure-as-code applies** — Terraform or CloudFormation allocate and associate addresses for new stacks. The actor is the pipeline role during a release.\n\n4. **Cleanup campaigns** — FinOps releases idle addresses in bulk. Many ReleaseAddress calls by one engineer under one ticket.\n\n**Suppression:** for the alert, filter automation roles with a where clause on userIdentity.arn and keep critical addresses in lookup aws_critical_eips (allocation_id, dns_name); never suppress changes to listed addresses.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nForward CloudTrail. Create weekly report of EIP allocations vs. associations. Flag unassociated EIPs for cleanup.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"AllocateAddress\" OR eventName=\"AssociateAddress\" OR eventName=\"DisassociateAddress\" OR eventName=\"ReleaseAddress\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.17_elastic_ip_association_17\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table, Single value (unassociated EIPs), Bar chart..",
+  "detailedImplementation": "Prerequisites\n• Multi-region trail with management events; EIP calls are regional.\n• Splunk Add-on for AWS (Splunkbase 1876) writing aws:cloudtrail into index=aws.\n\nStep 1 — Configure data collection\n• Nothing extra beyond CloudTrail. AllocateAddress returns the new address in responseElements.publicIp and allocationId; AssociateAddress names the target in requestParameters.instanceId or networkInterfaceId.\n• `index=aws sourcetype=aws:cloudtrail eventSource=ec2.amazonaws.com eventName=*Address | stats count by eventName` shows how often your teams touch EIPs.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"AllocateAddress\" OR eventName=\"AssociateAddress\" OR eventName=\"DisassociateAddress\" OR eventName=\"ReleaseAddress\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.17_elastic_ip_association_17\"\n| sort -_time\n```\nUnderstanding this SPL\n• The four calls together give the lifecycle of an address: allocated, attached, detached, released. Add requestParameters.allocationId and requestParameters.instanceId to the table to follow one address.\n• For unattached addresses, `| stats latest(eventName) as last_action by requestParameters.allocationId | where last_action=\"DisassociateAddress\" OR last_action=\"AllocateAddress\"` gives candidates; confirm in the console because addresses can be attached in other ways (for example NAT gateway creation).\n\nStep 3 — Validate\n• Compare with the EC2 console > Network & Security > Elastic IPs: allocation ID, associated instance and allocation time.\n• Allocate and release a test address; both rows should arrive within about 15 minutes.\n\nStep 4 — Operationalize\n• Weekly report of EIP changes per account. Alert when an address listed in a critical DNS or allow-list lookup is disassociated or moved.\n• FinOps review of addresses allocated but not associated for more than 7 days.\n\nStep 5 — Troubleshooting\n• No EIP events: regions missing from the trail.\n• Association missing for NAT gateways: CreateNatGateway attaches its EIP itself and logs no AssociateAddress.",
   "grandmaExplanation": "Lists fixed public addresses being allocated, attached or detached in AWS, showing changes to how servers are reached.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "EIP change log per account for the period and the idle-address review with release tickets.",
+  "exclusions": "Public IPs assigned automatically at launch, IPv6 addresses, BYOIP pool management and cost reporting from CUR.",
+  "controlTest": {
+    "positiveScenario": "Load AllocateAddress then AssociateAddress events for allocation eipalloc-0abc by arn:aws:iam::111122223333:user/erin in eu-central-1. Expect two rows, oldest last, with erin's ARN and both event names.",
+    "negativeScenario": "Expect no row for DescribeAddresses calls or for CreateNatGateway, which attaches an Elastic IP without logging AssociateAddress."
+  }
 }

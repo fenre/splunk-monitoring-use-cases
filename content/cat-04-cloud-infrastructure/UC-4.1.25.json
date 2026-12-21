@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.25_sqs_dead_letter_queue_me_25\"\n| sort -_time",
+  "dataSources": "SQS CloudWatch metrics from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/SQS, index=aws. Fields: metric_name, metric_dimensions (QueueName=[...]), Average, Maximum. DLQs are identified by name.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/SQS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\"\n| where match(metric_dimensions, \"(?i)(dlq|dead)\")\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.25_sqs_dead_letter_queue_me_25\"\n| sort -_time",
+  "description": "Lists visible message counts for SQS queues whose names mark them as dead-letter queues (containing dlq or dead), per period, so any message landing in a DLQ is seen.",
+  "value": "A message in a dead-letter queue is a piece of work that failed every retry: an order not booked, a payment not recorded. Each one needs a person to look at it, and a DLQ that fills quietly is lost business.",
   "implementation": "Tag or identify DLQ queues (naming convention or tags). Alert when ApproximateNumberOfMessagesVisible > 0 for any DLQ. Create runbook for DLQ investigation and replay.",
   "visualization": "Single value (DLQ messages), Table (queue, count), Timeline.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon SQS: Using dead-letter queues in Amazon SQS",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon SQS: Available CloudWatch metrics for Amazon SQS",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Known malformed test messages** — Integration tests send invalid payloads that end in the DLQ. The queue belongs to a test environment.\n\n2. **Messages kept for later redrive** — Teams park messages in the DLQ during a downstream outage and redrive later. An incident ticket covers it.\n\n3. **Queues named dlq that are not dead-letter queues** — A name match can catch a normal queue. The queue has no source queue pointing to it in a redrive policy.\n\n4. **Replay of historical messages** — Redrive tests move messages between queues and back. The change is ticketed.\n\n**Suppression:** keep non-production DLQs out through lookup aws_sqs_dlq (queue_name, environment, owner) with a where clause on environment; do not suppress production DLQs.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nTag or identify DLQ queues (naming convention or tags). Alert when ApproximateNumberOfMessagesVisible > 0 for any DLQ. Create runbook for DLQ investigation and replay.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.25_sqs_dead_letter_queue_me_25\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Single value (DLQ messages), Table (queue, count), Timeline..",
+  "detailedImplementation": "Prerequisites\n• A naming convention for dead-letter queues, for example a -dlq suffix. If your DLQs are named differently, replace the match() pattern or keep a lookup of DLQ names.\n• The SQS CloudWatch input from UC-4.1.24 already collects ApproximateNumberOfMessagesVisible for all queues.\n\nStep 1 — Configure data collection\n• No extra input is needed. Confirm DLQs are covered with `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/SQS\" | where match(metric_dimensions,\"(?i)dlq\") | stats latest(Maximum) by metric_dimensions`.\n• Queues idle for six hours stop publishing metrics; an empty DLQ that never receives messages may show no data at all, which is fine.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\"\n| where match(metric_dimensions, \"(?i)(dlq|dead)\")\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.25_sqs_dead_letter_queue_me_25\"\n| sort -_time\n```\nUnderstanding this SPL\n• The where clause keeps queues whose dimension string contains dlq or dead, case-insensitive. Without it the search would list every queue in the account.\n• For the alert, add `| where Maximum>0` and throttle per queue for an hour.\n\nStep 3 — Validate\n• Compare with the SQS console: the DLQ's Messages available column, and on the source queue Dead-letter queue settings show the redrive policy pointing at it.\n• Send a message that the consumer rejects to a test queue with maxReceiveCount 1; it should move to the DLQ and appear here in the next period.\n\nStep 4 — Operationalize\n• Alert on any visible message in a production DLQ, routed to the owning team with a runbook for inspection and redrive (SQS console > Start DLQ redrive).\n• Report DLQ volume weekly per service.\n\nStep 5 — Troubleshooting\n• DLQ missing from results: its name lacks dlq or dead; extend the pattern or use a lookup.\n• Count never drops: messages are inspected but not deleted or redriven; retention will delete them after the period.",
   "grandmaExplanation": "Counts messages sitting in a dead-letter queue, the place where messages that repeatedly failed processing are parked.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "DLQ message history per queue for the period, with the inspection and redrive record for each alert.",
+  "exclusions": "Lambda asynchronous invocation and EventBridge dead-letter destinations that are not SQS, SNS redrive policies, and message content inspection.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/SQS, metric_dimensions QueueName=[payments-dlq], metric_name ApproximateNumberOfMessagesVisible and Maximum 3. Expect one row for payments-dlq.",
+    "negativeScenario": "Expect no row for the same metric on QueueName=[payments], whose name does not contain dlq or dead."
+  }
 }

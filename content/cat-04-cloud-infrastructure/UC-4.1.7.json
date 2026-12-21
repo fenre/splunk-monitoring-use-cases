@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "S3 bucket-level management events (eventSource s3.amazonaws.com) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, requestParameters.bucketName, requestParameters.policy, userIdentity.arn, sourceIPAddress, awsRegion.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"PutBucketPolicy\" OR eventName=\"PutBucketAcl\" OR eventName=\"PutBucketPublicAccessBlock\" OR eventName=\"DeleteBucketPolicy\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.7_s3_bucket_policy_changes_7\"\n| sort -_time",
+  "description": "Lists S3 bucket permission changes from CloudTrail: PutBucketPolicy, PutBucketAcl, PutBucketPublicAccessBlock and DeleteBucketPolicy, with the actor, source IP and region of each.",
+  "value": "Most large S3 data exposures start with one policy or ACL edit that grants public or cross-account read. Reviewing every permission change on buckets is the cheapest way to catch that edit before the data is copied out.",
   "implementation": "Critical alert on any bucket policy change. Extra-critical when `PutBucketPublicAccessBlock` is disabled or when ACLs grant public access. Integrate with AWS Config for continuous compliance.",
   "visualization": "Events list (critical), Table, Single value (policy changes last 7d).",
   "cimModels": [
@@ -26,9 +28,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "Amazon S3 API Reference: PutBucketPolicy",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutBucketPolicy.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon S3: Blocking public access to your Amazon S3 storage",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon S3: Logging Amazon S3 API calls using AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned public static sites, migration cutovers, or content changes where security still reviewed the bucket policy.",
+  "knownFalsePositives": "1. **Static website or public dataset publishing** — Teams publish public-read policies for website buckets. The bucket is in the approved public bucket list and the change matches a release.\n\n2. **AWS CloudFormation or Terraform managing bucket policies** — Every apply rewrites the policy even when the content is the same. The actor is the deployment role.\n\n3. **Amazon CloudFront origin access control setup** — Creating an OAC distribution adds a bucket policy statement for the cloudfront.amazonaws.com service principal. The new statement names that principal, not \"*\".\n\n4. **AWS Lake Formation or cross-account analytics onboarding** — Data teams grant another account read access. The principal is a known partner account ID listed in the data-sharing register.\n\n**Suppression:** keep all rows in the digest. For the critical alert, filter approved public buckets with lookup aws_public_buckets (bucketName, owner, review_date) and a where clause; never suppress DeleteBucketPolicy on buckets tagged confidential.",
   "mitreAttack": [
     "T1530",
     "T1619"
@@ -38,7 +55,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCritical alert on any bucket policy change. Extra-critical when `PutBucketPublicAccessBlock` is disabled or when ACLs grant public access. Integrate with AWS Config for continuous compliance.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"PutBucketPolicy\" OR eventName=\"PutBucketAcl\" OR eventName=\"PutBucketPublicAccessBlock\" OR eventName=\"DeleteBucketPolicy\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.7_s3_bucket_policy_changes_7\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Events list (critical), Table, Single value (policy changes last 7d)..",
+  "detailedImplementation": "Prerequisites\n• Management events from every region in the trail; bucket-level calls such as PutBucketPolicy are management events, so S3 data events are not required.\n• Splunk Add-on for AWS (Splunkbase 1876) writing sourcetype aws:cloudtrail to index=aws.\n• A list of buckets that are meant to be public (static websites, public datasets) with their owners.\n\nStep 1 — Configure data collection\n• Nothing beyond the CloudTrail input is needed. requestParameters.bucketName names the bucket; requestParameters.policy holds the new policy document as text; PutBucketAcl carries the grants in requestParameters.AccessControlPolicy.\n• To see which bucket permission APIs your accounts use, run `index=aws sourcetype=aws:cloudtrail eventSource=s3.amazonaws.com eventName=PutBucket* | stats count by eventName`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"PutBucketPolicy\" OR eventName=\"PutBucketAcl\" OR eventName=\"PutBucketPublicAccessBlock\" OR eventName=\"DeleteBucketPolicy\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.7_s3_bucket_policy_changes_7\"\n| sort -_time\n```\nUnderstanding this SPL\n• The list covers bucket policies, bucket ACLs and the bucket-level Block Public Access setting. Account-level Block Public Access (PutAccountPublicAccessBlock, from s3-control) is covered by UC-4.1.195.\n• To raise the critical alert for public grants, add `| where match('requestParameters.policy', \"\\\"Principal\\\"\\s*:\\s*\\\"\\*\\\"\") OR eventName=\"DeleteBucketPolicy\"` and keep the full list for review.\n• Add requestParameters.bucketName to the table to see which bucket changed.\n\nStep 3 — Validate\n• Compare with the S3 console: Buckets > the bucket > Permissions shows the current policy and the Block Public Access state. IAM Access Analyzer for S3 lists buckets shared publicly or across accounts.\n• Add and remove a harmless statement on a test bucket policy; two rows should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Critical alert for public principals and for Block Public Access being turned off; daily digest for all other changes.\n• Runbook: confirm the change ticket, compare the old and new policy, and if unapproved, restore Block Public Access first and investigate after.\n\nStep 5 — Troubleshooting\n• No S3 events: the bucket is in a region the trail does not cover, or the trail excludes management events.\n• requestParameters.policy empty: very large policies can be omitted by CloudTrail; open the bucket in the console.",
   "grandmaExplanation": "Lists changes to S3 bucket policies, access lists and public access settings, which together decide who can reach stored data.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +68,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Daily bucket permission change digest (time, actor, API, bucket, region) and the alert log for public grants with the remediation ticket for each.",
+  "exclusions": "Object-level ACLs (UC-4.1.110), account-level Block Public Access (UC-4.1.195), and access through IAM identity policies rather than bucket policies.",
+  "controlTest": {
+    "positiveScenario": "Load a PutBucketPolicy event for bucket acme-prod-data whose requestParameters.policy grants \"Principal\":\"*\" s3:GetObject, by arn:aws:iam::111122223333:user/frank, and a PutBucketPublicAccessBlock event on the same bucket. Expect two rows showing frank's ARN and both event names.",
+    "negativeScenario": "Expect no rows for GetBucketPolicy, GetBucketAcl or PutObject calls, nor for PutAccountPublicAccessBlock, which is an account-level control covered by a different use case."
+  }
 }

@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:events` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Access Analyzer Finding\" detail.status=\"ACTIVE\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.74_iam_access_analyzer_find_74\"\n| sort -_time",
+  "dataSources": "IAM Access Analyzer findings from EventBridge (detail-type \"Access Analyzer Finding\") through Firehose to HEC with source aws_eventbridgeevents_iam_aa, which the Splunk Add-on for AWS (Splunkbase 1876) turns into sourcetype=aws:accessanalyzer:finding in index=aws. Fields: status, resourceType, resource, isPublic, principal.AWS.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876); HEC token with source aws_eventbridgeevents_iam_aa.",
+  "spl": "index=aws sourcetype=\"aws:accessanalyzer:finding\" status=\"ACTIVE\"\n| table _time accountId region resourceType resource isPublic principal.AWS action{}\n| eval uc_marker=\"UC-4.1.74_iam_access_analyzer_find_74\"\n| sort -_time",
+  "description": "Lists active IAM Access Analyzer findings, which flag resources such as S3 buckets, IAM roles, KMS keys and Lambda functions that are shared with principals outside your zone of trust, with the resource, external principal and whether access is public.",
+  "value": "A bucket policy or role trust that grants access to an outside account is easy to add and hard to spot by reading policies. Access Analyzer proves which resources are reachable from outside; bringing its findings into Splunk lets each one be owned and closed.",
   "implementation": "Enable organization-wide analyzer. Send findings to EventBridge and Splunk. Auto-remediate public S3 where policy allows or ticket owners. Weekly review of new external access paths.",
   "visualization": "Table (resource type, account, public), Bar chart (findings by type), Single value (active findings).",
   "cimModels": [
@@ -24,11 +26,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS IAM Access Analyzer: Monitoring AWS IAM Access Analyzer with Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-eventbridge.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS IAM Access Analyzer: Using AWS IAM Access Analyzer",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Configure Amazon EventBridge to send data to the Splunk Platform",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigureEventBridge/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Intentional public buckets or roles for a static site, partner data exchange, or test account that the policy still documents.",
+  "knownFalsePositives": "1. **Static website buckets** — Buckets serving public sites are public by design. The bucket is on the approved public list.\n\n2. **Partner integrations** — Roles trusted by vendor accounts for monitoring or backup. The vendor account is on the partner list.\n\n3. **Cross-organisation shared services** — Accounts from a sister organisation appear external. The principal belongs to a known organisation.\n\n4. **Test accounts** — Sandboxes share resources for experiments. The account is a sandbox.\n\n**Suppression:** prefer Access Analyzer archive rules for intended access; in Splunk keep partner accounts in lookup aws_trusted_external_accounts and use a where clause, never allow-listing isPublic=true findings.",
   "mitreAttack": [
     "T1087.004",
     "T1580"
@@ -38,7 +51,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable organization-wide analyzer. Send findings to EventBridge and Splunk. Auto-remediate public S3 where policy allows or ticket owners. Weekly review of new external access paths.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Access Analyzer Finding\" detail.status=\"ACTIVE\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.74_iam_access_analyzer_find_74\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (resource type, account, public), Bar chart (findings by type), Single value (active findings)..",
+  "detailedImplementation": "Prerequisites\n• An external access analyzer with the organization as zone of trust, created in the delegated administrator account in each region you use.\n• An EventBridge rule for source aws.access-analyzer, detail-type \"Access Analyzer Finding\", sending to Firehose and on to a Splunk HEC token whose source is aws_eventbridgeevents_iam_aa. The add-on's transforms keep only the detail object and set sourcetype aws:accessanalyzer:finding.\n\nStep 1 — Configure data collection\n• Because _raw becomes the detail object, fields are top-level: accountId, region, resourceType, resource, status, isPublic, principal, action{}, condition, createdAt (used for _time).\n• Findings are sent when created and when their status changes (ACTIVE, ARCHIVED, RESOLVED).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:accessanalyzer:finding\" status=\"ACTIVE\"\n| table _time accountId region resourceType resource isPublic principal.AWS action{}\n| eval uc_marker=\"UC-4.1.74_iam_access_analyzer_find_74\"\n| sort -_time\n```\nUnderstanding this SPL\n• Every ACTIVE event is shown; for the open list use `| stats latest(status) as status by id resource | where status=\"ACTIVE\"` over 90 days.\n• isPublic=true means anyone can reach the resource, the highest priority.\n• principal.AWS is the outside account or ARN; compare it with a list of partner accounts.\n\nStep 3 — Validate\n• Compare with IAM console > Access analyzer > Findings (Active) for the same account.\n• Add a bucket policy granting s3:GetObject to an account outside the organisation on a test bucket; expect a finding within about 30 minutes.\n\nStep 4 — Operationalize\n• Ticket every new public finding immediately and every new external finding to the resource owner within a day.\n• Archive intended sharing with archive rules in Access Analyzer so findings reflect only surprises.\n\nStep 5 — Troubleshooting\n• No finding events: the analyzer exists only in one region, or the HEC source is wrong so the sourcetype is never changed.\n• Findings with error ACCESS_DENIED: Access Analyzer cannot read the resource policy; fix the service-linked role or SCPs.",
   "grandmaExplanation": "Lists active Access Analyzer findings, which point out resources that are shared outside the account or organization.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Register of external and public access findings with owner decision (fix or archive) and closure date.",
+  "exclusions": "Unused access and internal access analyzers, and policy validation findings.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:accessanalyzer:finding event with status ACTIVE, resourceType AWS::S3::Bucket, resource arn:aws:s3:::finance-exports, isPublic false, principal.AWS 999988887777. Expect one row with that resource.",
+    "negativeScenario": "The same finding with status ARCHIVED or RESOLVED should not appear."
+  }
 }

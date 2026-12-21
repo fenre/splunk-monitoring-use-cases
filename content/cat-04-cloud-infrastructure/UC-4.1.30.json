@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"DeleteTrail\" OR eventName=\"PutBucketPolicy\" requestParameters.name=*\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.30_cloudtrail_log_file_deli_30\"\n| sort -_time",
+  "dataSources": "CloudTrail management events in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, requestParameters.name (trail), requestParameters.bucketName, userIdentity.arn, sourceIPAddress, awsRegion.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
+  "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"DeleteTrail\" OR eventName=\"StopLogging\" OR eventName=\"UpdateTrail\" OR (eventName=\"PutBucketPolicy\" requestParameters.bucketName=\"*cloudtrail*\"))\n| table _time userIdentity.arn eventName requestParameters.name requestParameters.bucketName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.30_cloudtrail_log_file_deli_30\"\n| sort -_time",
+  "description": "Lists CloudTrail calls that can stop or break log delivery: DeleteTrail, StopLogging, UpdateTrail, and bucket policy changes on buckets whose names contain cloudtrail, with the actor, trail or bucket name and region.",
+  "value": "Turning off or redirecting the trail is a classic step before an attacker acts, and a bad bucket policy silently stops delivery. Either way the security team loses its audit record, so each such change needs to be confirmed within minutes.",
   "implementation": "Enable CloudTrail log file validation. Monitor for DeleteTrail, PutBucketPolicy on the trail bucket, or S3 access denied to trail bucket. Use AWS Config or custom Lambda to validate delivery and alert on gaps.",
   "visualization": "Events list (critical), Table (trail, bucket, event), Timeline.",
   "cimModels": [
@@ -26,9 +28,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "AWS CloudTrail: Turning off logging for a trail",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-turning-off-logging.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS CloudTrail: Amazon S3 bucket policy for CloudTrail",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-s3-bucket-policy-for-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS CloudTrail: Troubleshooting issues with an organization trail",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-troubleshooting.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Intentional trail or bucket hardening in the same change ticket; always confirm a matching ticket before paging.",
+  "knownFalsePositives": "1. **Trail consolidation into an organisation trail** — Teams delete per-account trails after the organisation trail goes live. A change ticket lists the trails to remove and the org trail is logging.\n\n2. **Control Tower or Landing Zone updates** — Landing zone updates call UpdateTrail and adjust bucket policies. The actor is the AWSControlTowerExecution role or a service-linked role.\n\n3. **Pipeline-managed trail settings** — Terraform or CloudFormation updates event selectors. The actor is the deployment role and the change is in the repository.\n\n4. **Sandbox account closure** — Trails are deleted as accounts are decommissioned. The account is in the closure list.\n\n**Suppression:** filter the Control Tower execution role with a where clause on userIdentity.arn and keep a time-bound exception for planned consolidations; never suppress StopLogging on the organisation trail.",
   "mitreAttack": [
     "T1562.008"
   ],
@@ -37,7 +54,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable CloudTrail log file validation. Monitor for DeleteTrail, PutBucketPolicy on the trail bucket, or S3 access denied to trail bucket. Use AWS Config or custom Lambda to validate delivery and alert on gaps.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"DeleteTrail\" OR eventName=\"PutBucketPolicy\" requestParameters.name=*\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.30_cloudtrail_log_file_deli_30\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Events list (critical), Table (trail, bucket, event), Timeline..",
+  "detailedImplementation": "Prerequisites\n• An organisation trail, ideally owned by a dedicated log-archive account, so member accounts cannot delete it. Events about the trail itself are still logged by the trail until it stops.\n• Splunk Add-on for AWS (Splunkbase 1876) writing aws:cloudtrail to index=aws.\n• Know your trail bucket names. The search assumes names containing cloudtrail (the console default aws-cloudtrail-logs-...); Control Tower uses aws-controltower-logs-..., so change the bucket filter to match.\n\nStep 1 — Configure data collection\n• Nothing beyond the CloudTrail input. requestParameters.name holds the trail name or ARN for DeleteTrail, StopLogging and UpdateTrail.\n• Delivery failures themselves are not CloudTrail events. Detect them as silence: `index=aws sourcetype=aws:cloudtrail earliest=-24h | stats latest(_time) as last by recipientAccountId | where last<relative_time(now(),\"-60m\")`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"DeleteTrail\" OR eventName=\"StopLogging\" OR eventName=\"UpdateTrail\" OR (eventName=\"PutBucketPolicy\" requestParameters.bucketName=\"*cloudtrail*\"))\n| table _time userIdentity.arn eventName requestParameters.name requestParameters.bucketName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.30_cloudtrail_log_file_deli_30\"\n| sort -_time\n```\nUnderstanding this SPL\n• The bucket condition is grouped so it only applies to PutBucketPolicy; the trail calls are kept for every trail.\n• UpdateTrail is included because changing the bucket, KMS key or turning off multi-region logging is as effective as deleting the trail.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Trails: Status shows Logging on or off and Last log file delivered, with any delivery error (for example AccessDenied on the bucket).\n• On a test trail run StopLogging and then StartLogging; the StopLogging row should arrive within about 15 minutes.\n\nStep 4 — Operationalize\n• Page the security team on StopLogging or DeleteTrail of the organisation trail; ticket UpdateTrail and trail bucket policy changes for review against a change record.\n• Prevent rather than detect where possible: an SCP denying cloudtrail:StopLogging and DeleteTrail outside the security role.\n\nStep 5 — Troubleshooting\n• Trail bucket policy changes missing: the bucket name does not contain cloudtrail; adjust the filter.\n• Results only from one region: CloudTrail control-plane calls are logged in the region of the trail's home; that is expected.",
   "grandmaExplanation": "Looks for deletions of CloudTrail trails and changes to storage policies, which could interrupt the delivery of activity logs.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -50,5 +67,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Trail tamper and delivery-change log for the period, with the matching change records, and the silence check results per account.",
+  "exclusions": "CloudTrail Lake event data store changes, S3 lifecycle deletion of old log files, and KMS key changes on the trail key (covered by KMS use cases).",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail StopLogging event with requestParameters.name arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail by arn:aws:iam::111122223333:user/mallory, and a PutBucketPolicy event on bucket aws-cloudtrail-logs-111122223333-abc. Expect two rows showing mallory's ARN, the trail and the bucket.",
+    "negativeScenario": "Expect no row for PutBucketPolicy on a bucket named app-assets-prod, nor for StartLogging or DescribeTrails calls."
+  }
 }

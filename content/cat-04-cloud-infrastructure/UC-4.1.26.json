@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/DynamoDB\" metric_name=\"ThrottledRequests\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.26_dynamodb_throttled_reque_26\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/DynamoDB (dimensions TableName and Operation) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/DynamoDB, index=aws. Fields: metric_name, metric_dimensions, Sum, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/DynamoDB.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/DynamoDB\" metric_name=\"ThrottledRequests\"\n| table _time region metric_dimensions metric_name Unit Sum Maximum\n| eval uc_marker=\"UC-4.1.26_dynamodb_throttled_reque_26\"\n| sort -_time",
+  "description": "Lists DynamoDB ThrottledRequests datapoints per table and operation from CloudWatch, with the sum of throttled requests in each period.",
+  "value": "A throttled DynamoDB request is a read or write the application did not get. SDK retries hide a few, but sustained throttling turns into latency and failed user actions, and it shows the table's capacity or key design no longer fits the traffic.",
   "implementation": "Collect DynamoDB metrics per table. Alert on any ThrottledRequests. Dashboard consumed vs. provisioned capacity to tune throughput. Consider on-demand capacity if spikes are unpredictable.",
   "visualization": "Line chart (throttled, consumed by table), Table (top throttled tables), Gauge (utilization %).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon DynamoDB: DynamoDB metrics and dimensions",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon DynamoDB: Troubleshooting throttling in Amazon DynamoDB",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TroubleshootingThrottling.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Bulk imports and backfills** — Data loads intentionally run at the capacity limit and rely on retries. The operation is BatchWriteItem and a load job is running.\n\n2. **Auto scaling reaction time** — Provisioned tables throttle for a few minutes before auto scaling raises capacity. Provisioned capacity rises shortly after.\n\n3. **On-demand tables after a quiet period** — Sudden traffic above twice the previous peak throttles briefly. The table recently switched to on-demand or traffic was low for weeks.\n\n4. **Load tests** — Planned performance tests push past limits. The table belongs to a test environment.\n\n**Suppression:** exclude test tables via lookup aws_dynamodb_tables (table_name, environment) in a where clause; for bulk load windows use time-bound exceptions.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect DynamoDB metrics per table. Alert on any ThrottledRequests. Dashboard consumed vs. provisioned capacity to tune throughput. Consider on-demand capacity if spikes are unpredictable.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/DynamoDB\" metric_name=\"ThrottledRequests\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.26_dynamodb_throttled_reque_26\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (throttled, consumed by table), Table (top throttled tables), Gauge (utilization %)..",
+  "detailedImplementation": "Prerequisites\n• DynamoDB publishes ThrottledRequests only when throttling occurs, per TableName and Operation; ReadThrottleEvents and WriteThrottleEvents are also available per table and per global secondary index.\n• The add-on role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/DynamoDB, metrics ThrottledRequests, ConsumedReadCapacityUnits, ConsumedWriteCapacityUnits, ProvisionedReadCapacityUnits, ProvisionedWriteCapacityUnits, dimensions TableName and Operation, statistics Sum and Maximum, period 300.\n• Because throttling is sparse, an empty result usually means no throttling, not a broken feed; the consumed-capacity metrics prove the feed works: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/DynamoDB\" | stats count by metric_name`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/DynamoDB\" metric_name=\"ThrottledRequests\"\n| table _time region metric_dimensions metric_name Unit Sum Maximum\n| eval uc_marker=\"UC-4.1.26_dynamodb_throttled_reque_26\"\n| sort -_time\n```\nUnderstanding this SPL\n• Sum is the number of requests throttled in the period. One batch request with several throttled items counts once.\n• For capacity tuning, compare ConsumedReadCapacityUnits Sum divided by the period in seconds with the provisioned value per table.\n\nStep 3 — Validate\n• Compare with the DynamoDB console > Tables > the table > Monitor tab, Throttled requests chart.\n• On a test table with 1 provisioned WCU, write in a tight loop; ThrottledRequests for PutItem should appear within one period.\n\nStep 4 — Operationalize\n• Alert on any ThrottledRequests Sum above a small threshold for production tables over 15 minutes. Review whether to raise capacity, enable auto scaling, switch to on-demand, or fix a hot partition key.\n• Dashboard: throttles by table and operation with consumed versus provisioned capacity.\n\nStep 5 — Troubleshooting\n• Throttling on an on-demand table: traffic exceeded double the previous peak, or a single partition is hot; CloudWatch Contributor Insights for DynamoDB shows the keys.\n• Missing tables: the input lacks the region or the TableName dimension.",
   "grandmaExplanation": "Shows throttled requests and capacity use on DynamoDB tables, revealing when an application is being slowed by table limits.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Throttling history per table and operation for the period, with capacity change records.",
+  "exclusions": "DAX cluster metrics, DynamoDB Streams iterator age, global table replication latency, and hot-key analysis.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/DynamoDB, metric_name ThrottledRequests, metric_dimensions TableName=[orders],Operation=[PutItem] and Sum 57. Expect one row for orders with Sum 57.",
+    "negativeScenario": "Expect no row for ConsumedWriteCapacityUnits or ReadThrottleEvents datapoints on the same table, which this search does not list."
+  }
 }

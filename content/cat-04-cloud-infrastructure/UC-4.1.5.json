@@ -47,9 +47,11 @@
       "obligationRef": "uk-cyber-essentials@Montpellier (2025)#CE.SAU.1"
     }
   ],
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"ConsoleLogin\" responseElements.ConsoleLogin=\"Success\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.5_console_login_without_mf_5\"\n| sort -_time",
+  "dataSources": "ConsoleLogin events from signin.amazonaws.com in index=aws, sourcetype=aws:cloudtrail, collected by the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, responseElements.ConsoleLogin, additionalEventData.MFAUsed, userIdentity.arn, sourceIPAddress, awsRegion.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
+  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"ConsoleLogin\" responseElements.ConsoleLogin=\"Success\" additionalEventData.MFAUsed=\"No\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion additionalEventData.MFAUsed\n| eval uc_marker=\"UC-4.1.5_console_login_without_mf_5\"\n| sort -_time",
+  "description": "Lists successful AWS Management Console sign-ins where CloudTrail recorded additionalEventData.MFAUsed=No, with the user's ARN, source IP address and region.",
+  "value": "A password-only console session is the easiest way into an AWS account for someone holding a phished or reused password. Every hit shows a user who still lacks a second factor and should be enrolled or blocked.",
   "implementation": "Monitor ConsoleLogin events. Alert on successful console logins where MFA is not used. Exclude service accounts that authenticate via SSO (which has its own MFA).",
   "visualization": "Table (user, source IP, MFA status), Pie chart (MFA vs. no-MFA), Single value.",
   "cimModels": [
@@ -65,9 +67,24 @@
     {
       "title": "CIM: Authentication",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Authentication"
+    },
+    {
+      "title": "AWS CloudTrail: AWS Management Console sign-in events",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IAM: AWS Multi-factor authentication in IAM",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Federated SSO through SAML or OIDC that enforces MFA at the IdP, so the AWS record may not show the same second factor detail.",
+  "knownFalsePositives": "1. **SAML federation through Okta or Microsoft Entra ID** — The IdP enforced MFA, but CloudTrail records MFAUsed=No for the federated session. userIdentity.type is AssumedRole and the role was assumed with AssumeRoleWithSAML.\n\n2. **AWS IAM Identity Center sign-ins** — Identity Center applies its own MFA settings; the console session record may not carry the flag. The ARN contains AWSReservedSSO.\n\n3. **Shared lab or training accounts** — Sandbox accounts used for workshops sometimes allow password-only users by design. recipientAccountId is in the sandbox list.\n\n4. **Break-glass IAM user with hardware MFA held offline** — If the break-glass user signed in without MFA during an emergency, it is real but expected; a ticket exists.\n\n**Suppression:** filter federated sessions with a where clause on userIdentity.type after confirming the IdP enforces MFA, and keep sandbox accounts in lookup aws_sandbox_accounts reviewed quarterly.",
   "mitreAttack": [
     "T1078.004"
   ],
@@ -76,7 +93,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nMonitor ConsoleLogin events. Alert on successful console logins where MFA is not used. Exclude service accounts that authenticate via SSO (which has its own MFA).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"ConsoleLogin\" responseElements.ConsoleLogin=\"Success\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.5_console_login_without_mf_5\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (user, source IP, MFA status), Pie chart (MFA vs. no-MFA), Single value..",
+  "detailedImplementation": "Prerequisites\n• A trail with global service events; console sign-ins for IAM users and root are logged in us-east-1 (some regional sign-in endpoints log to the region used).\n• Splunk Add-on for AWS (Splunkbase 1876) writing sourcetype aws:cloudtrail into index=aws.\n• A policy that every IAM user with a console password must use MFA.\n\nStep 1 — Configure data collection\n• ConsoleLogin records arrive through the normal CloudTrail input. CloudTrail writes additionalEventData.MFAUsed as Yes or No and responseElements.ConsoleLogin as Success or Failure.\n• The split from `index=aws sourcetype=aws:cloudtrail eventName=ConsoleLogin | stats count by additionalEventData.MFAUsed responseElements.ConsoleLogin` tells you how much of your sign-in traffic still lacks MFA.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"ConsoleLogin\" responseElements.ConsoleLogin=\"Success\" additionalEventData.MFAUsed=\"No\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion additionalEventData.MFAUsed\n| eval uc_marker=\"UC-4.1.5_console_login_without_mf_5\"\n| sort -_time\n```\nUnderstanding this SPL\n• The search keeps successful sign-ins whose MFAUsed flag is No; failed sign-ins and MFA sign-ins never reach the table.\n• Federated sign-ins (userIdentity.type AssumedRole through SAML) record MFAUsed=No because MFA happened at the identity provider; they are listed so you can decide, see the false positives.\n• Add `| stats count latest(_time) as last_seen by userIdentity.arn` for a per-user remediation list.\n\nStep 3 — Validate\n• IAM console > Users > the user > Security credentials shows whether an MFA device is assigned; a user listed here should have none, or have signed in through a path without MFA.\n• Sign in as a test IAM user without MFA; the row should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Daily report to the identity team; an alert for any match on administrators or root (UC-4.1.2 also covers root).\n• Remediation: enroll MFA, or attach a policy that denies actions when aws:MultiFactorAuthPresent is false.\n\nStep 5 — Troubleshooting\n• additionalEventData.MFAUsed missing: the field is only on ConsoleLogin records; check the raw event JSON for the spelling in your add-on version.\n• Too many federated rows: filter `userIdentity.type!=\"AssumedRole\"` once the IdP enforces MFA.",
   "grandmaExplanation": "Looks at successful AWS console sign-ins to see whether a second verification step was used, since logins without one are easier to abuse.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -89,5 +106,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Daily list of password-only console sign-ins per user with the MFA enrolment ticket raised for each, trending to zero.",
+  "exclusions": "API access with long-term access keys (no console session), failed sign-ins (UC-4.1.192), and whether MFA devices are registered; use the IAM credential report for enrolment status.",
+  "controlTest": {
+    "positiveScenario": "Load a ConsoleLogin event with responseElements.ConsoleLogin=Success and additionalEventData.MFAUsed=No for arn:aws:iam::111122223333:user/dave from 203.0.113.7. Expect one row for dave showing MFAUsed=No.",
+    "negativeScenario": "Expect no row for a successful ConsoleLogin with MFAUsed=Yes, for a failed ConsoleLogin with MFAUsed=No (ConsoleLogin=Failure), or for an AssumeRole API call, which is not a console sign-in."
+  }
 }

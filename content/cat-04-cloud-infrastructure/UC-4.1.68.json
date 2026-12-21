@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\" QueueName=\"*dlq*\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.68_sqs_dead_letter_queue_gr_68\"\n| sort -_time",
+  "dataSources": "CloudWatch metric ApproximateNumberOfMessagesVisible in namespace AWS/SQS (dimension QueueName), collected by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatch, index=aws.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudWatch input for AWS/SQS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\" metric_dimensions=\"*dlq*\"\n| stats earliest(Maximum) as depth_start latest(Maximum) as depth_end by region metric_dimensions\n| eval growth=depth_end - depth_start\n| where growth > 0\n| eval uc_marker=\"UC-4.1.68_sqs_dead_letter_queue_gr_68\"\n| sort -growth",
+  "description": "Measures how much each SQS dead-letter queue (queue name containing \"dlq\") grew over the search window, from the first and last ApproximateNumberOfMessagesVisible values in CloudWatch, and lists only queues that grew.",
+  "value": "A dead-letter queue that is growing means messages are failing right now, not last week. Growth over the last hour separates a live consumer problem from an old backlog nobody has replayed.",
   "implementation": "Tag DLQs consistently for `*dlq*` matching or use explicit dimension. Alert on positive growth over 1h or depth exceeding SLO. Replay with caution after root-cause.",
   "visualization": "Line chart (DLQ depth), Single value (growth rate), Table (queue, depth).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon SQS: Using dead-letter queues in Amazon SQS",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon SQS: Available CloudWatch metrics for Amazon SQS",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon SQS: Configure a dead-letter queue redrive",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-configure-dead-letter-queue-redrive.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Planned poison-message tests** — Teams test DLQ routing in staging. The queue is non-production.\n\n2. **Known downstream outage** — When a partner API is down, messages pile up by design for later replay. An incident is open.\n\n3. **Redrive back-and-forth** — A failed redrive sends messages back to the DLQ. StartMessageMoveTask appears in CloudTrail.\n\n4. **Naming collisions** — Queues with dlq in the name that are not dead-letter queues. The queue has no redrive policy pointing at it.\n\n**Suppression:** keep non-production and known-outage queues in lookup sqs_dlq_exceptions with an expiry and drop them with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nTag DLQs consistently for `*dlq*` matching or use explicit dimension. Alert on positive growth over 1h or depth exceeding SLO. Replay with caution after root-cause.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\" QueueName=\"*dlq*\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.68_sqs_dead_letter_queue_gr_68\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (DLQ depth), Single value (growth rate), Table (queue, depth)..",
+  "detailedImplementation": "Prerequisites\n• Dead-letter queues named with \"dlq\" (for example orders-dlq), or a lookup of DLQ names if your naming differs.\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/SQS, metric ApproximateNumberOfMessagesVisible, dimension QueueName, statistic Maximum, period 300, writing to index=aws.\n\nStep 1 — Configure data collection\n• The queue name is inside metric_dimensions (QueueName=[orders-dlq]); the add-on has no QueueName field, so the search matches the text.\n• SQS publishes queue metrics only while the queue is active; an empty idle queue may have gaps.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" metric_name=\"ApproximateNumberOfMessagesVisible\" metric_dimensions=\"*dlq*\"\n| stats earliest(Maximum) as depth_start latest(Maximum) as depth_end by region metric_dimensions\n| eval growth=depth_end - depth_start\n| where growth > 0\n| eval uc_marker=\"UC-4.1.68_sqs_dead_letter_queue_gr_68\"\n| sort -growth\n```\nUnderstanding this SPL\n• Run over the last hour: depth_start is the first data point in the window, depth_end the last, and growth the difference.\n• Only growing queues are returned, sorted by how much they grew; the current depth alone is covered by the DLQ monitoring use case.\n• For a lookup-driven list replace the wildcard with `| lookup sqs_dlq_list QueueName OUTPUT is_dlq` after extracting the name with rex.\n\nStep 3 — Validate\n• Compare with SQS console > Queues > the DLQ > Monitoring (Approximate number of messages visible) for the same hour.\n• Send a poison message to a test queue with maxReceiveCount 1 and watch its DLQ grow by one.\n\nStep 4 — Operationalize\n• Alert when growth is above zero for a production DLQ in the last hour, or above an SLO such as 100 messages.\n• After fixing the consumer, redrive with the SQS console's Start DLQ redrive and confirm depth returns to zero.\n\nStep 5 — Troubleshooting\n• No DLQ events for a queue you know is a DLQ: its name does not contain dlq; use the lookup approach.\n• growth negative or flat while messages arrive: someone is purging or redriving at the same time; check CloudTrail PurgeQueue and StartMessageMoveTask.",
   "grandmaExplanation": "Watches how many messages build up in dead-letter queues, where messages that could not be processed end up.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "DLQ growth alerts with consumer fix and redrive outcome.",
+  "exclusions": "Lambda and SNS dead-letter targets that are not SQS queues, and FIFO deduplication drops.",
+  "controlTest": {
+    "positiveScenario": "Load two aws:cloudwatch events for source 111122223333:eu-west-1:AWS/SQS, metric_dimensions QueueName=[orders-dlq], Maximum 3 then Maximum 40 later in the hour. Expect one row with growth 37.",
+    "negativeScenario": "A DLQ whose Maximum is 40 at both the start and end of the window should not appear, and neither should a queue named orders-main."
+  }
 }

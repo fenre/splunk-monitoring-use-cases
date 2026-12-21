@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "Athena management events (eventSource athena.amazonaws.com) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, errorCode, errorMessage, requestParameters.workGroup, userIdentity.arn, sourceIPAddress.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"StartQueryExecution\" errorCode!=\"\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.48_athena_query_execution_f_48\"\n| sort -_time",
+  "description": "Lists Athena StartQueryExecution calls that CloudTrail recorded with an error code, such as access denied or an invalid request, with the caller, source IP and region.",
+  "value": "Athena queries feed reports and ad-hoc investigations. Calls rejected at submission point to broken permissions, missing workgroups or tools sending malformed requests, which is the first thing to check when an analyst says \"Athena is broken\".",
   "implementation": "Use CloudTrail for Athena API calls (success/failure). Optionally export query execution IDs and join with GetQueryExecution for bytes scanned and state. Alert on high failure rate or queries scanning >1TB.",
   "visualization": "Table (query, user, bytes, state), Line chart (bytes scanned over time), Bar chart (top users by bytes).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "Vendor cloud documentation",
       "url": "https://docs.aws.amazon.com/"
+    },
+    {
+      "title": "Amazon Athena: Logging Amazon Athena API calls with AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/athena/latest/ug/monitor-with-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Athena: Monitoring Athena query events with EventBridge",
+      "url": "https://docs.aws.amazon.com/athena/latest/ug/athena-events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Analysts stopping large queries, bad SQL in a lab, and role tests that you expect to fail in sandboxes.",
+  "knownFalsePositives": "1. **Analysts exploring permissions** — New analysts try workgroups they do not have. AccessDenied from a person in the first week of onboarding.\n\n2. **BI tools with stale credentials** — Tools such as QuickSight or Tableau retry with expired settings. Many identical errors from the tool's role.\n\n3. **Throttling during large report runs** — Concurrency limits trigger TooManyRequestsException when many reports start together. The errors cluster at report schedule times.\n\n4. **Permission tests in sandboxes** — Security teams test deny policies. The account is a sandbox.\n\n**Suppression:** filter sandbox accounts with lookup aws_sandbox_accounts and a where clause; group repeated errors per user and day instead of alerting on each.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nUse CloudTrail for Athena API calls (success/failure). Optionally export query execution IDs and join with GetQueryExecution for bytes scanned and state. Alert on high failure rate or queries scanning >1TB.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"StartQueryExecution\" errorCode!=\"\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.48_athena_query_execution_f_48\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (query, user, bytes, state), Line chart (bytes scanned over time), Bar chart (top users by bytes)..",
+  "detailedImplementation": "Prerequisites\n• A trail with management events; Athena API calls such as StartQueryExecution are management events.\n• Splunk Add-on for AWS (Splunkbase 1876) writing aws:cloudtrail into index=aws.\n\nStep 1 — Configure data collection\n• No extra input. requestParameters.queryString holds the SQL (it can be long), and requestParameters.workGroup the workgroup.\n• Error codes seen for Athena over 30 days: `index=aws sourcetype=aws:cloudtrail eventSource=athena.amazonaws.com errorCode=* | stats count by errorCode`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"StartQueryExecution\" errorCode!=\"\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.48_athena_query_execution_f_48\"\n| sort -_time\n```\nUnderstanding this SPL\n• Athena accepts most queries and fails them later, asynchronously; those runtime failures (syntax, missing table, S3 permission at read time) do not appear as CloudTrail errors. This search catches rejections at submission: AccessDenied, InvalidRequestException, TooManyRequestsException.\n• For runtime failures, add an EventBridge rule for \"Athena Query State Change\" with currentState FAILED, or call GetQueryExecution.\n• Bytes scanned is not in CloudTrail; use workgroup CloudWatch metrics (ProcessedBytes) for cost.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Event history filtered on Event source athena.amazonaws.com and Error code present.\n• Call StartQueryExecution with a workgroup the user cannot access; an AccessDenied row should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Daily report of rejected calls by user and error; alert on TooManyRequestsException bursts from automated tools.\n• Fix workgroup permissions when the same user repeatedly gets AccessDenied.\n\nStep 5 — Troubleshooting\n• No athena events: the trail excludes the region where Athena is used.\n• Queries fail in the console but no rows here: those are runtime failures; use the Query State Change events.",
   "grandmaExplanation": "Lists Athena queries that failed to start or run, along with who ran them, to show where analysts are running into errors.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Rejected Athena call list for the period with the permission fixes made.",
+  "exclusions": "Runtime query failures, bytes scanned and cost, Athena Spark sessions, and Lake Formation permission denials logged by Lake Formation.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail StartQueryExecution event from athena.amazonaws.com with errorCode AccessDenied by arn:aws:iam::111122223333:user/ana from 198.51.100.4 in eu-west-1. Expect one row with ana's ARN.",
+    "negativeScenario": "Expect no row for a StartQueryExecution call with no errorCode (accepted query), even if the query later failed at run time."
+  }
 }

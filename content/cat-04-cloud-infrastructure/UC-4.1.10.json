@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" metric_name=\"CPUUtilization\" namespace=\"AWS/EC2\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.10_ec2_performance_monitori_10\"\n| sort -_time",
+  "dataSources": "CloudWatch metric statistics polled by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) into index=aws, sourcetype=aws:cloudwatch, source=<region>:AWS/EC2. Fields: metric_name, metric_dimensions (InstanceId=[i-...]), Average, Maximum, Unit, period, region.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/EC2, on a heavy forwarder.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EC2\" metric_name=\"CPUUtilization\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.10_ec2_performance_monitori_10\"\n| sort -_time",
+  "description": "Lists EC2 CPUUtilization datapoints polled from CloudWatch, with the region, the instance dimension, the unit and the Average and Maximum statistics for each period, newest first.",
+  "value": "CPU is the first number anyone checks when an EC2-hosted service slows down or a bill grows; having it in Splunk beside logs and deploy events answers \"was the box busy?\" without opening each account's CloudWatch console.",
   "implementation": "Configure CloudWatch metric collection in Splunk_TA_aws for EC2 namespace. Collect CPUUtilization, NetworkIn/Out, DiskReadOps, DiskWriteOps. Set polling interval (300s minimum).",
   "visualization": "Line chart per instance, Heatmap across fleet, Gauge.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon EC2: List the available CloudWatch metrics for your instances",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Lantern: Health of critical AWS infrastructure from CloudWatch metrics",
+      "url": "https://lantern.splunk.com/Observability_Use_Cases/Monitor_Business/Monitoring_an_Amazon_Web_Services_environment/Health_of_critical_AWS_infrastructure_from_CloudWatch_metrics",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Batch jobs and scheduled reports** — Nightly ETL or reporting servers peak at the same hour every day. The instance belongs to a batch service and the peak repeats on schedule.\n\n2. **Burstable T-family instances spending credits** — t3 and t4g instances show high CPU while bursting, then drop when throttled to baseline. The instance type is burstable; check CPUCreditBalance.\n\n3. **Deployments and cache warm-up** — CPU rises for minutes after a release as caches fill and JIT compilers run. The spike follows a deploy event in CodeDeploy or the CI system.\n\n4. **Load tests and game days** — Planned performance tests drive CPU to the limit. The test is in the change calendar and instances are tagged for the test.\n\n**Suppression:** keep the listing; for alerts, filter batch and test instances with lookup aws_instance_roles (instance_id, role, alert_cpu) and a where clause, and apply time-bound exceptions for load tests.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nConfigure CloudWatch metric collection in Splunk_TA_aws for EC2 namespace. Collect CPUUtilization, NetworkIn/Out, DiskReadOps, DiskWriteOps. Set polling interval (300s minimum).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" metric_name=\"CPUUtilization\" namespace=\"AWS/EC2\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.10_ec2_performance_monitori_10\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart per instance, Heatmap across fleet, Gauge..",
+  "detailedImplementation": "Prerequisites\n• An IAM role for the add-on with cloudwatch:GetMetricStatistics, cloudwatch:GetMetricData and cloudwatch:ListMetrics.\n• Splunk Add-on for AWS (Splunkbase 1876) on a heavy forwarder (data collection) and the search heads.\n• Basic monitoring publishes EC2 metrics every 5 minutes; detailed monitoring (1 minute) costs extra per instance.\n\nStep 1 — Configure data collection\n• Inputs > Create New Input > CloudWatch: namespace AWS/EC2, metrics CPUUtilization (plus NetworkIn, NetworkOut, DiskReadOps, DiskWriteOps if wanted), dimension InstanceId, statistics Average and Maximum, period 300 seconds, index aws. In inputs.conf this is an aws_cloudwatch:// stanza.\n• Expect one event per instance, metric and statistic set per period. The add-on writes the namespace into source as region:AWS/EC2 and the instance into metric_dimensions.\n• Instance coverage per region: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/EC2\" | stats dc(metric_dimensions) as instances by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EC2\" metric_name=\"CPUUtilization\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.10_ec2_performance_monitori_10\"\n| sort -_time\n```\nUnderstanding this SPL\n• The namespace is matched through source because the add-on does not extract a namespace field; statistic fields are capitalised (Average, Maximum).\n• The table is a raw listing. For trends use `| timechart span=5m avg(Average) by metric_dimensions limit=20`; for an alert, `| stats avg(Average) as cpu by metric_dimensions | where cpu>85` over 15 minutes.\n\nStep 3 — Validate\n• Compare with the CloudWatch console > All metrics > EC2 > Per-Instance Metrics for one instance, statistic Average, period 5 minutes; values should match to the decimal.\n• Count instances against the EC2 console's running instance count per region.\n\nStep 4 — Operationalize\n• Dashboard: heat map of average CPU by instance, and a line chart for the top 10. Alert on sustained high CPU for production instances only (join to a tag lookup).\n• Time range: 24 hours for operations, 30 days for rightsizing.\n\nStep 5 — Troubleshooting\n• No cloudwatch events: search index=_internal sourcetype=aws:cloudwatch:log for permission errors or Throttling.\n• Gaps every few periods: the period is shorter than EC2's 5-minute basic monitoring; set 300 seconds.",
   "grandmaExplanation": "Charts how hard EC2 servers in AWS are working on their processors, helping spot machines that are overloaded or barely used.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "CPU listing and 30-day trend per instance from the CloudWatch input, with rightsizing or incident tickets that cite it.",
+  "exclusions": "Memory and disk-space metrics (they need the CloudWatch agent's CWAgent namespace), container-level CPU, and instances in regions or accounts the input does not poll.",
+  "controlTest": {
+    "positiveScenario": "Load two aws:cloudwatch events with source us-east-1:AWS/EC2, metric_name CPUUtilization, metric_dimensions InstanceId=[i-0abc1234], Average 92.5 and Maximum 99.1, five minutes apart. Expect two rows with region us-east-1, the instance dimension, Unit Percent and both statistics filled in.",
+    "negativeScenario": "Expect no rows for CPUUtilization datapoints from source us-east-1:AWS/RDS (database CPU) or for EC2 NetworkIn datapoints, since the search filters both the namespace and the metric name."
+  }
 }

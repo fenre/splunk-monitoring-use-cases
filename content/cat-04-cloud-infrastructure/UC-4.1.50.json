@@ -8,9 +8,11 @@
     "Compliance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "events in `index=aws` from a custom script, Lambda, or EventBridge pipeline into HEC (Splunk Add-on for Amazon Web Services, Splunkbase 1876, does not collect Trusted Advisor; record check name, category, status, and flagged-resource count); validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:trustedadvisor\" status=\"warning\" OR status=\"error\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.50_trusted_advisor_check_re_50\"\n| sort -_time",
+  "dataSources": "Trusted Advisor EventBridge events (source aws.trustedadvisor, emitted in us-east-1) delivered by Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail.check-name, detail.status, detail.resource_id, detail.uuid.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule and Firehose stream in us-east-1.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Trusted Advisor Check Item Refresh Notification\" (detail.status=\"WARN\" OR detail.status=\"ERROR\")\n| table _time account detail.check-name detail.status detail.resource_id detail.uuid\n| eval uc_marker=\"UC-4.1.50_trusted_advisor_check_re_50\"\n| sort -_time",
+  "description": "Lists Trusted Advisor check items that refreshed to WARN or ERROR, from EventBridge Trusted Advisor events, with the account, check name, status and affected resource.",
+  "value": "Trusted Advisor already knows about idle load balancers, open security groups, exposed access keys and service limits close to their cap. Routing its warnings into Splunk gives each team a list of fixes with money or risk attached.",
   "implementation": "Schedule Lambda or script to call Trusted Advisor API (requires Business/Enterprise Support). Export check results to S3 or send to Splunk via HEC. Dashboard by category (cost, performance, security). Alert on new critical security checks failing.",
   "visualization": "Table (check, category, status), Pie chart (ok vs warning vs error), Bar chart by category.",
   "cimModels": [],
@@ -21,17 +23,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Support: Monitoring Trusted Advisor check results with Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/awssupport/latest/user/cloudwatch-events-ta.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Trusted Advisor: AWS Trusted Advisor check reference",
+      "url": "https://docs.aws.amazon.com/awssupport/latest/user/trusted-advisor-check-reference.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Checks in warning for architecture choices you accept, or for temporary exceptions in migration; review category before treating as a new incident.",
+  "knownFalsePositives": "1. **Accepted architecture choices** — Single-AZ databases in development trip fault-tolerance checks. The resource is in a non-production account.\n\n2. **Intentionally idle resources** — Standby capacity kept for disaster recovery looks idle. The resource is tagged as DR standby.\n\n3. **Excluded items** — Items excluded in the console stop alerting but older events remain in Splunk. The console shows the item as excluded.\n\n4. **Service limits on purpose near their cap** — Teams that keep limits tight for cost control. A ticket documents the limit choice.\n\n**Suppression:** exclude accepted items in the Trusted Advisor console first; in Splunk, filter with lookup aws_ta_exceptions (check_name, resource_id, expires) and a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Prerequisites\n• Send Trusted Advisor results to HEC from a scheduled job that calls the AWS Support API (`DescribeTrustedAdvisorChecks` and `DescribeTrustedAdvisorCheckResult`) or from EventBridge check-refresh events in us-east-1, with an explicit sourcetype.\n\nStep 1 — Configure data collection\nSchedule Lambda or script to call Trusted Advisor API (requires Business/Enterprise Support). Export check results to S3 or send to Splunk via HEC. Dashboard by category (cost, performance, security). Alert on new critical security checks failing.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:trustedadvisor\" status=\"warning\" OR status=\"error\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.50_trusted_advisor_check_re_50\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (check, category, status), Pie chart (ok vs warning vs error), Bar chart by category..",
+  "detailedImplementation": "Prerequisites\n• AWS Business, Enterprise On-Ramp or Enterprise Support for the full set of checks; Basic support covers only core security and service limit checks.\n• Trusted Advisor events are published in us-east-1, so the EventBridge rule and Firehose stream must be there. HEC token: sourcetype aws:firehose:cloudwatchevents, index aws, with the Splunk Add-on for AWS (Splunkbase 1876).\n\nStep 1 — Configure data collection\n• EventBridge rule in us-east-1: source aws.trustedadvisor, detail-type \"Trusted Advisor Check Item Refresh Notification\", target the Firehose stream.\n• Events are emitted when a check item's status changes after a refresh. Weekly status mix: `index=aws sourcetype=aws:firehose:cloudwatchevents detail-type=\"Trusted Advisor*\" | stats count by detail.check-name detail.status`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Trusted Advisor Check Item Refresh Notification\" (detail.status=\"WARN\" OR detail.status=\"ERROR\")\n| table _time account detail.check-name detail.status detail.resource_id detail.uuid\n| eval uc_marker=\"UC-4.1.50_trusted_advisor_check_re_50\"\n| sort -_time\n```\nUnderstanding this SPL\n• WARN means investigation recommended, ERROR means action recommended. detail.check-item-detail carries check-specific columns such as the region and estimated savings.\n• Checks fall into cost optimisation, performance, security, fault tolerance and service limits; map check names to categories with a lookup.\n\nStep 3 — Validate\n• Compare with the Trusted Advisor console > Recommendations for the same check and resource.\n• Open a test security group to 0.0.0.0/0 on port 22, refresh the \"Security Groups - Specific Ports Unrestricted\" check, and expect a WARN or ERROR event.\n\nStep 4 — Operationalize\n• Route security and service-limit ERRORs to owners as tickets; review cost checks monthly with FinOps.\n• In AWS Organizations, use the organisational view or Trusted Advisor Priority to aggregate across accounts.\n\nStep 5 — Troubleshooting\n• No Trusted Advisor events: the rule is not in us-east-1, or no check changed status.\n• Only a few check names: the account is on Basic support.",
   "grandmaExplanation": "Lists Trusted Advisor checks that came back with a warning or error, covering cost savings and other recommended improvements.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -44,5 +57,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Trusted Advisor warning and error list per account for the period with fix or exception records.",
+  "exclusions": "AWS Compute Optimizer recommendations, Security Hub controls, and checks unavailable on the account's support plan.",
+  "controlTest": {
+    "positiveScenario": "Send an EventBridge event with detail-type \"Trusted Advisor Check Item Refresh Notification\", detail.check-name \"Security Groups - Specific Ports Unrestricted\", detail.status ERROR and detail.resource_id sg-0abc. Expect one row with those values.",
+    "negativeScenario": "Expect no row for the same check with detail.status OK, nor for AWS Health events."
+  }
 }

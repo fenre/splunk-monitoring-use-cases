@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "EC2 management events for Transit Gateway routes (eventSource ec2.amazonaws.com) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Route details are in requestParameters (CreateTransitGatewayRouteRequest with TransitGatewayRouteTableId, DestinationCidrBlock, TransitGatewayAttachmentId, Blackhole).",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateTransitGatewayRoute\" OR eventName=\"DeleteTransitGatewayRoute\" OR eventName=\"ReplaceTransitGatewayRoute\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.72_transit_gateway_route_ta_72\"\n| sort -_time",
+  "description": "Lists CreateTransitGatewayRoute, DeleteTransitGatewayRoute and ReplaceTransitGatewayRoute calls from CloudTrail, with principal, source IP and region, to review every static route change on Transit Gateway route tables.",
+  "value": "One wrong static route on a Transit Gateway can blackhole traffic between VPCs and on-premises networks, and the symptom shows up far from the change. A list of who changed which route and when is the quickest way to rule it in or out.",
   "implementation": "Alert on route changes in production TGW tables. Correlate with change windows. Combine with UC-4.1.58 metrics for end-to-end path validation. Use Network Manager events if enabled.",
   "visualization": "Timeline (route changes), Table (route table, CIDR, action), Line chart (cross-VPC bytes with UC-4.1.58).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "CIM: Change",
-      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+      "title": "Amazon VPC Transit Gateways: Transit gateway route tables",
+      "url": "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EC2 API Reference: CreateTransitGatewayRoute",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_CreateTransitGatewayRoute.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon VPC Transit Gateways: CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Verified SD-WAN, transit, or peering work that rewrites routes; align with the network change record.",
+  "knownFalsePositives": "1. **SD-WAN and VPN automation** — SD-WAN controllers and VPN automation add and remove routes as tunnels change. The principal is the controller's role.\n\n2. **Infrastructure-as-code** — Pipelines replace routes during stack updates. The userAgent shows terraform-provider-aws, or userIdentity.invokedBy is cloudformation.amazonaws.com.\n\n3. **Network migrations** — Moving CIDRs between attachments rewrites many routes in one window. A change ticket lists them.\n\n4. **Incident isolation** — Responders add blackhole routes to cut off a compromised VPC. An incident is open.\n\n**Suppression:** keep automation roles in lookup aws_iac_principals and drop them with a where clause for non-production route tables only; migrations get a time-bound exception.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nAlert on route changes in production TGW tables. Correlate with change windows. Combine with UC-4.1.58 metrics for end-to-end path validation. Use Network Manager events if enabled.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateTransitGatewayRoute\" OR eventName=\"DeleteTransitGatewayRoute\" OR eventName=\"ReplaceTransitGatewayRoute\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.72_transit_gateway_route_ta_72\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Timeline (route changes), Table (route table, CIDR, action), Line chart (cross-VPC bytes with UC-4.1.58)..",
+  "detailedImplementation": "Prerequisites\n• A multi-region trail with management write events from the network account that owns the Transit Gateways, ingested as aws:cloudtrail into index=aws (Splunk Add-on for AWS, Splunkbase 1876).\n• A lookup of production route table IDs (tgw_route_tables with TransitGatewayRouteTableId, environment, owner).\n\nStep 1 — Configure data collection\n• No extra input. The EC2 API nests these requests, so the route table, CIDR and attachment are under requestParameters.CreateTransitGatewayRouteRequest (or ...DeleteTransitGatewayRouteRequest, ...ReplaceTransitGatewayRouteRequest).\n• Associations and propagations (AssociateTransitGatewayRouteTable, EnableTransitGatewayRouteTablePropagation and their reverses) change routing too; add them to the dashboard.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ec2.amazonaws.com\" (eventName=\"CreateTransitGatewayRoute\" OR eventName=\"DeleteTransitGatewayRoute\" OR eventName=\"ReplaceTransitGatewayRoute\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.72_transit_gateway_route_ta_72\"\n| sort -_time\n```\nUnderstanding this SPL\n• Add the nested request fields with spath for triage: `| spath path=requestParameters output=req | table _time eventName userIdentity.arn req errorCode`.\n• Blackhole routes (Blackhole true) deliberately drop traffic and deserve extra attention.\n• Calls with errorCode did not change anything but show who attempted it.\n\nStep 3 — Validate\n• Compare with VPC console > Transit gateway route tables > the table > Routes, and CloudTrail console > Event history filtered on the event name.\n• Add and delete a static route in a test route table; expect two rows within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert on any route change in a production route table outside a change window; check traffic on the affected attachment with the Transit Gateway metrics (PacketDropCountNoRoute, PacketDropCountBlackhole).\n• Keep a weekly change report for the network team.\n\nStep 5 — Troubleshooting\n• No route-change events: the trail is not in the network account, or route changes are made by Network Manager in another region; check the home region of the global network.\n• Route changes by propagation are not API calls and do not appear; use route table exports or Network Manager route analysis.",
   "grandmaExplanation": "Lists changes to Transit Gateway routes and attachments, showing who altered how connected networks send traffic to each other.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Transit Gateway route change log with approvals and post-change traffic checks.",
+  "exclusions": "Propagated routes, VPC subnet route tables and on-premises routing.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail ReplaceTransitGatewayRoute event from ec2.amazonaws.com by arn:aws:iam::111122223333:user/net-admin in eu-west-1. Expect one row with that eventName and user.",
+    "negativeScenario": "CreateRoute and ReplaceRoute events on VPC route tables should not appear."
+  }
 }

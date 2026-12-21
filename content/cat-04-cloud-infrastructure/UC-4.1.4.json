@@ -62,9 +62,11 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "IAM management events (eventSource iam.amazonaws.com, recorded in us-east-1) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, userIdentity.arn, sourceIPAddress, awsRegion, requestParameters.policyArn, requestParameters.roleName.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"CreatePolicy\" OR eventName=\"AttachUserPolicy\" OR eventName=\"AttachRolePolicy\" OR eventName=\"PutUserPolicy\" OR eventName=\"PutRolePolicy\" OR eventName=\"CreateRole\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.4_iam_policy_changes_4\"\n| sort -_time",
+  "description": "Lists CloudTrail events that create or attach IAM permissions: CreatePolicy, AttachUserPolicy, AttachRolePolicy, PutUserPolicy, PutRolePolicy and CreateRole, with the actor, source IP and region of each.",
+  "value": "Granting new permissions is the step attackers take to keep access and widen it, and the step that most often breaks least-privilege designs by accident. A complete list of grants lets security and audit teams confirm each one was approved.",
   "implementation": "Alert on all IAM policy modifications. Critical alert when AdministratorAccess or PowerUserAccess policies are attached. Track with change management.",
   "visualization": "Table, Timeline, Bar chart by event type.",
   "cimModels": [
@@ -80,9 +82,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "IAM API Reference: AttachRolePolicy",
+      "url": "https://docs.aws.amazon.com/IAM/latest/APIReference/API_AttachRolePolicy.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Logging IAM and AWS STS API calls with AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/cloudtrail-integration.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "CI/CD or IaC that attaches known managed policies; emergency access policies already on the change record.",
+  "knownFalsePositives": "1. **AWS IAM Identity Center provisioning** — Permission sets create roles named AWSReservedSSO_* and attach policies when assignments change. The principal is sso.amazonaws.com or the Identity Center service role.\n\n2. **Infrastructure as code deployments** — Terraform, CDK or CloudFormation stacks create roles and attach policies for new services. The principal is the deployment role and the stack name is in the role name or tags.\n\n3. **Service-linked role creation** — Enabling a service creates an AWSServiceRoleFor* role; CreateRole is invoked by the service.\n\n4. **Approved emergency access** — An on-call engineer is granted a temporary role during an incident. A ticket exists and a detach call follows within the incident window.\n\n**Suppression:** keep every row in the review report. For the critical alert, exclude deployment roles listed in lookup aws_iac_roles with a where clause, and give emergency grants a time-bound exception with an expiry.",
   "mitreAttack": [
     "T1098.001",
     "T1098.003"
@@ -92,7 +109,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nAlert on all IAM policy modifications. Critical alert when AdministratorAccess or PowerUserAccess policies are attached. Track with change management.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"CreatePolicy\" OR eventName=\"AttachUserPolicy\" OR eventName=\"AttachRolePolicy\" OR eventName=\"PutUserPolicy\" OR eventName=\"PutRolePolicy\" OR eventName=\"CreateRole\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.4_iam_policy_changes_4\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table, Timeline, Bar chart by event type..",
+  "detailedImplementation": "Prerequisites\n• A trail that includes global service events; IAM is a global service and its events are logged in us-east-1.\n• Splunk Add-on for AWS (Splunkbase 1876) writing sourcetype aws:cloudtrail into index=aws.\n• A list of high-impact managed policies for your estate (for example AdministratorAccess, PowerUserAccess, IAMFullAccess).\n\nStep 1 — Configure data collection\n• Covered by the CloudTrail input. The useful parameters are requestParameters.policyArn for the attach calls, requestParameters.policyName and policyDocument for inline policies, and requestParameters.roleName or userName for the target.\n• Run `index=aws sourcetype=aws:cloudtrail eventSource=iam.amazonaws.com | stats count by eventName` over 7 days; IAM calls are global and appear with awsRegion us-east-1.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"CreatePolicy\" OR eventName=\"AttachUserPolicy\" OR eventName=\"AttachRolePolicy\" OR eventName=\"PutUserPolicy\" OR eventName=\"PutRolePolicy\" OR eventName=\"CreateRole\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.4_iam_policy_changes_4\"\n| sort -_time\n```\nUnderstanding this SPL\n• The six event names cover new customer-managed policies, managed-policy attachments to users and roles, inline policies on users and roles, and new roles.\n• Group-level grants (AttachGroupPolicy, PutGroupPolicy) and new policy versions (CreatePolicyVersion) are not included; UC-4.1.226 and UC-4.1.87 cover them.\n• For the critical alert, add `| where match('requestParameters.policyArn', \"AdministratorAccess|PowerUserAccess|IAMFullAccess\")` and keep the full list for the weekly review.\n\nStep 3 — Validate\n• IAM console > Roles > the role > Permissions should list the attached policy; CloudTrail console > Event history (us-east-1) shows the same event.\n• Attach ReadOnlyAccess to a test role and detach it; the attach row should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Weekly review report grouped by target role or user; critical alert for the high-impact policies, throttled per target for 1 hour.\n• Runbook: confirm the change request, check who approved it, and look at what the target did in the next hour.\n\nStep 5 — Troubleshooting\n• No IAM events: the trail is not logging global service events, or us-east-1 is excluded.\n• policyArn empty for PutRolePolicy: inline policies carry policyName and policyDocument instead.",
   "grandmaExplanation": "Lists creation and attachment of IAM policies, showing who gave users or roles new permissions.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -105,5 +122,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Weekly IAM grant report (time, actor, API, target, policy ARN) with the approving change request for each high-impact attachment.",
+  "exclusions": "Group grants and policy versions (UC-4.1.226, UC-4.1.87), permission removals, and what the policy actually allows; the search reports the grant, not an effective-permission analysis.",
+  "controlTest": {
+    "positiveScenario": "Load an AttachRolePolicy event with requestParameters.policyArn=arn:aws:iam::aws:policy/AdministratorAccess on role app-deploy by arn:aws:iam::111122223333:user/bob, and a PutUserPolicy event adding an inline policy to user carol. Expect two rows with bob's ARN on the first and the actor of the second.",
+    "negativeScenario": "Expect no rows for DetachRolePolicy, DeleteRolePolicy, ListAttachedRolePolicies or GetPolicy calls, nor for AttachGroupPolicy, which this search does not cover."
+  }
 }

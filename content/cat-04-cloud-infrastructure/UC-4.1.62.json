@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/RDS\" metric_name=\"DBLoad\" statistic=\"Average\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.62_rds_performance_insights_62\"\n| sort -_time",
+  "dataSources": "CloudWatch metric DBLoad in namespace AWS/RDS (published when Performance Insights is enabled), collected by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatch, index=aws, with the DBInstanceIdentifier dimension.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudWatch input for AWS/RDS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/RDS\" metric_name=\"DBLoad\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.62_rds_performance_insights_62\"\n| sort -_time",
+  "description": "Trends the Performance Insights DBLoad metric (average active sessions) for RDS and Aurora instances from CloudWatch, so database load can be compared against its normal weekly pattern and the instance's vCPU count.",
+  "value": "CPU percentage hides database trouble that comes from waiting on locks or I/O. DBLoad counts sessions actually working or waiting, so a rise above the vCPU count is a direct sign that queries are queuing.",
   "implementation": "Enable Performance Insights (7–30 day retention). Export `DBLoad`, `DBLoadCPU`, `DBLoadNonCPU` via API or CloudWatch where available. Alert on sustained elevation vs weekly baseline. Join with application release times.",
   "visualization": "Line chart (DB load vs baseline), Table (instance, wait class if ingested), Area chart (CPU vs non-CPU load).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "CIM: Performance",
-      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Performance"
+      "title": "Amazon RDS: Performance Insights metrics published to Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.Cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon RDS: Database load",
+      "url": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PerfInsights.Overview.ActiveSessions.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Large ad hoc queries, ETL, or an index build that you expect to spike DB load during the same maintenance window as the alert.",
+  "knownFalsePositives": "1. **Batch and ETL windows** — Nightly loads raise database load on schedule. The spike repeats at the same hour each day.\n\n2. **Index builds and vacuum** — Maintenance on large tables loads the database for hours. A maintenance ticket exists.\n\n3. **Reporting queries** — Month-end reports run ad hoc and heavy. The spike falls on month-end.\n\n4. **Failover warm-up** — After a Multi-AZ failover the cache is cold and load runs high until it warms. An RDS failover event appears first.\n\n**Suppression:** keep scheduled batch windows in lookup rds_batch_windows (DBInstanceIdentifier, start, end) and drop them with a where clause; month-end reporting gets a time-bound exception.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable Performance Insights (7–30 day retention). Export `DBLoad`, `DBLoadCPU`, `DBLoadNonCPU` via API or CloudWatch where available. Alert on sustained elevation vs weekly baseline. Join with application release times.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/RDS\" metric_name=\"DBLoad\" statistic=\"Average\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.62_rds_performance_insights_62\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (DB load vs baseline), Table (instance, wait class if ingested), Area chart (CPU vs non-CPU load)..",
+  "detailedImplementation": "Prerequisites\n• Performance Insights enabled on the instances (it publishes DBLoad, DBLoadCPU and DBLoadNonCPU to AWS/RDS).\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/RDS with metric DBLoad and dimension DBInstanceIdentifier, period 60 seconds, writing to index=aws.\n\nStep 1 — Configure data collection\n• In the add-on's CloudWatch input, add DBLoad, DBLoadCPU and DBLoadNonCPU with statistics Average and Maximum.\n• The add-on does not extract a namespace field; the namespace is the end of source (account:region:AWS/RDS), which the search uses.\n• Keep a lookup of instance vCPU counts (for example rds_instance_vcpu with DBInstanceIdentifier and vcpu).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/RDS\" metric_name=\"DBLoad\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.62_rds_performance_insights_62\"\n| sort -_time\n```\nUnderstanding this SPL\n• Average is average active sessions over the period; Maximum shows short peaks.\n• Weekly baseline: `| bin _time span=1h | stats avg(Average) as load by _time metric_dimensions | eventstats avg(load) as base stdev(load) as sd by metric_dimensions | where load > base + 3*sd`.\n• Load above the vCPU count means sessions are waiting; DBLoadNonCPU above DBLoadCPU points at locks or I/O rather than CPU.\n\nStep 3 — Validate\n• Compare with RDS console > Performance Insights > the instance > Database load chart for the same hour, and with the CloudWatch console metric graph.\n• Run a known heavy query in a test database and watch DBLoad rise in the next collection.\n\nStep 4 — Operationalize\n• Alert when the hourly average stays above the instance's vCPU count for 30 minutes, or above the weekly baseline by three deviations.\n• Show release markers from your deployment tool on the same chart.\n\nStep 5 — Troubleshooting\n• No DBLoad events: Performance Insights is off, or the instance class does not support it.\n• Values only every 5 minutes: the input period is 300; set 60.",
   "grandmaExplanation": "Charts database load from RDS Performance Insights over time, showing when a database is working harder than before.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "DB load trend per instance against baseline and vCPU, with the cause recorded for each sustained breach.",
+  "exclusions": "Instances without Performance Insights, self-managed databases on EC2, and query-level wait events.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source 111122223333:eu-west-1:AWS/RDS, metric_name DBLoad, metric_dimensions DBInstanceIdentifier=[orders-prod], Average 6.2. Expect one row with Average 6.2.",
+    "negativeScenario": "A CPUUtilization data point from AWS/RDS and a DBLoad-like metric from AWS/DocDB should not appear."
+  }
 }

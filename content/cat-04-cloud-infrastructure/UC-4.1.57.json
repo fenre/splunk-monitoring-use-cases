@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ecs.amazonaws.com\" (eventName=\"RunTask\" OR eventName=\"CreateService\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.57_aws_ecs_task_placement_f_57\"\n| sort -_time",
+  "dataSources": "CloudTrail management events for ecs.amazonaws.com (sourcetype=aws:cloudtrail) and ECS service events sent by EventBridge through Firehose to HEC (sourcetype=aws:firehose:cloudwatchevents), both in index=aws via the Splunk Add-on for AWS (Splunkbase 1876). Fields: responseElements.failures{}.reason, requestParameters.cluster, detail.eventName, detail.reasons{}, detail.clusterArn.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876): CloudTrail SQS-Based S3 input plus a Firehose HEC stream for EventBridge.",
+  "spl": "index=aws ((sourcetype=\"aws:cloudtrail\" eventSource=\"ecs.amazonaws.com\" (eventName=\"RunTask\" OR eventName=\"StartTask\") responseElements.failures{}.reason=*) OR (sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"ECS Service Action\" detail.eventName=\"SERVICE_TASK_PLACEMENT_FAILURE\"))\n| eval reason=coalesce('responseElements.failures{}.reason', 'detail.reasons{}'), cluster=coalesce('requestParameters.cluster', 'detail.clusterArn')\n| table _time sourcetype awsRegion region cluster eventName requestParameters.taskDefinition reason userIdentity.arn\n| eval uc_marker=\"UC-4.1.57_aws_ecs_task_placement_f_57\"\n| sort -_time",
+  "description": "Finds ECS tasks that could not be placed, from two places: RunTask and StartTask calls in CloudTrail whose response carries a failures array, and \"ECS Service Action\" EventBridge events with SERVICE_TASK_PLACEMENT_FAILURE from the service scheduler.",
+  "value": "When ECS cannot find a container instance with enough CPU, memory or a free port, the task simply never starts and the service runs below its desired count. Catching the placement reason early tells you whether to add capacity or change the task definition before users notice.",
   "implementation": "CloudTrail logs ECS API calls; RunTask and CreateService responses include a `failures` array when placement fails. Ingest ECS events from EventBridge for container instance state changes. Parse failure reasons (RESOURCE:MEMORY, RESOURCE:CPU, RESOURCE:PORT, attribute constraints). Alert on any placement failure. Dashboard by cluster, reason, and task definition. Remediate by adding capacity, relaxing constraints, or adjusting task definitions.",
   "visualization": "Table (reason, cluster, count), Bar chart (failures by reason), Timeline (placement failure events).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon ECS: Amazon ECS service action events",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_service_events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECS API Reference: RunTask",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_RunTask.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECS API Reference: Failure",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/APIReference/API_Failure.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Capacity provider scaling** — With managed scaling, the first placement attempt fails with RESOURCE:CPU while the Auto Scaling group adds an instance. The task starts a few minutes later.\n\n2. **Deliberate over-sizing tests** — Load and chaos tests request oversized tasks to check alerting. The cluster is a test cluster.\n\n3. **Rolling deployments on small clusters** — With minimumHealthyPercent at 100 the new task cannot fit until an old one stops, so a short burst of RESOURCE:PORT reasons appears. It clears once the deployment completes.\n\n4. **Draining instances** — Instances set to DRAINING are not eligible, so placement fails during patch rotations. Instance status shows DRAINING.\n\n**Suppression:** ignore failures followed by a successful placement for the same service within 10 minutes (use a where clause on the gap), and keep a time-bound exception list for test clusters.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCloudTrail logs ECS API calls; RunTask and CreateService responses include a `failures` array when placement fails. Ingest ECS events from EventBridge for container instance state changes. Parse failure reasons (RESOURCE:MEMORY, RESOURCE:CPU, RESOURCE:PORT, attribute constraints). Alert on any placement failure. Dashboard by cluster, reason, and task definition. Remediate by adding capacity, relaxing constraints, or adjusting task definitions.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"ecs.amazonaws.com\" (eventName=\"RunTask\" OR eventName=\"CreateService\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.57_aws_ecs_task_placement_f_57\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (reason, cluster, count), Bar chart (failures by reason), Timeline (placement failure events)..",
+  "detailedImplementation": "Prerequisites\n• CloudTrail management events for ECS reaching index=aws as aws:cloudtrail (Splunk Add-on for AWS, Splunkbase 1876).\n• An EventBridge rule on source aws.ecs, detail-type \"ECS Service Action\", targeting a Firehose stream that delivers to a Splunk HEC token with sourcetype aws:firehose:cloudwatchevents. Without it, only one-off RunTask and StartTask placements are visible, not the service scheduler's.\n\nStep 1 — Configure data collection\n• RunTask and StartTask return HTTP 200 even when nothing was placed; the reason is in responseElements.failures{} (for example RESOURCE:MEMORY, RESOURCE:CPU, RESOURCE:PORT, MissingAttribute or AGENT).\n• The service scheduler does not call RunTask. It emits SERVICE_TASK_PLACEMENT_FAILURE (eventType WARN) with detail.reasons{} and the service ARN in resources{}.\n• Event rule pattern: `{\"source\":[\"aws.ecs\"],\"detail-type\":[\"ECS Service Action\"]}`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws ((sourcetype=\"aws:cloudtrail\" eventSource=\"ecs.amazonaws.com\" (eventName=\"RunTask\" OR eventName=\"StartTask\") responseElements.failures{}.reason=*) OR (sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"ECS Service Action\" detail.eventName=\"SERVICE_TASK_PLACEMENT_FAILURE\"))\n| eval reason=coalesce('responseElements.failures{}.reason', 'detail.reasons{}'), cluster=coalesce('requestParameters.cluster', 'detail.clusterArn')\n| table _time sourcetype awsRegion region cluster eventName requestParameters.taskDefinition reason userIdentity.arn\n| eval uc_marker=\"UC-4.1.57_aws_ecs_task_placement_f_57\"\n| sort -_time\n```\nUnderstanding this SPL\n• The two sources share one table: reason and cluster are coalesced from the CloudTrail response and the EventBridge detail.\n• Successful RunTask calls are excluded by the failures filter, so every row is a task that did not start.\n• Group for the dashboard: `| stats count by cluster reason` over the last 24 hours.\n\nStep 3 — Validate\n• Compare with the ECS console > Clusters > cluster > Services > service > Events tab, which shows \"was unable to place a task because no container instance met all of its requirements\".\n• Test: run a task definition asking for more memory than any instance has; expect one CloudTrail row with reason RESOURCE:MEMORY.\n\nStep 4 — Operationalize\n• Alert on any placement failure for production clusters; for services, alert when the same service fails placement in three consecutive 5-minute windows.\n• Route RESOURCE:* reasons to capacity owners and attribute-constraint reasons to the team that owns the task definition.\n\nStep 5 — Troubleshooting\n• No SERVICE_TASK_PLACEMENT_FAILURE events: the EventBridge rule or Firehose delivery is failing; check Firehose DeliveryToSplunk.Success and the HEC token's allowed indexes.\n• failures field empty in CloudTrail: confirm the event is from RunTask, not from a later DescribeTasks call.",
   "grandmaExplanation": "Looks at attempts to run ECS tasks and services that hit errors, showing where containers could not be placed on available capacity.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Placement failure log by cluster and reason with the capacity or task-definition change that resolved each one.",
+  "exclusions": "Tasks that were placed but then stopped (container exit codes, health checks) and Fargate capacity errors outside ECS.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail RunTask event from ecs.amazonaws.com with requestParameters.cluster prod-api and responseElements.failures{}.reason RESOURCE:MEMORY. Expect one row with cluster prod-api and reason RESOURCE:MEMORY.",
+    "negativeScenario": "A RunTask event whose responseElements has tasks but an empty failures array, and an ECS Service Action event with eventName SERVICE_STEADY_STATE, should both produce no rows."
+  }
 }

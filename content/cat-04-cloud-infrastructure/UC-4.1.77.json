@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=cloud` sourcetype=`aws:cloudwatch:metric` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=cloud sourcetype=\"aws:cloudwatch:metric\" Namespace=\"AWS/ECS\" MetricName=\"CPUUtilization\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.77_aws_fargate_task_health_77\"\n| sort -_time",
+  "dataSources": "Container Insights metrics RunningTaskCount, DesiredTaskCount and PendingTaskCount in namespace ECS/ContainerInsights (dimensions ClusterName, ServiceName), collected by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatch, index=aws.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudWatch input for the ECS/ContainerInsights namespace.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:ECS/ContainerInsights\" (metric_name=\"RunningTaskCount\" OR metric_name=\"DesiredTaskCount\" OR metric_name=\"PendingTaskCount\") metric_dimensions=\"*ServiceName=*\"\n| table _time region metric_dimensions metric_name Average Minimum Maximum\n| eval uc_marker=\"UC-4.1.77_aws_fargate_task_health_77\"\n| sort -_time",
+  "description": "Compares running, desired and pending task counts per ECS service from Container Insights, so services on Fargate that cannot keep their desired number of tasks running are visible.",
+  "value": "On Fargate there are no hosts to look at; the first sign of trouble is a service with fewer running tasks than it asked for, because tasks keep stopping or cannot start. Running against desired count is the simplest health signal for a serverless container service.",
   "implementation": "Enable CloudWatch Container Insights for ECS on Fargate and pull metrics via `Splunk_TA_aws` CloudWatch metric input. Ship task and service logs to Splunk (FireLens, Lambda, or direct subscription) and run a companion search on `sourcetype=aws:cloudwatchlogs` for `Task stopped` / error patterns. Map dimensions `ClusterName`, `ServiceName`, `TaskId`. Alert on sustained high CPU/memory, task stop reasons, and log error bursts.",
   "visualization": "Time chart (CPU/memory by service), Table (stopped tasks with reason), Single value (running task count).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "Splunk Add-on for Microsoft Cloud Services",
       "url": "https://splunkbase.splunk.com/app/3110"
+    },
+    {
+      "title": "Amazon CloudWatch: Amazon ECS Container Insights metrics",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Container-Insights-metrics-ECS.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECS: Amazon ECS task state change events",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_task_events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECS: Amazon ECS stopped task error messages",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Deployments** — During a rolling update running and desired diverge briefly. An ECS deployment is in progress.\n\n2. **Auto scaling changes** — When desired count rises, running lags until new tasks start. Desired changed in the previous minutes.\n\n3. **Fargate Spot reclaim** — Spot tasks are stopped with notice and replaced. stoppedReason mentions Spot interruption.\n\n4. **Scheduled scale to zero** — Non-production services scaled to zero at night. Desired count is zero.\n\n**Suppression:** require the shortfall to last 10 minutes (where clause on consecutive points) and keep non-production clusters in lookup ecs_services with alert=false.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable CloudWatch Container Insights for ECS on Fargate and pull metrics via `Splunk_TA_aws` CloudWatch metric input. Ship task and service logs to Splunk (FireLens, Lambda, or direct subscription) and run a companion search on `sourcetype=aws:cloudwatchlogs` for `Task stopped` / error patterns. Map dimensions `ClusterName`, `ServiceName`, `TaskId`. Alert on sustained high CPU/memory, task stop reasons, and log error bursts.\n\nStep 2 — Create the search and alert\n```spl\nindex=cloud sourcetype=\"aws:cloudwatch:metric\" Namespace=\"AWS/ECS\" MetricName=\"CPUUtilization\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.77_aws_fargate_task_health_77\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Time chart (CPU/memory by service), Table (stopped tasks with reason), Single value (running task count)..",
+  "detailedImplementation": "Prerequisites\n• Container Insights enabled on the ECS clusters (cluster setting containerInsights enabled, or the account default), which publishes ECS/ContainerInsights metrics.\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input with namespace ECS/ContainerInsights, dimensions ClusterName and ServiceName, metrics RunningTaskCount, DesiredTaskCount and PendingTaskCount, statistic Average, period 60, writing to index=aws.\n\nStep 1 — Configure data collection\n• Container Insights metrics do not say which launch type a service uses; keep a lookup ecs_services (ClusterName, ServiceName, launch_type) or put Fargate services in dedicated clusters.\n• For stop reasons, add an EventBridge rule for \"ECS Task State Change\" with lastStatus STOPPED to Firehose and HEC (sourcetype aws:firehose:cloudwatchevents); detail.stoppedReason explains each stop.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:ECS/ContainerInsights\" (metric_name=\"RunningTaskCount\" OR metric_name=\"DesiredTaskCount\" OR metric_name=\"PendingTaskCount\") metric_dimensions=\"*ServiceName=*\"\n| table _time region metric_dimensions metric_name Average Minimum Maximum\n| eval uc_marker=\"UC-4.1.77_aws_fargate_task_health_77\"\n| sort -_time\n```\nUnderstanding this SPL\n• Shortfall per service: `| rex field=metric_dimensions \"ServiceName=\\[(?<service>[^\\]]+)\\]\" | stats latest(Average) as v by service metric_name | xyseries service metric_name v | eval missing=DesiredTaskCount-RunningTaskCount | where missing>0`.\n• PendingTaskCount above zero for long means Fargate cannot provision the tasks (capacity or networking such as ENI or subnet IP exhaustion).\n\nStep 3 — Validate\n• Compare with ECS console > Clusters > cluster > Services, columns Desired tasks and Running tasks, and CloudWatch console > Container Insights > ECS Services.\n• Scale a test service from 2 to 3 tasks and confirm DesiredTaskCount changes in the next minute.\n\nStep 4 — Operationalize\n• Alert when a production Fargate service runs below desired for 10 minutes; include the latest STOPPED reasons from the task state events.\n• Track Fargate capacity errors per subnet to plan IP space.\n\nStep 5 — Troubleshooting\n• No ContainerInsights events: Container Insights is off for the cluster, or the input lists only AWS/ECS.\n• Pending tasks with \"ResourceInitializationError\" in stoppedReason: tasks cannot pull images or secrets (no route to ECR or permission denied on the execution role).",
   "grandmaExplanation": "Shows processor use for container services, including Fargate, to help spot tasks that are overloaded or not doing much.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Service task-count history with alerts and stop reasons for each shortfall.",
+  "exclusions": "EC2 launch type services (covered by the ECS service and cluster use cases) and EKS on Fargate pods.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source 111122223333:eu-west-1:ECS/ContainerInsights and metric_dimensions ClusterName=[prod] ServiceName=[checkout]: DesiredTaskCount Average 4 and RunningTaskCount Average 2. Expect two rows for the checkout service.",
+    "negativeScenario": "Container Insights points with only ClusterName (no ServiceName), and AWS/ECS CPUUtilization, should not appear."
+  }
 }

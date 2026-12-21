@@ -9,9 +9,11 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatchlogs:vpcflow` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs:vpcflow\" action=\"REJECT\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.9_vpc_flow_log_analysis_9\"\n| sort -_time",
+  "dataSources": "VPC Flow Logs delivered to S3 and read by the SQS-Based S3 input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatchlogs:vpcflow in index=aws. Fields: vpcflow_action (ACCEPT or REJECT), interface_id, src_ip, src_port, dest_ip, dest_port, protocol, packets, bytes; the add-on maps action to allowed or blocked.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with an SQS-Based S3 input (decoder VPCFlowLogs) or a CloudWatch Logs input for flow logs.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs:vpcflow\" vpcflow_action=\"REJECT\"\n| table _time interface_id src_ip src_port dest_ip dest_port protocol packets bytes\n| eval uc_marker=\"UC-4.1.9_vpc_flow_log_analysis_9\"\n| sort -_time",
+  "description": "Lists VPC Flow Log records with action REJECT, showing the network interface, source and destination addresses and ports, protocol, packets and bytes for each rejected flow, newest first.",
+  "value": "Rejected flows show who is knocking on closed doors: internet scanners against exposed instances, workloads that lost a security-group rule, or a compromised host probing inside the VPC. They are the raw material for both incident triage and firewall-rule fixes.",
   "implementation": "Enable VPC Flow Logs on all VPCs (send to S3 or CloudWatch Logs). Ingest via Splunk_TA_aws. Create dashboards for rejected traffic, top talkers, and unusual port activity.",
   "visualization": "Table (top rejected flows), Sankey diagram (source to destination), Timechart, Map.",
   "cimModels": [
@@ -25,11 +27,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon VPC: Flow log records",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon VPC: Publish flow logs to Amazon S3",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-s3.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: SQS-Based S3 input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/SQS-basedS3/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Legitimate NACLs or security groups that block expected scanners; canary and migration traffic you already whitelisted in the runbook.",
+  "knownFalsePositives": "1. **Internet background scanning** — Shodan, Censys and botnets constantly probe public IPs. Sources are external and rejected ports are the usual targets (22, 23, 3389, 445).\n\n2. **Authorised internal vulnerability scans** — Nessus or Qualys scanners in the VPC sweep subnets. src_ip is a scanner address and the time matches the scan window.\n\n3. **Health checks to a closed port after a deployment** — Load balancer health checks hit a port the new security group no longer allows. Sources are the load balancer's private IPs and the target group is unhealthy.\n\n4. **Return traffic for a connection closed by a stateful timeout** — Late packets of long-idle connections can be logged as REJECT. Ports are ephemeral (above 32768) and volumes are small.\n\n**Suppression:** do not filter the raw search. For alerts, exclude scanner sources with lookup aws_scanner_ips (cidr, owner, review_date) and a where clause after the stats step.",
   "mitreAttack": [
     "T1580",
     "T1526"
@@ -39,7 +52,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable VPC Flow Logs on all VPCs (send to S3 or CloudWatch Logs). Ingest via Splunk_TA_aws. Create dashboards for rejected traffic, top talkers, and unusual port activity.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs:vpcflow\" action=\"REJECT\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.9_vpc_flow_log_analysis_9\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (top rejected flows), Sankey diagram (source to destination), Timechart, Map..",
+  "detailedImplementation": "Prerequisites\n• Flow logs enabled on the VPCs (or subnets or interfaces) in scope, published to S3. Include the v3 to v5 fields if you want vpc_id, subnet_id and flow_direction; the add-on parses the default format and the select-all format.\n• Splunk Add-on for AWS (Splunkbase 1876) with an SQS-Based S3 input on the flow-log bucket queue, decoder VPCFlowLogs, sourcetype aws:cloudwatchlogs:vpcflow, index aws.\n• Index sizing: flow logs are often the largest AWS feed; plan the volume per VPC before enabling everything.\n\nStep 1 — Configure data collection\n• In the VPC console, Your VPCs > the VPC > Flow logs > Create flow log, filter All or Reject, destination the S3 bucket.\n• The add-on extracts vpcflow_action from the raw record and sets the CIM action field to blocked or allowed through a lookup, which is why the search uses vpcflow_action rather than action.\n• `index=aws sourcetype=aws:cloudwatchlogs:vpcflow | stats count by vpcflow_action action` should pair REJECT with blocked and ACCEPT with allowed.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs:vpcflow\" vpcflow_action=\"REJECT\"\n| table _time interface_id src_ip src_port dest_ip dest_port protocol packets bytes\n| eval uc_marker=\"UC-4.1.9_vpc_flow_log_analysis_9\"\n| sort -_time\n```\nUnderstanding this SPL\n• vpcflow_action=\"REJECT\" keeps flows the security group or network ACL denied. A flow log record summarises a capture window (default 10 minutes, or 1 minute), so one row is many packets.\n• For top talkers add `| stats sum(packets) as packets dc(dest_port) as ports by src_ip` and sort; many ports from one source is a scan.\n\nStep 3 — Validate\n• Compare with the VPC console: the interface's Flow logs tab, or CloudWatch Logs Insights if you also publish there, for the same interface and minute.\n• From an outside host, connect to a closed port on a test instance; a REJECT row for that port should appear after the next capture window plus S3 delivery delay (about 10 to 15 minutes).\n\nStep 4 — Operationalize\n• Dashboard: rejected flows per hour, top sources, top destination ports. Scheduled search every 15 minutes for internal sources rejected on many ports.\n• Keep raw flow logs on a shorter retention than CloudTrail; summarise into a summary index for trends.\n\nStep 5 — Troubleshooting\n• No vpcflow events: the flow log has no permission to write to the bucket, or the input's decoder is not VPCFlowLogs.\n• Missing fields: a custom log format without the default fields shifts columns; use default or select-all format.",
   "grandmaExplanation": "Looks at network connections that AWS rejected, to help find scanning, blocked attempts or traffic that rules are stopping by mistake.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +65,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Rejected-flow table and the hourly rejected-flow trend for the period, with the scan and incident tickets raised from it.",
+  "exclusions": "Accepted traffic analysis, traffic that never reaches an interface (for example blocked by AWS Shield or a gateway), packet contents, and Transit Gateway flow logs.",
+  "controlTest": {
+    "positiveScenario": "Load two flow-log records for eni-0abc123: one REJECT from 198.51.100.9 port 51515 to 10.0.1.23 port 22 protocol 6, and one REJECT from the same source to port 3389. Expect two rows with vpcflow_action REJECT shown implicitly, src_ip 198.51.100.9, the two destination ports and protocol tcp.",
+    "negativeScenario": "Expect no rows for ACCEPT records, for NODATA or SKIPDATA records (log_status not OK and no action), or for Transit Gateway flow logs, which use sourcetype aws:transitgateway:flowlogs."
+  }
 }

@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Logs\" metric_name=\"DeliveryErrors\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.53_cloudwatch_logs_subscrip_53\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/Logs (dimensions LogGroupName, DestinationType, FilterName) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/Logs, index=aws. Fields: metric_name, metric_dimensions, Sum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/Logs.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Logs\" (metric_name=\"DeliveryErrors\" OR metric_name=\"DeliveryThrottling\")\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.53_cloudwatch_logs_subscrip_53\"\n| sort -_time",
+  "description": "Lists CloudWatch Logs subscription filter DeliveryErrors and DeliveryThrottling counts per log group, filter and destination type, summed per period.",
+  "value": "Subscription filters are how many log groups reach Splunk, through Firehose, Kinesis or Lambda. Delivery errors mean log events are being dropped on the way, so searches downstream are quietly incomplete.",
   "implementation": "Create CloudWatch metric filter for subscription delivery errors if available, or monitor Kinesis/Firehose delivery errors. Alert when delivery errors spike. Check Lambda/Kinesis throttling and IAM permissions.",
   "visualization": "Table (log group, filter, errors), Line chart (delivery errors over time), Single value.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon CloudWatch Logs: Monitoring with CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Monitoring-CloudWatch-Metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon CloudWatch Logs: Real-time processing of log data with subscriptions",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Destination redeploys** — Replacing a Firehose stream or Lambda causes short delivery errors. The errors coincide with the deployment.\n\n2. **Burst logging during incidents** — Very high log volume throttles Kinesis or Firehose briefly and retries succeed. Throttling falls back to zero and ForwardedLogEvents catches up.\n\n3. **Account-level subscription policies being rolled out** — New account-level filters error until permissions propagate. The filter was created in the last hour.\n\n4. **Lambda destinations hitting reserved concurrency** — Deliberately capped processors throttle. The destination function's reserved concurrency is set.\n\n**Suppression:** alert on DeliveryErrors always; for throttling use a sustained-window where clause (at least 3 periods) and time-bound exceptions in lookup aws_log_delivery_exceptions.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCreate CloudWatch metric filter for subscription delivery errors if available, or monitor Kinesis/Firehose delivery errors. Alert when delivery errors spike. Check Lambda/Kinesis throttling and IAM permissions.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Logs\" metric_name=\"DeliveryErrors\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.53_cloudwatch_logs_subscrip_53\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (log group, filter, errors), Line chart (delivery errors over time), Single value..",
+  "detailedImplementation": "Prerequisites\n• CloudWatch Logs publishes ForwardedLogEvents, DeliveryErrors and DeliveryThrottling for each subscription filter.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/Logs, metrics ForwardedLogEvents, DeliveryErrors and DeliveryThrottling, dimensions LogGroupName, DestinationType and FilterName, statistic Sum, period 300.\n• Filters forwarding normally: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Logs\" metric_name=ForwardedLogEvents | stats sum(Sum) by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Logs\" (metric_name=\"DeliveryErrors\" OR metric_name=\"DeliveryThrottling\")\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.53_cloudwatch_logs_subscrip_53\"\n| sort -_time\n```\nUnderstanding this SPL\n• DeliveryErrors counts events that could not be delivered (permissions, destination missing); DeliveryThrottling counts events throttled by the destination (Kinesis shards, Lambda concurrency, Firehose limits). CloudWatch Logs retries throttled deliveries for up to 24 hours.\n• Alert on any DeliveryErrors Sum above 0 for log groups that feed Splunk.\n\nStep 3 — Validate\n• Compare with the CloudWatch console > Log groups > the log group > Subscription filters, and the metrics graphs for the filter.\n• Remove the subscription role's permission on a test Firehose stream; DeliveryErrors should appear in the next period.\n\nStep 4 — Operationalize\n• Alert on errors and sustained throttling; for Kinesis destinations add shards, for Firehose request higher limits, for Lambda raise concurrency.\n• Show delivery health next to Firehose delivery metrics so a Splunk-side outage is distinguishable.\n\nStep 5 — Troubleshooting\n• No Logs metrics: log groups have no subscription filter or the region is missing from the input.\n• Errors after a role change: the CloudWatch Logs subscription role lacks firehose:PutRecordBatch or kinesis:PutRecords.",
   "grandmaExplanation": "Counts failures when CloudWatch Logs tries to deliver logs onward, showing where log forwarding has broken.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Delivery error and throttling history per log group and filter for the period with fixes made.",
+  "exclusions": "Logs collected by the add-on's own CloudWatch Logs input (pull model), Firehose-to-Splunk delivery errors, and log group retention settings.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/Logs, metric_name DeliveryErrors, metric_dimensions DestinationType=[Firehose],FilterName=[to-splunk],LogGroupName=[/aws/lambda/orders] and Sum 230. Expect one row.",
+    "negativeScenario": "Expect no row for ForwardedLogEvents or IncomingLogEvents datapoints."
+  }
 }

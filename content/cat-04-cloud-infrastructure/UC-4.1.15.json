@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:config:notification` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:config:notification\" configRuleList{}.complianceType=\"NON_COMPLIANT\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.15_config_compliance_monito_15\"\n| sort -_time",
+  "dataSources": "Compliance details from the Config Rules input of the Splunk Add-on for AWS (Splunkbase 1876), which calls GetComplianceDetailsByConfigRule; sourcetype=aws:config:rule, source=<account>:<region>:configRule:complianceDetail, index=aws. Fields: ComplianceType and EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName, ResourceType and ResourceId.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Config Rules input (aws_config_rule) per account and region.",
+  "spl": "index=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName EvaluationResultIdentifier.EvaluationResultQualifier.ResourceType EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType\n| eval uc_marker=\"UC-4.1.15_config_compliance_monito_15\"\n| sort -_time",
+  "description": "Lists AWS Config rule evaluation results whose compliance type is NON_COMPLIANT, showing the account, region, rule name, resource type and resource ID for every failing resource.",
+  "value": "Config rules are the continuous form of a compliance checklist: encryption on, logging on, no public access. Pulling the failures into Splunk gives auditors and owners one current list of what fails which control, across every account and region.",
   "implementation": "Enable AWS Config with rules (e.g., CIS Benchmark). Forward Config notifications to SNS/S3 and ingest in Splunk. Dashboard showing compliance score per rule. Alert on newly non-compliant critical resources.",
   "visualization": "Table (resource, rule, status), Pie chart (compliant %), Bar chart by rule.",
   "cimModels": [
@@ -25,11 +27,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Config API Reference: GetComplianceDetailsByConfigRule",
+      "url": "https://docs.aws.amazon.com/config/latest/APIReference/API_GetComplianceDetailsByConfigRule.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Config Rules input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigRules/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Config: Conformance packs",
+      "url": "https://docs.aws.amazon.com/config/latest/developerguide/conformance-packs.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "New resources that have not been evaluated yet; rules you intentionally suppress during rollout; one-time exceptions on the change record.",
+  "knownFalsePositives": "1. **Resources created minutes before evaluation finishes** — Periodic rules flag new resources until tagging or encryption automation completes. The resource is less than an hour old and the next evaluation shows COMPLIANT.\n\n2. **Approved exceptions** — Some resources, such as a public website bucket, fail a rule by design. The exception is recorded with an owner and expiry.\n\n3. **Rules deployed in reporting-only mode during rollout** — New conformance packs flag large numbers of legacy resources at once. The rule was added in the last week.\n\n4. **Deleted resources still reported** — Config keeps the last result for a short time after deletion. The resource no longer exists in the console inventory.\n\n**Suppression:** keep the full list for auditors; for owner alerts, drop approved items with lookup aws_config_exceptions (ConfigRuleName, ResourceId, expires) in a where clause and review expired exceptions monthly.",
   "mitreAttack": [
     "T1578"
   ],
@@ -38,7 +51,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable AWS Config with rules (e.g., CIS Benchmark). Forward Config notifications to SNS/S3 and ingest in Splunk. Dashboard showing compliance score per rule. Alert on newly non-compliant critical resources.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:notification\" configRuleList{}.complianceType=\"NON_COMPLIANT\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.15_config_compliance_monito_15\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (resource, rule, status), Pie chart (compliant %), Bar chart by rule..",
+  "detailedImplementation": "Prerequisites\n• AWS Config recording enabled and rules deployed in each region, for example through a conformance pack such as Operational Best Practices for CIS AWS Foundations.\n• An IAM role for the add-on with config:DescribeConfigRules, config:DescribeConfigRuleEvaluationStatus and config:GetComplianceDetailsByConfigRule.\n\nStep 1 — Configure data collection\n• In the Splunk Add-on for AWS (Splunkbase 1876) create a Config Rules input per account and region (inputs.conf stanza aws_config_rule://), sourcetype aws:config:rule, index aws, polling interval 300 seconds or longer.\n• The input writes three kinds of events, told apart by source: configRule (rule definitions), configRule:evaluationStatus and configRule:complianceDetail. Only the last carries per-resource results.\n• A healthy feed shows every deployed rule name in `index=aws sourcetype=aws:config:rule source=\"*:complianceDetail\" | stats count by EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName ComplianceType`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName EvaluationResultIdentifier.EvaluationResultQualifier.ResourceType EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType\n| eval uc_marker=\"UC-4.1.15_config_compliance_monito_15\"\n| sort -_time\n```\nUnderstanding this SPL\n• The add-on extracts account_id and region from source. Each row is the latest evaluation the input saw for one resource and rule.\n• To list only resources that are failing now, add `| stats latest(ComplianceType) as state by EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName | where state=\"NON_COMPLIANT\"`.\n\nStep 3 — Validate\n• Compare with the AWS Config console > Rules > the rule > Resources in scope, filter Noncompliant, for the same account and region.\n• Create an unencrypted test EBS volume where the encrypted-volumes rule is deployed; a NON_COMPLIANT row should appear after the next evaluation and input poll.\n\nStep 4 — Operationalize\n• Dashboard: failing resources per rule and per account, trend of noncompliant count. Weekly report to control owners; alert only on rules mapped to critical controls.\n• Use AWS Config remediation actions where safe and track exceptions centrally.\n\nStep 5 — Troubleshooting\n• No complianceDetail events: rules exist but have never evaluated, or the role lacks GetComplianceDetailsByConfigRule; check index=_internal sourcetype=aws:config:log for API errors.\n• Fewer rules than the console shows: the input covers fewer regions than the conformance pack.",
   "grandmaExplanation": "Lists AWS resources that Config has judged as not following the rules set for them, so drift from the standard can be reviewed.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Noncompliant resource list per rule and account for the audit period, with the exception register and remediation tickets.",
+  "exclusions": "Configuration change history (aws:config and aws:config:notification), Security Hub control results, and rules in accounts or regions without an input.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:config:rule event with source 111122223333:eu-west-1:configRule:complianceDetail, ComplianceType NON_COMPLIANT, ConfigRuleName encrypted-volumes, ResourceType AWS::EC2::Volume and ResourceId vol-0abc123. Expect one row with account_id 111122223333, region eu-west-1 and those values.",
+    "negativeScenario": "Expect no row for a COMPLIANT evaluation of the same volume, nor for configRule definition events (source ending :configRule), which carry ConfigRuleState rather than ComplianceType."
+  }
 }

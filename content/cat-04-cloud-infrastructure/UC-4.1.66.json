@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:config:notification` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:config:notification\" configRuleList{}.complianceType=*\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.66_aws_config_rule_complian_66\"\n| sort -_time",
+  "dataSources": "AWS Config rule compliance details (source ending configRule:complianceDetail) as sourcetype=aws:config:rule in index=aws, from the Config Rules input of the Splunk Add-on for AWS (Splunkbase 1876). Fields: ComplianceType, EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName and .ResourceId.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the Config Rules input.",
+  "spl": "index=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\"\n| stats dc(ComplianceType) as states values(ComplianceType) as compliance_types count by account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId\n| where states > 1\n| eval uc_marker=\"UC-4.1.66_aws_config_rule_complian_66\"\n| sort -count",
+  "description": "Finds AWS Config rule evaluations that flip between COMPLIANT and NON_COMPLIANT for the same resource within the search window, using the compliance details the add-on polls, to expose flapping resources and unstable rules.",
+  "value": "A resource that keeps going in and out of compliance usually means two automations are fighting, or someone fixes it by hand and a pipeline puts it back. Either way the control is not holding, and a point-in-time report misses it.",
   "implementation": "Ingest configuration item change streams. Track flapping rules weekly. Alert when critical rules (encryption, public access) change state more than N times per day. Root-cause with CloudTrail correlation.",
   "visualization": "Table (resource, rule, changes), Line chart (compliant % over time), Single value (flapping resources).",
   "cimModels": [
@@ -25,11 +27,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Config API Reference: GetComplianceDetailsByConfigRule",
+      "url": "https://docs.aws.amazon.com/config/latest/APIReference/API_GetComplianceDetailsByConfigRule.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Config API Reference: EvaluationResult",
+      "url": "https://docs.aws.amazon.com/config/latest/APIReference/API_EvaluationResult.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Config Rules input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigRules/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Remediation actions** — Config auto-remediation fixes a resource minutes after it fails, producing one expected flip. The remediation execution is logged.\n\n2. **Resource replacement** — Blue/green deployments create a non-compliant resource that is fixed by a later pipeline step. The deployment is in progress.\n\n3. **Rule changes** — Editing rule parameters re-evaluates everything and flips results once. A rule change appears in CloudTrail (PutConfigRule).\n\n4. **NOT_APPLICABLE noise** — Resources moving in and out of scope report NOT_APPLICABLE. The value pair includes NOT_APPLICABLE.\n\n**Suppression:** use a where clause to ignore pairs that include NOT_APPLICABLE, and keep rules with auto-remediation in lookup aws_config_autoremediated so a single flip per day is not alerted.",
   "mitreAttack": [
     "T1578"
   ],
@@ -38,7 +51,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nIngest configuration item change streams. Track flapping rules weekly. Alert when critical rules (encryption, public access) change state more than N times per day. Root-cause with CloudTrail correlation.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:notification\" configRuleList{}.complianceType=*\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.66_aws_config_rule_complian_66\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (resource, rule, changes), Line chart (compliant % over time), Single value (flapping resources)..",
+  "detailedImplementation": "Prerequisites\n• AWS Config rules deployed (managed or conformance packs) in the accounts and regions in scope.\n• Splunk Add-on for AWS (Splunkbase 1876) Config Rules input with an IAM role allowing config:DescribeConfigRules, config:DescribeComplianceByConfigRule and config:GetComplianceDetailsByConfigRule, writing aws:config:rule to index=aws.\n\nStep 1 — Configure data collection\n• The input polls on its interval and indexes the current evaluation results each time; source is account:region:configRule:complianceDetail and the add-on extracts account_id and region from it.\n• Because results are re-indexed on every poll, a resource whose ComplianceType differs between polls inside the window has flipped at least once.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\"\n| stats dc(ComplianceType) as states values(ComplianceType) as compliance_types count by account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId\n| where states > 1\n| eval uc_marker=\"UC-4.1.66_aws_config_rule_complian_66\"\n| sort -count\n```\nUnderstanding this SPL\n• states counts distinct compliance values per rule and resource; anything above one changed during the window.\n• Run over 24 hours for daily flapping; ResultRecordedTime in the events shows when each evaluation happened.\n• Rule-level view: `| stats dc(EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId) as flapping_resources by EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName`.\n\nStep 3 — Validate\n• Compare with Config console > Rules > rule > Resources in scope, and the resource's timeline (Compliance changes), which lists each evaluation.\n• Make a test S3 bucket non-compliant and fix it again within the window; expect one row with both values.\n\nStep 4 — Operationalize\n• Alert when a rule protecting encryption or public access flips for the same resource more than twice a day.\n• Investigate with CloudTrail for the resource ID to find the two actors changing it.\n\nStep 5 — Troubleshooting\n• No complianceDetail events: the input lacks GetComplianceDetailsByConfigRule permission, or Config rules are evaluated only in the aggregator account.\n• Everything flaps: periodic rules that report NOT_APPLICABLE and COMPLIANT alternately; filter NOT_APPLICABLE before the stats.",
   "grandmaExplanation": "Looks at how AWS Config rule results change over time, showing resources that have slipped out of compliance.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "List of flapping rule and resource pairs with the root cause and the fix applied.",
+  "exclusions": "Resource configuration history (aws:config:notification) and Security Hub control status.",
+  "controlTest": {
+    "positiveScenario": "Load two aws:config:rule events from source 111122223333:eu-west-1:configRule:complianceDetail for rule s3-bucket-public-read-prohibited and resource finance-exports, one COMPLIANT and one NON_COMPLIANT. Expect one row with states 2.",
+    "negativeScenario": "Three NON_COMPLIANT evaluations for the same rule and resource should produce no row, since the state never changed."
+  }
 }

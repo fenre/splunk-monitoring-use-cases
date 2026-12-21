@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\" OR metric_name=\"BytesDownloaded\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.23_cloudfront_cache_hit_rat_23\"\n| sort -_time",
+  "dataSources": "CloudFront distribution metrics (namespace AWS/CloudFront, published only in us-east-1, dimension DistributionId and Region=Global) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, index=aws. Fields: metric_name, metric_dimensions, Average, Sum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input in region us-east-1 for namespace AWS/CloudFront.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"us-east-1:AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\" OR metric_name=\"BytesDownloaded\")\n| table _time region metric_dimensions metric_name Unit Average Maximum Sum\n| eval uc_marker=\"UC-4.1.23_cloudfront_cache_hit_rat_23\"\n| sort -_time",
+  "description": "Lists CloudFront 4xxErrorRate, 5xxErrorRate and BytesDownloaded datapoints per distribution from CloudWatch in us-east-1, with the error rates as percentages and bytes as sums per period.",
+  "value": "CloudFront errors reach every visitor of a site at once. A rising 5xx rate usually means the origin is failing behind the cache, and a drop in bytes downloaded with stable traffic points to a broken cache or bad deploy.",
   "implementation": "Enable CloudFront metrics in CloudWatch. Optionally enable standard logging to S3 for request-level analysis. Calculate cache hit ratio from requests (Hit vs Miss). Alert on 5xxErrorRate > 1%.",
   "visualization": "Line chart (4xx/5xx rate, bytes), Gauge (cache hit %), Table by distribution.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon CloudFront: Monitor CloudFront metrics with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/monitoring-using-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon CloudFront: View CloudFront and edge function metrics",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/viewing-cloudfront-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Bots requesting missing paths** — Scanners requesting /wp-login.php and similar raise 4xxErrorRate on any site. The rise is in 4xx only and the requested paths are not part of the application.\n\n2. **Expired signed URLs** — Private content served with signed URLs returns 403 when links expire. The distribution uses signed URLs and errors track old shared links.\n\n3. **Origin maintenance windows** — Planned origin downtime raises 5xx unless a custom error page is cached. The time matches the origin's maintenance schedule.\n\n4. **Geo-restriction blocks** — Distributions with geographic restrictions return 403 to blocked countries. Standard logs show the country and the restriction.\n\n**Suppression:** alert on 5xx only for production distributions listed in lookup aws_cloudfront_dists (distribution_id, owner, alert); treat 4xx as a dashboard trend rather than an alert.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable CloudFront metrics in CloudWatch. Optionally enable standard logging to S3 for request-level analysis. Calculate cache hit ratio from requests (Hit vs Miss). Alert on 5xxErrorRate > 1%.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\" OR metric_name=\"BytesDownloaded\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.23_cloudfront_cache_hit_rat_23\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (4xx/5xx rate, bytes), Gauge (cache hit %), Table by distribution..",
+  "detailedImplementation": "Prerequisites\n• CloudFront sends its default metrics (Requests, BytesDownloaded, BytesUploaded, TotalErrorRate, 4xxErrorRate, 5xxErrorRate) to CloudWatch in us-east-1 at no charge. CacheHitRate and OriginLatency need \"additional metrics\" turned on per distribution, which is billed.\n• The add-on's CloudWatch input must include us-east-1 regardless of where the origin runs.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: region us-east-1, namespace AWS/CloudFront, the metrics above, dimensions DistributionId and Region, statistics Average and Sum, period 300.\n• `index=aws sourcetype=aws:cloudwatch source=\"us-east-1:AWS/CloudFront\" | stats count by metric_name` lists what is flowing; add CacheHitRate once additional metrics are enabled.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"us-east-1:AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\" OR metric_name=\"BytesDownloaded\")\n| table _time region metric_dimensions metric_name Unit Average Maximum Sum\n| eval uc_marker=\"UC-4.1.23_cloudfront_cache_hit_rat_23\"\n| sort -_time\n```\nUnderstanding this SPL\n• Error rates are percentages of all requests, so Average is the meaningful statistic; BytesDownloaded is a count, so use Sum.\n• The title mentions cache hit ratio, but this search does not compute it. Enable CacheHitRate, or compute hits from standard logs (x_edge_result_type Hit versus Miss) in the CloudFront access log use cases.\n\nStep 3 — Validate\n• Compare with the CloudFront console > Monitoring > the distribution > View distribution metrics for the same 5-minute window.\n• Request a missing object from a test distribution several times; 4xxErrorRate should rise for that distribution.\n\nStep 4 — Operationalize\n• Alert when 5xxErrorRate Average is above 1 percent for 10 minutes with real traffic. Dashboard: error rates and bytes per distribution, annotated with origin deployments.\n• For origin troubleshooting, pair with ALB 5xx (UC-4.1.21) when the origin is an ALB.\n\nStep 5 — Troubleshooting\n• No CloudFront events: the input polls a region other than us-east-1.\n• Gaps for low-traffic distributions: CloudFront only publishes datapoints when requests occur.",
   "grandmaExplanation": "Shows error rates for the CloudFront content delivery service, helping reveal when visitors or the source servers are having trouble.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-distribution error rate and bytes trend for the period with incident references for 5xx spikes.",
+  "exclusions": "Cache hit ratio calculation, CloudFront standard or real-time logs, Lambda@Edge and CloudFront Functions errors, and origin-side metrics.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/CloudFront, metric_name 5xxErrorRate, metric_dimensions DistributionId=[E1ABCDEF],Region=[Global] and Average 4.2. Expect one row with that distribution and Unit Percent.",
+    "negativeScenario": "Expect no row for Requests datapoints of the same distribution, nor for any AWS/CloudFront series collected by mistake under another region's source."
+  }
 }

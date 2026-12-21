@@ -23,9 +23,11 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via Splunk Add-on for AWS (`Splunk_TA_aws`, Splunkbase 1876); validate ingest with `| stats count by sourcetype`.",
-  "app": "Splunk Add-on for AWS (`Splunk_TA_aws`, Splunkbase 1876)",
+  "dataSources": "CloudTrail management events in index=aws, sourcetype=aws:cloudtrail, from an organization trail delivered to S3 and read by the CloudTrail SQS-Based S3 input of the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, eventSource, awsRegion, recipientAccountId, userIdentity.arn, sourceIPAddress.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.78_aws_cloudtrail_baseline_78\"\n| sort -_time",
+  "description": "Lists all CloudTrail events reaching Splunk with principal, event name, source IP and region; the baseline feed every other AWS use case depends on, used to prove the trail is flowing from all accounts and regions.",
+  "value": "Almost every AWS security and change search in this catalogue reads CloudTrail. If the feed stops or a region is missing, those searches go quiet without failing, so proving the baseline is healthy comes first.",
   "implementation": "Enable an organization trail or account-level trails in all active regions. Configure `Splunk_TA_aws` CloudTrail input (S3 bucket or CloudWatch Logs subscription). Alert when no events arrive for 60 minutes during business hours.",
   "visualization": "Single value (events last 24h), ingestion lag chart, region coverage matrix.",
   "cimModels": [
@@ -41,9 +43,24 @@
     {
       "title": "AWS CloudTrail user guide",
       "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-user-guide.html"
+    },
+    {
+      "title": "AWS CloudTrail: Creating a trail for an organization",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: SQS-based S3 input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/SQS-basedS3/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Approved change windows; documented automation service principals; sandbox accounts excluded via lookup.",
+  "knownFalsePositives": "1. **Quiet accounts** — Sandbox or archive accounts may have no API activity for hours. The account is marked low-activity in the lookup.\n\n2. **Unused regions** — Regions blocked by SCP produce almost no events. The region is on the disabled list.\n\n3. **Delivery delays** — CloudTrail delivery can lag during AWS service events. The AWS Health Dashboard shows a CloudTrail issue.\n\n4. **Input restarts** — Restarting the heavy forwarder pauses ingestion briefly. The add-on's log shows a restart.\n\n**Suppression:** set per-account silence thresholds in lookup aws_accounts (max_silence_min) and compare with a where clause; disabled regions are excluded through the same lookup.",
   "mitreAttack": [
     "N/A (operational baseline)"
   ],
@@ -54,7 +71,7 @@
     "search_load": "moderate",
     "tstats_eligible": true
   },
-  "detailedImplementation": "Prerequisites\n• Prerequisite crawl UC(s): none.\n\nStep 1 — Configure data collection\nEnable an organization trail or account-level trails in all active regions. Configure `Splunk_TA_aws` CloudTrail input (S3 bucket or CloudWatch Logs subscription). Alert when no events arrive for 60 minutes during business hours.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.78_aws_cloudtrail_baseline_78\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Single value (events last 24h), ingestion lag chart, region coverage matrix..",
+  "detailedImplementation": "Prerequisites\n• An organization trail (or per-account trails) logging management events in all regions to a central S3 bucket, with S3 event notifications to SNS and SQS.\n• Splunk Add-on for AWS (Splunkbase 1876) on a heavy forwarder or IDM with an IAM role allowing sqs:ReceiveMessage, sqs:DeleteMessage and s3:GetObject (plus kms:Decrypt if the trail is KMS-encrypted); index=aws created.\n\nStep 1 — Configure data collection\n• Add-on Inputs > Create New Input > CloudTrail > SQS-Based S3, pointing at the trail's SQS queue, sourcetype aws:cloudtrail, index aws.\n• Expected sources: one per account and region; keep a lookup aws_accounts (account_id, name, environment) of accounts that should report.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.78_aws_cloudtrail_baseline_78\"\n| sort -_time\n```\nUnderstanding this SPL\n• The raw listing is for spot checks; health is measured with tstats: `| tstats count latest(_time) as last_event where index=aws sourcetype=aws:cloudtrail by recipientAccountId awsRegion | eval lag_min=round((now()-last_event)/60)`.\n• Ingestion delay: `| eval delay=_indextime-_time | stats perc95(delay) by host` (CloudTrail normally delivers in 5 to 15 minutes).\n• Missing accounts: compare recipientAccountId values with the aws_accounts lookup.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Event history for one account and hour; management event counts should be close.\n• Make a harmless API call (for example DescribeRegions) and find it within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert when no events arrive from an account in the lookup for 60 minutes during business hours, or when 95th percentile delay exceeds 30 minutes.\n• Region coverage matrix on the dashboard so a missing region is visible at a glance.\n\nStep 5 — Troubleshooting\n• No aws:cloudtrail events at all: check the add-on's splunk_ta_aws_aws_sqs_based_s3 log for SQS or S3 access denied, or KMS decrypt errors.\n• Messages pile up in the SQS queue: the input is too slow; add more inputs on the same queue or check the dead-letter queue for bad notifications.",
   "grandmaExplanation": "Checks that CloudTrail activity records are arriving and flowing as expected, since every other AWS audit check depends on them.",
   "prerequisiteUseCases": [],
   "splunkbaseApps": [
@@ -65,5 +82,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "crawl"
+  "wave": "crawl",
+  "evidence": "Daily CloudTrail coverage report by account and region with ingestion delay figures.",
+  "exclusions": "S3 and Lambda data events, CloudTrail Lake event data stores and Insights events.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail ConsoleLogin event for arn:aws:iam::111122223333:user/alice from 198.51.100.7 in us-east-1. Expect one row with that ARN and eventName ConsoleLogin.",
+    "negativeScenario": "VPC flow logs (aws:cloudwatchlogs:vpcflow) and CloudWatch metrics should not appear in this search."
+  }
 }

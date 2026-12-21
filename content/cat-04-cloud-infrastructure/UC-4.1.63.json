@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ECS\" (metric_name=\"CPUUtilization\" OR metric_name=\"MemoryUtilization\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.63_ecs_service_health_63\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics CPUUtilization and MemoryUtilization in namespace AWS/ECS with ClusterName and ServiceName dimensions, collected by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatch, index=aws.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudWatch input for AWS/ECS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ECS\" (metric_name=\"CPUUtilization\" OR metric_name=\"MemoryUtilization\") metric_dimensions=\"*ServiceName=*\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.63_ecs_service_health_63\"\n| sort -_time",
+  "description": "Shows CPU and memory utilisation per ECS service (ClusterName and ServiceName dimensions) from CloudWatch, to spot services running hot or starved before tasks are killed or fail health checks.",
+  "value": "A service that keeps hitting its memory reservation loses tasks to out-of-memory kills, and one pinned at full CPU answers slowly. Per-service numbers tell the owning team which service to resize instead of blaming the cluster.",
   "implementation": "Ingest ECS service events from EventBridge for steady-state issues. Dashboard desired vs running from `DescribeServices` snapshots if scripted. Alert on failed deployments or service unable to reach steady state.",
   "visualization": "Status grid (service health), Line chart (CPU/memory by service), Table (cluster, service, failures).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon ECS: Amazon ECS CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECS: Amazon ECS service deployment events",
+      "url": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs_service_deployment_events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Scheduled batch services** — Services that process queues run hot during their window. The pattern repeats daily.\n\n2. **Deployments** — During a rolling deployment old and new tasks overlap and averages swing. An ECS deployment event is open.\n\n3. **JVM and cache warm-up** — New tasks use more CPU while warming. The spike lasts a few minutes after task start.\n\n4. **Load tests** — Performance testing drives utilisation deliberately. The test calendar covers the window.\n\n**Suppression:** keep batch services in lookup ecs_batch_services with their windows and drop them with a where clause; deployments get a 15-minute time-bound exception after each ECS deployment event.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nIngest ECS service events from EventBridge for steady-state issues. Dashboard desired vs running from `DescribeServices` snapshots if scripted. Alert on failed deployments or service unable to reach steady state.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ECS\" (metric_name=\"CPUUtilization\" OR metric_name=\"MemoryUtilization\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.63_ecs_service_health_63\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Status grid (service health), Line chart (CPU/memory by service), Table (cluster, service, failures)..",
+  "detailedImplementation": "Prerequisites\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/ECS with dimensions ClusterName and ServiceName, metrics CPUUtilization and MemoryUtilization, statistics Average and Maximum, writing to index=aws.\n• Optionally an EventBridge rule for \"ECS Service Action\" and \"ECS Deployment State Change\" through Firehose to HEC (sourcetype aws:firehose:cloudwatchevents) for steady-state and deployment failures.\n\nStep 1 — Configure data collection\n• Service-level metrics are percentages of the task definition's reserved CPU and memory, so values above 100 are possible when tasks burst beyond reservation.\n• The ServiceName filter on metric_dimensions keeps service-level data points and drops cluster-only ones (covered by the cluster health use case).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ECS\" (metric_name=\"CPUUtilization\" OR metric_name=\"MemoryUtilization\") metric_dimensions=\"*ServiceName=*\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.63_ecs_service_health_63\"\n| sort -_time\n```\nUnderstanding this SPL\n• metric_dimensions looks like ClusterName=[prod] ServiceName=[checkout]; split it with `| rex field=metric_dimensions \"ServiceName=\\[(?<service>[^\\]]+)\\]\"`.\n• Sustained pressure: `| bin _time span=5m | stats max(Maximum) as peak by _time service metric_name | where peak>90`.\n• Deployment failures from EventBridge: `sourcetype=aws:firehose:cloudwatchevents detail-type=\"ECS Deployment State Change\" detail.eventName=SERVICE_DEPLOYMENT_FAILED`.\n\nStep 3 — Validate\n• Compare with ECS console > Clusters > cluster > Services > service > Health and metrics, and with the CloudWatch console AWS/ECS ClusterName, ServiceName view.\n• Run a load test against a staging service and confirm CPUUtilization rises in the next collection.\n\nStep 4 — Operationalize\n• Alert when memory stays above 90 percent for 15 minutes or when a deployment fails; route to the service owner from a service catalogue lookup.\n• Review services that sit below 20 percent for a month as right-sizing candidates.\n\nStep 5 — Troubleshooting\n• No service-level events: the input lists only ClusterName; add the ServiceName dimension.\n• Gaps for Fargate services: Container Insights is not needed for these metrics, so check the input's region and IAM cloudwatch:GetMetricData permission.",
   "grandmaExplanation": "Shows processor and memory use for ECS services, helping reveal containerized applications that are strained or oversized.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-service utilisation trend with alerts raised, owner notified and right-sizing decisions.",
+  "exclusions": "Cluster-level capacity, EKS workloads and container-level metrics from Container Insights.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source 111122223333:eu-west-1:AWS/ECS, metric_name MemoryUtilization, metric_dimensions ClusterName=[prod] ServiceName=[checkout], Maximum 97. Expect one row with Maximum 97.",
+    "negativeScenario": "A CPUUtilization data point with only ClusterName=[prod] (no ServiceName) should not appear."
+  }
 }

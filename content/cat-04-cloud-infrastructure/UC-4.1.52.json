@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:ecr:scan` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:ecr:scan\" severity=\"CRITICAL\" OR severity=\"HIGH\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.52_ecr_image_scan_findings_52\"\n| sort -_time",
+  "dataSources": "ECR \"ECR Image Scan\" EventBridge events (source aws.ecr) delivered by Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail.repository-name, detail.image-tags{}, detail.image-digest, detail.finding-severity-counts.*.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule and Firehose stream per region.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"ECR Image Scan\" detail.scan-status=\"COMPLETE\"\n| where 'detail.finding-severity-counts.CRITICAL'>0 OR 'detail.finding-severity-counts.HIGH'>0\n| table _time account region detail.repository-name detail.image-tags{} detail.image-digest detail.finding-severity-counts.CRITICAL detail.finding-severity-counts.HIGH\n| eval uc_marker=\"UC-4.1.52_ecr_image_scan_findings_52\"\n| sort -_time",
+  "description": "Lists completed Amazon ECR basic image scans that found at least one CRITICAL or HIGH vulnerability, with the repository, image tags and digest, and the count of critical and high findings.",
+  "value": "Container images are built once and deployed many times; a critical vulnerability in a base image spreads to every service that uses it. Catching it at push time, per repository, stops it before it reaches production.",
   "implementation": "Enable ECR image scanning (enhanced or basic). Send scan completion events to EventBridge; forward to Splunk. Alert on CRITICAL/HIGH in repos tagged as production. Block deployment in pipeline when findings exceed threshold.",
   "visualization": "Table (repo, tag, severity, CVE), Bar chart (findings by repo), Trend line (findings over time).",
   "cimModels": [
@@ -26,9 +28,24 @@
     {
       "title": "Vendor cloud documentation",
       "url": "https://docs.aws.amazon.com/"
+    },
+    {
+      "title": "Amazon ECR: Amazon ECR events and EventBridge",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/ecr-eventbridge.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ECR: Scan images for OS vulnerabilities in Amazon ECR",
+      "url": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-basic.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Accepted risks for legacy apps; images you already planned to replace; test registries in lower accounts.",
+  "knownFalsePositives": "1. **Base images awaiting upstream fixes** — Some CVEs have no fixed package yet. The finding shows no fix available, and the image is rebuilt when one ships.\n\n2. **Build and test repositories** — Throwaway images in CI repositories. The repository name marks it as build cache or test.\n\n3. **Accepted risk with compensating controls** — Security accepted the finding for a documented reason. An exception record exists.\n\n4. **Rescans of old images** — Manual rescans of images no longer deployed. The tag is not referenced by any running task or pod.\n\n**Suppression:** keep repository classification in lookup aws_ecr_repos (repository, environment, owner) and alert only for production via a where clause.",
   "mitreAttack": [
     "T1610",
     "T1613"
@@ -38,7 +55,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable ECR image scanning (enhanced or basic). Send scan completion events to EventBridge; forward to Splunk. Alert on CRITICAL/HIGH in repos tagged as production. Block deployment in pipeline when findings exceed threshold.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:ecr:scan\" severity=\"CRITICAL\" OR severity=\"HIGH\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.52_ecr_image_scan_findings_52\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (repo, tag, severity, CVE), Bar chart (findings by repo), Trend line (findings over time)..",
+  "detailedImplementation": "Prerequisites\n• ECR basic scanning (scan on push or manual) on the repositories in scope. With enhanced scanning, findings come from Amazon Inspector instead and are covered by UC-4.1.44.\n• A HEC token for Firehose (sourcetype aws:firehose:cloudwatchevents, index aws) and the Splunk Add-on for AWS (Splunkbase 1876).\n\nStep 1 — Configure data collection\n• EventBridge rule: source aws.ecr, detail-type \"ECR Image Scan\", target the Firehose stream to Splunk.\n• Each event summarises one scan: severity counts, not individual CVEs. Scan outcomes by repository: `index=aws sourcetype=aws:firehose:cloudwatchevents detail-type=\"ECR Image Scan\" | stats count by detail.repository-name detail.scan-status`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"ECR Image Scan\" detail.scan-status=\"COMPLETE\"\n| where 'detail.finding-severity-counts.CRITICAL'>0 OR 'detail.finding-severity-counts.HIGH'>0\n| table _time account region detail.repository-name detail.image-tags{} detail.image-digest detail.finding-severity-counts.CRITICAL detail.finding-severity-counts.HIGH\n| eval uc_marker=\"UC-4.1.52_ecr_image_scan_findings_52\"\n| sort -_time\n```\nUnderstanding this SPL\n• The where clause quotes the field names because they contain hyphens; severity keys are absent when the count is zero, so the comparison is false rather than an error.\n• For the CVE list call DescribeImageScanFindings for the digest, or view it in the console.\n\nStep 3 — Validate\n• Compare with the ECR console > Repositories > the repository > Images > the image > Vulnerabilities.\n• Push an image built from an old base image (for example an outdated Debian tag) to a repository with scan on push; an event with high or critical counts should arrive.\n\nStep 4 — Operationalize\n• Alert on critical findings in production repositories; block deployment in the pipeline until fixed or accepted.\n• Weekly trend of images with high and critical findings per repository.\n\nStep 5 — Troubleshooting\n• No ECR events: scan on push is off, the repository uses enhanced scanning, or the EventBridge rule is missing in that region.\n• scan-status FAILED: unsupported image OS; basic scanning supports common Linux distributions only.",
   "grandmaExplanation": "Lists critical and high-severity problems found when container images are scanned in ECR, giving a list of images to fix.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +68,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Image scan results with critical or high findings per repository for the period, and pipeline block or exception records.",
+  "exclusions": "ECR enhanced scanning findings (Inspector), image signing, registry permissions, and runtime container security.",
+  "controlTest": {
+    "positiveScenario": "Send an \"ECR Image Scan\" event with scan-status COMPLETE, repository-name payments-api, image-tags [\"1.4.2\"] and finding-severity-counts {\"CRITICAL\": 2, \"HIGH\": 5}. Expect one row with CRITICAL 2 and HIGH 5.",
+    "negativeScenario": "Expect no row for a COMPLETE scan with only MEDIUM and LOW counts, nor for a scan with scan-status FAILED."
+  }
 }

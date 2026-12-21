@@ -9,9 +9,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "KMS data-plane calls (eventSource kms.amazonaws.com) logged as management events in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, userIdentity.arn, userIdentity.invokedBy, requestParameters.keyId, resources{}.ARN, sourceIPAddress.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"Decrypt\" OR eventName=\"Encrypt\" OR eventName=\"GenerateDataKey\") eventSource=\"kms.amazonaws.com\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.16_kms_key_usage_audit_16\"\n| sort -_time",
+  "description": "Lists AWS KMS Decrypt, Encrypt and GenerateDataKey calls recorded by CloudTrail, with the calling principal, source IP address and region, so key use can be reviewed per caller.",
+  "value": "Every read of encrypted S3 objects, EBS volumes, secrets or database snapshots goes through KMS. Knowing who decrypts with which key shows data access that bypasses application logs, and a new caller or a sudden jump in Decrypt calls is a strong sign of misuse.",
   "implementation": "CloudTrail captures all KMS API calls. Monitor for unusual Decrypt call volumes or access from unexpected principals. Track key rotation compliance.",
   "visualization": "Table (principal, key, action, count), Trend line, Bar chart.",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "AWS KMS: Logging AWS KMS API calls with AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/kms/latest/developerguide/logging-using-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS KMS API Reference: Decrypt",
+      "url": "https://docs.aws.amazon.com/kms/latest/APIReference/API_Decrypt.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Burst of KMS calls during app deploys, key rotation, or database encryption enablement in the same change window.",
+  "knownFalsePositives": "1. **AWS services decrypting on behalf of users** — S3, EBS, RDS and Secrets Manager call KMS continuously. invokedBy is set and sourceIPAddress is an AWS service name.\n\n2. **Application auto scaling** — New instances or tasks fetch secrets and data keys at start-up, raising Decrypt counts. The caller is the application role and the rise follows a scale-out.\n\n3. **Key rotation and re-encryption jobs** — Re-encrypting data under a new key produces bursts of Decrypt and GenerateDataKey. A change ticket covers the job.\n\n4. **Backup services** — AWS Backup and third-party backup tools read encrypted volumes and snapshots nightly. The role belongs to the backup service and the time is the backup window.\n\n**Suppression:** for the new-caller alert, keep known pairs in lookup aws_kms_known_callers (key_arn, principal_arn, first_seen) and filter with a where clause; never suppress calls from outside the organisation's accounts.",
   "mitreAttack": [
     "T1078.004",
     "T1530"
@@ -39,7 +56,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCloudTrail captures all KMS API calls. Monitor for unusual Decrypt call volumes or access from unexpected principals. Track key rotation compliance.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"Decrypt\" OR eventName=\"Encrypt\" OR eventName=\"GenerateDataKey\") eventSource=\"kms.amazonaws.com\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.16_kms_key_usage_audit_16\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (principal, key, action, count), Trend line, Bar chart..",
+  "detailedImplementation": "Prerequisites\n• A trail that logs management events with read events included; KMS cryptographic operations are read-type management events. Some organisations exclude KMS events with the trail's \"Exclude AWS KMS events\" option to save volume; that option must be off.\n• Splunk Add-on for AWS (Splunkbase 1876) writing sourcetype aws:cloudtrail to index=aws.\n\nStep 1 — Configure data collection\n• KMS events are very frequent (every S3 SSE-KMS object read creates one), so check volume before enabling: `index=aws sourcetype=aws:cloudtrail eventSource=kms.amazonaws.com | timechart span=1h count by eventName`.\n• The key is in resources{}.ARN for most calls; requestParameters.keyId may be an alias or absent when a service calls KMS for you.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"Decrypt\" OR eventName=\"Encrypt\" OR eventName=\"GenerateDataKey\") eventSource=\"kms.amazonaws.com\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.16_kms_key_usage_audit_16\"\n| sort -_time\n```\nUnderstanding this SPL\n• Calls made by AWS services on your behalf have userIdentity.invokedBy such as s3.amazonaws.com and sourceIPAddress set to the service name; direct calls carry a real IP.\n• For a baseline, use `| stats count dc(userIdentity.arn) as callers by resources{}.ARN` and compare to the previous week; a new caller on a sensitive key matters more than volume.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Event history, Event source kms.amazonaws.com, for one key and hour.\n• Run `aws kms encrypt` and `aws kms decrypt` with a test key; both calls should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Dashboard per sensitive key: callers, call counts and source IPs. Alert on a principal decrypting with a key it has never used before (lookup of known key users).\n• Pair with key policy changes (UC-4.1.121) and scheduled key deletion (UC-4.1.269).\n\nStep 5 — Troubleshooting\n• No kms events: the trail excludes KMS events or read events; check the trail's management event settings in the CloudTrail console.\n• Volume too high: keep the alert on sensitive key ARNs only and summarise the rest hourly.",
   "grandmaExplanation": "Lists use of encryption keys to encrypt, decrypt and generate data keys, giving a trail of who used which key.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +69,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "KMS usage table per key and principal for the review period, and the new-caller alert log with dispositions.",
+  "exclusions": "Key policy and grant changes, key deletion, CloudHSM custom key store operations logged elsewhere, and accounts whose trails exclude KMS events.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail Decrypt event from kms.amazonaws.com by arn:aws:iam::111122223333:user/dave from 203.0.113.40 in us-east-1 with resources{}.ARN set to a customer managed key. Expect one row with dave's ARN, eventName Decrypt and the IP.",
+    "negativeScenario": "Expect no row for kms ListKeys or DescribeKey calls, nor for a Decrypt call in Secrets Manager's own service log, since only the three listed KMS operations are matched."
+  }
 }

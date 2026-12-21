@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.69_cloudfront_error_rates_b_69\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics 4xxErrorRate and 5xxErrorRate in namespace AWS/CloudFront (dimensions DistributionId and Region=Global, published in us-east-1), collected by the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatch, index=aws.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with a CloudWatch input in us-east-1 for AWS/CloudFront.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\")\n| table _time metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.69_cloudfront_error_rates_b_69\"\n| sort -_time",
+  "description": "Charts the 4xxErrorRate and 5xxErrorRate CloudWatch metrics for each CloudFront distribution, so a rise in client or origin errors is tied to the distribution that serves the affected site.",
+  "value": "When a CDN starts returning errors, every visitor sees it, but the cause can be anywhere from a bad deployment at the origin to a misconfigured cache behaviour. Per-distribution error rates point to the right site and team in minutes.",
   "implementation": "Ingest metrics per distribution ID. Correlate spikes with deployments and origin health. Use real-time logs for URI-level detail. Alert when 5xx error rate exceeds SLO for 10 minutes.",
   "visualization": "Line chart (error rate by distribution), Table (distribution, metric), Map (viewer country if from logs).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon CloudFront: Monitor CloudFront metrics with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/monitoring-using-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon CloudFront: Viewing CloudFront and edge function metrics",
+      "url": "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/viewing-cloudfront-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Origin deployments** — Rolling releases at the origin return 502 or 503 for a minute. The release time matches.\n\n2. **Bot and scanner traffic** — Crawlers asking for non-existent paths raise the 4xx rate. The user agents are bots in the access logs.\n\n3. **WAF blocks** — Requests blocked by AWS WAF return 403 and count as 4xx. WAF blocked counts rise at the same time.\n\n4. **Low-traffic distributions** — A handful of errors on a quiet site produce high percentages. Requests are low for the period.\n\n**Suppression:** keep low-traffic or test distributions in lookup cloudfront_distributions with alert=false and filter with a where clause; also require a minimum request count before alerting.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nIngest metrics per distribution ID. Correlate spikes with deployments and origin health. Use real-time logs for URI-level detail. Alert when 5xx error rate exceeds SLO for 10 minutes.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.69_cloudfront_error_rates_b_69\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (error rate by distribution), Table (distribution, metric), Map (viewer country if from logs)..",
+  "detailedImplementation": "Prerequisites\n• CloudFront publishes its metrics only to us-east-1, whatever region the origin is in, so the add-on's CloudWatch input must include that region.\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/CloudFront, dimensions DistributionId and Region, metrics 4xxErrorRate and 5xxErrorRate, statistic Average, period 60 or 300, writing to index=aws.\n\nStep 1 — Configure data collection\n• The rate metrics are percentages of all viewer requests. Request counts (Requests) help weigh a 50 percent error rate on three requests against 2 percent on a million.\n• Optional detail: CloudFront standard logs to S3 (add-on S3 input, sourcetype aws:cloudfront:accesslogs) for URI and edge location, or real-time logs through Kinesis.\n• Keep a lookup of distribution IDs to site names (cloudfront_distributions with DistributionId, site, owner).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/CloudFront\" (metric_name=\"4xxErrorRate\" OR metric_name=\"5xxErrorRate\")\n| table _time metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.69_cloudfront_error_rates_b_69\"\n| sort -_time\n```\nUnderstanding this SPL\n• metric_dimensions reads DistributionId=[E1ABCDEF2GHIJK] Region=[Global]; extract the ID with rex for the lookup.\n• Sustained 5xx: `| where metric_name=\"5xxErrorRate\" | bin _time span=5m | stats avg(Average) as rate by _time metric_dimensions | where rate>5`, alerting when two consecutive 5-minute windows breach (10 minutes).\n• 4xx rises usually mean broken links or blocked clients; 5xx rises mean the origin or CloudFront could not serve.\n\nStep 3 — Validate\n• Compare with CloudFront console > Monitoring > the distribution > View distribution metrics for the same period.\n• Request a path that the origin answers with 503 a few times on a test distribution and confirm the 5xx rate rises in the next period.\n\nStep 4 — Operationalize\n• Alert when 5xxErrorRate exceeds the site's SLO for 10 minutes; send to the origin owner with the latest deployment from your release tool.\n• Weekly view of 4xx rate per distribution to find broken links and bots.\n\nStep 5 — Troubleshooting\n• No CloudFront events: the input does not cover us-east-1, or the Region=Global dimension is missing from the input definition.\n• Values every 5 minutes only: additional (1-minute) metrics are not enabled on the distribution; that is fine for alerting.",
   "grandmaExplanation": "Shows error rates for each CloudFront distribution, so the sites that are returning the most failures stand out.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Error-rate history per distribution with alert timestamps and root causes.",
+  "exclusions": "Origin-side metrics (ALB, S3), Lambda@Edge function errors and CloudFront Functions logs.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source 111122223333:us-east-1:AWS/CloudFront, metric_name 5xxErrorRate, metric_dimensions DistributionId=[E1ABCDEF2GHIJK] Region=[Global], Average 7.5. Expect one row with Average 7.5.",
+    "negativeScenario": "A Requests or BytesDownloaded data point from AWS/CloudFront, and an ALB HTTPCode_Target_5XX_Count data point, should not appear."
+  }
 }
