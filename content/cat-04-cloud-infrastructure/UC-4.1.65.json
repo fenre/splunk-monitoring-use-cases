@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:guardduty` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.65_guardduty_severity_analy_65\"\n| sort -_time",
+  "dataSources": "GuardDuty findings from EventBridge through Firehose to HEC (source aws_cloudwatchevents_guardduty) as sourcetype=aws:cloudwatch:guardduty in index=aws, Splunk Add-on for AWS (Splunkbase 1876). Fields: accountId, severity (low, medium, high), severity_id, findingType.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876); HEC token with source aws_cloudwatchevents_guardduty.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| stats count latest(_time) as last_seen by accountId severity findingType\n| eval last_seen=strftime(last_seen, \"%Y-%m-%d %H:%M:%S\")\n| eval uc_marker=\"UC-4.1.65_guardduty_severity_analy_65\"\n| sort -count",
+  "description": "Counts GuardDuty findings by account, severity band and finding type, with the time each combination was last seen, to show where findings concentrate and which types drive the high-severity load.",
+  "value": "Looking at findings one by one hides patterns: one account producing most high findings, or a single finding type that is always noise. A severity and type breakdown shows where to tune and where to send responders first.",
   "implementation": "Normalize severity (8–10 = high). Auto-suppress known pen-test ranges via lookup. Weekly trend of finding types. SOAR integration for HIGH and above with runbooks per `type`.",
   "visualization": "Bar chart (findings by type), Pie chart (severity), Table (account, type, count).",
   "cimModels": [
@@ -25,11 +27,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "CIM: Intrusion_Detection",
-      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Intrusion_Detection"
+      "title": "Amazon GuardDuty: Severity levels of GuardDuty findings",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon GuardDuty: Suppression rules",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/findings_suppression-rule.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon GuardDuty: Processing GuardDuty findings with Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Benign port scans, red-team, authorized network scanners, and new accounts/regions before suppressions and baselines are tuned.",
+  "knownFalsePositives": "1. **Sample findings** — Generated samples carry [SAMPLE] in the title and inflate counts. Filter them out.\n\n2. **Authorised scanners** — Vulnerability scanners trigger Recon:EC2/Portscan and similar types. The source IPs are your scanners.\n\n3. **Penetration tests** — Red-team work produces high-severity findings on purpose. The test window is on the calendar.\n\n4. **New detections** — When GuardDuty adds a protection plan, a burst of new finding types appears for existing behaviour. The type is new in the account.\n\n**Suppression:** exclude scanner IPs and pen-test windows through lookup guardduty_exceptions with an expiry date and a where clause, and prefer GuardDuty suppression rules for types the team has accepted.",
   "mitreAttack": [
     "T1580",
     "T1526"
@@ -39,7 +52,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize severity (8–10 = high). Auto-suppress known pen-test ranges via lookup. Weekly trend of finding types. SOAR integration for HIGH and above with runbooks per `type`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.65_guardduty_severity_analy_65\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Bar chart (findings by type), Pie chart (severity), Table (account, type, count)..",
+  "detailedImplementation": "Prerequisites\n• GuardDuty enabled with a delegated administrator, and an EventBridge rule on \"GuardDuty Finding\" sending to Firehose and on to a Splunk HEC token with source aws_cloudwatchevents_guardduty.\n• Splunk Add-on for AWS (Splunkbase 1876) installed on the HEC receivers and search heads; findings land as aws:cloudwatch:guardduty in index=aws.\n\nStep 1 — Configure data collection\n• GuardDuty scores severity from 1.0 to 8.9 (AWS adds Critical at 9.0 to 10.0 for some types); the add-on derives severity as low, medium or high and keeps the number in severity_id.\n• GuardDuty re-sends a finding when its count increases (every 6 hours by default, configurable to 15 minutes), so one finding can produce several events.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| stats count latest(_time) as last_seen by accountId severity findingType\n| eval last_seen=strftime(last_seen, \"%Y-%m-%d %H:%M:%S\")\n| eval uc_marker=\"UC-4.1.65_guardduty_severity_analy_65\"\n| sort -count\n```\nUnderstanding this SPL\n• One row per account, severity and finding type, sorted by volume, with the last time it was seen.\n• Trend: `| timechart span=1d count by severity` for the weekly view.\n• Distinct findings rather than updates: `| stats dc(id) as findings` where id is the finding ID in the event.\n\nStep 3 — Validate\n• Compare with GuardDuty console > Findings filtered by account and severity, and the Summary page counts by type.\n• Generate sample findings (GuardDuty console > Settings > Generate sample findings) and confirm new rows with the [SAMPLE] title prefix.\n\nStep 4 — Operationalize\n• Weekly report: top finding types per account with week-over-week change; tune or suppress types with no true positives in 90 days.\n• Feed high-severity types into SOAR playbooks keyed on findingType.\n\nStep 5 — Troubleshooting\n• No GuardDuty events: the EventBridge rule lives in a different region than the findings, or the HEC source is wrong so the add-on props do not apply.\n• severity empty: events were indexed with a different sourcetype; check the Firehose HEC token settings.",
   "grandmaExplanation": "Reviews GuardDuty findings by severity, so the most serious threat signals can be sorted from the minor ones.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +65,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Weekly finding breakdown by account, severity and type with tuning decisions.",
+  "exclusions": "Findings archived before export and findings from GuardDuty detectors in accounts not linked to the administrator.",
+  "controlTest": {
+    "positiveScenario": "Load two aws:cloudwatch:guardduty events for accountId 111122223333 with severity high and findingType UnauthorizedAccess:EC2/SSHBruteForce. Expect one row with count 2 for that account, severity and type.",
+    "negativeScenario": "Security Hub findings (aws:securityhub:finding) and CloudTrail events should not be counted."
+  }
 }

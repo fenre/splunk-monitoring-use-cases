@@ -9,9 +9,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:config:notification` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:config:notification\" ( resourceType=\"AWS::EC2::TransitGatewayAttachment\" OR (sourcetype=\"aws:cloudwatch\" namespace=\"AWS/TransitGateway\" metric_name=\"BytesIn\"))\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.58_aws_transit_gateway_atta_58\"\n| sort -_time",
+  "dataSources": "AWS Config configuration-item change notifications (sourcetype=aws:config:notification, index=aws) from the Config input of the Splunk Add-on for AWS (Splunkbase 1876), with configurationItem.resourceType AWS::EC2::TransitGatewayAttachment; optionally AWS/TransitGateway CloudWatch metrics per attachment.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the Config input (SQS-based) and, for traffic, the CloudWatch input.",
+  "spl": "index=aws sourcetype=\"aws:config:notification\" configurationItem.resourceType=\"AWS::EC2::TransitGatewayAttachment\"\n| table _time aws_account_id region configurationItem.resourceId configurationItem.configurationItemStatus action\n| eval uc_marker=\"UC-4.1.58_aws_transit_gateway_atta_58\"\n| sort -_time",
+  "description": "Lists AWS Config configuration-item changes for Transit Gateway attachments (VPC, VPN, Direct Connect gateway and peering), showing when each attachment was created, changed or deleted in each account and region.",
+  "value": "A Transit Gateway attachment disappearing or being replaced cuts every route that ran through it, often across many VPCs at once. A change history per attachment answers \"what changed on the hub\" first when hybrid connectivity breaks.",
   "implementation": "Enable AWS Config for TGW attachments to track state changes. Ingest TGW flow logs to S3 and forward to Splunk for traffic analysis. Collect CloudWatch TGW metrics (BytesIn, BytesOut) per attachment. Alert when attachment state is not available or traffic drops to zero unexpectedly. Correlate with route table propagation events. Use for hybrid connectivity and SD-WAN monitoring.",
   "visualization": "Table (attachment, state, traffic), Status grid (attachment health), Line chart (bytes in/out by attachment).",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon VPC Transit Gateways: CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/vpc/latest/tgw/transit-gateway-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Config: Supported resource types",
+      "url": "https://docs.aws.amazon.com/config/latest/developerguide/resource-config-reference.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Config input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/Config/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Infrastructure-as-code re-creates** — A Terraform or CloudFormation replace shows a delete followed by a discover with a new resourceId. Both events share one deployment run.\n\n2. **Config periodic recording** — With daily recording, an OK item appears even when nothing material changed. Compare configurationStateMd5Hash.\n\n3. **Cross-account acceptance** — Shared Transit Gateways produce items in the owner and attacher accounts for one change. Deduplicate on resourceId.\n\n4. **Planned migrations** — Network teams move VPCs between Transit Gateways during consolidation. A change ticket exists.\n\n**Suppression:** match deployments through lookup aws_change_windows on account and time, and use a where clause to drop OK items whose configurationStateMd5Hash equals the previous one.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable AWS Config for TGW attachments to track state changes. Ingest TGW flow logs to S3 and forward to Splunk for traffic analysis. Collect CloudWatch TGW metrics (BytesIn, BytesOut) per attachment. Alert when attachment state is not available or traffic drops to zero unexpectedly. Correlate with route table propagation events. Use for hybrid connectivity and SD-WAN monitoring.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:notification\" ( resourceType=\"AWS::EC2::TransitGatewayAttachment\" OR (sourcetype=\"aws:cloudwatch\" namespace=\"AWS/TransitGateway\" metric_name=\"BytesIn\"))\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.58_aws_transit_gateway_atta_58\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (attachment, state, traffic), Status grid (attachment health), Line chart (bytes in/out by attachment)..",
+  "detailedImplementation": "Prerequisites\n• AWS Config recording AWS::EC2::TransitGatewayAttachment in the account that owns the Transit Gateway, delivering to an SNS topic that the add-on reads through SQS.\n• Splunk Add-on for AWS (Splunkbase 1876) Config input writing sourcetype=aws:config:notification to index=aws.\n\nStep 1 — Configure data collection\n• Config console > Settings > Recording: include Transit Gateway attachment, or record all resource types.\n• The add-on aliases configurationItem.awsAccountId to aws_account_id and configurationItem.awsRegion to region, and maps configurationItemStatus to action through aws_config_action_lookup.\n• For traffic, add AWS/TransitGateway to the CloudWatch input with the TransitGateway and TransitGatewayAttachment dimensions (metrics BytesIn, BytesOut, PacketDropCountNoRoute, PacketDropCountBlackhole).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:notification\" configurationItem.resourceType=\"AWS::EC2::TransitGatewayAttachment\"\n| table _time aws_account_id region configurationItem.resourceId configurationItem.configurationItemStatus action\n| eval uc_marker=\"UC-4.1.58_aws_transit_gateway_atta_58\"\n| sort -_time\n```\nUnderstanding this SPL\n• configurationItemStatus is ResourceDiscovered for new attachments, OK for updates and ResourceDeleted when an attachment is removed.\n• Traffic check: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/TransitGateway\" metric_name=BytesIn metric_dimensions=\"*TransitGatewayAttachment=*\" | timechart span=15m sum(Sum) by metric_dimensions` shows attachments that drop to zero.\n• Blackhole drops (PacketDropCountBlackhole above zero) point to a route whose attachment is gone.\n\nStep 3 — Validate\n• Compare with VPC console > Transit gateway attachments (State column) and Config console > Resources > the attachment > Resource timeline.\n• Delete a test VPC attachment; expect a ResourceDeleted row within a few minutes of Config recording it.\n\nStep 4 — Operationalize\n• Alert on ResourceDeleted for attachments tagged production, and on any change outside approved change windows.\n• Pair with route-table changes from CloudTrail (ReplaceTransitGatewayRoute, DisassociateTransitGatewayRouteTable) on the dashboard.\n\nStep 5 — Troubleshooting\n• No TransitGatewayAttachment events: Config is not recording the type, or the attachment lives in a shared (RAM) account whose Config data you do not ingest.\n• SQS errors in the add-on log: the input's IAM role lacks sqs:ReceiveMessage or s3:GetObject on the Config bucket.",
   "grandmaExplanation": "Looks at the state of Transit Gateway attachments, the links that join networks together, to show when one is unhealthy.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Attachment change history with account, region, status and linked change records.",
+  "exclusions": "Route table contents, Direct Connect physical links and VPN tunnel state (covered by the VPN and Direct Connect use cases).",
+  "controlTest": {
+    "positiveScenario": "Load a Config notification with configurationItem.resourceType AWS::EC2::TransitGatewayAttachment, resourceId tgw-attach-0abc, configurationItemStatus ResourceDeleted. Expect one row with that resourceId and status.",
+    "negativeScenario": "Config items for AWS::EC2::TransitGateway or AWS::EC2::VPC, and CloudWatch BytesIn data points, should produce no rows from this search."
+  }
 }

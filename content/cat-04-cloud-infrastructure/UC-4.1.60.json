@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:events` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Security Hub Findings - Imported\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.60_security_hub_alert_aggre_60\"\n| sort -_time",
+  "dataSources": "Security Hub findings in ASFF, sent by EventBridge (\"Security Hub Findings - Imported\") through Firehose to HEC with source aws_cloudwatchevents_securityhub, giving sourcetype=aws:securityhub:finding in index=aws (Splunk Add-on for AWS, Splunkbase 1876).",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876); HEC token with source aws_cloudwatchevents_securityhub.",
+  "spl": "index=aws sourcetype=\"aws:securityhub:finding\"\n| table _time AwsAccountId Severity.Label Title Compliance.Status Workflow.Status RecordState Resources{}.Type Resources{}.Id\n| eval uc_marker=\"UC-4.1.60_security_hub_alert_aggre_60\"\n| sort -_time",
+  "description": "Lists Security Hub findings imported through EventBridge, one row per finding update, with account, severity label, title, compliance status, workflow status and affected resource, so findings from every product land in one view.",
+  "value": "Security Hub collects findings from GuardDuty, Inspector, Config and partner tools, but triage still happens in the SOC. One feed in Splunk lets analysts work findings next to other telemetry and see which accounts carry open critical items.",
   "implementation": "Send Security Hub custom actions or EventBridge rules to Firehose/HEC. Normalize `Severity` and `ComplianceStatus`. Auto-ticket CRITICAL/HIGH. Deduplicate by finding ID across updates. Feed executive dashboards with counts by standard (CIS, PCI).",
   "visualization": "Bar chart (findings by severity), Table (title, account, count), Single value (open critical).",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Intrusion_Detection",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Intrusion_Detection"
+    },
+    {
+      "title": "AWS Security Hub: EventBridge event types for Security Hub",
+      "url": "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-integration-types.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Security Hub: AWS Security Finding Format (ASFF)",
+      "url": "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-findings-format.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Configure Amazon EventBridge to send data to the Splunk Platform",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigureEventBridge/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Suppressed or accepted findings, duplicate product integrations, and member-account lag that catches up a few minutes later.",
+  "knownFalsePositives": "1. **Repeated updates** — Security Hub updates findings every time a control is re-evaluated, so one issue produces many rows. Group by the finding Id.\n\n2. **Suppressed findings** — Findings set to Workflow.Status SUPPRESSED are still sent. Filter them out for alerting.\n\n3. **Duplicate integrations** — GuardDuty findings can arrive both here and through the GuardDuty feed. Pick one source for alerting.\n\n4. **Accepted risks** — Controls deliberately disabled in sandbox accounts keep reporting FAILED. The account is on the sandbox list.\n\n**Suppression:** use a where clause to drop Workflow.Status SUPPRESSED and RecordState ARCHIVED, and keep accepted controls per account in lookup aws_securityhub_exceptions with an expiry date.",
   "mitreAttack": [
     "T1580",
     "T1526"
@@ -39,7 +56,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nSend Security Hub custom actions or EventBridge rules to Firehose/HEC. Normalize `Severity` and `ComplianceStatus`. Auto-ticket CRITICAL/HIGH. Deduplicate by finding ID across updates. Feed executive dashboards with counts by standard (CIS, PCI).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Security Hub Findings - Imported\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.60_security_hub_alert_aggre_60\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Bar chart (findings by severity), Table (title, account, count), Single value (open critical)..",
+  "detailedImplementation": "Prerequisites\n• Security Hub enabled with a delegated administrator, so findings from member accounts and linked regions arrive in one place.\n• EventBridge rule on detail-type \"Security Hub Findings - Imported\" sending to Firehose, which delivers to a Splunk HEC token whose source is set to aws_cloudwatchevents_securityhub. The add-on's props split the findings array on that source and assign sourcetype aws:securityhub:finding.\n\nStep 1 — Configure data collection\n• Rule pattern: `{\"source\":[\"aws.securityhub\"],\"detail-type\":[\"Security Hub Findings - Imported\"]}`.\n• _time is taken from the finding's UpdatedAt, so each update of a finding is a separate event.\n• The add-on aliases Severity.Normalized to severity_id and Title to signature for the Alerts data model.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:securityhub:finding\"\n| table _time AwsAccountId Severity.Label Title Compliance.Status Workflow.Status RecordState Resources{}.Type Resources{}.Id\n| eval uc_marker=\"UC-4.1.60_security_hub_alert_aggre_60\"\n| sort -_time\n```\nUnderstanding this SPL\n• Every update is a row; for current state use `| stats latest(Workflow.Status) as workflow latest(RecordState) as state latest(Severity.Label) as sev by Id AwsAccountId Title`.\n• Open critical count: keep RecordState=ACTIVE and Workflow.Status=NEW or NOTIFIED with Severity.Label=CRITICAL.\n• Standards view: GeneratorId begins with the standard (for example aws-foundational-security-best-practices or cis-aws-foundations-benchmark).\n\nStep 3 — Validate\n• Compare with the Security Hub console > Findings, filtered on the same account, severity and Workflow status.\n• Use Security Hub's \"Send to custom action\" or a sample finding (BatchImportFindings) and check it arrives within minutes.\n\nStep 4 — Operationalize\n• Open a ticket for new ACTIVE findings with Severity.Label CRITICAL or HIGH; close it when Workflow.Status becomes RESOLVED or RecordState ARCHIVED.\n• Weekly report of open findings by account and standard for the cloud owners.\n\nStep 5 — Troubleshooting\n• Findings arrive as one large event: the HEC source is not aws_cloudwatchevents_securityhub, so the line breaker never runs.\n• No finding events from a region: cross-region aggregation is off, or the EventBridge rule exists only in the aggregation region's peer.",
   "grandmaExplanation": "Gathers new findings imported into Security Hub into one place, so security issues from several AWS tools can be reviewed together.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +69,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Open finding register by account, severity and standard with ticket links and closure dates.",
+  "exclusions": "Findings from products not integrated with Security Hub and controls disabled at the standard level.",
+  "controlTest": {
+    "positiveScenario": "Load a findings event with source aws_cloudwatchevents_securityhub containing one ASFF finding with Severity.Label CRITICAL, Title \"S3 general purpose buckets should block public access\", AwsAccountId 111122223333. Expect one row with those values.",
+    "negativeScenario": "A GuardDuty finding delivered with sourcetype aws:cloudwatch:guardduty, and a Config notification, should produce no rows from this search."
+  }
 }

@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "CloudTrail S3 data events (eventSource s3.amazonaws.com, eventName GetObject) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: requestParameters.bucketName, requestParameters.key, userIdentity.arn, sourceIPAddress, additionalEventData.bytesTransferredOut.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"s3.amazonaws.com\" eventName=\"GetObject\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.59_s3_suspicious_access_pat_59\"\n| sort -_time",
+  "description": "Lists S3 GetObject data events from CloudTrail with the calling principal, source IP and region, as the raw feed for baselining object downloads per bucket and spotting unusual readers or download bursts.",
+  "value": "Data theft from S3 looks like ordinary GetObject calls, just from a new place or in larger numbers. Without object reads in Splunk there is no way to say which data left a bucket or who took it.",
   "implementation": "Baseline normal GetObject/ListBucket rates per bucket and principal. Enrich with GeoIP on `sourceIPAddress`. Alert on first-seen ASN, burst downloads, or ListBucket without matching application inventory. Correlate with GuardDuty S3 findings.",
   "visualization": "Table (bucket, principal, count), Map (source IP), Timeline (access spikes).",
   "cimModels": [
@@ -26,11 +28,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "CIM: Network_Traffic",
-      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Network_Traffic"
+      "title": "Amazon S3: Logging Amazon S3 API calls using AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS CloudTrail: Logging data events",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "MITRE ATT&CK: Data from Cloud Storage (T1530)",
+      "url": "https://attack.mitre.org/techniques/T1530/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Approved changes, pre-production, and known vendor windows already named in the runbook for this s3 suspicious access patterns.",
+  "knownFalsePositives": "1. **Analytics and ETL jobs** — Glue, EMR and Athena read thousands of objects per run. The principal is the job's role and the timing follows the schedule.\n\n2. **Backup and replication tools** — Backup products read entire buckets. The vendor's role or IP range is known.\n\n3. **CloudFront origin fetches** — Origin access identities read objects whenever the cache misses. The principal is the CloudFront service.\n\n4. **New application deployments** — A new service role reads a bucket for the first time on release day. The release ticket names the role.\n\n**Suppression:** keep expected readers per bucket in lookup aws_s3_bucket_owners and drop them with a where clause; review the list quarterly and never allow-list principals from outside the organisation.",
   "mitreAttack": [
     "T1530",
     "T1619"
@@ -40,7 +53,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nBaseline normal GetObject/ListBucket rates per bucket and principal. Enrich with GeoIP on `sourceIPAddress`. Alert on first-seen ASN, burst downloads, or ListBucket without matching application inventory. Correlate with GuardDuty S3 findings.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"s3.amazonaws.com\" eventName=\"GetObject\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.59_s3_suspicious_access_pat_59\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (bucket, principal, count), Map (source IP), Timeline (access spikes)..",
+  "detailedImplementation": "Prerequisites\n• A trail or event data store with S3 data events (read) for the buckets in scope. Data events are not logged by default and are billed per event, so scope them with advanced event selectors.\n• Splunk Add-on for AWS (Splunkbase 1876) ingesting aws:cloudtrail into index=aws.\n\nStep 1 — Configure data collection\n• CloudTrail console > Trails > trail > Data events: resource type S3, read events, and a selector on the bucket ARNs that hold sensitive data.\n• Keep a lookup of buckets and their expected reader roles (for example aws_s3_bucket_owners with bucket, owner, expected_principals).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"s3.amazonaws.com\" eventName=\"GetObject\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.59_s3_suspicious_access_pat_59\"\n| sort -_time\n```\nUnderstanding this SPL\n• This is the raw feed; on its own it will be noisy for busy buckets.\n• Per-principal volume: `| stats count sum(additionalEventData.bytesTransferredOut) as bytes dc(requestParameters.key) as objects by requestParameters.bucketName userIdentity.arn sourceIPAddress`.\n• First-seen reader: compare against a 30-day `stats min(_time)` summary per bucket and principal and keep pairs first seen in the last day.\n• Add `| iplocation sourceIPAddress` for country and ASN context where you have a GeoIP or ASN lookup.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Event data store or Athena query of the same bucket and hour; Event history does not show data events.\n• Download a test object from a monitored bucket; the GetObject event should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert when one principal reads more than its 30-day p99 object count from a sensitive bucket in an hour, or when a principal outside the bucket's owner list reads any object.\n• Correlate with GuardDuty S3 findings (Exfiltration:S3/AnomalousBehavior) for the same bucket.\n\nStep 5 — Troubleshooting\n• No GetObject events: data events are not enabled for the bucket, or the selector excludes it.\n• sourceIPAddress shows an AWS service name: the read came through a service such as Athena; look at userIdentity.invokedBy.",
   "grandmaExplanation": "Looks at S3 file downloads to help show unusual access patterns, such as one source reading far more than usual.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -53,5 +66,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Bucket read baseline, the list of first-seen readers and the review outcome for each alert.",
+  "exclusions": "Buckets without data events, reads through presigned URLs that only show the URL creator, and S3 server access logs.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail GetObject data event for bucket finance-exports, key payroll/2026-11.csv, by arn:aws:iam::111122223333:user/temp-analyst from 203.0.113.50. Expect one row with that ARN and source IP.",
+    "negativeScenario": "PutObject, ListObjects and HeadObject events for the same bucket should not appear, since the search keeps only GetObject."
+  }
 }
