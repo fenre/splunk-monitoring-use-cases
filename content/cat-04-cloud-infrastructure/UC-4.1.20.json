@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:billing` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:billing\" lineItem_LineItemType=\"DiscountedUsage\" OR lineItem_LineItemType=\"RIFee\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.20_reserved_instance_utiliz_20\"\n| sort -_time",
+  "dataSources": "Legacy Cost and Usage Report collected by the Billing (Cost and Usage Report) input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:billing:cur in index=aws. Fields after automatic extraction: LineItemType, UsageAccountId, ProductCode, UsageType, ReservationARN, UsageAmount, UnusedQuantity.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Billing (Cost and Usage Report) input in the payer account.",
+  "spl": "index=aws sourcetype=\"aws:billing:cur\" LineItemType=\"DiscountedUsage\" OR LineItemType=\"RIFee\"\n| table _time UsageAccountId LineItemType ProductCode UsageType ReservationARN UsageAmount UnusedQuantity UnblendedCost\n| eval uc_marker=\"UC-4.1.20_reserved_instance_utiliz_20\"\n| sort -_time",
+  "description": "Lists Reserved Instance lines from the Cost and Usage Report: DiscountedUsage hours that used a reservation and RIFee lines carrying the reservation's unused quantity, per account, reservation ARN and usage type.",
+  "value": "A reservation paid for and left idle is pure waste, while on-demand hours next to idle RIs mean the wrong instance family or region was bought. The listing gives FinOps the raw hours to compute utilisation per reservation and decide what to modify or sell.",
   "implementation": "Ingest CUR data. Calculate RI utilization by comparing reserved hours against actual usage. Dashboard showing RI coverage percentage and waste. Review monthly.",
   "visualization": "Table (RI, type, utilization %), Gauge (overall utilization), Bar chart by instance type.",
   "cimModels": [],
@@ -21,17 +23,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Cost and Usage Reports: Reservation details",
+      "url": "https://docs.aws.amazon.com/cur/latest/userguide/reservation-columns.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Cost and Usage Reports: Understanding your reservations",
+      "url": "https://docs.aws.amazon.com/cur/latest/userguide/understanding-ri.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Billing (Cost and Usage Report) input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/BillingCostandUsage/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "True-up, RI purchase, and one-time credit lines that are not a recurring waste pattern next month.",
+  "knownFalsePositives": "1. **Size-flexible reservations** — Regional Linux RIs apply across sizes, so UsageAmount is in normalised units for some rows. Use reservation/TotalReservedUnits for size-flexible RIs.\n\n2. **First and last month of a term** — Partial months show low use. The reservation start or end date falls in the month.\n\n3. **Planned decommissioning** — Teams retire instances ahead of a migration and accept idle RIs. A change record covers the migration and the RI is listed for sale.\n\n4. **Organisation-wide sharing turned off** — RIs bought in one account may not apply to others when discount sharing is disabled. The billing preferences show sharing off for that account.\n\n**Suppression:** keep all rows; document accepted idle reservations in lookup aws_ri_exceptions (reservation_arn, reason, until) and filter the monthly report with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nIngest CUR data. Calculate RI utilization by comparing reserved hours against actual usage. Dashboard showing RI coverage percentage and waste. Review monthly.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:billing\" lineItem_LineItemType=\"DiscountedUsage\" OR lineItem_LineItemType=\"RIFee\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.20_reserved_instance_utiliz_20\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (RI, type, utilization %), Gauge (overall utilization), Bar chart by instance type..",
+  "detailedImplementation": "Prerequisites\n• A legacy CUR with resource IDs and hourly or daily granularity, CSV, in the payer account bucket. Reservation columns (reservation/ReservationARN, reservation/UnusedQuantity) appear only when the organisation has reservations.\n• Splunk Add-on for AWS (Splunkbase 1876) Billing (Cost and Usage Report) input, index aws.\n\nStep 1 — Configure data collection\n• The input writes each CSV row as comma-separated key=value pairs; Splunk keeps the column name after the slash, so lineItem/LineItemType becomes LineItemType.\n• Report versions are re-delivered during the month; add `| dedup LineItemId TimeInterval` before any sum.\n• Field names can be confirmed with `index=aws sourcetype=aws:billing:cur LineItemType=RIFee | head 1 | fieldsummary`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:billing:cur\" LineItemType=\"DiscountedUsage\" OR LineItemType=\"RIFee\"\n| table _time UsageAccountId LineItemType ProductCode UsageType ReservationARN UsageAmount UnusedQuantity UnblendedCost\n| eval uc_marker=\"UC-4.1.20_reserved_instance_utiliz_20\"\n| sort -_time\n```\nUnderstanding this SPL\n• DiscountedUsage rows are instance hours covered by a reservation; RIFee rows are the recurring charge of the reservation, with UnusedQuantity giving idle hours in that period.\n• Utilisation per reservation: `| dedup LineItemId TimeInterval | stats sum(eval(if(LineItemType=\"DiscountedUsage\",UsageAmount,0))) as used sum(eval(if(LineItemType=\"RIFee\",UnusedQuantity,0))) as unused by ReservationARN | eval util_pct=round(100*used/(used+unused),1)`.\n\nStep 3 — Validate\n• Compare with AWS Cost Explorer > Reservations > Utilization report for the same month and service; percentages should agree within a point once the month is closed.\n• Spot-check one ReservationARN in the EC2 console > Reserved Instances page for term and instance count.\n\nStep 4 — Operationalize\n• Monthly FinOps review: reservations below 80 percent utilisation, with owners. Savings Plans use separate line types (SavingsPlanCoveredUsage) and need their own report.\n• Feed decisions into RI modifications or Marketplace sales.\n\nStep 5 — Troubleshooting\n• No RIFee rows: the organisation has no active reservations, or the report omits resource IDs and reservation columns.\n• Utilisation above 100 percent: duplicate report versions were not de-duplicated.",
   "grandmaExplanation": "Looks at billing lines for reserved capacity discounts, showing whether prepaid reservations are being put to use.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -44,5 +57,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Monthly RI listing and utilisation per reservation, with the FinOps decision record.",
+  "exclusions": "Savings Plans, RI coverage of on-demand usage, amortised cost views and CUR 2.0 data exports.",
+  "controlTest": {
+    "positiveScenario": "Load a de-duplicated CUR row with LineItemType RIFee, ReservationARN for a m5.large reservation, UnusedQuantity 240 and UsageAccountId 111122223333, plus one DiscountedUsage row for the same reservation. Expect both rows with those values.",
+    "negativeScenario": "Expect no row for LineItemType Usage (on-demand hours), SavingsPlanCoveredUsage or Tax lines from the same report."
+  }
 }

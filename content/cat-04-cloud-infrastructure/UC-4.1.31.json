@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:events` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"CloudWatch Alarm State Change\" detail.state.value=\"ALARM\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.31_cloudwatch_alarm_state_c_31\"\n| sort -_time",
+  "dataSources": "EventBridge events (source aws.cloudwatch) sent through Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail.alarmName, detail.state.value, detail.state.reason, detail.previousState.value, account, region.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule and Firehose stream per region.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"CloudWatch Alarm State Change\" detail.state.value=\"ALARM\"\n| table _time account region detail.alarmName detail.previousState.value detail.state.value detail.state.reason\n| eval uc_marker=\"UC-4.1.31_cloudwatch_alarm_state_c_31\"\n| sort -_time",
+  "description": "Lists CloudWatch alarms that entered the ALARM state, from EventBridge alarm state change events, with the account, region, alarm name, previous state and the reason text CloudWatch recorded.",
+  "value": "Many teams already encode their thresholds as CloudWatch alarms. Bringing the transitions into Splunk puts every account's alarms in one timeline next to logs and deploys, instead of separate SNS emails per account.",
   "implementation": "Create EventBridge rule for CloudWatch Alarm State Change. Send to SNS topic; ingest via Splunk_TA_aws or HEC. Filter for state=ALARM. Correlate alarm name with resource tags for ownership.",
   "visualization": "Table (alarm, state, reason), Timeline (alarms over time), Single value (active alarms).",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon CloudWatch: Alarm events and EventBridge",
+      "url": "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-and-eventbridge.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Data Firehose: Deliver data to Splunk",
+      "url": "https://docs.aws.amazon.com/firehose/latest/dev/create-destination.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Test alarms, threshold tuning, and `INSUFFICIENT_DATA` that flaps during account setup or a new service bootstrap.",
+  "knownFalsePositives": "1. **Alarms forced for testing** — set-alarm-state commands create ALARM transitions without a real problem. detail.state.reason starts with the text supplied by the tester.\n\n2. **Thresholds still being tuned** — New alarms flap until thresholds are right. The alarm was created in the last week.\n\n3. **Composite alarm children** — Child alarms transition while the composite alarm suppresses actions. The parent composite alarm is in OK state.\n\n4. **Maintenance windows** — Planned work pushes metrics over thresholds. The alarm belongs to a resource in the change calendar.\n\n**Suppression:** keep the event log complete; filter test and tuning alarms with lookup aws_alarm_routing (alarm_name, owner, page) and a where clause on page.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCreate EventBridge rule for CloudWatch Alarm State Change. Send to SNS topic; ingest via Splunk_TA_aws or HEC. Filter for state=ALARM. Correlate alarm name with resource tags for ownership.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"CloudWatch Alarm State Change\" detail.state.value=\"ALARM\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.31_cloudwatch_alarm_state_c_31\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (alarm, state, reason), Timeline (alarms over time), Single value (active alarms)..",
+  "detailedImplementation": "Prerequisites\n• A HEC token for Firehose with indexer acknowledgement, sourcetype aws:firehose:cloudwatchevents, index aws; the Splunk Add-on for AWS (Splunkbase 1876) installed where the token runs and on search heads.\n• An EventBridge rule in each region, or cross-account event bus forwarding to a central account, so alarms from every account arrive.\n\nStep 1 — Configure data collection\n• Rule pattern: source aws.cloudwatch, detail-type \"CloudWatch Alarm State Change\"; target the Firehose stream with Splunk as destination.\n• Alarm events include the alarm configuration (metric, threshold) under detail.configuration, which helps triage.\n• State mix per account: `index=aws sourcetype=aws:firehose:cloudwatchevents detail-type=\"CloudWatch Alarm State Change\" | stats count by account detail.state.value`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"CloudWatch Alarm State Change\" detail.state.value=\"ALARM\"\n| table _time account region detail.alarmName detail.previousState.value detail.state.value detail.state.reason\n| eval uc_marker=\"UC-4.1.31_cloudwatch_alarm_state_c_31\"\n| sort -_time\n```\nUnderstanding this SPL\n• Only transitions into ALARM are kept; OK and INSUFFICIENT_DATA transitions are ignored, so recoveries do not page.\n• To track open alarms, use `| stats latest(detail.state.value) as state by account region detail.alarmName | where state=\"ALARM\"` without the ALARM filter in the base search.\n\nStep 3 — Validate\n• Compare with the CloudWatch console > Alarms > In alarm for the same account and region, and the alarm's History tab.\n• Force a test alarm with `aws cloudwatch set-alarm-state --state-value ALARM`; the event should arrive within a minute or two.\n\nStep 4 — Operationalize\n• Route alarms by name prefix or tag to owning teams; use Splunk ITSI or an alert action rather than duplicating SNS paging.\n• Weekly report of noisiest alarms to tune thresholds.\n\nStep 5 — Troubleshooting\n• No firehose events: Firehose delivery errors to the HEC endpoint, or the rule exists only in some regions.\n• detail fields missing: the HEC token uses another sourcetype without JSON extraction.",
   "grandmaExplanation": "Lists CloudWatch alarms that have moved into the alarm state, giving a feed of what AWS monitoring considers a problem.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Alarm transition history for the period by account and alarm, with routing and acknowledgement records.",
+  "exclusions": "Metric data itself, alarm configuration changes (PutMetricAlarm in CloudTrail), and SNS notification delivery status.",
+  "controlTest": {
+    "positiveScenario": "Send an EventBridge \"CloudWatch Alarm State Change\" event for alarm prod-api-5xx with previousState OK, state ALARM and reason \"Threshold Crossed: 1 datapoint [12.0] was greater than the threshold (5.0)\". Expect one row with those values.",
+    "negativeScenario": "Expect no row for the same alarm returning to OK, nor for an INSUFFICIENT_DATA transition."
+  }
 }

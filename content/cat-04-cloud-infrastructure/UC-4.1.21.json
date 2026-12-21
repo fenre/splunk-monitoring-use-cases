@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:elb:accesslogs` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:elb:accesslogs\" elb_status_code>=500\n| table _time elb_status_code target_status_code request_processing_time\n| eval uc_marker=\"UC-4.1.21_alb_nlb_access_logs_and_21\"\n| sort -_time",
+  "dataSources": "ALB access logs written to S3 and collected by the Splunk Add-on for AWS (Splunkbase 1876) through an SQS-Based S3 input, sourcetype=aws:elb:accesslogs, index=aws. Fields: ELB, ELBStatusCode, TargetStatusCode, TargetProcessingTime, RequestProcessingTime, src_ip, url, TargetGroupArn, ErrorReason.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) SQS-Based S3 input with the ELB access log decoder.",
+  "spl": "index=aws sourcetype=\"aws:elb:accesslogs\" ELBStatusCode>=500\n| table _time ELB ELBStatusCode TargetStatusCode TargetProcessingTime src_ip url\n| eval uc_marker=\"UC-4.1.21_alb_nlb_access_logs_and_21\"\n| sort -_time",
+  "description": "Lists Application Load Balancer access log entries where the load balancer returned an HTTP 5xx status, with the load balancer name, ELB and target status codes, target processing time, client IP and URL.",
+  "value": "A 5xx at the load balancer is an error the customer actually saw. Splitting it by whether the target answered (502, 504 with a target status) or the balancer itself failed (503 with no healthy targets) tells the on-call engineer which team to wake up.",
   "implementation": "Enable access logging for ALB/NLB to S3. Ingest via Splunk_TA_aws S3 input. Collect CloudWatch metrics (RequestCount, TargetResponseTime, HTTPCode_Target_5XX_Count). Alert on 5xx rate >1%.",
   "visualization": "Table (status, target, count), Line chart (5xx over time), Bar chart by target.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Elastic Load Balancing: Access logs for your Application Load Balancer",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Elastic Load Balancing: Troubleshoot your Application Load Balancers",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: SQS-Based S3 input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/SQS-basedS3/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Known pen-test, dark-traffic, or canary 5xx during deploy; WAF in count or shadow mode you expect to list blocks for.",
+  "knownFalsePositives": "1. **Deployments draining targets** — During a rolling deploy some requests reach targets that are shutting down and get 502. The errors cluster in the deployment window and clear afterwards.\n\n2. **Client-aborted requests** — Clients closing connections can show as 460 or 5xx-adjacent entries. ErrorReason or the user agent shows a bot or mobile client timing out.\n\n3. **Health-check paths returning 500 by design** — Some apps answer a readiness probe with 500 while warming up. The url is the health-check path.\n\n4. **Load tests** — Planned load tests push targets past capacity. src_ip belongs to the load-test generators.\n\n**Suppression:** exclude health-check paths and load-test sources with lookup aws_alb_ignore (elb, url_prefix, src_cidr) in a where clause; never suppress 503 with no healthy targets on production balancers.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable access logging for ALB/NLB to S3. Ingest via Splunk_TA_aws S3 input. Collect CloudWatch metrics (RequestCount, TargetResponseTime, HTTPCode_Target_5XX_Count). Alert on 5xx rate >1%.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:elb:accesslogs\" elb_status_code>=500\n| table _time elb_status_code target_status_code request_processing_time\n| eval uc_marker=\"UC-4.1.21_alb_nlb_access_logs_and_21\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (status, target, count), Line chart (5xx over time), Bar chart by target..",
+  "detailedImplementation": "Prerequisites\n• Access logging enabled on each ALB (Attributes > Monitoring > Access logs) to an S3 bucket whose policy allows the regional Elastic Load Balancing account to write. Logs arrive every 5 minutes.\n• An S3 event notification to SQS on that bucket and a Splunk Add-on for AWS (Splunkbase 1876) SQS-Based S3 input with sourcetype aws:elb:accesslogs, index aws.\n• Network Load Balancers write access logs only for TLS listeners and without HTTP status codes, so this search covers ALBs.\n\nStep 1 — Configure data collection\n• The add-on's transform names every space-separated column: ELBStatusCode, TargetStatusCode, TargetProcessingTime, Request (split into url and http_method), ClientPort (split into src_ip).\n• Status code mix per balancer over the last hour: `index=aws sourcetype=aws:elb:accesslogs | stats count by ELB ELBStatusCode`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:elb:accesslogs\" ELBStatusCode>=500\n| table _time ELB ELBStatusCode TargetStatusCode TargetProcessingTime src_ip url\n| eval uc_marker=\"UC-4.1.21_alb_nlb_access_logs_and_21\"\n| sort -_time\n```\nUnderstanding this SPL\n• TargetStatusCode \"-\" with ELBStatusCode 502 or 504 means the target closed or timed out; 503 with \"-\" means no healthy target was registered. TargetProcessingTime is -1 when the request never reached a target.\n• Error rate per balancer: `index=aws sourcetype=aws:elb:accesslogs | stats count(eval(ELBStatusCode>=500)) as errors count as total by ELB | eval pct=round(100*errors/total,2) | where pct>1`.\n\nStep 3 — Validate\n• Compare with the CloudWatch console metrics HTTPCode_ELB_5XX_Count and HTTPCode_Target_5XX_Count for the same balancer and 5-minute window.\n• Point a test target group at an instance that returns 500, or stop its targets, and confirm rows appear after the next log delivery.\n\nStep 4 — Operationalize\n• Alert every 5 minutes when the 5xx rate for a production ALB exceeds 1 percent with at least 100 requests. Dashboard: 5xx by balancer and URL, latency percentiles from TargetProcessingTime.\n• Route by TargetGroupArn to the owning service.\n\nStep 5 — Troubleshooting\n• No elb events: the bucket policy blocks the ELB log delivery account for the region, or the SQS queue is not subscribed to the bucket's object-created events.\n• Fields empty: logs from a Classic Load Balancer have a different layout; this search assumes ALB format.",
   "grandmaExplanation": "Lists load balancer requests that ended in server errors, helping show when users are getting failures from an application.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "5xx listing and hourly 5xx rate per ALB for the period, with incident references for spikes.",
+  "exclusions": "Network Load Balancer flow health, Classic Load Balancer logs in their older format, 4xx client errors and CloudWatch-only monitoring without access logs.",
+  "controlTest": {
+    "positiveScenario": "Load an ALB access log line with ELB app/web-prod/abc123, ELBStatusCode 502, TargetStatusCode \"-\", TargetProcessingTime -1, client 203.0.113.10:51000 and request \"GET https://shop.example.com:443/cart HTTP/1.1\". Expect one row with ELB, both status codes, src_ip 203.0.113.10 and the URL.",
+    "negativeScenario": "Expect no row for a line with ELBStatusCode 404 or 200, nor for S3 or CloudFront access logs, which use their own sourcetypes."
+  }
 }

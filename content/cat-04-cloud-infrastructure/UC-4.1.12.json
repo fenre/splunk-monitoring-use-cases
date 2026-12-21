@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Lambda\" (metric_name=\"Errors\" OR metric_name=\"Throttles\" OR metric_name=\"Duration\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.12_lambda_error_rate_monito_12\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/Lambda from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), index=aws, sourcetype=aws:cloudwatch, source=<region>:AWS/Lambda. Fields: metric_name, metric_dimensions (FunctionName=[...]), Sum, Average, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/Lambda.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Lambda\" (metric_name=\"Errors\" OR metric_name=\"Throttles\" OR metric_name=\"Duration\")\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.12_lambda_error_rate_monito_12\"\n| sort -_time",
+  "description": "Lists AWS Lambda CloudWatch datapoints for Errors, Throttles and Duration per function, with the unit and the Sum, Average and Maximum statistics, as the basis for an error-rate alert.",
+  "value": "Serverless failures are silent unless someone watches them: a function that starts erroring or being throttled drops orders, messages or files without any server going down. Error and throttle counts per function show the break quickly.",
   "implementation": "Ingest CloudWatch metrics (namespace `AWS/Lambda`, metrics `Errors`, `Invocations`, `Throttles`) via the Splunk Add-on for AWS. Compute error rate as `Errors/Invocations` over a 5-minute window; alert when rate exceeds 5% AND invocations exceed 50 (to avoid low-traffic false positives). For throttles, alert on any non-zero value. Forward Lambda CloudWatch Logs for stack trace correlation.",
   "visualization": "Line chart (errors/invocations over time), Bar chart (top error functions), Single value (error rate %).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Lambda: Types of metrics for Lambda functions",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Lambda: Monitoring and troubleshooting Lambda functions",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-monitoring.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Expected validation errors** — Functions that reject bad input by raising exceptions count those as Errors. The function owner confirms the errors are input rejections in the logs.\n\n2. **Reserved concurrency set deliberately low** — Teams cap a function to protect a database and accept throttles. The function's reserved concurrency is documented and retries succeed.\n\n3. **Event source retries after a downstream outage** — SQS or Kinesis triggers retry failed batches, multiplying Errors. The spike follows an outage of the downstream service.\n\n4. **Cold-start heavy releases** — New versions see longer Duration while containers warm. The rise follows a deploy and settles.\n\n**Suppression:** keep the listing; for the alert, list accepted-throttle functions in lookup aws_lambda_alert_policy (function_name, alert_throttles) and filter with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nIngest CloudWatch metrics (namespace `AWS/Lambda`, metrics `Errors`, `Invocations`, `Throttles`) via the Splunk Add-on for AWS. Compute error rate as `Errors/Invocations` over a 5-minute window; alert when rate exceeds 5% AND invocations exceed 50 (to avoid low-traffic false positives). For throttles, alert on any non-zero value. Forward Lambda CloudWatch Logs for stack trace correlation.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Lambda\" (metric_name=\"Errors\" OR metric_name=\"Throttles\" OR metric_name=\"Duration\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.12_lambda_error_rate_monito_12\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (errors/invocations over time), Bar chart (top error functions), Single value (error rate %)..",
+  "detailedImplementation": "Prerequisites\n• The add-on's IAM role can call cloudwatch:GetMetricStatistics and ListMetrics; Lambda publishes these metrics at 1-minute resolution for every function at no extra cost.\n• Splunk Add-on for AWS (Splunkbase 1876) on a heavy forwarder.\n\nStep 1 — Configure data collection\n• CloudWatch input: namespace AWS/Lambda, metrics Errors, Throttles, Duration and Invocations, dimension FunctionName, statistics Sum, Average and Maximum, period 300 seconds.\n• Invocations is needed for an error rate even though the listing does not show it.\n• Function coverage per region comes from `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Lambda\" | stats dc(metric_dimensions) as functions by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Lambda\" (metric_name=\"Errors\" OR metric_name=\"Throttles\" OR metric_name=\"Duration\")\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.12_lambda_error_rate_monito_12\"\n| sort -_time\n```\nUnderstanding this SPL\n• Errors and Throttles are counts, so Sum is the meaningful statistic; Duration is in milliseconds, so look at Average and Maximum.\n• Error rate alert: run `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Lambda\" (metric_name=Errors OR metric_name=Invocations) | stats sum(eval(if(metric_name=\"Errors\",Sum,0))) as errors sum(eval(if(metric_name=\"Invocations\",Sum,0))) as calls by metric_dimensions | where calls>50 AND errors/calls>0.05` over 15 minutes.\n\nStep 3 — Validate\n• Compare with the Lambda console > Functions > the function > Monitor tab for the same window; Errors and Throttles graphs should match the Sum values.\n• Invoke a test function that raises an exception; its Errors Sum should show 1 in the next period.\n\nStep 4 — Operationalize\n• Dashboard: top functions by errors and throttles, Duration p-max against the function timeout. Alert per function on error rate above 5 percent with at least 50 calls, and on any Throttles.\n• Forward the function's CloudWatch Logs for stack traces (aws:cloudwatchlogs).\n\nStep 5 — Troubleshooting\n• No Lambda events: functions in a region missing from the input, or Throttling in index=_internal sourcetype=aws:cloudwatch:log.\n• Duration near the timeout and Errors rising together usually means timeouts, which Lambda counts as errors.",
   "grandmaExplanation": "Tracks errors, throttling and run time for Lambda functions, showing when functions are failing or being held back.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-function error, throttle and duration listing for the period and the error-rate alert history.",
+  "exclusions": "Function log content and stack traces, concurrency limits at account level (UC-4.1.51), cold-start analysis (UC-4.1.56) and Lambda@Edge metrics published in us-east-1 under a different dimension set.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/Lambda for FunctionName=[order-processor]: Errors Sum 12, Throttles Sum 3 and Duration Average 2400. Expect three rows for that function with the metric names, units and statistics filled in.",
+    "negativeScenario": "Expect no rows for ConcurrentExecutions or IteratorAge datapoints, which are not in the metric list, nor for Errors from source us-east-1:AWS/States (Step Functions)."
+  }
 }

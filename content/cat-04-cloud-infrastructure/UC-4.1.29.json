@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:events` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"EC2 Spot Instance Interruption Warning\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.29_ec2_spot_instance_interr_29\"\n| sort -_time",
+  "dataSources": "EventBridge events (source aws.ec2) delivered through Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed as JSON by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail-type, account, region, detail.instance-id, detail.instance-action.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule plus Firehose stream per region.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"EC2 Spot Instance Interruption Warning\"\n| table _time account region detail.instance-id detail.instance-action\n| eval uc_marker=\"UC-4.1.29_ec2_spot_instance_interr_29\"\n| sort -_time",
+  "description": "Lists EC2 Spot Instance Interruption Warning events from EventBridge, with the account, region, instance ID and the action (terminate, stop or hibernate) AWS will take two minutes later.",
+  "value": "Spot capacity is cheap because AWS can reclaim it with two minutes' notice. Counting warnings per instance type and zone shows whether a workload's Spot strategy is holding up, and each warning explains a node that vanished from a cluster.",
   "implementation": "Create EventBridge rule for EC2 Spot Instance Interruption Warning. Forward to SNS or Lambda for Splunk ingestion. Alert on every interruption; use for fleet metrics and hybrid/on-demand fallback decisions.",
   "visualization": "Table (instance, action, time), Timeline (interruptions by AZ), Bar chart (interruptions by instance type).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon EC2: Spot Instance interruption notices",
+      "url": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Fault Injection Service: Send Spot Instance interruptions",
+      "url": "https://docs.aws.amazon.com/fis/latest/userguide/fis-tutorial-spot-interruptions.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Intentional spot reclaim during game-day, batch jobs, and capacity tests where interruption is the design.",
+  "knownFalsePositives": "1. **Fault injection experiments** — Teams test Spot resilience with AWS FIS. The experiment ID appears in FIS logs and the time matches the game day.\n\n2. **Expected churn in batch fleets** — Batch and CI fleets accept interruptions by design. The instances belong to a batch Auto Scaling group.\n\n3. **Stop or hibernate actions** — Persistent requests stop rather than terminate; the instance returns later. instance-action is stop or hibernate.\n\n4. **Rebalance recommendations mistaken for interruptions** — If the rule also forwards rebalance events, they are earlier and not always followed by an interruption. detail-type differs.\n\n**Suppression:** for the per-group alert, filter batch fleets with lookup aws_spot_fleets (asg_name, tolerance) in a where clause after enrichment; keep all warnings in the dashboard.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCreate EventBridge rule for EC2 Spot Instance Interruption Warning. Forward to SNS or Lambda for Splunk ingestion. Alert on every interruption; use for fleet metrics and hybrid/on-demand fallback decisions.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"EC2 Spot Instance Interruption Warning\"\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.29_ec2_spot_instance_interr_29\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (instance, action, time), Timeline (interruptions by AZ), Bar chart (interruptions by instance type)..",
+  "detailedImplementation": "Prerequisites\n• Splunk HEC token with indexer acknowledgement for Amazon Data Firehose; sourcetype aws:firehose:cloudwatchevents, index aws. The Splunk Add-on for AWS (Splunkbase 1876) gives that sourcetype JSON field extraction and time parsing.\n• An EventBridge rule in every region running Spot capacity, because interruption warnings are regional.\n\nStep 1 — Configure data collection\n• EventBridge rule pattern: source aws.ec2, detail-type \"EC2 Spot Instance Interruption Warning\", target the Firehose stream whose destination is Splunk. Optionally add \"EC2 Instance Rebalance Recommendation\" for earlier signals.\n• Events are emitted two minutes before the action. `index=aws sourcetype=aws:firehose:cloudwatchevents | stats count by detail-type region` shows which event types arrive.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"EC2 Spot Instance Interruption Warning\"\n| table _time account region detail.instance-id detail.instance-action\n| eval uc_marker=\"UC-4.1.29_ec2_spot_instance_interr_29\"\n| sort -_time\n```\nUnderstanding this SPL\n• detail.instance-action is terminate, stop or hibernate depending on the request's interruption behaviour.\n• Instance type and Availability Zone are not in the event; enrich with the add-on's metadata input (aws:metadata) or a lookup of instances to report interruptions by type and zone.\n\nStep 3 — Validate\n• Compare with the EC2 console > Spot Requests, where interrupted requests show status instance-terminated-by-price or by capacity.\n• AWS Fault Injection Service action aws:ec2:send-spot-instance-interruptions on a test instance generates a real warning.\n\nStep 4 — Operationalize\n• Dashboard: interruptions per day, per region, and per instance type after enrichment. Alert when one Auto Scaling group loses more than a set share of its Spot instances in an hour.\n• Feed results into diversification decisions (more instance types, capacity-optimised allocation).\n\nStep 5 — Troubleshooting\n• No firehose events: Firehose delivery to Splunk failing (check the stream's error logs and backup bucket) or the HEC token's sourcetype differs.\n• Fields like detail.instance-id empty: events were sent with a different sourcetype that lacks JSON extraction.",
   "grandmaExplanation": "Lists warnings that AWS is about to take back a spot server, so teams can see how often workloads lose that capacity.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Spot interruption log per region and instance for the period, with fleet diversification decisions.",
+  "exclusions": "On-demand instance terminations, Auto Scaling scale-in, scheduled AWS maintenance events (AWS Health), and Spot price history.",
+  "controlTest": {
+    "positiveScenario": "Send an EventBridge event with detail-type \"EC2 Spot Instance Interruption Warning\", account 111122223333, region us-west-2, detail.instance-id i-0abc123 and detail.instance-action terminate through the Firehose path. Expect one row with those values.",
+    "negativeScenario": "Expect no row for an \"EC2 Instance State-change Notification\" event or an \"EC2 Instance Rebalance Recommendation\" event, which have different detail-type values."
+  }
 }

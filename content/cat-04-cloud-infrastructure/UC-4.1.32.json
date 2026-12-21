@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/NATGateway\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.32_nat_gateway_bytes_proces_32\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/NATGateway (dimension NatGatewayId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/NATGateway, index=aws. Fields: metric_name, metric_dimensions, Sum, Average, Maximum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/NATGateway.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/NATGateway\"\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.32_nat_gateway_bytes_proces_32\"\n| sort -_time",
+  "description": "Lists every NAT gateway metric collected from CloudWatch, such as BytesOutToDestination, ActiveConnectionCount and ErrorPortAllocation, per gateway, with Sum, Average and Maximum per period.",
+  "value": "All outbound internet traffic from private subnets goes through NAT gateways. Port allocation errors break new connections, a drop in bytes can mean an outage, and the bytes processed drive a large share of many AWS bills.",
   "implementation": "Collect NAT Gateway metrics. Alert on sudden drop in BytesOutToDestination (possible outage) or spike in ActiveConnectionCount (possible connection exhaustion). Track data processed for cost.",
   "visualization": "Line chart (bytes, connections by NAT GW), Table (NAT GW, bytes today), Single value.",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon VPC: Monitor NAT gateways with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon VPC: Troubleshoot NAT gateways",
+      "url": "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-troubleshooting.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Large data transfers, backups, and regional failovers you scheduled; one-off spikes during migration, not a silent exfil by default.",
+  "knownFalsePositives": "1. **Software updates and image pulls** — Patch days and container image pulls raise egress. The rise matches the patch schedule or deployments.\n\n2. **Backups to external storage** — Nightly backups to a SaaS provider or another cloud move large volumes. The destination is the backup provider and the time is the backup window.\n\n3. **Connection-heavy batch jobs** — Crawlers or API batch jobs open many connections to one destination and hit port allocation limits. The job owner can spread traffic or add gateways.\n\n4. **Cross-AZ traffic after failover** — When one AZ's gateway fails, traffic shifts to another and its numbers jump. A gateway or AZ event occurred just before.\n\n**Suppression:** keep the listing; for egress spikes use time-bound exceptions in lookup aws_nat_exceptions (nat_gateway_id, start, end) with a where clause; do not suppress ErrorPortAllocation.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect NAT Gateway metrics. Alert on sudden drop in BytesOutToDestination (possible outage) or spike in ActiveConnectionCount (possible connection exhaustion). Track data processed for cost.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/NATGateway\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.32_nat_gateway_bytes_proces_32\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (bytes, connections by NAT GW), Table (NAT GW, bytes today), Single value..",
+  "detailedImplementation": "Prerequisites\n• NAT gateways publish metrics every minute: BytesOutToDestination, BytesInFromDestination, ActiveConnectionCount, ConnectionAttemptCount, ConnectionEstablishedCount, ErrorPortAllocation, PacketsDropCount, IdleTimeoutCount.\n• The add-on role has cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/NATGateway, the metrics above, dimension NatGatewayId, statistics Sum, Average and Maximum, period 300.\n• Per-gateway metric inventory: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/NATGateway\" | stats values(metric_name) by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/NATGateway\"\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.32_nat_gateway_bytes_proces_32\"\n| sort -_time\n```\nUnderstanding this SPL\n• The search is not limited to one metric, so it is a full listing; byte and packet metrics use Sum, ActiveConnectionCount uses Maximum.\n• Port exhaustion alert: `| where metric_name=\"ErrorPortAllocation\" AND Sum>0`. A NAT gateway supports up to 55,000 simultaneous connections to each unique destination.\n\nStep 3 — Validate\n• Compare with the VPC console > NAT gateways > the gateway > Monitoring tab for bytes and connections in the same window.\n• Download a large file from a test instance in a private subnet; BytesInFromDestination should rise accordingly.\n\nStep 4 — Operationalize\n• Alert on any ErrorPortAllocation and on PacketsDropCount rising; trend bytes per gateway for cost review and spot unexpected egress.\n• Consider VPC endpoints for S3 and DynamoDB if most NAT bytes go to AWS services.\n\nStep 5 — Troubleshooting\n• No NATGateway events: the input lacks the region or the role cannot list metrics.\n• Sudden zero bytes on a busy gateway: route tables changed or the gateway was deleted; check CloudTrail for DeleteNatGateway or ReplaceRoute.",
   "grandmaExplanation": "Tracks traffic and connection figures on AWS NAT gateways, helping show how much data private systems send to the internet.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-gateway traffic and error history for the period, with egress review notes.",
+  "exclusions": "NAT instances (self-managed EC2), flow-level destination analysis (VPC Flow Logs), and data transfer cost from the CUR.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/NATGateway for NatGatewayId=[nat-0abc]: ErrorPortAllocation Sum 14 and BytesOutToDestination Sum 5368709120. Expect two rows for that gateway with the sums shown.",
+    "negativeScenario": "Expect no row for metrics with source us-east-1:AWS/EC2 or us-east-1:AWS/TransitGateway, which belong to other namespaces."
+  }
 }

@@ -58,10 +58,11 @@
       "obligationRef": "sama-csf@v1.0 (2017)#3.3.5"
     }
   ],
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "CloudTrail management events in index=aws, sourcetype=aws:cloudtrail, read by the SQS-Based S3 input of the Splunk Add-on for AWS (Splunkbase 1876) from the trail bucket. Fields used: errorCode, eventName, userIdentity.arn, sourceIPAddress, awsRegion. CloudTrail writes a log file to S3 about every 5 minutes, so rows arrive with that delay.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with an SQS-Based S3 input on the CloudTrail bucket's notification queue; install it on the heavy forwarder that collects and on the search heads.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" errorCode=\"AccessDenied\" OR errorCode=\"UnauthorizedAccess\" OR errorCode=\"Client.UnauthorizedAccess\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.1_unauthorized_api_calls_1\"\n| sort -_time",
-  "description": "AccessDenied errors reveal reconnaissance activity, compromised credentials with insufficient permissions, or misconfigurations. Early indicator of attack or drift.",
+  "description": "Lists CloudTrail API calls that AWS refused with errorCode AccessDenied, UnauthorizedAccess or Client.UnauthorizedAccess, showing the calling principal ARN, the API name, the source IP address and the region, newest first.",
+  "value": "A burst of refusals from one identity is often the first visible trace of a stolen access key being tried against permissions it lacks, or of a deployment role that lost a permission it needs. Seeing it early shortens both the security investigation and the outage.",
   "implementation": "Configure CloudTrail to send logs to an S3 bucket. Set up the Splunk_TA_aws with an SQS-based S3 input for CloudTrail. Alert when a single principal gets >5 access denied errors in 10 minutes.",
   "visualization": "Table (principal, API call, source IP, count), Bar chart by principal, Map (source IP GeoIP).",
   "cimModels": [
@@ -77,9 +78,24 @@
     {
       "title": "AWS CloudTrail",
       "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/"
+    },
+    {
+      "title": "AWS CloudTrail record contents (errorCode, errorMessage)",
+      "url": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-record-contents.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IAM: Troubleshoot access denied error messages",
+      "url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: SQS-Based S3 input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/SQS-basedS3/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Pentest or vulnerability scanning that intentionally hits forbidden APIs; new least-privilege rollouts; automation that lost IAM scope after a change window.",
+  "knownFalsePositives": "1. **Authorised posture scan or penetration test** — Prowler, ScoutSuite or a CSPM product enumerates APIs with a deliberately narrow role and collects refusals. The principal ARN is the scanner role and the time matches the scan schedule.\n\n2. **Least-privilege tightening** — After an IAM policy is narrowed, workloads hit AccessDenied on calls they used to make until owners adjust. The refusals begin right after a policy change for the same role (UC-4.1.4).\n\n3. **Read-only users browsing the AWS Management Console** — Each console page calls Describe, List and Get APIs for its panels; a read-only user produces refusals on the panels they cannot see. userAgent shows the console and the API names are read calls.\n\n4. **AWS service-linked roles probing optional features** — Roles named AWSServiceRoleFor* sometimes try calls for features that are not enabled. userIdentity.invokedBy names an AWS service.\n\n**Suppression:** keep this listing unchanged for investigation. For the alert, maintain lookup aws_expected_denied (principal_arn, api, owner, expires) and drop matching rows with a where clause after the stats step; every row needs an expiry date.",
   "mitreAttack": [
     "T1078.004",
     "T1526"
@@ -90,7 +106,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nConfigure CloudTrail to send logs to an S3 bucket. Set up the Splunk_TA_aws with an SQS-based S3 input for CloudTrail. Alert when a single principal gets >5 access denied errors in 10 minutes.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" errorCode=\"AccessDenied\" OR errorCode=\"UnauthorizedAccess\" OR errorCode=\"Client.UnauthorizedAccess\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.1_unauthorized_api_calls_1\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (principal, API call, source IP, count), Bar chart by principal, Map (source IP GeoIP)..",
+  "detailedImplementation": "Prerequisites\n• A multi-region or AWS Organizations trail delivering management events to S3, with the bucket's object-created notifications sent to an SQS queue.\n• Splunk Add-on for AWS (Splunkbase 1876) on a heavy forwarder and the search heads. It does not run on a universal forwarder.\n• An IAM role for the add-on with sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes and s3:GetObject on the trail bucket, plus kms:Decrypt if the trail is encrypted with SSE-KMS.\n\nStep 1 — Configure data collection\n• In the add-on, Configuration > Account, register the role. Then Inputs > Create New Input > SQS-Based S3, pick the trail queue, decoder CloudTrail, sourcetype aws:cloudtrail, index aws.\n• Refusals are ordinary CloudTrail records, so no extra input is needed. If S3 or Lambda data events are enabled on the trail, their refusals appear here too.\n• Check the feed: `index=aws sourcetype=aws:cloudtrail errorCode=* | stats count by errorCode` over 24 hours.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" errorCode=\"AccessDenied\" OR errorCode=\"UnauthorizedAccess\" OR errorCode=\"Client.UnauthorizedAccess\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.1_unauthorized_api_calls_1\"\n| sort -_time\n```\nUnderstanding this SPL\n• Splunk binds OR tighter than the implicit AND, so the three errorCode values form one group inside the index and sourcetype filter.\n• EC2 reports refusals as Client.UnauthorizedOperation, which is not in the list; add it when EC2 activity matters to you.\n• The search lists each refused call. For the alert described in the implementation note, append `| stats count values(eventName) as apis by userIdentity.arn sourceIPAddress` over a 10-minute window and fire when count is above 5.\n\nStep 3 — Validate\n• CloudTrail console > Event history, filter Error code = AccessDenied for the same account, region and hour; counts should match for management events.\n• With a test role that lacks iam:ListUsers, run `aws iam list-users`. The row should appear within 5 to 15 minutes.\n\nStep 4 — Operationalize\n• Dashboard: the 24-hour table and a bar chart of refusals per principal. Schedule the stats version every 10 minutes and throttle on the principal ARN for 1 hour.\n• Runbook: is the principal a person or automation, did its policy change recently (UC-4.1.4), and is the source IP expected for it?\n\nStep 5 — Troubleshooting\n• No events: search index=_internal sourcetype=aws:sqsbaseds3:log for \"Connected to SQS\" and failed notification batches; AccessDenied on GetObject there means the add-on role itself lacks bucket or KMS rights.\n• Regions missing: the trail is single-region, so refusals elsewhere never reach the bucket.",
   "grandmaExplanation": "Lists AWS requests that were refused for lack of permission, which can point to someone probing around, stolen credentials, or a setting that is wrong.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -103,5 +119,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Saved-search results listing refused CloudTrail calls (time, principal ARN, API, source IP, region) for the review period, plus the per-principal 10-minute counts from the alert version.",
+  "exclusions": "Successful but risky calls (covered by the change use cases such as UC-4.1.3 and UC-4.1.4), throttling and service errors, and refusals in accounts or regions the trail does not record.",
+  "controlTest": {
+    "positiveScenario": "In a test index load three aws:cloudtrail events from the last hour: eventName=ListUsers with errorCode=AccessDenied by arn:aws:iam::111122223333:role/test-readonly, eventName=GetSecretValue with errorCode=UnauthorizedAccess, and eventName=DescribeVolumes with errorCode=Client.UnauthorizedAccess. Expect three rows sorted newest first, each with userIdentity.arn, eventName, sourceIPAddress and awsRegion filled in.",
+    "negativeScenario": "Expect no row for a successful ListUsers call (no errorCode), for a call that failed with ThrottlingException, or for an EC2 RunInstances refusal coded Client.UnauthorizedOperation, which the errorCode list does not include until you add it."
+  }
 }

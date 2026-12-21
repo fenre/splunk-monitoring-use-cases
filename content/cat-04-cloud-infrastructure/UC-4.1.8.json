@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:guardduty` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.8_guardduty_finding_ingest_8\"\n| sort -_time",
+  "dataSources": "GuardDuty findings sent by an EventBridge rule to Amazon Data Firehose and on to HEC, indexed as sourcetype=aws:cloudwatch:guardduty in index=aws. The Splunk Add-on for AWS (Splunkbase 1876) strips the EventBridge wrapper and maps fields: severity_id (0-10), severity, findingType, title, accountId, region, resource.resourceType.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC receiving tier and search heads; the HEC token's source must be aws_cloudwatchevents_guardduty for the add-on's extraction to apply.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time accountId region severity_id severity findingType title resource.resourceType\n| eval uc_marker=\"UC-4.1.8_guardduty_finding_ingest_8\"\n| sort -_time",
+  "description": "Lists Amazon GuardDuty findings indexed as aws:cloudwatch:guardduty, with the account, region, numeric severity and its low, medium or high band, the finding type, title and affected resource type.",
+  "value": "GuardDuty does the threat analysis on CloudTrail, VPC Flow Logs and DNS data inside AWS; bringing its findings into Splunk puts them next to the rest of the security data so analysts can triage them in one queue rather than in each account's console.",
   "implementation": "Enable GuardDuty in all regions. Configure CloudWatch Events rule to forward findings to an SNS topic or S3. Ingest via Splunk_TA_aws. Alert on High/Critical findings (severity ≥7).",
   "visualization": "Table by severity, Bar chart (finding types), Trend line (findings over time), Single value.",
   "cimModels": [
@@ -25,11 +27,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon GuardDuty: Creating custom responses with Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon GuardDuty: Severity levels of findings",
+      "url": "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-severity.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Benign port scans, red-team, authorized network scanners, and new accounts/regions before suppressions and baselines are tuned.",
+  "knownFalsePositives": "1. **GuardDuty sample findings** — Generate sample findings creates titles prefixed [SAMPLE] in every type. The title starts with [SAMPLE] and the resource IDs are placeholders.\n\n2. **Authorised vulnerability scanning** — Tenable or Qualys scanners trigger Recon:EC2/PortProbeUnprotectedPort on internet-facing hosts. The remote IP belongs to the scanner vendor's published ranges.\n\n3. **Approved red-team exercise** — Testers using Kali or known tooling raise PenTest:IAMUser/KaliLinux findings. The exercise is in the red-team calendar and the access key belongs to the test user.\n\n4. **New region or account baseline period** — Newly enabled detectors raise unusual-behaviour findings until GuardDuty learns the baseline. accountId was enabled in the last two weeks.\n\n**Suppression:** prefer GuardDuty suppression rules (filters in the GuardDuty console) for repeat benign patterns; in Splunk, drop sample findings with a where clause on title and keep a lookup aws_scanner_ips for scanner sources.",
   "mitreAttack": [
     "T1580",
     "T1526"
@@ -39,7 +52,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable GuardDuty in all regions. Configure CloudWatch Events rule to forward findings to an SNS topic or S3. Ingest via Splunk_TA_aws. Alert on High/Critical findings (severity ≥7).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.8_guardduty_finding_ingest_8\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table by severity, Bar chart (finding types), Trend line (findings over time), Single value..",
+  "detailedImplementation": "Prerequisites\n• GuardDuty enabled in every region and, with AWS Organizations, a delegated administrator account that aggregates member findings.\n• A Splunk HEC token with indexer acknowledgement for Amazon Data Firehose, index aws, sourcetype aws:cloudwatch:guardduty and source aws_cloudwatchevents_guardduty.\n• Splunk Add-on for AWS (Splunkbase 1876) on the indexers or HEC tier (for the event-breaking and detail extraction) and on the search heads.\n\nStep 1 — Configure data collection\n• In the GuardDuty administrator account, create an EventBridge rule with source aws.guardduty and detail-type \"GuardDuty Finding\", targeting a Firehose stream whose destination is the Splunk HEC endpoint.\n• GuardDuty publishes new findings within about 5 minutes and repeats updated findings on the export frequency set in GuardDuty settings (default 6 hours).\n• Seven days of `index=aws sourcetype=aws:cloudwatch:guardduty | stats count by findingType severity` should show the finding mix you see in the console.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:guardduty\"\n| table _time accountId region severity_id severity findingType title resource.resourceType\n| eval uc_marker=\"UC-4.1.8_guardduty_finding_ingest_8\"\n| sort -_time\n```\nUnderstanding this SPL\n• The add-on aliases the raw numeric severity to severity_id and rewrites severity as low, medium or high; it copies the raw finding type into findingType because it reuses the type field for the CIM alert type.\n• The table lists every finding. For an alert, add `| where severity_id>=7` to keep High findings, as GuardDuty defines High as 7.0 to 8.9 (and Critical from 9.0).\n\nStep 3 — Validate\n• Compare with the GuardDuty console > Findings in the administrator account for the same time range; counts should match after duplicates from updates are removed.\n• GuardDuty console > Settings > Generate sample findings creates one of each type marked [SAMPLE]; they should arrive within minutes.\n\nStep 4 — Operationalize\n• Dashboard: findings by severity band and type, and a table of High findings; alert every 5 minutes on severity_id>=7, throttled per finding ID.\n• Runbook links per finding family (UnauthorizedAccess, CryptoCurrency, Recon) to the owning team.\n\nStep 5 — Troubleshooting\n• No guardduty events: check the Firehose stream's delivery errors to Splunk in CloudWatch, and that the HEC token's sourcetype and source are set as above.\n• Fields such as findingType empty: the source was not aws_cloudwatchevents_guardduty, so the EventBridge wrapper was not removed.",
   "grandmaExplanation": "Checks that GuardDuty threat findings are arriving, so the security view of AWS is not silently missing data.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -52,5 +65,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "GuardDuty finding table for the period (account, region, severity, type, title, resource) with the triage disposition of every High finding.",
+  "exclusions": "Findings that are archived or suppressed in GuardDuty before export, Security Hub aggregation (UC-4.1.60), and severity trend analytics (UC-4.1.65).",
+  "controlTest": {
+    "positiveScenario": "Send one GuardDuty finding through the Firehose path with severity 8.0, type UnauthorizedAccess:IAMUser/MaliciousIPCaller.Custom, accountId 111122223333 and region us-east-1. Expect a row with severity_id=8, severity=high, findingType set to that type and resource.resourceType=AccessKey.",
+    "negativeScenario": "Expect no row from aws:cloudtrail events that mention GuardDuty API calls (for example CreateDetector), nor from findings delivered to a different sourcetype such as aws:cloudwatchlogs:guardduty unless the search is extended to it."
+  }
 }

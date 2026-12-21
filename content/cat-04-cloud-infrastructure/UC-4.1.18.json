@@ -9,9 +9,11 @@
     "Configuration"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventName=\"DetectStackDrift\" OR eventName=\"DetectStackResourceDrift\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.18_cloudformation_stack_dri_18\"\n| sort -_time",
+  "dataSources": "Evaluation results of the AWS Config rule cloudformation-stack-drift-detection-check, collected by the Config Rules input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:config:rule (source ending :complianceDetail) in index=aws. Fields: ComplianceType, Annotation, EvaluationResultQualifier.ResourceId.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Config Rules input; AWS Config managed rule CLOUDFORMATION_STACK_DRIFT_DETECTION_CHECK deployed per region.",
+  "spl": "index=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*cloudformation-stack-drift-detection-check*\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType Annotation\n| eval uc_marker=\"UC-4.1.18_cloudformation_stack_dri_18\"\n| sort -_time",
+  "description": "Lists CloudFormation stacks that the AWS Config managed rule cloudformation-stack-drift-detection-check reports as NON_COMPLIANT, meaning their live resources no longer match the template, by account and region.",
+  "value": "A drifted stack hides manual changes: someone opened a port or changed an instance size outside the pipeline. The next deployment may silently undo the fix or fail, and reviewers of the template no longer see what is really running.",
   "implementation": "Schedule periodic drift detection via CloudFormation API or AWS Config rule. Forward detection results to Splunk. Alert on stacks in DRIFTED state.",
   "visualization": "Table (stack, drift status), Pie chart (drifted vs. in-sync), Status indicator.",
   "cimModels": [
@@ -27,9 +29,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "AWS Config: cloudformation-stack-drift-detection-check",
+      "url": "https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS CloudFormation: Detect unmanaged configuration changes to stacks and resources with drift detection",
+      "url": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Config Rules input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigRules/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Scheduled template drift runs right after a pipeline deploy, before auto-remediation re-applies the template.",
+  "knownFalsePositives": "1. **Auto Scaling and service-managed properties** — Desired capacity or properties changed by AWS services show as drift. The drifted property is one AWS changes routinely, such as DesiredCapacity.\n\n2. **Approved emergency fixes** — An incident fix applied by hand before the template is updated. The incident ticket names the stack and the template PR is open.\n\n3. **Resources that do not support drift detection** — Some resource types report as NOT_CHECKED, and the rule can mark the stack accordingly. Annotation mentions unsupported resources.\n\n4. **Stacks under active deployment** — An update in progress can be evaluated mid-change. The stack status is UPDATE_IN_PROGRESS at the result time.\n\n**Suppression:** keep a time-bound exception register in lookup aws_stack_drift_exceptions (stack_id, reason, expires) and filter with a where clause; drift on production stacks without an exception is never suppressed.",
   "mitreAttack": [
     "T1578"
   ],
@@ -38,7 +55,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nSchedule periodic drift detection via CloudFormation API or AWS Config rule. Forward detection results to Splunk. Alert on stacks in DRIFTED state.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventName=\"DetectStackDrift\" OR eventName=\"DetectStackResourceDrift\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.18_cloudformation_stack_dri_18\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (stack, drift status), Pie chart (drifted vs. in-sync), Status indicator..",
+  "detailedImplementation": "Prerequisites\n• AWS Config recording in each region with the managed rule CLOUDFORMATION_STACK_DRIFT_DETECTION_CHECK (default name cloudformation-stack-drift-detection-check). The rule needs the cloudformationRoleArn parameter: a role Config uses to call DetectStackDrift.\n• The add-on role can call config:GetComplianceDetailsByConfigRule.\n\nStep 1 — Configure data collection\n• Create a Config Rules input in the Splunk Add-on for AWS (Splunkbase 1876) for each account and region with stacks; sourcetype aws:config:rule, index aws.\n• The rule evaluates on configuration changes to stacks and periodically; drift results come back as NON_COMPLIANT with an Annotation such as the drift status.\n• Confirm the rule is collected with `index=aws sourcetype=aws:config:rule source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*drift*\" | stats count by ComplianceType`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*cloudformation-stack-drift-detection-check*\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType Annotation\n| eval uc_marker=\"UC-4.1.18_cloudformation_stack_dri_18\"\n| sort -_time\n```\nUnderstanding this SPL\n• The wildcard on the rule name also matches the rule when deployed through a conformance pack, which adds a prefix and suffix to the name.\n• ResourceId is the stack ID; Annotation explains the result. The search reads drift results rather than CloudTrail DetectStackDrift calls, which only show that a check started.\n\nStep 3 — Validate\n• Compare with the CloudFormation console > Stacks > the stack > Stack actions > Detect drift, then View drift results for the same stack.\n• Change a tag on a resource in a test stack by hand; after the next evaluation the stack should appear here.\n\nStep 4 — Operationalize\n• Daily report of drifted stacks to platform owners; alert on drift in production accounts. Remediate by reapplying the template or by updating the template to match an approved change.\n• Track time-to-resolve per stack.\n\nStep 5 — Troubleshooting\n• Results NOT_APPLICABLE or missing: the cloudformationRoleArn role lacks cloudformation:DetectStackDrift or read permissions on the stack's resources.\n• No complianceDetail events for the rule: the Config Rules input does not cover that region.",
   "grandmaExplanation": "Lists when checks for configuration drift were run on CloudFormation stacks, showing whether anyone is comparing live resources with their templates.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +68,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Drifted stack list per account for the period with the remediation or exception record for each stack.",
+  "exclusions": "Terraform state drift, drift in resources not managed by CloudFormation, and StackSets drift reported per stack instance.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:config:rule complianceDetail event with ConfigRuleName cloudformation-stack-drift-detection-check, ComplianceType NON_COMPLIANT and ResourceId arn:aws:cloudformation:us-east-1:111122223333:stack/web/abc. Expect one row with that stack ID, account and region.",
+    "negativeScenario": "Expect no row for a COMPLIANT result of the same rule, nor for a CloudTrail DetectStackDrift call, which this search no longer reads."
+  }
 }

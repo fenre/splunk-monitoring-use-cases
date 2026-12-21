@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" (metric_name=\"ApproximateNumberOfMessagesVisible\" OR metric_name=\"ApproximateAgeOfOldestMessage\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.24_sqs_queue_depth_and_age_24\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/SQS (dimension QueueName) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/SQS, index=aws. Fields: metric_name, metric_dimensions, Average, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/SQS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" (metric_name=\"ApproximateNumberOfMessagesVisible\" OR metric_name=\"ApproximateAgeOfOldestMessage\")\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.24_sqs_queue_depth_and_age_24\"\n| sort -_time",
+  "description": "Lists Amazon SQS queue depth (ApproximateNumberOfMessagesVisible) and age of the oldest message per queue from CloudWatch, with Average and Maximum per period, to show backlogs building up.",
+  "value": "A growing queue means consumers are slower than producers; an old oldest message means work is stuck. Either way orders, emails or jobs are late, and the age figure tells you how late before the message retention period deletes them.",
   "implementation": "Collect SQS metrics. Alert when queue depth exceeds threshold (e.g. 1000) or age of oldest message > 5 minutes. Monitor dead-letter queue (ApproximateNumberOfMessagesDelayed) separately.",
   "visualization": "Line chart (depth, age by queue), Single value (oldest message age), Table (queue, depth).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon SQS: Available CloudWatch metrics for Amazon SQS",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon SQS: Visibility timeout",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Batch producers** — Nightly jobs flood queues and consumers catch up within the hour. The rise happens at the same time daily and drains steadily.\n\n2. **Delayed messages** — Queues with delivery delay or per-message timers keep messages invisible, then release them in bulk. DelaySeconds is set on the queue.\n\n3. **Consumers scaled to zero by design** — Some workers run only during business hours. The queue owner confirms the schedule.\n\n4. **Poison messages** — One message failing repeatedly keeps the oldest age high while others flow. Depth is low and a redrive to a DLQ follows.\n\n**Suppression:** set per-queue age thresholds and schedules in lookup aws_sqs_policies (queue_name, max_age_s, active_hours) and apply them with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect SQS metrics. Alert when queue depth exceeds threshold (e.g. 1000) or age of oldest message > 5 minutes. Monitor dead-letter queue (ApproximateNumberOfMessagesDelayed) separately.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/SQS\" (metric_name=\"ApproximateNumberOfMessagesVisible\" OR metric_name=\"ApproximateAgeOfOldestMessage\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.24_sqs_queue_depth_and_age_24\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (depth, age by queue), Single value (oldest message age), Table (queue, depth)..",
+  "detailedImplementation": "Prerequisites\n• SQS publishes queue metrics every minute for active queues; queues idle for six hours stop reporting until used again.\n• The add-on's role has cloudwatch:GetMetricStatistics and ListMetrics in each region with queues.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/SQS, metrics ApproximateNumberOfMessagesVisible, ApproximateAgeOfOldestMessage and NumberOfMessagesReceived, dimension QueueName, statistics Average and Maximum, period 300.\n• The add-on's own SQS-Based S3 queues appear here too, which is a convenient health check of the add-on itself.\n• Queue coverage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/SQS\" | stats dc(metric_dimensions) as queues by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/SQS\" (metric_name=\"ApproximateNumberOfMessagesVisible\" OR metric_name=\"ApproximateAgeOfOldestMessage\")\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.24_sqs_queue_depth_and_age_24\"\n| sort -_time\n```\nUnderstanding this SPL\n• ApproximateAgeOfOldestMessage is in seconds; for FIFO queues it applies to the oldest message group as well.\n• Alert sketch: `| where metric_name=\"ApproximateAgeOfOldestMessage\" AND Maximum>300` keeps queues whose oldest message is over 5 minutes old; set thresholds per queue from a lookup since batch queues tolerate more.\n\nStep 3 — Validate\n• Compare with the SQS console > Queues > the queue > Monitoring tab for the same period.\n• Stop the consumer of a test queue and send 100 messages; depth should rise to 100 and age climb by about 300 seconds per period.\n\nStep 4 — Operationalize\n• Dashboard: depth and age per queue, with consumer error counts if available. Alerts per production queue on age, not depth, because depth thresholds depend on throughput.\n• Pair with dead-letter queue monitoring (UC-4.1.25).\n\nStep 5 — Troubleshooting\n• No SQS events: queues inactive for hours do not publish; send a test message.\n• Age stays high with depth at zero: in-flight messages are being received repeatedly and not deleted; check consumer errors and visibility timeout.",
   "grandmaExplanation": "Shows how many messages are waiting in SQS queues and how old the oldest one is, revealing backlogs where work is not being picked up.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-queue depth and age history for the period with backlog incident references.",
+  "exclusions": "Message contents, consumer application logs, Amazon MQ and Kinesis streams (see UC-4.1.54 for Kinesis).",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source eu-west-1:AWS/SQS for QueueName=[orders]: ApproximateNumberOfMessagesVisible Maximum 5400 and ApproximateAgeOfOldestMessage Maximum 1800. Expect two rows for that queue with Unit Count and Seconds.",
+    "negativeScenario": "Expect no row for NumberOfMessagesSent or NumberOfMessagesDeleted datapoints, which are not in the metric list."
+  }
 }

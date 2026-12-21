@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ApplicationELB\" metric_name=\"UnHealthyHostCount\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.22_elb_target_health_and_un_22\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/ApplicationELB from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/ApplicationELB, index=aws. Fields: metric_name, metric_dimensions (LoadBalancer, TargetGroup), Average, Maximum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/ApplicationELB.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ApplicationELB\" metric_name=\"UnHealthyHostCount\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.22_elb_target_health_and_un_22\"\n| sort -_time",
+  "description": "Lists UnHealthyHostCount datapoints for Application Load Balancer target groups from CloudWatch, with the load balancer and target group dimensions and the Average and Maximum count per period.",
+  "value": "When targets fail health checks the balancer stops sending them traffic; once the last one fails, every user gets a 503. Seeing the unhealthy count rise per target group gives the team the minutes between degraded and down.",
   "implementation": "Collect UnHealthyHostCount and HealthyHostCount from CloudWatch. Alert when UnHealthyHostCount > 0 for more than 2 minutes. Correlate with target group and instance health checks.",
   "visualization": "Single value (unhealthy count), Table (LB, target group, unhealthy), Timeline.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Elastic Load Balancing: CloudWatch metrics for your Application Load Balancer",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Elastic Load Balancing: Health checks for Application Load Balancer target groups",
+      "url": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Rolling deployments** — Targets deregister and start up during deploys and briefly fail checks. The count rises and returns to zero within the deployment window.\n\n2. **Auto Scaling launch warm-up** — New instances are unhealthy until the application starts. The rise follows a scale-out event and health check grace period.\n\n3. **Health check path changed** — A new release moves or renames the health endpoint so every target fails. All targets in the group turn unhealthy at release time; this is real but caused by configuration.\n\n4. **Spot interruptions** — Interrupted Spot targets fail checks before deregistration. A Spot interruption warning (UC-4.1.29) precedes the rise.\n\n**Suppression:** alert on sustained counts only (3 or more minutes), and use time-bound exceptions for planned deploy windows via lookup aws_deploy_windows (target_group, start, end).",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect UnHealthyHostCount and HealthyHostCount from CloudWatch. Alert when UnHealthyHostCount > 0 for more than 2 minutes. Correlate with target group and instance health checks.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ApplicationELB\" metric_name=\"UnHealthyHostCount\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.22_elb_target_health_and_un_22\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Single value (unhealthy count), Table (LB, target group, unhealthy), Timeline..",
+  "detailedImplementation": "Prerequisites\n• ALB target group metrics are published every minute when there is traffic; HealthyHostCount and UnHealthyHostCount are reported per target group and load balancer pair, and per Availability Zone.\n• The add-on's IAM role has cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• In the Splunk Add-on for AWS (Splunkbase 1876) add a CloudWatch input: namespace AWS/ApplicationELB, metrics UnHealthyHostCount and HealthyHostCount, dimensions LoadBalancer and TargetGroup, statistics Average and Maximum, period 60.\n• For NLBs the same metrics live in AWS/NetworkELB; add a second input if needed.\n• Run `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/ApplicationELB\" metric_name=*HostCount | stats dc(metric_dimensions) by region` to see how many target groups report.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ApplicationELB\" metric_name=\"UnHealthyHostCount\"\n| table _time region metric_dimensions metric_name Unit Average Maximum\n| eval uc_marker=\"UC-4.1.22_elb_target_health_and_un_22\"\n| sort -_time\n```\nUnderstanding this SPL\n• Maximum above zero means at least one target failed health checks during that minute; Average shows how many on average.\n• To alert on total loss, join HealthyHostCount: `| stats max(eval(if(metric_name=\"HealthyHostCount\",Minimum,null()))) as healthy by metric_dimensions | where healthy=0` after adding HealthyHostCount with the Minimum statistic to the input and search.\n\nStep 3 — Validate\n• Compare with the EC2 console > Target groups > the group > Targets tab, Health status column, at the same minute.\n• Stop the application process on one test target; after the unhealthy threshold of failed checks the count should rise to 1.\n\nStep 4 — Operationalize\n• Alert when UnHealthyHostCount Maximum is at least 1 for 3 consecutive minutes on production target groups, and page when healthy reaches zero.\n• Dashboard: unhealthy targets per group over 24 hours, with deploy markers.\n\nStep 5 — Troubleshooting\n• No ApplicationELB events: target groups without traffic publish no datapoints; that is normal for idle groups.\n• Only Availability Zone series: the input dimension list lacks the TargetGroup and LoadBalancer pair.",
   "grandmaExplanation": "Shows how many servers behind an application load balancer are reporting as unhealthy, so failing servers are visible before users suffer.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Unhealthy target history per target group for the period, with alert and incident records.",
+  "exclusions": "Network and Gateway Load Balancers, target-level health reasons (only available from the DescribeTargetHealth API), and Classic Load Balancers.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/ApplicationELB, metric_name UnHealthyHostCount, metric_dimensions LoadBalancer=[app/web/abc],TargetGroup=[targetgroup/web-tg/def], Maximum 2 and Average 1.5. Expect one row with that dimension and both statistics.",
+    "negativeScenario": "Expect no row for HealthyHostCount datapoints or for UnHealthyHostCount from source us-east-1:AWS/NetworkELB, which this search does not cover."
+  }
 }

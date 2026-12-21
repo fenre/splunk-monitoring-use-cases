@@ -8,9 +8,11 @@
     "Anomaly"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:billing` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:billing\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.14_cost_anomaly_detection_14\"\n| sort -_time",
+  "dataSources": "AWS Cost and Usage Report (legacy CUR, CSV) read from S3 by the Billing (Cost and Usage Report) input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:billing:cur, index=aws. Automatic key-value extraction keeps the column name after the slash: UnblendedCost, LineItemType, ProductCode, LineItemId, TimeInterval.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Billing (Cost and Usage Report) input in the payer account.",
+  "spl": "index=aws sourcetype=\"aws:billing:cur\" LineItemType=\"Usage\" earliest=-32d@d latest=-1d@d\n| dedup LineItemId TimeInterval\n| bin _time span=1d\n| stats sum(UnblendedCost) as daily_cost by _time ProductCode\n| eventstats avg(daily_cost) as avg_cost stdev(daily_cost) as sd_cost by ProductCode\n| where _time>=relative_time(now(),\"-2d@d\") AND daily_cost>avg_cost+2*sd_cost\n| table _time ProductCode daily_cost avg_cost sd_cost\n| eval uc_marker=\"UC-4.1.14_cost_anomaly_detection_14\"\n| sort -daily_cost",
+  "description": "Sums unblended Cost and Usage Report charges per AWS service per day over the last month and flags services whose spend on the most recent complete day is more than two standard deviations above their own average.",
+  "value": "Runaway spend from a forgotten test cluster, a looping Lambda or a leaked key used for crypto-mining shows up on the bill days before the invoice. A daily per-service check turns that into a ticket the owning team can act on while the cost is still small.",
   "implementation": "Enable CUR reports to S3. Ingest via Splunk_TA_aws (billing input). Calculate daily baselines per service. Alert when daily spend exceeds 2 standard deviations from the 30-day average.",
   "visualization": "Line chart (daily spend with threshold), Table (anomalous services), Stacked area (spend by service).",
   "cimModels": [],
@@ -21,17 +23,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Cost and Usage Reports: Line item details",
+      "url": "https://docs.aws.amazon.com/cur/latest/userguide/Lineitem-columns.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Billing (Cost and Usage Report) input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/BillingCostandUsage/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Cost Management: Detecting unusual spend with AWS Cost Anomaly Detection",
+      "url": "https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Month-end or quarter spikes, RIs, savings plans, and new services the statistical model has not seen yet.",
+  "knownFalsePositives": "1. **Month-start subscription charges** — Support plans, Savings Plans upfront fees and Marketplace subscriptions bill on the 1st. LineItemType is Fee or SavingsPlanRecurringFee in the raw data, and the date is the 1st.\n\n2. **Planned migrations and new launches** — A new service going live raises spend permanently. A change record exists and the next days stay at the new level.\n\n3. **Data transfer for scheduled backups or exports** — Monthly full backups to another region cost more on one day. UsageType contains DataTransfer and the date is the backup day.\n\n4. **Late usage corrections from AWS** — AWS sometimes posts usage for earlier hours in a later report version. The jump disappears after the next report update.\n\n**Suppression:** keep a time-bound exception register as lookup aws_cost_exceptions (ProductCode, start, end, reason) and drop matching rows with a where clause; review it monthly with FinOps.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable CUR reports to S3. Ingest via Splunk_TA_aws (billing input). Calculate daily baselines per service. Alert when daily spend exceeds 2 standard deviations from the 30-day average.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:billing\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.14_cost_anomaly_detection_14\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (daily spend with threshold), Table (anomalous services), Stacked area (spend by service)..",
+  "detailedImplementation": "Prerequisites\n• A legacy Cost and Usage Report with hourly or daily granularity, CSV with GZIP, delivered to S3 in the management (payer) account. CUR 2.0 exports use different column names (line_item_unblended_cost) and are not parsed the same way.\n• Splunk Add-on for AWS (Splunkbase 1876): Inputs > Create New Input > Billing > Billing (Cost and Usage Report), sourcetype aws:billing:cur, index aws; the role needs s3:GetObject and s3:ListBucket on the report bucket.\n\nStep 1 — Configure data collection\n• AWS rewrites the month-to-date report several times a day and the input indexes each new version, so the same line item appears more than once; the search de-duplicates on LineItemId and TimeInterval.\n• _time comes from lineItem/UsageStartDate. Run `index=aws sourcetype=aws:billing:cur | fieldsummary | search field=*Cost*` once to confirm the extracted names in your environment.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:billing:cur\" LineItemType=\"Usage\" earliest=-32d@d latest=-1d@d\n| dedup LineItemId TimeInterval\n| bin _time span=1d\n| stats sum(UnblendedCost) as daily_cost by _time ProductCode\n| eventstats avg(daily_cost) as avg_cost stdev(daily_cost) as sd_cost by ProductCode\n| where _time>=relative_time(now(),\"-2d@d\") AND daily_cost>avg_cost+2*sd_cost\n| table _time ProductCode daily_cost avg_cost sd_cost\n| eval uc_marker=\"UC-4.1.14_cost_anomaly_detection_14\"\n| sort -daily_cost\n```\nUnderstanding this SPL\n• Only LineItemType=Usage rows count, so credits, refunds, taxes and RI fees do not distort the baseline.\n• The window ends yesterday at midnight because the last day of CUR data is still filling in; the flagged day is the most recent complete one.\n• The threshold is mean plus two standard deviations per service; services with very spiky normal use may need three.\n\nStep 3 — Validate\n• Compare with AWS Cost Explorer: daily granularity, group by Service, unblended cost, same day. Totals should agree within rounding after the day is final.\n• AWS Cost Anomaly Detection in the Billing console gives an independent view to cross-check flagged services.\n\nStep 4 — Operationalize\n• Schedule daily at 06:00 UTC; send results to FinOps with the service owner from a tag-to-owner lookup. Keep a weekly chart of daily cost by service.\n• Follow up a flagged service by drilling to UsageType and UsageAccountId to find the account and resource.\n\nStep 5 — Troubleshooting\n• No billing events: the input points at the wrong report prefix or the report is Parquet; the input reads CSV only.\n• Costs double the console figures: the dedup was removed or LineItemId is not extracted; check one row's raw text.",
   "grandmaExplanation": "Looks through AWS billing records to help spot cost that is out of line with what is normal, so surprise bills get explained sooner.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -44,5 +57,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Daily cost anomaly result set with the FinOps ticket for each flagged service, and the 30-day cost by service chart.",
+  "exclusions": "Amortised Savings Plan and RI cost views, CUR 2.0 exports, today's partial costs, and anomaly detection per resource or tag (see the cost allocation use cases).",
+  "controlTest": {
+    "positiveScenario": "Load 30 days of de-duplicated aws:billing:cur Usage rows for ProductCode AmazonEC2 at about 100 USD per day, then a final complete day at 450 USD. Expect one row for AmazonEC2 with daily_cost about 450 and avg_cost near 110.",
+    "negativeScenario": "With the same history but a final day of 115 USD, expect no row. Rows with LineItemType Tax or Credit on the final day must not produce a result either."
+  }
 }

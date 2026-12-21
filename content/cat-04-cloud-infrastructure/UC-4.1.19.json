@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:waf` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "AWS WAF web ACL logs delivered through Amazon Data Firehose to Splunk HEC as sourcetype=aws:waf in index=aws, with CIM mapping from the AWS Web Application Firewall Add-on (Splunkbase 4714). Fields: action, terminatingRuleId, httpRequest.clientIp, httpRequest.uri, httpRequest.country, webaclId.",
+  "app": "AWS Web Application Firewall Add-on (Splunkbase 4714) on search heads; Splunk HEC token for the Firehose stream.",
   "spl": "index=aws sourcetype=\"aws:waf\" action=\"BLOCK\"\n| table _time action terminatingRuleId httpRequest.clientIp httpRequest.uri\n| eval uc_marker=\"UC-4.1.19_waf_blocked_request_anal_19\"\n| sort -_time",
+  "description": "Lists AWS WAF requests that a web ACL blocked, with the terminating rule, the client IP address and the URI, from WAF logs delivered to Splunk.",
+  "value": "Blocked requests show what attackers try against your web front ends and which WAF rules do the work. They also expose rules that block real customers, which is the most common WAF complaint after a rule change.",
   "implementation": "Enable WAF logging to S3 or Kinesis Firehose. Ingest via Splunk_TA_aws. Analyze blocked requests by rule, source IP, URI, and user agent to identify attack patterns and false positives.",
   "visualization": "Table (rule, source, URI, count), Bar chart by rule, Map (source IPs), Timeline.",
   "cimModels": [
@@ -24,11 +26,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS WAF: Log fields for web ACL traffic",
+      "url": "https://docs.aws.amazon.com/waf/latest/developerguide/logging-fields.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS WAF: Sending web ACL traffic logs to an Amazon Data Firehose delivery stream",
+      "url": "https://docs.aws.amazon.com/waf/latest/developerguide/logging-kinesis.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunkbase: AWS Web Application Firewall Add-on",
+      "url": "https://splunkbase.splunk.com/app/4714",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Known pen-test, dark-traffic, or canary 5xx during deploy; WAF in count or shadow mode you expect to list blocks for.",
+  "knownFalsePositives": "1. **Managed rule false positives on rich content** — Rich-text editors, JSON APIs and file uploads trip SQL injection or XSS rules. terminatingRuleId is a managed rule and the client is a logged-in customer.\n\n2. **Rate-based rules during marketing events** — Legitimate traffic spikes exceed rate limits. The block rule is rate-based and the time matches a campaign.\n\n3. **Monitoring and synthetic checks** — Uptime probes from unusual countries hit geo rules. httpRequest.clientIp belongs to the monitoring vendor.\n\n4. **Security scanning by your own team** — Authorised DAST tools trigger many rules. The source IP is the scanner and the scan is scheduled.\n\n**Suppression:** exclude monitoring and scanner sources with lookup aws_waf_known_clients (ip, owner) in a where clause, and fix real false positives with scope-down statements in the WAF rule, not in Splunk.",
   "mitreAttack": [
     "T1580"
   ],
@@ -37,7 +50,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable WAF logging to S3 or Kinesis Firehose. Ingest via Splunk_TA_aws. Analyze blocked requests by rule, source IP, URI, and user agent to identify attack patterns and false positives.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:waf\" action=\"BLOCK\"\n| table _time action terminatingRuleId httpRequest.clientIp httpRequest.uri\n| eval uc_marker=\"UC-4.1.19_waf_blocked_request_anal_19\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the AWS WAF console Sampled requests for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (rule, source, URI, count), Bar chart by rule, Map (source IPs), Timeline..",
+  "detailedImplementation": "Prerequisites\n• WAF logging enabled on each web ACL. Firehose stream names must begin with aws-waf-logs-; the stream's destination is the Splunk HEC endpoint with indexer acknowledgement on.\n• HEC token with sourcetype aws:waf and index aws. The Splunk Add-on for AWS does not ship WAF knowledge objects; the AWS Web Application Firewall Add-on (Splunkbase 4714) adds the CIM Web mapping for this JSON.\n\nStep 1 — Configure data collection\n• In the WAF console, Web ACLs > the ACL > Logging and metrics > Enable logging, choose the Firehose stream. Add redacted fields (for example the authorization header) before turning it on.\n• Each log record is JSON with action (ALLOW, BLOCK, COUNT, CAPTCHA or CHALLENGE), terminatingRuleId, httpRequest.* and ruleGroupList.\n• Verify parsing with `index=aws sourcetype=aws:waf | stats count by action` over an hour.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:waf\" action=\"BLOCK\"\n| table _time action terminatingRuleId httpRequest.clientIp httpRequest.uri\n| eval uc_marker=\"UC-4.1.19_waf_blocked_request_anal_19\"\n| sort -_time\n```\nUnderstanding this SPL\n• action=\"BLOCK\" keeps requests stopped by a rule; COUNT-mode rules never appear here, so rules still under test are invisible.\n• For triage use `| stats count dc(httpRequest.clientIp) as clients by terminatingRuleId httpRequest.uri | sort -count`.\n\nStep 3 — Validate\n• Compare with the WAF console > Web ACLs > the ACL > Overview, which samples requests and shows blocked counts per rule for the last 3 hours.\n• Send a request containing a SQL injection test string to a staging endpoint protected by the managed SQL database rule group; a BLOCK row should appear within a few minutes.\n\nStep 4 — Operationalize\n• Dashboard: blocks by rule, country and URI; table of top client IPs. Alert on a sudden rise in blocks from one rule after a rule-group version change, which usually means legitimate traffic is being hit.\n• Feed repeat offenders into an IP set only through a reviewed process.\n\nStep 5 — Troubleshooting\n• No waf events: Firehose delivery errors to Splunk (check the stream's monitoring tab and its S3 backup bucket), or the HEC token is disabled.\n• Fields not extracted: the sourcetype was set to something other than aws:waf on the token.",
   "grandmaExplanation": "Lists web requests that the AWS firewall turned away, along with the rule that did it and the visitor's address.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -50,5 +63,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Blocked request summary by rule and source for the period, with the tuning tickets raised from it.",
+  "exclusions": "AWS Shield Advanced events, CloudFront or ALB access logs, Firewall Manager policy changes, and rules in COUNT mode.",
+  "controlTest": {
+    "positiveScenario": "Load a WAF log record with action BLOCK, terminatingRuleId AWS-AWSManagedRulesSQLiRuleSet, httpRequest.clientIp 198.51.100.77 and httpRequest.uri /search. Expect one row with those four values.",
+    "negativeScenario": "Expect no row for records with action ALLOW or COUNT, nor for CAPTCHA challenges, even when a rule matched the request."
+  }
 }

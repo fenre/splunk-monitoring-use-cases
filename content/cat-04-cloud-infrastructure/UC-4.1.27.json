@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ApiGateway\" (metric_name=\"5XXError\" OR metric_name=\"Count\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.27_api_gateway_4xx_5xx_and_27\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/ApiGateway (dimensions ApiName and Stage for REST APIs; ApiId and Stage for HTTP APIs) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, index=aws. Fields: metric_name, metric_dimensions, Sum, Average.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/ApiGateway.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ApiGateway\" (metric_name=\"5XXError\" OR metric_name=\"4XXError\" OR metric_name=\"Count\")\n| table _time region metric_dimensions metric_name Unit Sum Average\n| eval uc_marker=\"UC-4.1.27_api_gateway_4xx_5xx_and_27\"\n| sort -_time",
+  "description": "Lists Amazon API Gateway request Count, 4XXError and 5XXError datapoints per API and stage from CloudWatch, with the Sum and Average per period, so error rates and throttling-driven 429s can be calculated.",
+  "value": "API Gateway sits in front of many serverless and partner-facing services; a rise in 5xx means the backend is failing, and a rise in 4xx often means clients are being throttled (429) or have broken credentials after a release.",
   "implementation": "Enable detailed metrics for API Gateway (per-stage). Ingest CloudWatch. Alert on 5XXError rate >1% or ThrottleCount > 0. Optionally enable access logging to S3 for request-level analysis.",
   "visualization": "Line chart (errors, count, latency), Table (API, stage, error rate), Single value.",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon API Gateway: Amazon API Gateway dimensions and metrics",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-metrics-and-dimensions.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon API Gateway: Metrics for HTTP APIs",
+      "url": "https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Intentional 4xx from bad clients, pen-test, canary deploys, and throttling in lower environments; compare with the release window.",
+  "knownFalsePositives": "1. **Usage plan throttling of a misbehaving client** — One partner exceeds its quota and receives 429s. The 4xx rise matches one API key in the access logs.\n\n2. **Expired tokens after a release** — Clients with cached tokens get 401 or 403 until they refresh. The rise is in 4xx and decays over the token lifetime.\n\n3. **Backend deploys** — Lambda or container backends return 502 or 503 during deployment. The 5xx spike lines up with the deploy.\n\n4. **Canary stages** — Canary releases on a stage intentionally receive a share of traffic for new code that may error. The stage has canary settings active.\n\n**Suppression:** alert on 5xx only for stages in lookup aws_apigw_stages (api, stage, environment); handle client-specific 4xx through usage plans rather than in Splunk.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable detailed metrics for API Gateway (per-stage). Ingest CloudWatch. Alert on 5XXError rate >1% or ThrottleCount > 0. Optionally enable access logging to S3 for request-level analysis.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ApiGateway\" (metric_name=\"5XXError\" OR metric_name=\"Count\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.27_api_gateway_4xx_5xx_and_27\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (errors, count, latency), Table (API, stage, error rate), Single value..",
+  "detailedImplementation": "Prerequisites\n• API Gateway publishes Count, 4XXError, 5XXError, Latency and IntegrationLatency per API and stage every minute. Per-method metrics need detailed CloudWatch metrics enabled on the stage, which costs extra.\n• HTTP APIs report 4xx and 5xx (lowercase) instead of 4XXError and 5XXError; add those names if you run HTTP APIs.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/ApiGateway, metrics Count, 4XXError, 5XXError, Latency, dimensions ApiName and Stage, statistics Sum and Average, period 300.\n• Coverage per stage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/ApiGateway\" metric_name=Count | stats sum(Sum) as requests by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ApiGateway\" (metric_name=\"5XXError\" OR metric_name=\"4XXError\" OR metric_name=\"Count\")\n| table _time region metric_dimensions metric_name Unit Sum Average\n| eval uc_marker=\"UC-4.1.27_api_gateway_4xx_5xx_and_27\"\n| sort -_time\n```\nUnderstanding this SPL\n• For REST APIs, 5XXError Sum is the number of server errors in the period and Average is the error fraction (0 to 1). Count is the request total.\n• Error rate per stage: `| stats sum(eval(if(metric_name=\"5XXError\",Sum,0))) as e5 sum(eval(if(metric_name=\"Count\",Sum,0))) as total by metric_dimensions | where total>100 AND e5/total>0.01`.\n• Throttling (429) is included in 4XXError; access logs are needed to separate it.\n\nStep 3 — Validate\n• Compare with the API Gateway console > APIs > the API > Dashboard for the stage and the same time window.\n• Call a test method whose integration returns 500; 5XXError Sum should rise by the number of calls.\n\nStep 4 — Operationalize\n• Alert per production stage on 5xx rate above 1 percent with more than 100 requests in 15 minutes; dashboard 4xx and 5xx rates with Latency.\n• Enable stage access logging to CloudWatch Logs when you need per-request detail and the 429 split.\n\nStep 5 — Troubleshooting\n• No ApiGateway events: the input lacks the API's region, or for HTTP APIs the metric names differ (4xx and 5xx).\n• Stage-level series missing: the dimension list on the input does not include Stage.",
   "grandmaExplanation": "Tracks server errors and request volume for API Gateway, helping show when the front door to an application is struggling.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-API error and request counts for the period with incident references for error-rate alerts.",
+  "exclusions": "WebSocket API metrics (different names), per-request access logs, AWS WAF blocks in front of the API, and backend Lambda errors (UC-4.1.12).",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/ApiGateway for ApiName=[orders-api],Stage=[prod]: Count Sum 2000, 5XXError Sum 60 and 4XXError Sum 15. Expect three rows for that API and stage.",
+    "negativeScenario": "Expect no row for Latency or IntegrationLatency datapoints, nor for CacheHitCount, which are outside the metric list."
+  }
 }

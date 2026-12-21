@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/EBS\" (metric_name=\"VolumeStatusCheckFailed\" OR metric_name=\"BurstBalancePercentage\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.28_ebs_volume_status_and_bu_28\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/EBS (dimension VolumeId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/EBS, index=aws. Fields: metric_name, metric_dimensions, Minimum, Average, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/EBS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EBS\" (metric_name=\"VolumeStalledIOCheck\" OR metric_name=\"BurstBalance\")\n| table _time region metric_dimensions metric_name Unit Minimum Average Maximum\n| eval uc_marker=\"UC-4.1.28_ebs_volume_status_and_bu_28\"\n| sort -_time",
+  "description": "Lists EBS VolumeStalledIOCheck and BurstBalance datapoints per volume from CloudWatch, showing whether a volume stopped completing I/O and how much burst credit gp2, st1 and sc1 volumes have left.",
+  "value": "A stalled EBS volume freezes the instance's application while the instance itself still looks healthy, and a gp2 volume that runs out of burst credits drops to its baseline IOPS, which feels like a slow database for no obvious reason. Both are cheap to detect and expensive to miss.",
   "implementation": "Collect EBS metrics. Alert on VolumeStatusCheckFailed. For gp2/gp3, alert when BurstBalancePercentage < 20%. Consider io1/io2 or gp3 with higher baseline IOPS for steady high I/O.",
   "visualization": "Table (volume, status, burst %), Single value (volumes with low burst), Timeline.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon EBS: Amazon CloudWatch metrics for Amazon EBS",
+      "url": "https://docs.aws.amazon.com/ebs/latest/userguide/using_cloudwatch_ebs.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EBS: Amazon EBS General Purpose SSD volumes",
+      "url": "https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Initial restore from snapshot** — Volumes created from snapshots load blocks lazily, so first reads are slow and burn credits. The volume was created from a snapshot in the last day.\n\n2. **Planned bulk operations** — Backups, reindexing or data migrations drain burst credits by design. The job is scheduled and credits recover afterwards.\n\n3. **Detached or stopped instances** — Volumes on stopped instances can show stale or missing datapoints. The instance state is stopped.\n\n4. **Underlying hardware events already scheduled by AWS** — AWS Health notifications sometimes precede stalls. An AWS Health event names the volume and AWS handles the fix.\n\n**Suppression:** use time-bound exceptions for migration windows via lookup aws_ebs_exceptions (volume_id, until) and a where clause; never suppress VolumeStalledIOCheck on production volumes.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect EBS metrics. Alert on VolumeStatusCheckFailed. For gp2/gp3, alert when BurstBalancePercentage < 20%. Consider io1/io2 or gp3 with higher baseline IOPS for steady high I/O.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/EBS\" (metric_name=\"VolumeStatusCheckFailed\" OR metric_name=\"BurstBalancePercentage\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.28_ebs_volume_status_and_bu_28\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (volume, status, burst %), Single value (volumes with low burst), Timeline..",
+  "detailedImplementation": "Prerequisites\n• VolumeStalledIOCheck is published per minute for volumes attached to Nitro-based instances; it reports 0 (pass) or 1 (fail). BurstBalance exists only for gp2, st1 and sc1 volumes; gp3 and io1/io2 have no burst bucket.\n• The add-on's IAM role has cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/EBS, metrics VolumeStalledIOCheck, BurstBalance, VolumeQueueLength, dimension VolumeId, statistics Minimum, Average and Maximum, period 300.\n• Accounts with thousands of volumes generate many API calls; scope the input to production regions or use metric dimension filters.\n• Volume coverage check: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/EBS\" | stats dc(metric_dimensions) as volumes by metric_name region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EBS\" (metric_name=\"VolumeStalledIOCheck\" OR metric_name=\"BurstBalance\")\n| table _time region metric_dimensions metric_name Unit Minimum Average Maximum\n| eval uc_marker=\"UC-4.1.28_ebs_volume_status_and_bu_28\"\n| sort -_time\n```\nUnderstanding this SPL\n• The metric names follow the AWS documentation: BurstBalance (percent) and VolumeStalledIOCheck (count, 0 or 1).\n• Alerts: `| where (metric_name=\"VolumeStalledIOCheck\" AND Maximum>=1) OR (metric_name=\"BurstBalance\" AND Minimum<20)`.\n\nStep 3 — Validate\n• Compare with the EC2 console > Volumes > the volume > Monitoring tab (Burst balance chart) and the Status checks tab for I/O status.\n• Run a sustained fio write test on a small gp2 test volume; BurstBalance should fall steadily.\n\nStep 4 — Operationalize\n• Page on VolumeStalledIOCheck failures for production volumes; ticket when BurstBalance stays below 20 percent for an hour, recommending migration to gp3.\n• Dashboard: volumes by lowest burst balance and any stalled checks in the last 24 hours.\n\nStep 5 — Troubleshooting\n• No BurstBalance data: the volumes are gp3 or io2, which have no burst credits; that is expected.\n• No VolumeStalledIOCheck: the volume is attached to an older Xen-based instance type.",
   "grandmaExplanation": "Looks at storage volume health checks and burst balance, showing disks that are failing or running short of their short-term speed allowance.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Stalled-I/O and burst balance history per volume for the period with remediation or gp3 migration tickets.",
+  "exclusions": "Instance-store volumes, EFS and FSx storage, EBS snapshot status, and file system free space (needs the CloudWatch agent).",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/EBS for VolumeId=[vol-0abc]: BurstBalance Minimum 12 and VolumeStalledIOCheck Maximum 1. Expect two rows with those statistics.",
+    "negativeScenario": "Expect no row for VolumeReadOps or VolumeWriteBytes datapoints, and none named BurstBalancePercentage, which is not an EBS metric."
+  }
 }
