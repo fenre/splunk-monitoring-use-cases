@@ -32,6 +32,11 @@
       "title": "Splunk: Integrated Enterprise Value for Cisco data (supported Cisco DC Networking source types)",
       "url": "https://help.splunk.com/en/splunk-cloud-platform/get-started/get-data-in/10.5.2605/cisco-source-type-benefit/integrated-enterprise-value-for-cisco-data",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Cisco Nexus Dashboard Insights Anomalies and Advisories, Release 6.5.x, for Cisco NDFC or Standalone NX-OS",
+      "url": "https://www.cisco.com/c/en/us/td/docs/dcn/ndi/6x/articles-651/ndi-anomalies-advisories-ndfc.html",
+      "retrieved": "2026-12-19"
     }
   ],
   "status": "draft",
@@ -47,5 +52,10 @@
   "hardware": "Cisco Nexus Dashboard with Orchestrator, managing two or more Cisco ACI fabrics (APIC clusters and Nexus 9000 switches).",
   "prerequisiteUseCases": [],
   "splStatus": "example",
-  "wave": "walk"
+  "wave": "walk",
+  "knownFalsePositives": "1. **Planned upgrade or maintenance of a member site** — Nexus Dashboard Insights can report a burst of anomalies while a fabric is upgraded or its switches reload. Compare the fabricName and the time with the maintenance schedule. Use a time-bound exception for that site.\n\n2. **Lab or test fabric listed in the lookup by mistake** — A staging fabric that is not part of the production multi-site domain inflates the table if it is in aci_multisite_fabrics. Check the fabricName against the Orchestrator site list. Remove it from the lookup rather than filtering the SPL.\n\n3. **Low-severity anomalies in the anomalies count** — The `anomalies` column counts every severity, including minor, warning and info, so a fabric with many informational findings looks busy. Read critical_major first, and page only on rows where critical_major is above zero.\n\n4. **Known anomaly with an open ticket** — A known condition, such as an unsupported transceiver or a defect with a Cisco case, is counted again every day while it stays open. Match the signature to the ticket. Add the signature and fabricName to an allow-list lookup aci_known_anomalies with ticket and valid_until.\n\n5. **New site in its first days of onboarding** — A newly added fabric often shows many anomalies while its configuration is cleaned up. Check the onboarding date for that site. Keep it visible in the table, and add a time-bound exception for alerting only.\n\n**Safe suppression:** allow-list lookup aci_known_anomalies with `fabricName`, `signature`, `owner`, `ticket` and `valid_until`, applied before the stats step. Do not exclude a whole fabric or severity without owner review, and never without an expiry date.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load three cisco:dc:nd:anomalies events from the last 24 hours for fabricName=DC1-ACI: id=A1 with vendor_severity=critical, id=A2 with vendor_severity=major, and a repeat of id=A1 from the next poll. Create the lookup aci_multisite_fabrics with one row, fabricName=DC1-ACI and site_name=Site 1. Expect one row with critical_major=2 and anomalies=2, because the repeated A1 is counted once. Documentation review checks this; it does not claim a replay.",
+    "negativeScenario": "Expect no rows for these variants, each loaded on its own: critical anomalies for a fabricName that is not in the lookup; critical anomalies older than 24 hours; and fabricName spelled dc1-aci in the events while the lookup holds DC1-ACI, which fails the exact match. A listed fabric with only info events shows critical_major=0, which does not trigger the page."
+  }
 }
