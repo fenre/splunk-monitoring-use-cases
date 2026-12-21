@@ -4332,6 +4332,94 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "music_creator",
+        "label": "Music Practice & Creator Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "yousician",
+                "label": "Yousician",
+                "tas": [
+                    "Yousician"
+                ]
+            },
+            {
+                "id": "simply_piano",
+                "label": "Simply Piano",
+                "tas": [
+                    "Simply Piano",
+                    "simplypiano"
+                ]
+            },
+            {
+                "id": "tonalenergy",
+                "label": "TonalEnergy",
+                "tas": [
+                    "TonalEnergy"
+                ]
+            },
+            {
+                "id": "pro_metronome",
+                "label": "Pro Metronome",
+                "tas": [
+                    "Pro Metronome",
+                    "prometronome"
+                ]
+            },
+            {
+                "id": "forscore",
+                "label": "forScore",
+                "tas": [
+                    "forScore"
+                ]
+            },
+            {
+                "id": "modacity",
+                "label": "Modacity",
+                "tas": [
+                    "Modacity"
+                ]
+            },
+            {
+                "id": "spotify_for_artists",
+                "label": "Spotify for Artists",
+                "tas": [
+                    "Spotify for Artists"
+                ]
+            },
+            {
+                "id": "youtube_studio",
+                "label": "YouTube Studio",
+                "tas": [
+                    "YouTube Studio"
+                ]
+            },
+            {
+                "id": "distrokid",
+                "label": "DistroKid",
+                "tas": [
+                    "DistroKid"
+                ]
+            },
+            {
+                "id": "bandcamp",
+                "label": "Bandcamp",
+                "tas": [
+                    "Bandcamp"
+                ]
+            },
+            {
+                "id": "reaper",
+                "label": "Cockos REAPER",
+                "tas": [
+                    "Cockos Reaper"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
