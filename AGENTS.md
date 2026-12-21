@@ -165,6 +165,7 @@ make audit-reproducibility-fast                     # single --reproducible buil
 PYTHONPATH=src python3 -m splunk_uc run-gates --list # every CI gate, by group (src/splunk_uc/gates.py)
 make splunk-uc-help                                 # show the python -m splunk_uc CLI help
 PYTHONPATH=src python3 -m splunk_uc honesty-report  # template text, reviewers, verified, samples, ESCU use, true UC count
+PYTHONPATH=src python3 -m splunk_uc audit-gold-gap --json  # per-UC gaps to full Gold (v1 tier + gold-profile v2)
 PYTHONPATH=src python3 -m splunk_uc --help          # canonical splunk_uc dispatcher entry point (P6)
 PYTHONPATH=src python3 -m splunk_uc audit-prerequisites --check  # validate implementation ordering
 PYTHONPATH=src python3 -m splunk_uc generate-equipment-app-map       # regenerate equipment slug → Splunkbase map
