@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, wind plant samples from AVEVA PI (OSIsoft PI). Fields: plant_id, plant_type, available_mw (possible power from the turbine SCADA), actual_mw, forecast_mw (from the forecast provider), curtailment_active (0 or 1). Polled from PI Web API by the REST API Modular Input (Splunkbase 1546).",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=generation sourcetype=\"pi:historian\" plant_type=\"wind\" available_mw=* earliest=-7d@d latest=@d\n| bin _time span=1h\n| stats avg(available_mw) as available_mw, avg(actual_mw) as actual_mw, avg(forecast_mw) as forecast_mw, max(curtailment_active) as curtailed by plant_id, _time\n| eval lost_mwh=if(curtailed=1, max(available_mw-actual_mw, 0), 0), forecast_err_mw=abs(forecast_mw-available_mw)\n| stats sum(lost_mwh) as curtailed_mwh, sum(curtailed) as curtailed_hours, sum(actual_mw) as generated_mwh, avg(forecast_err_mw) as forecast_mae_mw by plant_id\n| eval curtailed_pct=round(100*curtailed_mwh/(generated_mwh+curtailed_mwh), 1), curtailed_mwh=round(curtailed_mwh, 1), forecast_mae_mw=round(forecast_mae_mw, 1)\n| where curtailed_pct>=5\n| sort - curtailed_mwh\n| table plant_id, curtailed_hours, curtailed_mwh, generated_mwh, curtailed_pct, forecast_mae_mw",
+  "description": "Totals, per wind plant over the last 7 days, the energy lost to curtailment (available minus actual power while a curtailment was active), the curtailed hours and the share of potential energy lost, alongside the forecast error against available power, and lists plants losing 5 percent or more.",
+  "value": "Curtailment is energy the plant could have sold. Separating curtailment from forecast error shows whether low output came from grid limits, which may be compensable or need transmission upgrades, or from poor wind forecasts, which affect scheduling penalties.",
+  "implementation": "Archive turbine-SCADA possible power, plant output, the forecast provider's MW forecast and a curtailment-active flag in AVEVA PI per plant. Poll hourly averages into `index=generation`, `sourcetype=pi:historian`. Run weekly over 7 complete days.",
+  "visualization": "Table of plants by curtailed energy; stacked column of generated and curtailed MWh per day; line chart of forecast versus available power.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "California ISO",
+      "url": "https://www.caiso.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "ERCOT",
+      "url": "https://www.ercot.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Available power model error** — Turbine SCADA possible power is estimated from nacelle wind speed and can overstate output, inflating lost energy. Compare with the plant's own lost-production report.\n2. **Curtailment flag missing** — Some curtailments come as setpoint limits without a flag; lost energy is then undercounted, not overcounted.\n3. **Turbine availability outages** — Turbines down for maintenance reduce available power; they are not curtailment if the model excludes them.\n4. **Economic self-curtailment** — Negative prices lead the owner to curtail voluntarily, which is a commercial decision rather than a grid limit.\n\n**Suppression:** add a curtailment_reason field (grid, economic, test) and filter economic curtailment with a where clause into a separate report; no time-bound exception is needed for grid curtailment.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to support comparing wind output that was held back with what the forecast expected.",
+  "detailedImplementation": "**Prerequisites**\n• Wind plant SCADA (for example Vestas, Siemens Gamesa or GE Vernova turbine SCADA) providing plant possible power and actual output to AVEVA PI, plus the forecast provider's MW forecast stored in PI.\n• A curtailment-active signal from the plant controller (setpoint limit below available power) archived in PI.\n• REST API Modular Input (Splunkbase 1546) for PI Web API, or PI Integrator to HEC.\n\n**Step 1 — Configure data collection**\nPoll hourly averages per plant of `available_mw`, `actual_mw`, `forecast_mw` and the maximum of `curtailment_active` into `index=generation`, `sourcetype=pi:historian`, with `plant_id` and `plant_type=wind`. Hourly averages are MWh per hour, which keeps the arithmetic simple.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" plant_type=\"wind\" available_mw=* earliest=-7d@d latest=@d\n| bin _time span=1h\n| stats avg(available_mw) as available_mw, avg(actual_mw) as actual_mw, avg(forecast_mw) as forecast_mw, max(curtailment_active) as curtailed by plant_id, _time\n| eval lost_mwh=if(curtailed=1, max(available_mw-actual_mw, 0), 0), forecast_err_mw=abs(forecast_mw-available_mw)\n| stats sum(lost_mwh) as curtailed_mwh, sum(curtailed) as curtailed_hours, sum(actual_mw) as generated_mwh, avg(forecast_err_mw) as forecast_mae_mw by plant_id\n| eval curtailed_pct=round(100*curtailed_mwh/(generated_mwh+curtailed_mwh), 1), curtailed_mwh=round(curtailed_mwh, 1), forecast_mae_mw=round(forecast_mae_mw, 1)\n| where curtailed_pct>=5\n| sort - curtailed_mwh\n| table plant_id, curtailed_hours, curtailed_mwh, generated_mwh, curtailed_pct, forecast_mae_mw\n```\nUnderstanding this SPL: per plant and hour, curtailed hours contribute the difference between available and actual power as lost MWh. Forecast error is measured against available power rather than actual output so curtailment does not distort it. The weekly totals give curtailed energy, hours, generated energy, the share of potential energy lost, and the forecast mean absolute error. Plants losing 5 percent or more are listed.\n\n**Step 3 — Validate**\nCompare one week's curtailed MWh for one plant with the plant operator's lost production report or the ISO's curtailment records. Check that available power exceeds actual output during flagged hours.\n\n**Step 4 — Operationalize**\nSchedule weekly on Monday to renewable asset management and the transmission planning team, readable by the `renewables` role. Keep monthly totals for compensation claims where curtailment is compensable.\n\n**Step 5 — Troubleshooting**\n• Lost energy negative: available power is lower than actual; the possible-power signal is wrong or lagged.\n• No curtailed hours: the flag is stored as text ('ON'); convert to 1 and 0 in the export.\n• Generated MWh too large: samples are 10-minute averages summed as hourly; bin first, as the search does.",
+  "grandmaExplanation": "Sometimes wind farms are told to produce less because the grid cannot take all the power. We add up how much energy each wind farm lost that way last week.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load hourly pi:historian samples for wind plant WF-NORTH over a week: 20 hours with curtailment_active 1, available_mw 100 and actual_mw 60, and 148 hours with 50 MW generated and no curtailment. Expect one row for WF-NORTH with curtailed_mwh 800 and curtailed_pct about 9.",
+    "negativeScenario": "Load a week for plant WF-SOUTH with curtailment_active 0 in every hour and actual close to available. Expect no row for WF-SOUTH."
+  },
+  "evidence": "Wind plants that lost 5 percent or more of potential energy to curtailment over 7 days, with curtailed hours and MWh, generated MWh and forecast error.",
+  "exclusions": "Turbine availability and fault analytics, wake losses and solar curtailment through the DERMS (see UC-21.1.22) are not covered."
 }

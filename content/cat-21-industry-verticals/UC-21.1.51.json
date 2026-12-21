@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=mfg` `sourcetype=opcua:metrics`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=mfg sourcetype=\"opcua:metrics\"\n| stats count as event_count dc(host) as distinct_assets by line_id\n| where event_count > 0\n| table _time line_id metric_name metric_value asset_id",
-  "implementation": "Ingest `opcua:metrics` events via HEC or Edge Hub into `index=mfg`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, hourly averages of fuel heat input and net output per unit from AVEVA PI (OSIsoft PI). Fields: unit_id, fuel_mmbtu_h, net_mw. Polled from PI Web API summary calls by the REST API Modular Input (Splunkbase 1546) or posted to HEC by PI Integrator.",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=generation sourcetype=\"pi:historian\" fuel_mmbtu_h=* net_mw=* earliest=-90d@d\n| where net_mw>0\n| eval heat_rate_btu_kwh=1000*fuel_mmbtu_h/net_mw, load_band=floor(net_mw/50)*50\n| eval period=if(_time>=relative_time(now(), \"-7d@d\"), \"recent\", \"baseline\")\n| stats avg(eval(if(period=\"recent\", heat_rate_btu_kwh, null()))) as recent_hr, avg(eval(if(period=\"baseline\", heat_rate_btu_kwh, null()))) as baseline_hr, count(eval(period=\"recent\")) as recent_samples by unit_id, load_band\n| where recent_samples>=24 AND isnotnull(baseline_hr)\n| eval drift_pct=round(100*(recent_hr-baseline_hr)/baseline_hr, 2), recent_hr=round(recent_hr, 0), baseline_hr=round(baseline_hr, 0)\n| where drift_pct>=2\n| sort - drift_pct\n| table unit_id, load_band, baseline_hr, recent_hr, drift_pct, recent_samples",
+  "description": "Calculates net heat rate (Btu/kWh) per thermal unit and 50 MW load band, and lists unit and load-band combinations whose last-7-day average heat rate is at least 2 percent worse than the previous 83 days.",
+  "value": "Heat rate is fuel per unit of electricity, so a 2 percent drift on a large unit costs real money every hour it runs. Comparing like-for-like load bands separates genuine degradation, such as compressor fouling or condenser problems, from changes in how the unit was dispatched.",
+  "implementation": "Archive fuel heat input and net MW in AVEVA PI, and poll hourly averages through PI Web API into `index=generation`, `sourcetype=pi:historian`. Run weekly on Monday over 90 days.",
+  "visualization": "Table of drifting units and load bands; line chart of daily heat rate per unit with the baseline; heat map of drift by unit and load band.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. Energy Information Administration",
+      "url": "https://www.eia.gov/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Ambient temperature** — Gas turbine heat rate rises with hot weather. A summer week compared with a spring baseline drifts upward without any fault. Compare against a temperature-corrected heat rate if PI computes one.\n2. **Fuel meter calibration** — A recalibrated or drifting gas flow meter changes heat input without any change in the unit.\n3. **Duct firing or supplementary firing** — Combined-cycle units with duct burners in service run at higher heat rates by design.\n4. **Few recent hours** — A unit that ran only a day at a rare load band has a noisy recent average.\n\n**Suppression:** filter duct-firing hours with a where clause on a duct_firing flag from PI, require at least 24 recent hourly samples, and keep a lookup of meter calibration dates as a time-bound exception for the week after calibration.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts plant measurement readings by production line to help follow whether fuel efficiency of a plant is slowly getting worse.",
+  "detailedImplementation": "**Prerequisites**\n• Fuel heat input (from gas flow and heating value, or coal feed and lab values) and net MW per unit archived in AVEVA PI. Many plants already calculate heat input in PI Asset Framework.\n• PI Web API access with a read-only identity, the REST API Modular Input (Splunkbase 1546) or PI Integrator posting to HEC.\n• A plant performance engineer to agree the load bands and the 2 percent threshold.\n\n**Step 1 — Configure data collection**\nPoll hourly averages (`/piwebapi/streams/{webId}/summary?summaryType=Average&summaryDuration=1h`) of `fuel_mmbtu_h` and `net_mw` per unit into `index=generation`, `sourcetype=pi:historian`, one event per unit per hour. Hourly averages keep 90 days to about 2,160 events per unit.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" fuel_mmbtu_h=* net_mw=* earliest=-90d@d\n| where net_mw>0\n| eval heat_rate_btu_kwh=1000*fuel_mmbtu_h/net_mw, load_band=floor(net_mw/50)*50\n| eval period=if(_time>=relative_time(now(), \"-7d@d\"), \"recent\", \"baseline\")\n| stats avg(eval(if(period=\"recent\", heat_rate_btu_kwh, null()))) as recent_hr, avg(eval(if(period=\"baseline\", heat_rate_btu_kwh, null()))) as baseline_hr, count(eval(period=\"recent\")) as recent_samples by unit_id, load_band\n| where recent_samples>=24 AND isnotnull(baseline_hr)\n| eval drift_pct=round(100*(recent_hr-baseline_hr)/baseline_hr, 2), recent_hr=round(recent_hr, 0), baseline_hr=round(baseline_hr, 0)\n| where drift_pct>=2\n| sort - drift_pct\n| table unit_id, load_band, baseline_hr, recent_hr, drift_pct, recent_samples\n```\nUnderstanding this SPL: heat rate in Btu/kWh is 1,000 times MMBtu/h divided by MW. Hours with zero or negative output are dropped. Each hour gets a 50 MW load band and a period (last 7 days or baseline). Averages are compared per unit and band; at least 24 recent hours are required. Bands that are 2 percent or more worse than baseline are listed.\n\n**Step 3 — Validate**\nCompare the weekly heat rate for one unit with the plant performance report or the EIA-923 based monthly figure. Check the unit conversion with one hour by hand.\n\n**Step 4 — Operationalize**\nSchedule weekly to the plant performance engineers. Track drift after maintenance events (compressor wash, condenser cleaning) to show their benefit. Keep a 2-year summary in a summary index.\n\n**Step 5 — Troubleshooting**\n• Heat rates near 1,000 Btu/kWh: fuel is in MMBtu per day or MW is in kW; check units.\n• No bands listed: the unit runs at varying loads and no band has 24 recent hours; widen the bands.\n• Baseline empty: the unit was offline for most of the 83 days.",
+  "grandmaExplanation": "Power plants burn fuel to make electricity. We check whether each plant is now using more fuel than usual to make the same amount of power, which means something is wearing out.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 83 days of hourly pi:historian samples for unit CC-1 at 300 MW with fuel_mmbtu_h 2100 (7,000 Btu/kWh) and the last 7 days at 300 MW with 2190 (7,300 Btu/kWh). Expect one row for CC-1, load_band 300, with drift_pct about 4.3.",
+    "negativeScenario": "Load the same baseline for CC-1 and the last 7 days at 2110 MMBtu/h, plus 10 recent hours for unit ST-4 at a 5 percent worse heat rate. Expect no rows: CC-1 drifted 0.5 percent and ST-4 has fewer than 24 recent hours."
+  },
+  "evidence": "Units and load bands whose 7-day average net heat rate is at least 2 percent worse than the prior 83 days, with baseline and recent values.",
+  "exclusions": "Emissions calculations, fuel cost accounting and component-level performance (compressor, condenser) analytics are not covered."
 }

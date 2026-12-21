@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\" status=failure OR result=failure OR error=*\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian` for computed daily reservoir inflow (reservoir_id, inflow_cfs) from AVEVA PI, polled by the REST API Modular Input (Splunkbase 1546); and `sourcetype=hydro:forecast`, a local convention for inflow forecasts (reservoir_id, forecast_inflow_cfs, forecast_lead_days, with the forecast valid date as `_time`) loaded from the hydrology forecasting database with Splunk DB Connect (Splunkbase 2686).",
+  "app": "REST API Modular Input (Splunkbase 1546) for AVEVA PI Web API and Splunk DB Connect (Splunkbase 2686) for the hydrology forecast database.",
+  "spl": "(index=generation sourcetype=\"pi:historian\" inflow_cfs=*) OR (index=generation sourcetype=\"hydro:forecast\" forecast_lead_days=1) earliest=-7d@d latest=@d\n| bin _time span=1d\n| stats avg(inflow_cfs) as actual_cfs, avg(forecast_inflow_cfs) as forecast_cfs by reservoir_id, _time\n| where isnotnull(actual_cfs) AND isnotnull(forecast_cfs) AND actual_cfs>0\n| eval ape=100*abs(forecast_cfs-actual_cfs)/actual_cfs, bias_cfs=forecast_cfs-actual_cfs\n| stats avg(ape) as mape_pct, avg(bias_cfs) as mean_bias_cfs, count as days by reservoir_id\n| eval mape_pct=round(mape_pct, 1), mean_bias_cfs=round(mean_bias_cfs, 0)\n| where mape_pct>20 AND days>=5\n| sort - mape_pct",
+  "description": "Compares day-ahead reservoir inflow forecasts with the inflow computed in the historian for each of the last 7 complete days and lists reservoirs whose mean absolute percentage error is above 20 percent, with the average bias.",
+  "value": "Hydro schedules, spill decisions and downstream flow commitments are built on inflow forecasts. A reservoir whose forecast is consistently high or low leads to lost generation or unplanned spill, and the bias tells the hydrologists which way to correct.",
+  "implementation": "Compute daily inflow per reservoir in AVEVA PI (outflow plus storage change) and poll it; load day-ahead forecasts from the forecasting database with DB Connect. Run daily over the last 7 complete days.",
+  "visualization": "Table of reservoirs with high forecast error; line chart of forecast and actual inflow per reservoir; bar chart of mean bias.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Low-flow periods** — When actual inflow is very small, small absolute errors give large percentages. Use absolute error in cfs for dry seasons.\n2. **Computed inflow noise** — Inflow derived from storage change is noisy at daily resolution, especially with wind set-up on large reservoirs. Use a 3-day smoothed inflow.\n3. **Rain-on-snow events** — Sudden events beyond any forecast skill produce large errors for a few days.\n4. **Forecast lead confusion** — Forecasts of several leads loaded without the lead filter average together.\n\n**Suppression:** filter low-flow days in the where clause (actual_cfs greater than a per-reservoir minimum from a lookup reservoir_attributes.csv) and annotate extreme weather days as a time-bound exception rather than dropping them.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:alarm\" status=failure OR result=failure OR error=*\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Lists substation alarm records showing failures, as a starting point for judging how far reservoir inflow forecasts missed what actually happened.",
+  "detailedImplementation": "**Prerequisites**\n• Daily inflow per reservoir computed in AVEVA PI Asset Framework (outflow through turbines and spillways plus storage change from the elevation-storage curve).\n• Inflow forecasts per reservoir and day in a forecasting system database (for example a hydrology model's output tables), read with Splunk DB Connect (Splunkbase 2686).\n• REST API Modular Input (Splunkbase 1546) for PI Web API.\n\n**Step 1 — Configure data collection**\nPoll daily inflow values into `index=generation`, `sourcetype=pi:historian` with `reservoir_id` and `inflow_cfs`. Create a DB Connect input on the forecast table into `sourcetype=hydro:forecast`, one event per reservoir, valid date and lead, with `forecast_inflow_cfs` and `forecast_lead_days`, using the valid date as `_time`.\n\n**Step 2 — Create the search and alert**\n```spl\n(index=generation sourcetype=\"pi:historian\" inflow_cfs=*) OR (index=generation sourcetype=\"hydro:forecast\" forecast_lead_days=1) earliest=-7d@d latest=@d\n| bin _time span=1d\n| stats avg(inflow_cfs) as actual_cfs, avg(forecast_inflow_cfs) as forecast_cfs by reservoir_id, _time\n| where isnotnull(actual_cfs) AND isnotnull(forecast_cfs) AND actual_cfs>0\n| eval ape=100*abs(forecast_cfs-actual_cfs)/actual_cfs, bias_cfs=forecast_cfs-actual_cfs\n| stats avg(ape) as mape_pct, avg(bias_cfs) as mean_bias_cfs, count as days by reservoir_id\n| eval mape_pct=round(mape_pct, 1), mean_bias_cfs=round(mean_bias_cfs, 0)\n| where mape_pct>20 AND days>=5\n| sort - mape_pct\n```\nUnderstanding this SPL: actual inflow and day-ahead forecasts (lead of 1 day) are averaged per reservoir per day. Days with both values and positive inflow are compared; absolute percentage error and bias are averaged over the week. Reservoirs with at least 5 comparable days and more than 20 percent error are listed. Positive bias means the forecast was too high.\n\n**Step 3 — Validate**\nCompare a week of values for one reservoir with the hydrologist's forecast verification sheet. Check one day's computed inflow by hand from outflow and storage change.\n\n**Step 4 — Operationalize**\nSchedule daily at 08:00 to the hydro scheduling team. Keep a monthly summary of error and bias per reservoir and season, readable by the `hydro_ops` role.\n\n**Step 5 — Troubleshooting**\n• No matches: forecast dates are in local time and inflow in UTC days.\n• Error very large on all reservoirs: units differ (cms versus cfs).\n• Missing reservoirs: IDs differ between PI and the forecast system.",
+  "grandmaExplanation": "Hydro dams plan how much water to release based on how much they expect to flow in from rivers. We check how far off those expectations were last week, dam by dam.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 7 days for reservoir RES-UPPER with pi:historian inflow_cfs 1000 each day and hydro:forecast forecast_inflow_cfs 1300 with forecast_lead_days 1. Expect one row for RES-UPPER with mape_pct 30 and mean_bias_cfs 300.",
+    "negativeScenario": "Load 7 days for reservoir RES-LOWER with inflow 2000 and day-ahead forecasts of 2100, plus 2-day-ahead forecasts of 3000. Expect no rows: the day-ahead error is 5 percent and other leads are filtered out."
+  },
+  "evidence": "Reservoirs whose day-ahead inflow forecast error exceeded 20 percent over the last 7 days, with error, bias and days compared.",
+  "exclusions": "Snowpack modelling, reservoir operating rule compliance and dam safety instrumentation are not covered."
 }

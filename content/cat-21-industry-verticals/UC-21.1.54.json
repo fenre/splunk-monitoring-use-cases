@@ -9,23 +9,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, inverter AC output samples from AVEVA PI (OSIsoft PI) fed by the solar plant SCADA. Fields: inverter_id, ac_kw. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546). Lookup `inverter_ratings` (inverter_id, plant_id, ac_rating_kw).",
+  "app": "REST API Modular Input (Splunkbase 1546) against AVEVA PI Web API, or HTTP Event Collector fed by PI Integrator; no Splunk add-on exists for AVEVA PI.",
+  "spl": "index=generation sourcetype=\"pi:historian\" inverter_id=* ac_kw=* earliest=-30d@d latest=@d\n| lookup inverter_ratings inverter_id OUTPUT ac_rating_kw, plant_id\n| bin _time span=5m\n| stats avg(ac_kw) as ac_kw, max(ac_rating_kw) as ac_rating_kw, latest(plant_id) as plant_id by inverter_id, _time\n| eval clip_min=if(ac_kw>=0.98*ac_rating_kw, 5, 0)\n| bin _time span=1d\n| stats sum(clip_min) as clip_minutes by plant_id, inverter_id, _time\n| eval period=if(_time>=relative_time(now(), \"-7d@d\"), \"last7\", \"prior\")\n| stats avg(eval(if(period=\"last7\", clip_minutes, null()))) as clip_min_last7, avg(eval(if(period=\"prior\", clip_minutes, null()))) as clip_min_prior by plant_id, inverter_id\n| eval change_min=round(clip_min_last7-clip_min_prior, 0), clip_min_last7=round(clip_min_last7, 0), clip_min_prior=round(clip_min_prior, 0)\n| where clip_min_last7>=60 AND change_min>=30\n| sort - change_min",
+  "description": "Measures, per solar inverter, the daily minutes spent at 98 percent or more of its AC rating over 30 days and lists inverters whose average daily clipping in the last 7 days is at least 60 minutes and 30 minutes higher than in the previous 23 days.",
+  "value": "Clipping is energy the panels produced that the inverter could not deliver. Rising clipping shows where the DC-to-AC ratio is too high for the season, where added battery storage would capture lost energy, or where a peer inverter has failed and pushed more DC onto this one.",
+  "implementation": "Archive inverter AC power from the solar plant SCADA in AVEVA PI and poll 5-minute averages into `index=generation`, `sourcetype=pi:historian`. Keep inverter AC ratings in `inverter_ratings`. Run weekly over 30 complete days.",
+  "visualization": "Table of inverters with rising clipping; column chart of daily clipping minutes per inverter; plant-level heat map of clipping by inverter and day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Seasonal irradiance** — Clipping rises naturally in spring and summer. Plant-wide increases across all inverters point to season rather than a fault.\n2. **Export limit at the point of interconnection** — Plant controllers limit inverters to stay under the interconnection limit, which looks like clipping below the nameplate.\n3. **Rating changed in firmware** — Inverters re-rated (for example from 2,500 to 2,750 kW) clip at a different value than the lookup says.\n4. **Cold, clear days** — High panel efficiency on cold sunny days produces more clipping briefly.\n\n**Suppression:** compare each inverter with the plant median in a second stats and filter where the inverter's increase exceeds the plant's; record re-rated inverters in the lookup, not as a time-bound exception.",
   "mitreAttack": [
     "T0809"
   ],
@@ -36,18 +55,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records to help follow how long solar inverters spend capped at their maximum output, losing some available sunshine.",
+  "detailedImplementation": "**Prerequisites**\n• Inverter AC power for each inverter archived in AVEVA PI from the plant SCADA (for example SMA, Power Electronics or Sungrow inverters over Modbus to the plant controller).\n• PI Web API with a read-only identity and the REST API Modular Input (Splunkbase 1546).\n• `inverter_ratings.csv` (inverter_id, plant_id, ac_rating_kw) under Settings > Lookups from the as-built documentation.\n\n**Step 1 — Configure data collection**\nPoll 5-minute averages of AC power per inverter (`summaryType=Average&summaryDuration=5m`) into `index=generation`, `sourcetype=pi:historian`, with `inverter_id` and `ac_kw`. A 100-inverter plant produces about 28,800 events per day.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" inverter_id=* ac_kw=* earliest=-30d@d latest=@d\n| lookup inverter_ratings inverter_id OUTPUT ac_rating_kw, plant_id\n| bin _time span=5m\n| stats avg(ac_kw) as ac_kw, max(ac_rating_kw) as ac_rating_kw, latest(plant_id) as plant_id by inverter_id, _time\n| eval clip_min=if(ac_kw>=0.98*ac_rating_kw, 5, 0)\n| bin _time span=1d\n| stats sum(clip_min) as clip_minutes by plant_id, inverter_id, _time\n| eval period=if(_time>=relative_time(now(), \"-7d@d\"), \"last7\", \"prior\")\n| stats avg(eval(if(period=\"last7\", clip_minutes, null()))) as clip_min_last7, avg(eval(if(period=\"prior\", clip_minutes, null()))) as clip_min_prior by plant_id, inverter_id\n| eval change_min=round(clip_min_last7-clip_min_prior, 0), clip_min_last7=round(clip_min_last7, 0), clip_min_prior=round(clip_min_prior, 0)\n| where clip_min_last7>=60 AND change_min>=30\n| sort - change_min\n```\nUnderstanding this SPL: AC power is averaged per inverter in 5-minute bins and each bin at or above 98 percent of rating counts as 5 clipping minutes. Minutes are summed per day, then averaged for the last 7 days and the prior 23 days. Inverters with at least 60 minutes per day recently and an increase of 30 minutes or more are listed.\n\n**Step 3 — Validate**\nLook at a sunny day's PI trend for one listed inverter and confirm the flat top at its rating. Check the rating in the lookup against the inverter's data sheet or firmware setting.\n\n**Step 4 — Operationalize**\nSchedule weekly to the solar asset manager and performance engineers, readable by the `renewables` role. Combine with a plant-level comparison to separate seasonal effects from inverter-specific changes.\n\n**Step 5 — Troubleshooting**\n• No clipping at all: ratings in the lookup are in W, not kW.\n• Every inverter clips all day: `ac_kw` is DC power or the plant total; check the PI point mapping.\n• Prior period empty: the plant is newer than 30 days.",
+  "grandmaExplanation": "Solar panels sometimes make more power than the box that converts it can handle, so the extra is wasted. We track how long that happens each day and flag converters where it is getting worse.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1546,
+      "name": "REST API Modular Input",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set ac_rating_kw 2500 for inverter INV-07. Load 5-minute samples where INV-07 is at 2480 kW for 30 minutes a day in the prior 23 days and for 120 minutes a day in the last 7 days. Expect one row for INV-07 with clip_min_last7 120 and change_min 90.",
+    "negativeScenario": "Load samples for INV-08 (rating 2500 kW) at 2480 kW for 90 minutes a day across all 30 days. Expect no row for INV-08, because its clipping did not increase."
+  },
+  "evidence": "Inverters with at least 60 minutes of daily clipping in the last 7 days and an increase of 30 minutes or more over the prior 23 days, with both averages.",
+  "exclusions": "DC string faults, soiling losses, inverter fault codes and plant-level curtailment by the DERMS (see UC-21.1.22) are not covered."
 }
