@@ -32,6 +32,11 @@
       "title": "Splunkbase: REST API Modular Input",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Splunk Connect for Syslog: VMware vSphere and NSX sources",
+      "url": "https://splunk.github.io/splunk-connect-for-syslog/latest/sources/vendor/VMWare/vsphere/",
+      "retrieved": "2026-12-19"
     }
   ],
   "securityDomain": "network",
@@ -52,5 +57,10 @@
     "UC-18.2.6"
   ],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Counter reset** — The rule counters can be reset, for example with `POST /policy/api/v1/infra/settings/firewall/stats?action=reset`. When hits_latest is lower than the first poll, the search uses the latest value, which undercounts that rule. Compare hits_latest with an older poll, and ask the NSX administrator whether a reset ran.\n\n2. **Rules for periodic jobs** — A rule for a month-end batch, a quarterly audit export or a disaster recovery test shows zero hits on most days. Zero hits in 24 hours does not mean the rule is unused. Check a longer period and the owner before you call it a cleanup candidate.\n\n3. **Catch-all or default rule** — The default rule at the end of a rulebase takes a large share of its tier's hits by design. Check the rule's purpose before you treat a high tier_share_pct as an overly broad rule.\n\n4. **Policies missing from the lookup** — A security policy that is not in nsx_policy_tier.csv appears in the `unmapped` tier and skews its share figures. Add the policy id to the lookup.\n\n5. **Duplicate rule events** — If the poller writes the same rule once per enforcement point, or polls both `infra` and `global-infra`, the counts and ranking are doubled. Check that each rule path appears once per poll.\n\n**Safe suppression:** keep the report unchanged. To hide a rule that has been reviewed, use a lookup nsx_rule_review_exceptions with `policy_id`, `rule_id`, `owner`, `ticket` and `valid_until`, and filter on it after the stats step. Use an allow-list only for rules with a named owner, and never use an exception without an expiry date.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load two events for the rule path `/infra/domains/default/security-policies/web-tier/rules/allow-https`: hit_count 1000 at the start of the window and 1600 at the latest poll, and map policy web-tier to app_tier web in nsx_policy_tier.csv. Expect hits_24h=600, app_tier=web and tier_share_pct=100.0 when it is the only rule in the tier. This is a sample for documentation review; it does not claim replay.",
+    "negativeScenario": "A rule whose hit_count is 700 at both polls gives hits_24h=0 and tier_share_pct=0, so it does not rank. A rule whose policy is not in the lookup is listed under `unmapped` and not under a real tier. A rule with a single poll in the window also gives hits_24h=0, because there is nothing to subtract."
+  }
 }
