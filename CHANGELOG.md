@@ -275,6 +275,10 @@ the release notes block in `index.html` by hand.
   `data/domain-packs/` give authors the add-ons, sourcetypes, API
   classes, vendor UI paths, false-positive scenarios and troubleshooting
   steps for category 18.
+- **Domain pack for energy and utilities OT** (`energy-utilities-ot`) gives
+  authors the collection paths (SC4S, DB Connect, PI Web API, Edge Hub),
+  local sourcetype conventions, NERC CIP evidence handling and vendor systems
+  used in category 21.1.
 
 ### Changed
 
@@ -289,6 +293,18 @@ the release notes block in `index.html` by hand.
   and NSX Intelligence. Only use cases already tagged NSX gain a model.
   Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
   and `linux` from UC-18.3.9.
+- **All 85 Energy and Utilities use cases (UC-21.1.1 to 21.1.85) are full
+  Gold.** About 70 of them had a placeholder search that counted events per
+  asset and then tabled fields `stats` had already dropped; each one now has
+  a search written for its title, and the description, value, data sources,
+  steps, false positives, references, control test, evidence and exclusions
+  were written for that search. Where no Splunk add-on exists (SCADA, AMI,
+  OMS, DERMS and ETRM systems) the data sources say how the data actually
+  arrives: SC4S syslog, DB Connect, PI Web API or HEC. New equipment entries
+  for AVEVA PI System, Samsara, Geotab, openPDC and OCPP; the `AMI` acronym
+  no longer tags Asterisk; the stale `redis` tag on UC-21.1.6 is gone, and a
+  reviewed override removes the `splunk` tag that the field name
+  `position_internal` put on UC-21.1.9.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The
