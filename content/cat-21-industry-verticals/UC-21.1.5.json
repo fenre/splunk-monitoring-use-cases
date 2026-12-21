@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=generation` `sourcetype=\"pi:historian\"` (asset_id, mw_actual, mw_forecast, fuel_type) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk OT Intelligence, PI historian HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=generation` with `sourcetype=pi:historian`, one event per point value exported from AVEVA PI (OSIsoft PI) through PI Web API. Fields: asset_id, fuel_type, mw_actual, mw_forecast. Polled by the REST API Modular Input (Splunkbase 1546) or posted to HEC by a PI Integrator or script.",
+  "app": "REST API Modular Input (Splunkbase 1546) against the AVEVA PI Web API, or HTTP Event Collector; Splunk Operational Technology Intelligence (Splunkbase 5180) optional.",
   "spl": "index=generation sourcetype=\"pi:historian\" fuel_type IN (\"solar\",\"wind\")\n| eval delta_mw=mw_actual-mw_forecast, abs_error_mw=abs(delta_mw), pct_error=if(mw_forecast!=0 AND abs(mw_forecast)>0.01, 100*delta_mw/mw_forecast, null)\n| bin _time span=1h\n| stats avg(mw_actual) as avg_actual, avg(mw_forecast) as avg_fcst, avg(abs_error_mw) as mae_mw, stdev(delta_mw) as delta_stdev by asset_id, fuel_type, _time\n| eval mape_pct=if(avg_fcst!=0, 100*mae_mw/abs(avg_fcst), null)\n| where mape_pct>15 OR mae_mw>5\n| table _time, asset_id, fuel_type, avg_actual, avg_fcst, mae_mw, mape_pct",
+  "description": "Compares hourly averages of forecast and actual megawatts for each solar and wind asset from the historian, and lists hours where the mean absolute percentage error exceeds 15 percent or the mean absolute error exceeds 5 MW.",
+  "value": "Forecast misses on renewables become imbalance charges and force operators to buy reserves at short notice. Hour-by-hour error per plant shows which forecast provider or which plant needs attention, and supports disputes with the forecasting vendor.",
   "implementation": "Ingest both forecast (day-ahead or hour-ahead) and telemetered MW from PI or EMS via HEC with aligned timestamps. Tag fuel type for filtering. Alert when MAPE or absolute error exceeds trading/risk thresholds; feed back to forecasting vendor with Splunk export. **Domain context:** In markets with high renewable penetration, forecast error drives imbalance costs and reserve procurement; align on whether the forecast is system-wide, nodal, or plant-level. **Splunk:** Use `Splunk Add-on for OSIsoft PI` or HEC from PI integrators; if `pi:historian` is custom, ensure `mw_forecast` and `mw_actual` share the same `asset_id` and `_time` grain (e.g. hourly).",
   "visualization": "Line chart (forecast vs actual), Area chart (error envelope), Bar chart (MAPE by plant), Single value (portfolio forecast error).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "California ISO",
+      "url": "https://www.caiso.com/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Operational Technology Intelligence (Splunkbase 5180)",
+      "url": "https://splunkbase.splunk.com/app/5180",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -49,8 +56,15 @@
   "premiumApps": [
     "Splunk OT Intelligence"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk OT Intelligence, PI historian HEC.\n• Ensure the following data sources are available: `index=generation` `sourcetype=\"pi:historian\"` (asset_id, mw_actual, mw_forecast, fuel_type).\n\nStep 1 — Configure data collection\nIngest both forecast (day-ahead or hour-ahead) and telemetered MW from PI or EMS via HEC with aligned timestamps. Tag fuel type for filtering. Alert when MAPE or absolute error exceeds trading/risk thresholds; feed back to forecasting vendor with Splunk export. **Domain context:** In markets with high renewable penetration, forecast error drives imbalance costs and reserve procurement; align on whether the forecast is system-wide, nodal, or plant-level. **Splunk:** Use `Splunk Add-on for OSIsoft…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=generation sourcetype=\"pi:historian\" fuel_type IN (\"solar\",\"wind\")\n| eval delta_mw=mw_actual-mw_forecast, abs_error_mw=abs(delta_mw), pct_error=if(mw_forecast!=0 AND abs(mw_forecast)>0.01, 100*delta_mw/mw_forecast, null)\n| bin _time span=1h\n| stats avg(mw_actual) as avg_actual, avg(mw_forecast) as avg_fcst, avg(abs_error_mw) as mae_mw, stdev(delta_mw) as delta_stdev by asset_id, fuel_type, _time\n| eval mape_pct=if(avg_fcst!=0, 100*mae_mw/abs(avg_fcst), null)\n| where mape_pct>15 OR mae_mw>5\n| table _time, asset_id, fuel_type, avg_actual, avg_fcst, mae_mw, mape_pct\n```\n\nUnderstanding this SPL\n\n**Renewable Generation Forecast vs Actual Deviation** — Forecast error increases imbalance costs and reserve deployment; tracking solar and wind deltas supports trading desks and dispatch in markets with renewable penetration.\n\nDocumented **Data sources**: `index=generation` `sourcetype=\"pi:historian\"` (asset_id, mw_actual, mw_forecast, fuel_type). **App/TA** (typical add-on context): Splunk OT Intelligence, PI historian HEC.\n\nThe first pipeline stage scopes events using **index**: generation; **sourcetype**: pi:historian.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Renewable Generation Forecast vs Actual Deviation**): table _time, asset_id, fuel_type, avg_actual, avg_fcst, mae_mw, mape_pct\n\nStep 3 — Validate\nCompare alarm rates, SCADA values, or meter gaps with the EMS or SCADA operator display and, for AMI, the meter head-end system for the same substation, feeder, device, or trading book and time window. Spot-check a few raw events so field names match operations’ screens.\n\nStep 4 — Operationalize\nConsider visualizations: Line chart (forecast vs actual), Area chart (error envelope), Bar chart (MAPE by plant), Single value (portfolio forecast error).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk OT Intelligence, PI historian HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=pi:historian into generation.",
+  "detailedImplementation": "**Prerequisites**\n• AVEVA PI Data Archive points for telemetered output (MW) per plant and a PI point or table for the forecast that the EMS or forecast vendor (for example a day-ahead and hour-ahead feed) writes back.\n• PI Web API reachable from the collector, with a PI identity that has read access to those points.\n• REST API Modular Input (Splunkbase 1546) or a script that posts to HEC.\n\n**Step 1 — Configure data collection**\nPoll `GET /piwebapi/streamsets/recorded` for the MW and forecast points every 5 minutes and flatten each item into one event with `asset_id`, `fuel_type` (solar or wind, from a point attribute or lookup), `mw_actual` and `mw_forecast`. Put actual and forecast for the same timestamp into the same event; if they come from different points, use PI Web API interpolated values at a fixed interval so they line up. Write to `index=generation` and `sourcetype=pi:historian`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=generation sourcetype=\"pi:historian\" fuel_type IN (\"solar\",\"wind\")\n| eval delta_mw=mw_actual-mw_forecast, abs_error_mw=abs(delta_mw), pct_error=if(mw_forecast!=0 AND abs(mw_forecast)>0.01, 100*delta_mw/mw_forecast, null)\n| bin _time span=1h\n| stats avg(mw_actual) as avg_actual, avg(mw_forecast) as avg_fcst, avg(abs_error_mw) as mae_mw, stdev(delta_mw) as delta_stdev by asset_id, fuel_type, _time\n| eval mape_pct=if(avg_fcst!=0, 100*mae_mw/abs(avg_fcst), null)\n| where mape_pct>15 OR mae_mw>5\n| table _time, asset_id, fuel_type, avg_actual, avg_fcst, mae_mw, mape_pct\n```\nUnderstanding this SPL: per sample, `abs_error_mw` is the absolute difference; per hour, `mae_mw` is its mean and `mape_pct` expresses it against the mean forecast. Hours near sunrise or with tiny forecasts give large percentages, which is why the 5 MW absolute test exists; for small plants, lower it to 1 or 2 MW. `delta_stdev` is computed but not tabled; add it to see whether error is a bias or noise.\n\n**Step 3 — Validate**\nFor one plant and one day, compare the hourly averages with a PI Vision trend of the same two points; the values should agree within rounding. Check the forecast vintage: the day-ahead and hour-ahead forecasts must not be mixed in one point.\n\n**Step 4 — Operationalize**\nRun hourly over the last 2 hours and daily over 30 days for a vendor scorecard. Send alerts to the real-time trading desk and forecasting analyst. Store hourly rows in a summary index for monthly reporting.\n\n**Step 5 — Troubleshooting**\n• `mw_forecast` empty: the forecast point is written at a different timestamp; use interpolated values.\n• PI Web API returns HTTP 401: Kerberos delegation fails from the collector; use basic authentication over TLS or a local account.\n• Night hours flagged for solar: forecast and actual are both near zero; filter `avg_fcst>1`.",
   "grandmaExplanation": "We watch renewable output against the day-ahead or hour-ahead forecast. We help you catch schedule miss before imbalance and trading costs spike.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Grid operator curtailment** — The ISO or transmission operator curtails a wind or solar plant, so actual is below forecast on purpose. Compare with curtailment instructions (UC-21.1.53).\n2. **Plant outage or inverter trip** — A plant on planned maintenance produces nothing against a normal forecast. The outage schedule shows the plant out.\n3. **Snow or soiling on panels** — Solar output falls below forecast for days. The pattern persists after weather clears until panels are cleaned.\n4. **Forecast feed late or stale** — The vendor's hour-ahead update is late and the PI point holds the previous value. Check the forecast timestamp.\n\n**Suppression:** keep a lookup `gen_outage_schedule.csv` (asset_id, start, end, reason) of planned outages and curtailments and filter the SPL with `where` after the lookup so only hours inside a time-bound exception are removed.",
+  "controlTest": {
+    "positiveScenario": "Load pi:historian events for asset WF-02 (fuel_type wind) every 5 minutes for one hour with mw_forecast 50 and mw_actual 35. Expect one row for WF-02 for that hour with mae_mw 15 and mape_pct 30.",
+    "negativeScenario": "Load an hour for asset PV-01 (fuel_type solar) with mw_forecast 40 and mw_actual 38 every 5 minutes, and an hour for a gas unit with large error. Expect no rows: PV-01's error is 2 MW (5 percent), and the gas unit's fuel_type is filtered out."
+  },
+  "evidence": "Hourly rows per solar or wind asset where forecast error exceeded the MAPE or MW thresholds, with average actual, average forecast, MAE and MAPE.",
+  "exclusions": "Thermal and hydro units, price forecasts and the forecast model itself are not evaluated; curtailment is not separated from forecast error by this search."
 }

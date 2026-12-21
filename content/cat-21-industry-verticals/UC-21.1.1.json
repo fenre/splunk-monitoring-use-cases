@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=\"scada:alarm\"` (alarm_id, priority, shelved flag, substation_id) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk OT Intelligence, OT Security Add-on — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=scada` with `sourcetype=scada:alarm`, a local convention for the EMS/SCADA alarm journal. Fields: alarm_id, priority, shelved, substation_id, with `_time` set to the alarm time in the EMS. Collected by syslog export through Splunk Connect for Syslog (Splunkbase 4740) or by a DB Connect (Splunkbase 2686) input on the alarm archive table.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for collection; OT Security Add-on for Splunk (Splunkbase 5151) optional for OT asset context in Enterprise Security.",
   "spl": "index=scada sourcetype=\"scada:alarm\"\n| bin _time span=5m\n| stats count as alarm_count, dc(alarm_id) as distinct_alarms, sum(eval(if(shelved==\"true\" OR shelved==\"1\",1,0))) as shelved_count by substation_id, _time\n| eventstats avg(alarm_count) as baseline_avg, stdev(alarm_count) as baseline_stdev by substation_id\n| eval z_score=if(baseline_stdev>0, (alarm_count-baseline_avg)/baseline_stdev, null)\n| where alarm_count > 50 OR z_score > 3 OR shelved_count > 20\n| table _time, substation_id, alarm_count, distinct_alarms, shelved_count, z_score",
+  "description": "Counts SCADA alarms per substation in 5-minute buckets and flags buckets with more than 50 alarms, a rate more than three standard deviations above that substation's mean for the search window, or more than 20 shelved alarms.",
+  "value": "During a grid disturbance an operator buried under hundreds of alarms can miss the one breaker or protection alarm that matters. Seeing flood conditions per substation lets the control room and alarm-management engineers fix chattering points before the next storm.",
   "implementation": "Ingest SCADA alarm events via HEC from the EMS or alarm management system; normalize shelved and priority fields in props/transforms. Schedule saved searches for 5-minute windows and route alerts to the control room. Optionally join with OT Intelligence asset context for substation names. **Domain context:** Alarm flooding is a core concern in ISA-18.2 / IEC 62682 alarm management—high alarm rates mask genuine faults and violate “manageable” alarm load targets; track shelved and suppressed alarms explicitly because they still represent operational risk. **Splunk:** Use `scada:alarm` as a custom sourcetype with indexed `substation_id` and `alarm_id`; ensure `_time` is alarm occurrence time (not HEC receipt time). If using Splunk OT Intelligence, map assets so `substation_id` joins to asset hierarchy for drill-downs.",
   "visualization": "Line chart (alarm rate by substation), Single value (stations in flood state), Area chart (shelved alarm accumulation), Table (top substations by alarm count).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OT Security Add-on for Splunk (Splunkbase 5151)",
+      "url": "https://splunkbase.splunk.com/app/5151",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -50,8 +57,15 @@
     "Splunk OT Intelligence",
     "Splunk OT Security Add-on"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk OT Intelligence, OT Security Add-on.\n• Ensure the following data sources are available: `index=scada` `sourcetype=\"scada:alarm\"` (alarm_id, priority, shelved flag, substation_id).\n\nStep 1 — Configure data collection\nIngest SCADA alarm events via HEC from the EMS or alarm management system; normalize shelved and priority fields in props/transforms. Schedule saved searches for 5-minute windows and route alerts to the control room. Optionally join with OT Intelligence asset context for substation names. **Domain context:** Alarm flooding is a core concern in ISA-18.2 / IEC 62682 alarm management—high alarm rates mask genuine faults and violate “manageable” alarm load targets; track shelved and suppressed alarm…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=scada sourcetype=\"scada:alarm\"\n| bin _time span=5m\n| stats count as alarm_count, dc(alarm_id) as distinct_alarms, sum(eval(if(shelved==\"true\" OR shelved==\"1\",1,0))) as shelved_count by substation_id, _time\n| eventstats avg(alarm_count) as baseline_avg, stdev(alarm_count) as baseline_stdev by substation_id\n| eval z_score=if(baseline_stdev>0, (alarm_count-baseline_avg)/baseline_stdev, null)\n| where alarm_count > 50 OR z_score > 3 OR shelved_count > 20\n| table _time, substation_id, alarm_count, distinct_alarms, shelved_count, z_score\n```\n\nUnderstanding this SPL\n\n**SCADA Alarm Rate Monitoring and Alarm Flooding Detection** — Alarm storms mask genuine faults and exhaust operator attention; detecting flood rates and shelved alarm backlog prevents missed trips and unsafe operating conditions during grid events.\n\nDocumented **Data sources**: `index=scada` `sourcetype=\"scada:alarm\"` (alarm_id, priority, shelved flag, substation_id). **App/TA** (typical add-on context): Splunk OT Intelligence, OT Security Add-on.\n\nThe first pipeline stage scopes events using **index**: scada; **sourcetype**: scada:alarm.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **SCADA Alarm Rate Monitoring and Alarm Flooding Detection**): table _time, substation_id, alarm_count, distinct_alarms, shelved_count, z_score\n\nStep 3 — Validate\nCompare alarm rates and shelved alarm counts with the EMS or alarm master/operator HMI for the same substation and time range. Confirm severities, shelved flags, and timestamps match the control room view.\n\nStep 4 — Operationalize\nConsider visualizations: Line chart (alarm rate by substation), Single value (stations in flood state), Area chart (shelved alarm accumulation), Table (top substations by alarm count).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk OT Intelligence, OT Security Add-on — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=scada:alarm into scada.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or SCADA master (for example GE Vernova e-terra, Hitachi Energy Network Manager, Siemens Spectrum Power or OSI monarch) that can export its alarm journal, either as syslog or as rows in an alarm archive table.\n• Splunk Connect for Syslog (Splunkbase 4740) for the syslog path, or Splunk DB Connect (Splunkbase 2686) with a read-only database account for the archive path.\n• An index `scada` with a role such as `ot_analyst` that can search it; control-room data often may not leave the ESP, so place the collector inside the OT DMZ.\n\n**Step 1 — Configure data collection**\nSyslog path: point the EMS alarm forwarder at SC4S, route the vendor source to `index=scada` and `sourcetype=scada:alarm`, and extract `alarm_id`, `priority`, `substation_id` and `shelved` in props.conf. Database path: create a DB Connect rising-column input on the alarm archive (rising column = alarm sequence number), polled every 60 seconds. Normalize the shelved flag to true/false or 1/0 because the search accepts both. Set TIME_PREFIX/TIME_FORMAT on the EMS alarm time so `_time` is the occurrence time; a 30-second ingest lag otherwise shifts alarms into the wrong 5-minute bucket.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:alarm\"\n| bin _time span=5m\n| stats count as alarm_count, dc(alarm_id) as distinct_alarms, sum(eval(if(shelved==\"true\" OR shelved==\"1\",1,0))) as shelved_count by substation_id, _time\n| eventstats avg(alarm_count) as baseline_avg, stdev(alarm_count) as baseline_stdev by substation_id\n| eval z_score=if(baseline_stdev>0, (alarm_count-baseline_avg)/baseline_stdev, null)\n| where alarm_count > 50 OR z_score > 3 OR shelved_count > 20\n| table _time, substation_id, alarm_count, distinct_alarms, shelved_count, z_score\n```\nUnderstanding this SPL: `bin` and `stats` build one row per substation per 5 minutes. `eventstats` computes the mean and standard deviation over all buckets in the time range, so run it over at least 24 hours (7 days is better) and alert only on rows whose `_time` is in the last 10 minutes. ISA-18.2 treats more than 10 alarms in 10 minutes per operator as a flood; the 50-per-5-minute default is per substation and should be lowered for small sites. `distinct_alarms` far below `alarm_count` means a few chattering points, not a real event.\n\n**Step 3 — Validate**\nPick a known storm hour and compare `alarm_count` per substation with the EMS Alarm Summary or alarm journal display for the same substation and period. The counts should match within the ingest lag. Check that `shelved_count` matches the EMS shelved-alarm list.\n\n**Step 4 — Operationalize**\nSchedule every 5 minutes over the last 24 hours with a 10-minute alert filter. Send alerts to the alarm-management engineer, not the operator who is already flooded. Weekly, report the top 10 chattering `alarm_id` values per substation for rationalization.\n\n**Step 5 — Troubleshooting**\n• No events for a substation: the EMS forwarder excludes its area of responsibility, or SC4S routes it to another index.\n• All buckets flagged after a change: the EMS started sending acknowledgements and returns-to-normal as separate rows; filter on the alarm state.\n• `shelved_count` always zero: the shelved flag is not exported; check the EMS alarm export field list.",
   "grandmaExplanation": "We watch alarm traffic from the grid and substations. We help you notice floods and shelved alarms before real faults get lost in noise.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Major event day (storm)** — Lightning or wind takes out many feeders and the alarm rate is real. Compare with the OMS outage count; the flood is expected, but still worth reviewing for chattering points.\n2. **SCADA database commissioning or point remapping** — Engineers adding a substation to the EMS cause bursts of alarms with test values. The change ticket names the substation and the alarms carry a test or out-of-service flag.\n3. **RTU or front-end processor failover** — A communication loss and restore generates telemetry-failure alarms for every point behind the RTU. Correlate with UC-21.1.2 for the same substation.\n4. **Planned protection testing** — Relay technicians trip and reset elements during maintenance; the work order covers the bay and time window.\n5. **Alarm shelving campaign** — An alarm rationalization project shelves many points at once, so shelved_count spikes without process risk.\n\n**Suppression:** keep the search unchanged and filter the output with a lookup `scada_alarm_maintenance.csv` (substation_id, start, end, ticket) so that only substations under an unexpired time-bound exception are hidden.",
+  "controlTest": {
+    "positiveScenario": "In a test index scada, load 24 hours of scada:alarm events for substation SUB-12 at about 5 alarms per 5 minutes, then one 5-minute bucket with 80 alarms from 12 distinct alarm_id values and 3 shelved. Expect one row for SUB-12 at that bucket with alarm_count 80 and a z_score above 3.",
+    "negativeScenario": "With the same 24 hours of steady load and no burst, and with one bucket of 40 alarms where the standard deviation is already high because the substation is noisy all day, expect no rows: alarm_count stays at or below 50, z_score stays at or below 3 and shelved_count stays at or below 20."
+  },
+  "evidence": "Table of 5-minute buckets per substation that exceeded the flood thresholds, with alarm count, distinct alarm points, shelved alarms and z-score.",
+  "exclusions": "Alarm priority weighting, standing-alarm counts and operator acknowledgement times are not measured. Process-control (DCS) alarms outside the EMS, and IT alerts, are out of scope."
 }

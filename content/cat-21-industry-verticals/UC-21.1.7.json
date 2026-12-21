@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=assets` `sourcetype=\"pi:historian\"` (transformer_id, h2_ppm, ch4_ppm, c2h2_ppm, sample_date) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (lab LIMS / asset management) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=assets` with `sourcetype=pi:historian`, DGA values per sample from online DGA monitors archived in AVEVA PI, or lab results loaded from the LIMS. Fields: transformer_id, h2_ppm, ch4_ppm, c2h2_ppm, sample_date. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546); lab results come through Splunk DB Connect (Splunkbase 2686).",
+  "app": "REST API Modular Input (Splunkbase 1546) for PI Web API, or Splunk DB Connect (Splunkbase 2686) for LIMS lab results.",
   "spl": "index=assets sourcetype=\"pi:historian\"\n| eval sample_epoch=if(isnotnull(sample_date), strptime(sample_date,\"%Y-%m-%d\"), _time)\n| sort 0 transformer_id, sample_epoch\n| streamstats current=f window=1 last(ch4_ppm) as prev_ch4 last(h2_ppm) as prev_h2 by transformer_id\n| eval ch4_rate=if(isnotnull(prev_ch4), ch4_ppm-prev_ch4, null)\n| where ch4_ppm>100 OR c2h2_ppm>1 OR h2_ppm>500 OR ch4_rate>50\n| stats latest(ch4_ppm) as ch4, latest(c2h2_ppm) as c2h2, latest(h2_ppm) as h2, latest(ch4_rate) as ch4_delta by transformer_id\n| sort - ch4\n| table transformer_id, ch4, c2h2, h2, ch4_delta",
+  "description": "Orders dissolved gas analysis results per power transformer and lists transformers whose latest sample has methane above 100 ppm, acetylene above 1 ppm, hydrogen above 500 ppm, or a methane rise of more than 50 ppm since the previous sample.",
+  "value": "Rising gases in transformer oil warn of overheating, partial discharge or arcing months before a failure that can take a substation out for weeks. Flagging those units lets asset managers schedule an oil retest, an online monitor or an outage while it is still cheap.",
   "implementation": "Load lab DGA results via HEC from LIMS or manual CSV ingestion; align `sample_date` with asset IDs. Maintain lookup tables for IEEE/IEC thresholds by oil type if required. Quarterly dashboards for reliability planning; alerts on sudden gas generation rates. **Domain context:** IEEE C57.104 and IEC 60599 guide DGA interpretation; acetylene (`c2h2_ppm`) often indicates arcing, methane/ethane ratios suggest thermal faults—rates of change matter as much as absolute PPM. **Splunk:** Use `streamstats` on sparse lab data; if samples are months apart, consider `delta` over `sample_epoch` rather than only latest values.",
   "visualization": "Line chart (gas PPM trends per transformer), Table (units exceeding limits), Scatter (CH₄ vs C₂H₂), Single value (transformers in alert).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (lab LIMS / asset management).\n• Ensure the following data sources are available: `index=assets` `sourcetype=\"pi:historian\"` (transformer_id, h2_ppm, ch4_ppm, c2h2_ppm, sample_date).\n\nStep 1 — Configure data collection\nLoad lab DGA results via HEC from LIMS or manual CSV ingestion; align `sample_date` with asset IDs. Maintain lookup tables for IEEE/IEC thresholds by oil type if required. Quarterly dashboards for reliability planning; alerts on sudden gas generation rates. **Domain context:** IEEE C57.104 and IEC 60599 guide DGA interpretation; acetylene (`c2h2_ppm`) often indicates arcing, methane/ethane ratios suggest thermal faults—rates of change matter as much as absolute PPM. **Splunk:** Use `streamstats`…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=assets sourcetype=\"pi:historian\"\n| eval sample_epoch=if(isnotnull(sample_date), strptime(sample_date,\"%Y-%m-%d\"), _time)\n| sort 0 transformer_id, sample_epoch\n| streamstats current=f window=1 last(ch4_ppm) as prev_ch4 last(h2_ppm) as prev_h2 by transformer_id\n| eval ch4_rate=if(isnotnull(prev_ch4), ch4_ppm-prev_ch4, null)\n| where ch4_ppm>100 OR c2h2_ppm>1 OR h2_ppm>500 OR ch4_rate>50\n| stats latest(ch4_ppm) as ch4, latest(c2h2_ppm) as c2h2, latest(h2_ppm) as h2, latest(ch4_rate) as ch4_delta by transformer_id\n| sort - ch4\n| table transformer_id, ch4, c2h2, h2, ch4_delta\n```\n\nUnderstanding this SPL\n\n**Transformer Dissolved Gas Analysis (DGA) Trending** — Rising H₂, CH₄, and C₂H₂ indicate insulation breakdown; trending DGA against IEEE/IEC limits prioritizes transformer replacement and avoids in-service failures.\n\nDocumented **Data sources**: `index=assets` `sourcetype=\"pi:historian\"` (transformer_id, h2_ppm, ch4_ppm, c2h2_ppm, sample_date). **App/TA** (typical add-on context): Custom HEC (lab LIMS / asset management).\n\nThe first pipeline stage scopes events using **index**: assets; **sourcetype**: pi:historian.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Transformer Dissolved Gas Analysis (DGA) Trending**): table transformer_id, ch4, c2h2, h2, ch4_delta\n\nStep 3 — Validate\nCompare alarm rates, SCADA values, or meter gaps with the EMS or SCADA operator display and, for AMI, the meter head-end system for the same substation, feeder, device, or trading book and time window. Spot-check a few raw events so field names match operations’ screens.\n\nStep 4 — Operationalize\nConsider visualizations: Line chart (gas PPM trends per transformer), Table (units exceeding limits), Scatter (CH₄ vs C₂H₂), Single value (transformers in alert).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (lab LIMS / asset management) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=pi:historian into assets.",
+  "detailedImplementation": "**Prerequisites**\n• DGA results per transformer: online monitors (for example Hitachi Energy CoreSense, GE Kelman TRANSFIX, Qualitrol Serveron) archived in AVEVA PI, and/or periodic lab results in a LIMS database.\n• REST API Modular Input (Splunkbase 1546) for PI Web API, or Splunk DB Connect (Splunkbase 2686) with read access to the LIMS results table.\n• Gas limits from your oil-testing program. The search uses fixed screening limits (methane 100 ppm, acetylene 1 ppm, hydrogen 500 ppm); IEEE C57.104-2019 uses status levels that depend on transformer age and oil volume, so keep a lookup if you adopt it.\n\n**Step 1 — Configure data collection**\nOnline monitors: poll `GET /piwebapi/streamsets/recorded` for each monitor's H2, CH4 and C2H2 points every hour and pivot them into one event per transformer and sample time. Lab: create a DB Connect input on the results table with the sample ID as rising column, once a day. In both cases write `transformer_id`, `h2_ppm`, `ch4_ppm`, `c2h2_ppm` and `sample_date` (YYYY-MM-DD) to `index=assets`, `sourcetype=pi:historian`. Use a 365-day search window because lab samples are often annual.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=assets sourcetype=\"pi:historian\"\n| eval sample_epoch=if(isnotnull(sample_date), strptime(sample_date,\"%Y-%m-%d\"), _time)\n| sort 0 transformer_id, sample_epoch\n| streamstats current=f window=1 last(ch4_ppm) as prev_ch4 last(h2_ppm) as prev_h2 by transformer_id\n| eval ch4_rate=if(isnotnull(prev_ch4), ch4_ppm-prev_ch4, null)\n| where ch4_ppm>100 OR c2h2_ppm>1 OR h2_ppm>500 OR ch4_rate>50\n| stats latest(ch4_ppm) as ch4, latest(c2h2_ppm) as c2h2, latest(h2_ppm) as h2, latest(ch4_rate) as ch4_delta by transformer_id\n| sort - ch4\n| table transformer_id, ch4, c2h2, h2, ch4_delta\n```\nUnderstanding this SPL: samples are ordered by sample date per transformer, `streamstats` gives each sample the previous methane and hydrogen value, and `ch4_rate` is the change between consecutive samples (not per day, so online and lab samples behave differently). Any sample that breaks a limit is kept and the latest such sample per transformer is reported. Acetylene above 1 ppm is a strong arcing indicator and usually deserves its own high-priority alert.\n\n**Step 3 — Validate**\nFor two listed transformers, compare the values with the DGA monitor's web interface or the lab certificate for the same sample date. Make sure units are ppm (some monitors report µL/L, which is equivalent, and some report hydrogen in percent of a scale).\n\n**Step 4 — Operationalize**\nRun daily over 365 days. Send results to the transformer asset engineer, link each row to the asset record in the EAM system, and track follow-up retests. A dashboard with a per-transformer gas trend (timechart of the three gases) helps engineers see rate of change.\n\n**Step 5 — Troubleshooting**\n• Many transformers flagged at once: the monitor vendor changed units or the import doubled values; compare one raw sample.\n• `ch4_delta` always null: only one sample per transformer in the window; widen the time range.\n• Lab results missing: the DB Connect input checkpoint stopped advancing; check DB Connect > Data Lab > Inputs for errors.",
   "grandmaExplanation": "We watch dissolved gas trends in transformer oil. We help you catch insulation problems before a forced outage or fire risk.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Oil processing or degassing** — After oil filtration gas values drop, and the next sample shows a large apparent rise as gases re-equilibrate. The maintenance record shows oil processing.\n2. **Load tap changer (LTC) leakage** — Gases from an LTC compartment leaking into the main tank raise acetylene without a main-tank fault. The transformer has an in-tank LTC and a known leak history.\n3. **New or refilled transformer** — Stray gassing in new oil produces hydrogen during the first months. Commissioning date is recent.\n4. **Monitor sensor drift** — An online monitor drifts and reports steady high hydrogen. A lab sample on the same date disagrees.\n\n**Suppression:** filter the SPL with a lookup dga_review_register.csv (transformer_id, reason, reviewed_by, valid_until); a transformer under engineering review is hidden only for the time-bound exception, and returns if values rise further.",
+  "controlTest": {
+    "positiveScenario": "Load two samples for transformer TX-301: sample_date 2026-01-10 with ch4_ppm 40, and sample_date 2026-07-10 with ch4_ppm 120, h2_ppm 80 and c2h2_ppm 0. Expect one row for TX-301 with ch4 120 and ch4_delta 80.",
+    "negativeScenario": "Load two samples for transformer TX-302 with ch4_ppm 30 then 45, h2_ppm 60, and c2h2_ppm 0. Expect no rows: no gas is above its limit and the methane rise is 15 ppm."
+  },
+  "evidence": "Per-transformer list of the latest DGA sample that broke a gas limit, with methane, acetylene, hydrogen and the methane change since the previous sample.",
+  "exclusions": "Ethylene, ethane, CO and CO2, gas ratio diagnostics (Duval triangle, Rogers ratios) and moisture-in-oil are not evaluated."
 }

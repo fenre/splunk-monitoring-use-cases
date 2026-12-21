@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=dr` `sourcetype=\"dr:event\"` (program_id, site_id, event_start, event_end, baseline_kw, actual_kw) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (DRMS / DERMS) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=dr` with `sourcetype=dr:event`, a local convention for event performance rows from the DRMS or DERMS. Fields: program_id, site_id, event_start, event_end, baseline_kw, actual_kw. Loaded by Splunk DB Connect (Splunkbase 2686) from the DRMS settlement tables, or posted to HEC after each event.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on exists for DRMS platforms.",
   "spl": "index=dr sourcetype=\"dr:event\"\n| eval achieved_reduction_kw=baseline_kw-actual_kw\n| eval compliance_pct=if(baseline_kw>0, 100*achieved_reduction_kw/baseline_kw, null)\n| where achieved_reduction_kw < 0 OR compliance_pct < 80\n| stats min(compliance_pct) as min_compliance_pct, avg(achieved_reduction_kw) as avg_reduction_kw by program_id, site_id\n| table program_id, site_id, min_compliance_pct, avg_reduction_kw",
+  "description": "For each demand-response program and site, compares measured load during DR events with the site's baseline, and lists sites whose reduction was negative or below 80 percent of the baseline at any event, with the lowest compliance and average reduction.",
+  "value": "Programs pay participants for load they shed and are paid by the grid operator for capacity they deliver. Sites that do not deliver expose the utility or aggregator to penalties and over-payments, and repeated misses show where enrollment or controls need fixing.",
   "implementation": "Ingest DR event windows and interval load from MDMS or AMI aggregated by site. Align timestamps to local timezone of the program. Use summary indexing for monthly compliance scorecards. HEC from DRMS for event definitions is preferred over manual CSV. **Domain context:** OpenADR and utility DR programs define baseline methodologies (e.g. 10-in-10, day-matching); penalties apply when committed kW reductions are not met—document the baseline rule in Splunk lookups. **Splunk:** Store `event_start`/`event_end` in the program’s local TZ or UTC consistently; use `strftime`/`strptime` tests in QA before alerting.",
   "visualization": "Bar chart (compliance % by program), Table (non-compliant sites), Line chart (load during event), Gauge (portfolio compliance).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "OpenADR Alliance: Specification",
+      "url": "https://www.openadr.org/specification",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "PJM: Energy Market",
+      "url": "https://www.pjm.com/markets-and-operations/energy",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (DRMS / DERMS).\n• Ensure the following data sources are available: `index=dr` `sourcetype=\"dr:event\"` (program_id, site_id, event_start, event_end, baseline_kw, actual_kw).\n\nStep 1 — Configure data collection\nIngest DR event windows and interval load from MDMS or AMI aggregated by site. Align timestamps to local timezone of the program. Use summary indexing for monthly compliance scorecards. HEC from DRMS for event definitions is preferred over manual CSV. **Domain context:** OpenADR and utility DR programs define baseline methodologies (e.g. 10-in-10, day-matching); penalties apply when committed kW reductions are not met—document the baseline rule in Splunk lookups. **Splunk:** Store `event_start`/…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=dr sourcetype=\"dr:event\"\n| eval achieved_reduction_kw=baseline_kw-actual_kw\n| eval compliance_pct=if(baseline_kw>0, 100*achieved_reduction_kw/baseline_kw, null)\n| where achieved_reduction_kw < 0 OR compliance_pct < 80\n| stats min(compliance_pct) as min_compliance_pct, avg(achieved_reduction_kw) as avg_reduction_kw by program_id, site_id\n| table program_id, site_id, min_compliance_pct, avg_reduction_kw\n```\n\nUnderstanding this SPL\n\n**Demand Response Event Compliance Verification** — Program penalties apply when committed load reductions are not achieved; verifying kW response against baselines protects program revenue and customer satisfaction.\n\nDocumented **Data sources**: `index=dr` `sourcetype=\"dr:event\"` (program_id, site_id, event_start, event_end, baseline_kw, actual_kw). **App/TA** (typical add-on context): Custom HEC (DRMS / DERMS).\n\nThe first pipeline stage scopes events using **index**: dr; **sourcetype**: dr:event.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Demand Response Event Compliance Verification**): table program_id, site_id, min_compliance_pct, avg_reduction_kw\n\nStep 3 — Validate\nCompare alarm rates, SCADA values, or meter gaps with the EMS or SCADA operator display and, for AMI, the meter head-end system for the same substation, feeder, device, or trading book and time window. Spot-check a few raw events so field names match operations’ screens.\n\nStep 4 — Operationalize\nConsider visualizations: Bar chart (compliance % by program), Table (non-compliant sites), Line chart (load during event), Gauge (portfolio compliance).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (DRMS / DERMS) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=dr:event into dr.",
+  "detailedImplementation": "**Prerequisites**\n• A demand-response management system (for example Itron IntelliSOURCE, Generac Concerto or a DERMS such as GE Vernova GridOS DERMS) that computes a baseline per site per event and stores measured interval load from AMI or a revenue meter.\n• Splunk DB Connect (Splunkbase 2686) with a read-only account on the event performance view, or a HEC token.\n• The baseline method used by the program (for example 10-of-10 with day-of adjustment) so the numbers in Splunk can be explained.\n\n**Step 1 — Configure data collection**\nAfter each DR event closes and meter data is final (usually the next day), load one row per site per event interval with `program_id`, `site_id`, `event_start`, `event_end`, `baseline_kw` and `actual_kw`. A DB Connect batch input once a day at 08:00 works; write to `index=dr`, `sourcetype=dr:event`. Keep event times in the program's local time zone and say so in props.conf.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=dr sourcetype=\"dr:event\"\n| eval achieved_reduction_kw=baseline_kw-actual_kw\n| eval compliance_pct=if(baseline_kw>0, 100*achieved_reduction_kw/baseline_kw, null)\n| where achieved_reduction_kw < 0 OR compliance_pct < 80\n| stats min(compliance_pct) as min_compliance_pct, avg(achieved_reduction_kw) as avg_reduction_kw by program_id, site_id\n| table program_id, site_id, min_compliance_pct, avg_reduction_kw\n```\nUnderstanding this SPL: reduction is baseline minus actual; compliance is that reduction as a percentage of the baseline. Note this measures reduction relative to the whole baseline, which is strict: a site committed to shed 30 percent of its load will rarely reach 80 percent of baseline. If your program commits a kW amount, add a `committed_kw` field and compute compliance against it instead. Only failing intervals reach the `stats`, so `avg_reduction_kw` is the average over failing intervals.\n\n**Step 3 — Validate**\nFor one event, compare a listed site with the DRMS event performance report (site-level settlement screen). The baseline and actual load should match the DRMS figures; differences usually come from the baseline adjustment.\n\n**Step 4 — Operationalize**\nRun daily over the last 30 days and send results to the DR program manager. Keep a monthly summary per program for the regulator or ISO performance filing. Combine with UC-21.1.21 and UC-21.1.83 for meter-level verification.\n\n**Step 5 — Troubleshooting**\n• Every site fails: the compliance formula does not match the program's commitment model; see Step 2.\n• Negative baselines: the baseline method produced nonsense for a site with on-site generation; exclude such sites or use net load.\n• Missing events: the DB Connect query filters on event status 'settled' and recent events are still 'pending'.",
   "grandmaExplanation": "We watch demand-response enrollments and event performance. We help you prove compliance when programs or regulators ask.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Opt-out events** — Customers in voluntary programs may opt out of an event; their reduction is zero by design. The DRMS records the opt-out.\n2. **Baseline distortion on unusual days** — A site that was closed on the baseline days has a low baseline, so its reduction looks negative. Compare with the site's calendar.\n3. **Meter data not final** — Estimated interval data before VEE completes understates or overstates load. Check the read quality flag.\n4. **Commitment-based programs** — Sites committed to a fixed kW shed fail the 80-percent-of-baseline test even when they deliver their commitment.\n\n**Suppression:** filter the SPL with a lookup dr_optouts.csv (program_id, site_id, event_start) and a where clause on the meter quality flag, so opted-out events and unfinished data are excluded rather than the site.",
+  "controlTest": {
+    "positiveScenario": "Load dr:event rows for program P1 and site S10 for one event: baseline_kw 500 and actual_kw 450 for each interval. Expect one row for P1 and S10 with min_compliance_pct 10 and avg_reduction_kw 50.",
+    "negativeScenario": "Load rows for site S11 with baseline_kw 500 and actual_kw 50, and for site S12 with baseline_kw 0. Expect no rows: S11 reached 90 percent and S12's compliance is null."
+  },
+  "evidence": "Per program and site, the lowest compliance percentage across DR event intervals and the average reduction in failing intervals.",
+  "exclusions": "Baseline calculation, financial settlement and automated DER dispatch (see the DERMS UCs) are not covered."
 }

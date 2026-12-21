@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=ami` `sourcetype=\"ami:meter\"` (meter_id, read_timestamp, interval_end, kwh) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (MDMS/AMI head-end export) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=ami` with `sourcetype=ami:meter`, a local convention for interval reads exported from the MDMS or AMI head-end. Fields: meter_id, read_timestamp, interval_end, kwh. Loaded by a DB Connect (Splunkbase 2686) rising-column input on the MDMS interval table or posted to HEC by the head-end export job.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on parses MDMS interval data.",
   "spl": "index=ami sourcetype=\"ami:meter\"\n| eval read_epoch=strptime(read_timestamp,\"%Y-%m-%d %H:%M:%S\")\n| sort 0 meter_id, read_epoch\n| streamstats current=f window=1 last(read_epoch) as prev_epoch by meter_id\n| eval gap_sec=read_epoch-prev_epoch\n| where isnotnull(gap_sec) AND gap_sec > 900\n| stats count as gap_events, max(gap_sec) as max_gap_sec, avg(gap_sec) as avg_gap_sec by meter_id\n| where gap_events>=3\n| sort - gap_events\n| table meter_id, gap_events, max_gap_sec, avg_gap_sec",
+  "description": "Orders interval reads per meter, measures the gap between consecutive read timestamps, and lists meters that had three or more gaps longer than 15 minutes, with the longest and average gap.",
+  "value": "Missing interval data turns into estimated bills, failed settlement submissions and blind spots in load research. A list of meters with repeated gaps lets the AMI team fix communication problems before the billing cycle closes.",
   "implementation": "Load 15-minute (or hourly) register reads from the MDMS into Splunk via HEC with consistent timestamps. Use a lookup for meter service territory if needed. Schedule daily to flag meters exceeding expected inter-read gap; integrate with work management for field verification. **Domain context:** Utilities often use 15–60 minute interval reads for billing determinants; gaps can indicate meter communication failure, relay issues, or mesh backhaul problems—prioritize revenue-critical meters and regulatory reporting periods. **Splunk:** `strptime` format must match MDMS export exactly; if reads are UTC, document that in props. Consider `summary indexing` for large AMI populations to speed daily gap reports.",
   "visualization": "Bar chart (gaps per meter), Map (if lat/long in data), Table (worst meters), Single value (meters with gaps %).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (MDMS/AMI head-end export).\n• Ensure the following data sources are available: `index=ami` `sourcetype=\"ami:meter\"` (meter_id, read_timestamp, interval_end, kwh).\n\nStep 1 — Configure data collection\nLoad 15-minute (or hourly) register reads from the MDMS into Splunk via HEC with consistent timestamps. Use a lookup for meter service territory if needed. Schedule daily to flag meters exceeding expected inter-read gap; integrate with work management for field verification. **Domain context:** Utilities often use 15–60 minute interval reads for billing determinants; gaps can indicate meter communication failure, relay issues, or mesh backhaul problems—prioritize revenue-critical meters and regu…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=ami sourcetype=\"ami:meter\"\n| eval read_epoch=strptime(read_timestamp,\"%Y-%m-%d %H:%M:%S\")\n| sort 0 meter_id, read_epoch\n| streamstats current=f window=1 last(read_epoch) as prev_epoch by meter_id\n| eval gap_sec=read_epoch-prev_epoch\n| where isnotnull(gap_sec) AND gap_sec > 900\n| stats count as gap_events, max(gap_sec) as max_gap_sec, avg(gap_sec) as avg_gap_sec by meter_id\n| where gap_events>=3\n| sort - gap_events\n| table meter_id, gap_events, max_gap_sec, avg_gap_sec\n```\n\nUnderstanding this SPL\n\n**Smart Meter Data Gap Detection** — Missing AMI intervals skew billing determinants and load research; finding meters with systematic gaps protects revenue and supports voltage conservation programs.\n\nDocumented **Data sources**: `index=ami` `sourcetype=\"ami:meter\"` (meter_id, read_timestamp, interval_end, kwh). **App/TA** (typical add-on context): Custom HEC (MDMS/AMI head-end export).\n\nThe first pipeline stage scopes events using **index**: ami; **sourcetype**: ami:meter.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Smart Meter Data Gap Detection**): table meter_id, gap_events, max_gap_sec, avg_gap_sec\n\nStep 3 — Validate\nCompare calculated buckets with the MES shift report or historian (for example PI or Proficy) for the same line and period. Confirm planned versus run time matches the routing master used by production.\n\nStep 4 — Operationalize\nConsider visualizations: Bar chart (gaps per meter), Map (if lat/long in data), Table (worst meters), Single value (meters with gaps %).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (MDMS/AMI head-end export) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=ami:meter into ami.",
+  "detailedImplementation": "**Prerequisites**\n• An MDMS (for example Itron Enterprise Edition, Oracle Utilities Meter Data Management or Siemens EnergyIP) or head-end (Itron OpenWay, Landis+Gyr Gridstream, Aclara) that exposes interval reads in a table or a file export.\n• Splunk DB Connect (Splunkbase 2686) with a read-only account on the interval table, or a HEC token for the export job.\n• The expected read interval per meter class (15 minutes for most residential AMI, 5 minutes for some C&I meters).\n\n**Step 1 — Configure data collection**\nDB Connect: create an input on the interval table with `read_timestamp` (or a load sequence) as the rising column, run every 15 minutes, and write to `index=ami` with `sourcetype=ami:meter`. Volume is one row per meter per interval, about 96 per meter per day, so size the index accordingly; many utilities load only exception meters or a daily summary instead. Keep `read_timestamp` in the `%Y-%m-%d %H:%M:%S` format the search parses.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=ami sourcetype=\"ami:meter\"\n| eval read_epoch=strptime(read_timestamp,\"%Y-%m-%d %H:%M:%S\")\n| sort 0 meter_id, read_epoch\n| streamstats current=f window=1 last(read_epoch) as prev_epoch by meter_id\n| eval gap_sec=read_epoch-prev_epoch\n| where isnotnull(gap_sec) AND gap_sec > 900\n| stats count as gap_events, max(gap_sec) as max_gap_sec, avg(gap_sec) as avg_gap_sec by meter_id\n| where gap_events>=3\n| sort - gap_events\n| table meter_id, gap_events, max_gap_sec, avg_gap_sec\n```\nUnderstanding this SPL: `sort 0` orders all reads by meter and time; `streamstats current=f window=1` gives each read the previous read time for the same meter, so `gap_sec` is the gap before it. 900 seconds suits 15-minute data; set it to 1.5 times the interval for other classes. The search only sees gaps between reads that exist, so a meter with no reads at all in the window is not listed; UC-21.1.19 covers non-communicating meters.\n\n**Step 3 — Validate**\nPick two listed meters and compare their interval data in the MDMS (validation, estimation and editing (VEE) screen) for the same day; the missing intervals should match. Check that `read_timestamp` is the interval time, not the load time; a load-time stamp makes batches look like gaps.\n\n**Step 4 — Operationalize**\nRun daily after the MDMS overnight VEE run, over the previous 24 hours. Send the list to the AMI operations queue and join it with collector or access-point IDs to find shared causes. Use `tstats` on a summary index if the interval volume is large.\n\n**Step 5 — Troubleshooting**\n• Every meter listed: `read_timestamp` format differs (for example ISO 8601 with a T); `read_epoch` is null and gaps are wrong; fix the strptime format.\n• No rows: DB Connect input stopped advancing; check the job status in DB Connect > Data Lab > Inputs.\n• Gaps exactly one hour around daylight-saving changes: the MDMS stores local time; convert to UTC in the export.",
   "grandmaExplanation": "We watch smart meter reads from homes and businesses. We help you notice gaps before billing and planning go blind.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Daylight-saving time change** — Local-time interval stamps show a one-hour gap each spring. Gaps of exactly 3,600 seconds on the DST date are not communication failures.\n2. **Head-end backfill after an outage** — The head-end retrieves missed intervals hours later; until the backfill lands the meter looks gappy. Re-run after the next MDMS load.\n3. **Meter exchange or disconnect** — A meter removed for exchange or remotely disconnected has a gap that is a field action. The CIS service order shows the exchange or disconnect.\n4. **Collector or access point maintenance** — Itron or Landis+Gyr network maintenance takes a collector offline and its meters gap together. Group by collector before raising tickets.\n5. **Load research meters on a different interval** — 5-minute or hourly meters produce wrong gaps if the 900-second threshold is applied to them.\n\n**Suppression:** keep a lookup `ami_meter_exceptions.csv` (meter_id, reason, valid_until) for meters under exchange or disconnect and filter the SPL with `where isnull(reason)` after the lookup, so the exception lapses on its own.",
+  "controlTest": {
+    "positiveScenario": "Load ami:meter reads for meter M1001 every 15 minutes for one day, then delete three non-adjacent intervals so there are three 30-minute gaps. Expect one row for M1001 with gap_events 3 and max_gap_sec 1800.",
+    "negativeScenario": "Load a full day of 15-minute reads for meter M1002 with no missing intervals, and a day for M1003 with only two 30-minute gaps. Expect no rows: M1002 has no gap above 900 seconds and M1003 has fewer than three."
+  },
+  "evidence": "Per-meter list of interval gaps longer than 15 minutes, with the number of gaps and the longest and average gap in seconds.",
+  "exclusions": "Meters with no reads at all in the window (see UC-21.1.19), VEE estimation quality and register-read (as opposed to interval) gaps are not covered."
 }

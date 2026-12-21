@@ -10,33 +10,35 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=ami` `sourcetype=\"ami:mesh\"` (node_id, parent_id, rssi_dbm, hop_count, latency_ms, online) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Custom HEC (RF mesh head-end) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=ami` with `sourcetype=ami:mesh`, a local convention for node diagnostics exported from the RF network manager. Fields: node_id, parent_id, rssi_dbm, hop_count, latency_ms, online. Loaded by Splunk DB Connect (Splunkbase 2686) from the head-end reporting database, or posted to HEC by the scheduled export.",
+  "app": "Splunk DB Connect (Splunkbase 2686) or HTTP Event Collector; no Splunk add-on exists for AMI head-ends.",
   "spl": "index=ami sourcetype=\"ami:mesh\"\n| where online=\"false\" OR latency_ms>2000 OR hop_count>8 OR rssi_dbm<-115\n| bin _time span=15m\n| stats dc(node_id) as degraded_nodes, avg(latency_ms) as avg_latency, avg(rssi_dbm) as avg_rssi by parent_id, _time\n| where degraded_nodes>=5 OR avg_latency>800\n| table _time, parent_id, degraded_nodes, avg_latency, avg_rssi",
+  "description": "Filters AMI RF mesh node statistics for offline nodes, latency above 2,000 ms, more than 8 hops or RSSI below -115 dBm, and lists 15-minute windows where a parent collector has five or more such nodes or an average latency above 800 ms.",
+  "value": "When the RF mesh under a collector degrades, interval reads, remote disconnects and outage notifications from thousands of meters slow down or stop. Seeing the degradation per collector points field crews at the failing collector or relay instead of at individual meters.",
   "implementation": "Export mesh diagnostics from the RF network manager via scheduled JSON to HEC. Baseline RSSI and hop count per region. Alert on concentration of offline nodes under a collector; map to GIS if coordinates are loaded as lookup. **Domain context:** AMI mesh (e.g. RF mesh under ANSI C12) degrades with foliage, new construction, and concentrator load—degraded `parent_id` clusters often indicate backhaul or relay stress. **Splunk:** Cast `online`, `latency_ms`, and `rssi_dbm` to consistent types at index time; string `\"false\"` vs boolean breaks `where` clauses.",
   "visualization": "Network graph (optional with app), Table (degraded parents), Heatmap (hour × region latency), Line chart (average hops).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
-    },
-    {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -46,8 +48,15 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Custom HEC (RF mesh head-end).\n• Ensure the following data sources are available: `index=ami` `sourcetype=\"ami:mesh\"` (node_id, parent_id, rssi_dbm, hop_count, latency_ms, online).\n\nStep 1 — Configure data collection\nExport mesh diagnostics from the RF network manager via scheduled JSON to HEC. Baseline RSSI and hop count per region. Alert on concentration of offline nodes under a collector; map to GIS if coordinates are loaded as lookup. **Domain context:** AMI mesh (e.g. RF mesh under ANSI C12) degrades with foliage, new construction, and concentrator load—degraded `parent_id` clusters often indicate backhaul or relay stress. **Splunk:** Cast `online`, `latency_ms`, and `rssi_dbm` to consistent types at in…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=ami sourcetype=\"ami:mesh\"\n| where online=\"false\" OR latency_ms>2000 OR hop_count>8 OR rssi_dbm<-115\n| bin _time span=15m\n| stats dc(node_id) as degraded_nodes, avg(latency_ms) as avg_latency, avg(rssi_dbm) as avg_rssi by parent_id, _time\n| where degraded_nodes>=5 OR avg_latency>800\n| table _time, parent_id, degraded_nodes, avg_latency, avg_rssi\n```\n\nUnderstanding this SPL\n\n**AMI Mesh Network Health** — Mesh degradation increases latency and packet loss for critical reads and firmware campaigns; proactive node health reduces truck rolls and extends network life.\n\nDocumented **Data sources**: `index=ami` `sourcetype=\"ami:mesh\"` (node_id, parent_id, rssi_dbm, hop_count, latency_ms, online). **App/TA** (typical add-on context): Custom HEC (RF mesh head-end).\n\nThe first pipeline stage scopes events using **index**: ami; **sourcetype**: ami:mesh.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **AMI Mesh Network Health**): table _time, parent_id, degraded_nodes, avg_latency, avg_rssi\n\nStep 3 — Validate\nCompare calculated buckets with the MES shift report or historian (for example PI or Proficy) for the same line and period. Confirm planned versus run time matches the routing master used by production.\n\nStep 4 — Operationalize\nConsider visualizations: Network graph (optional with app), Table (degraded parents), Heatmap (hour × region latency), Line chart (average hops).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Custom HEC (RF mesh head-end) — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=ami:mesh into ami.",
+  "detailedImplementation": "**Prerequisites**\n• An RF mesh AMI network manager (for example Itron OpenWay Riva / UIQ, Landis+Gyr Gridstream RF Command Center, or Aclara) with node diagnostics in a reporting database or export.\n• Splunk DB Connect (Splunkbase 2686) with read access, or a HEC token for the export job.\n• A collector inventory lookup (parent_id, district, lat, lon) for mapping.\n\n**Step 1 — Configure data collection**\nSchedule the head-end's node-statistics report every 15 minutes (or a DB Connect rising-column input on the diagnostics table) with one row per node: `node_id`, `parent_id` (collector or access point), `rssi_dbm`, `hop_count`, `latency_ms` and `online` as true or false. Write to `index=ami`, `sourcetype=ami:mesh`. A network with 1 million endpoints produces 96 million rows a day at that rate, so many utilities export only exception nodes or a per-collector summary; this search needs per-node rows.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=ami sourcetype=\"ami:mesh\"\n| where online=\"false\" OR latency_ms>2000 OR hop_count>8 OR rssi_dbm<-115\n| bin _time span=15m\n| stats dc(node_id) as degraded_nodes, avg(latency_ms) as avg_latency, avg(rssi_dbm) as avg_rssi by parent_id, _time\n| where degraded_nodes>=5 OR avg_latency>800\n| table _time, parent_id, degraded_nodes, avg_latency, avg_rssi\n```\nUnderstanding this SPL: the first filter keeps only degraded node reports; the `stats` counts distinct degraded nodes per collector per 15 minutes. The `avg_latency` is the average among degraded nodes only, so it is high by construction; the 800 ms test mainly catches collectors where few nodes are degraded but all very slow. Thresholds depend on the technology: -115 dBm is near the sensitivity floor of typical 900 MHz mesh radios.\n\n**Step 3 — Validate**\nCompare one listed collector with the network manager's collector health or node map view for the same time: offline and poorly connected node counts should agree. Check that `online` is a string; if the export uses 0/1, change the filter.\n\n**Step 4 — Operationalize**\nRun every 15 minutes over the last 30 minutes. Send results to AMI network operations with the collector's district from the lookup, and show a map of degraded collectors. Track repeat collectors weekly.\n\n**Step 5 — Troubleshooting**\n• No rows ever: `online` holds 0/1 or True/False with capitals; adjust the comparison.\n• All nodes under one collector offline at the same time: the collector itself lost backhaul; check its WAN status rather than the mesh.\n• Data arrives once a day: the head-end report runs daily; this search then only supports a daily review.",
   "grandmaExplanation": "We watch the AMI mesh and repeater health. We help you find weak links before meters stop talking in bulk.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Collector firmware upgrade** — During a head-end firmware campaign nodes reattach and latency rises. The head-end job log covers the collector and window.\n2. **Power outage on the feeder** — Meters lose power and drop off the mesh; this is an outage, not a network problem. OMS shows an outage on the collector's feeder.\n3. **Seasonal foliage** — Leaves on trees reduce RSSI on some routes in summer. The degradation recurs at the same collectors each year.\n4. **New deployment area** — Newly installed meters take hours to optimize routes and show high hop counts.\n\n**Suppression:** filter the SPL with a lookup ami_collector_maintenance.csv (parent_id, start, end, ticket) so collectors under a campaign are hidden only for that time-bound exception.",
+  "controlTest": {
+    "positiveScenario": "Load ami:mesh events in one 15-minute window for parent_id COL-55: six different node_id values with online false and latency_ms 2500. Expect one row for COL-55 with degraded_nodes 6.",
+    "negativeScenario": "Load events for parent_id COL-56 in one window: three nodes with rssi_dbm -118 and latency_ms 400, and fifty healthy nodes. Expect no rows: only three nodes are degraded and their average latency is 400 ms."
+  },
+  "evidence": "Per collector and 15-minute window, the number of degraded mesh nodes with average latency and RSSI among them.",
+  "exclusions": "Cellular or PLC AMI technologies, meter read success rates and head-end application errors are not covered."
 }

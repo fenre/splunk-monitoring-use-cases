@@ -10,33 +10,40 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=\"pi:historian\"` (feeder_id, ia_amps, ib_amps, ic_amps) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
-  "app": "Splunk Edge Hub, PI historian HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
+  "dataSources": "`index=scada` with `sourcetype=pi:historian`, one event per sample of feeder phase-current points from AVEVA PI. Fields: feeder_id, ia_amps, ib_amps, ic_amps. Polled from PI Web API by the REST API Modular Input (Splunkbase 1546) or posted to HEC by a PI Integrator job.",
+  "app": "REST API Modular Input (Splunkbase 1546) against the AVEVA PI Web API, or HTTP Event Collector.",
   "spl": "index=scada sourcetype=\"pi:historian\"\n| eval avg_phase=(ia_amps+ib_amps+ic_amps)/3\n| eval max_i=max(ia_amps, ib_amps, ic_amps), min_i=min(ia_amps, ib_amps, ic_amps)\n| eval imbalance_pct=if(avg_phase>0, 100*(max_i-min_i)/avg_phase, null)\n| where imbalance_pct>10\n| bin _time span=15m\n| stats max(imbalance_pct) as peak_imbalance_pct, latest(ia_amps) as ia, latest(ib_amps) as ib, latest(ic_amps) as ic by feeder_id, _time\n| table _time, feeder_id, peak_imbalance_pct, ia, ib, ic",
-  "implementation": "Ingest per-phase current from DMS or AMI aggregation via historian tags mapped to feeder IDs. Schedule near-real-time checks during peak load. Combine with OMS for customer complaints on the same feeder. Use lookups for feeder voltage class and limits. **Domain context:** Phase imbalance increases neutral current and transformer heating (NESC / utility design practice); thresholds (~10% imbalance) vary by utility—tune from engineering. **Splunk:** If `pi:historian` mixes multiple tag naming schemes, normalize `ia_amps`/`ib_amps`/`ic_amps` in CALC fields or transforms before `eval`.",
+  "description": "Computes per-sample phase current imbalance for each distribution feeder from historian values of phase A, B and C amps, and lists 15-minute windows where the peak imbalance exceeded 10 percent of the average phase current.",
+  "value": "Unbalanced feeders overheat transformers and neutrals, raise losses and trip ground relays on load pickup. Finding the feeders that run unbalanced at peak tells planners where to move single-phase laterals before equipment fails.",
+  "implementation": "Ingest per-phase current from DMS or AMI aggregation via AVEVA PI historian tags mapped to feeder IDs. Schedule near-real-time checks during peak load. Combine with OMS for customer complaints on the same feeder. Use lookups for feeder voltage class and limits. **Domain context:** Phase imbalance increases neutral current and transformer heating (NESC / utility design practice); thresholds (~10% imbalance) vary by utility—tune from engineering. **Splunk:** If `pi:historian` mixes multiple tag naming schemes, normalize `ia_amps`/`ib_amps`/`ic_amps` in CALC fields or transforms before `eval`.",
   "visualization": "Line chart (imbalance % over time), Bar chart (feeders over threshold), Gauge (worst feeder imbalance), Table (phase currents).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
   "references": [
     {
-      "title": "Splunk Lantern — use case library",
-      "url": "https://lantern.splunk.com/",
-      "retrieved": "2026-04-25"
+      "title": "AVEVA PI Web API Reference",
+      "url": "https://docs.aveva.com/bundle/pi-web-api-reference/page/help.html",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk HTTP Event Collector",
+      "title": "REST API Modular Input (Splunkbase 1546)",
+      "url": "https://splunkbase.splunk.com/app/1546",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Set up and use HTTP Event Collector",
       "url": "https://docs.splunk.com/Documentation/Splunk/latest/Data/UsetheHTTPEventCollector",
-      "retrieved": "2026-04-25"
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk inputs.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Inputsconf",
-      "retrieved": "2026-04-25"
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk savedsearches.conf reference",
-      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Admin/Savedsearchesconf",
-      "retrieved": "2026-04-25"
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
   "mitreAttack": [
@@ -49,8 +56,15 @@
   "premiumApps": [
     "Splunk Edge Hub"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Splunk Edge Hub, PI historian HEC.\n• Ensure the following data sources are available: `index=scada` `sourcetype=\"pi:historian\"` (feeder_id, ia_amps, ib_amps, ic_amps).\n\nStep 1 — Configure data collection\nIngest per-phase current from DMS or AMI aggregation via historian tags mapped to feeder IDs. Schedule near-real-time checks during peak load. Combine with OMS for customer complaints on the same feeder. Use lookups for feeder voltage class and limits. **Domain context:** Phase imbalance increases neutral current and transformer heating (NESC / utility design practice); thresholds (~10% imbalance) vary by utility—tune from engineering. **Splunk:** If `pi:historian` mixes multiple tag naming sche…\n\nStep 2 — Create the search and alert\n\n```spl\nindex=scada sourcetype=\"pi:historian\"\n| eval avg_phase=(ia_amps+ib_amps+ic_amps)/3\n| eval max_i=max(ia_amps, ib_amps, ic_amps), min_i=min(ia_amps, ib_amps, ic_amps)\n| eval imbalance_pct=if(avg_phase>0, 100*(max_i-min_i)/avg_phase, null)\n| where imbalance_pct>10\n| bin _time span=15m\n| stats max(imbalance_pct) as peak_imbalance_pct, latest(ia_amps) as ia, latest(ib_amps) as ib, latest(ic_amps) as ic by feeder_id, _time\n| table _time, feeder_id, peak_imbalance_pct, ia, ib, ic\n```\n\nUnderstanding this SPL\n\n**Distribution Feeder Load Imbalance** — Phase imbalance causes neutral current, transformer heating, and voltage quality issues; early detection guides switching operations and load redistribution on rural feeders.\n\nDocumented **Data sources**: `index=scada` `sourcetype=\"pi:historian\"` (feeder_id, ia_amps, ib_amps, ic_amps). **App/TA** (typical add-on context): Splunk Edge Hub, PI historian HEC.\n\nThe first pipeline stage scopes events using **index**: scada; **sourcetype**: pi:historian.\n\n**Pipeline walkthrough**\n\n• Pipeline stage (see **Distribution Feeder Load Imbalance**): table _time, feeder_id, peak_imbalance_pct, ia, ib, ic\n\nStep 3 — Validate\nCompare poll health, timestamps, and quality bits with the SCADA front-end and field tech tickets for the same RTU or site. Confirm `_time` matches the protocol scan time you expect, not just log receipt time.\n\nStep 4 — Operationalize\nConsider visualizations: Line chart (imbalance % over time), Bar chart (feeders over threshold), Gauge (worst feeder imbalance), Table (phase currents).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Splunk Edge Hub, PI historian HEC — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=pi:historian into scada.",
+  "detailedImplementation": "**Prerequisites**\n• Feeder-head phase current measurements (relay or RTU analogs) archived in AVEVA PI, one PI point per phase per feeder, with a point attribute or naming rule that yields `feeder_id`.\n• PI Web API reachable from the collector and a PI identity with read access; REST API Modular Input (Splunkbase 1546) or a HEC script.\n• Feeder ratings and the utility's imbalance limit (often 10 to 20 percent) from distribution planning.\n\n**Step 1 — Configure data collection**\nPoll `GET /piwebapi/streamsets/interpolated` for the three phase points of each feeder every 5 minutes at a 1-minute interval, and pivot the three values into one event per feeder and timestamp with `ia_amps`, `ib_amps` and `ic_amps`. Interpolated values matter: recorded values for the three phases arrive at different times and would never share an event. Write to `index=scada`, `sourcetype=pi:historian`; volume is 1,440 events per feeder per day.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"pi:historian\"\n| eval avg_phase=(ia_amps+ib_amps+ic_amps)/3\n| eval max_i=max(ia_amps, ib_amps, ic_amps), min_i=min(ia_amps, ib_amps, ic_amps)\n| eval imbalance_pct=if(avg_phase>0, 100*(max_i-min_i)/avg_phase, null)\n| where imbalance_pct>10\n| bin _time span=15m\n| stats max(imbalance_pct) as peak_imbalance_pct, latest(ia_amps) as ia, latest(ib_amps) as ib, latest(ic_amps) as ic by feeder_id, _time\n| table _time, feeder_id, peak_imbalance_pct, ia, ib, ic\n```\nUnderstanding this SPL: imbalance is (largest phase minus smallest phase) divided by the average phase, a common distribution approximation of the NEMA definition. Samples above 10 percent are kept, then grouped into 15-minute windows per feeder. Lightly loaded feeders show large percentages from small absolute differences, so add `avg_phase>50` (amps) or a per-feeder minimum from a lookup before alerting.\n\n**Step 3 — Validate**\nFor one flagged window, open the same three points in PI Vision and read the values at that time; they should match `ia`, `ib` and `ic` (the latest sample in the window). Confirm with the DMS feeder load display that the phase mapping (A, B, C) is right; a swapped phase label does not change the imbalance but does mislead field crews.\n\n**Step 4 — Operationalize**\nRun every 15 minutes during summer and winter peaks and daily for a planning report that ranks feeders by hours above the limit. Send the report to distribution planning rather than paging operations.\n\n**Step 5 — Troubleshooting**\n• No events: the PI Web API call returns 403 because the PI identity lacks read access to the feeder points.\n• One phase always zero: the CT or analog point is bad (PI shows a digital state like Bad Input); the imbalance is false. Check point quality first.\n• Fewer feeders than expected: the interpolated call caps items per request; page through the feeder list.",
   "grandmaExplanation": "We watch load balance across distribution feeders. We help you catch phase or loading issues before overloads or complaints spread.",
   "prerequisiteUseCases": [],
-  "wave": "crawl"
+  "wave": "crawl",
+  "knownFalsePositives": "1. **Single-phase fault or blown fuse on a lateral** — One phase drops for hours until the fuse is replaced. OMS shows a single-phase outage on the same feeder.\n2. **Bad CT or analog point** — A failed current transformer or RTU card reports zero or a frozen value. PI point quality is not Good and the value does not change.\n3. **Feeder reconfiguration during switching** — Load transfers between feeders briefly unbalance both. The DMS switching log covers the period.\n4. **Light load at night** — Small absolute differences become large percentages when load is low. The average phase current is well below the planning minimum.\n\n**Suppression:** filter the SPL with a lookup feeder_imbalance_exceptions.csv (feeder_id, reason, valid_until) so that a feeder with a known open lateral or bad CT is hidden only until the time-bound exception expires.",
+  "controlTest": {
+    "positiveScenario": "Load pi:historian events for feeder FDR-21 every minute for 15 minutes with ia_amps 300, ib_amps 250 and ic_amps 200. Expect one row for FDR-21 with peak_imbalance_pct 40 (100 amps over an average of 250).",
+    "negativeScenario": "Load 15 minutes for feeder FDR-22 with ia_amps 210, ib_amps 200 and ic_amps 195, and a window where all three phases are zero. Expect no rows: FDR-22's imbalance is about 7.4 percent, and the all-zero samples give a null imbalance."
+  },
+  "evidence": "Per-feeder 15-minute windows with peak phase imbalance over 10 percent, with the latest phase currents in each window.",
+  "exclusions": "Voltage imbalance, neutral current measurement and secondary (service transformer) imbalance are not covered; the search does not weight by feeder rating."
 }
