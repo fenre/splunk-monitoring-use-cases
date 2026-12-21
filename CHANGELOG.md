@@ -284,6 +284,18 @@ the release notes block in `index.html` by hand.
   `cisco_hyperfabric` tag, and seven use cases that read local-convention
   NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
   tag in `data/equipment-tag-overrides.json`.
+- **99 more use cases in categories 1, 22 and 9 are full Gold.** 43
+  category 22 use cases and UC-9.1.2 gain a `description` (and a `value`
+  where it was missing) written from each search; where a search measures
+  less than its title, the description says so. UC-22.3.44 gets a new
+  `detailedImplementation` that also says its timers are NIS2-style, not
+  the DORA clocks. 49 category 1 use cases label their implementation
+  sections Prerequisites and Step 1–5 without changing the text, and
+  UC-1.4.4–1.4.7 and 1.4.9–1.4.11 now name their time-bound maintenance exception and the
+  index and sourcetype their scripted input writes. A reviewed override
+  removes a narrative-only `hardware_bmc` tag from UC-1.2.40 and adds
+  `cisco_cyber_vision` to UC-22.56.37. UC-1.1.2 and UC-1.1.21 stay below
+  Gold because they have no `wave` or `prerequisiteUseCases`.
 - **VMware NSX has equipment models.** The `nsx` registry entry now lists
   NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
   and NSX Intelligence. Only use cases already tagged NSX gain a model.
