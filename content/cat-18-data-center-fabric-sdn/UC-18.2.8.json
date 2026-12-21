@@ -29,6 +29,16 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Broadcom KB 330541: Tier0 gateway failover alarm",
+      "url": "https://knowledge.broadcom.com/external/article/330541/tier0-gateway-failover-alarm.html",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "NSX Event Catalog 4.2.3 (High Availability events)",
+      "url": "https://techdocs.broadcom.com/content/dam/broadcom/techdocs/us/en/dita/vmware/nsx/shared-content/PDF/NSX_Events_Catalog_4_2_3.pdf",
+      "retrieved": "2026-12-19"
     }
   ],
   "securityDomain": "network",
@@ -47,5 +57,10 @@
   "hardware": "VMware NSX Edge nodes (VM or bare metal) and the NSX Manager cluster.",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Planned Edge node upgrade or reboot** — The NSX upgrade coordinator restarts Edge nodes one at a time, and each shows DOWN or DEGRADED while it restarts. Match node_display_name to the upgrade plan and window.\n\n2. **Edge VM moved or restarted by vSphere** — A vMotion or a vSphere HA restart of an Edge VM can show UNKNOWN or DOWN for a few minutes. Check the vCenter event list for the VM.\n\n3. **Newly deployed Edge node** — A new Edge node reports DEGRADED or UNKNOWN until its management, control and tunnel connections come up. Check the node's creation time in NSX Manager.\n\n4. **Decommissioned Edge node still listed** — A stale node_uuid left in the transport node list reports DOWN indefinitely. Confirm with the owner that the node was removed, then allow-list it with an expiry date.\n\n5. **Unused or spare uplink down on an Edge node** — Broadcom describes status as a roll-up that includes pNIC status, so an Edge node with a spare or lab uplink that is down can sit at DEGRADED. status_description names the failing part; compare it with the design.\n\n**Safe suppression:** use a lookup nsx_expected_edge_down with `node_uuid`, `owner`, `ticket` and `valid_until`, and filter the SPL on it after the stats step. For upgrades, use a time-bound exception that ends with the change window. Do not exclude a whole Edge cluster without owner review.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load into sourcetype vmware:nsx:edge_node_status an event for node_uuid `11111111-2222-3333-4444-555555555555`, node_display_name edge-01, status DEGRADED, a status_description (illustrative text), mgmt_connection_status UP, control_connection_status.status UP, tunnel_status.status DEGRADED and tunnel_status.down_count 2. Expect one row for edge-01 with status DEGRADED, tunnels_down 2 and the connection columns shown. Documentation review checks this; it does not claim replay.",
+    "negativeScenario": "Expect no row for: an Edge node with status UP; an Edge node whose last event is older than 15 minutes; and a synthetic event with status UP but tunnel_status.down_count 1, because the search judges the roll-up status only. Each is loaded as its own variant."
+  }
 }

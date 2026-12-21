@@ -10,6 +10,7 @@
   ],
   "splunkPillar": "Observability",
   "exclusions": "Tunnel latency (UC-18.2.9). Physical NIC errors on ESXi hosts (UC-18.2.17). Edge uplink BFD to physical routers (UC-18.2.16). Transport node installation and configuration state, which the tunnels API does not report.",
+  "evidence": "List of tunnels per transport node whose status or BFD state is not UP in the last 15 minutes, with the BFD diagnostic and the remote node name.",
   "dataSources": "`index=vmware_nsx` (choose your own), sourcetype `vmware:nsx:tunnel`. That sourcetype is a local convention: your own poller writes one event per entry in the tunnels list of the NSX Manager API GET /api/v1/transport-nodes/{node-id}/tunnels and adds the polled node's name as transport_node_name. Fields used: name, local_ip, remote_ip, remote_node_display_name, encap, status, bfd.state, bfd.diagnostic. No Splunk add-on collects this data.",
   "app": "A poller of your own for the NSX Manager API, for example a scripted input or REST API Modular Input (Splunkbase 1546). No Splunk add-on.",
   "spl": "index=vmware_nsx sourcetype=\"vmware:nsx:tunnel\" earliest=-15m\n| rename bfd.state as bfd_state, bfd.diagnostic as bfd_diagnostic\n| stats latest(status) as status latest(bfd_state) as bfd_state latest(bfd_diagnostic) as bfd_diagnostic latest(remote_node_display_name) as remote_node latest(encap) as encap latest(_time) as last_polled by transport_node_name name local_ip remote_ip\n| where status!=\"UP\" OR (isnotnull(bfd_state) AND bfd_state!=\"UP\")\n| eval last_polled=strftime(last_polled, \"%F %T\")\n| sort transport_node_name remote_node",
@@ -28,6 +29,16 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "NSX REST API: Tunnel properties",
+      "url": "https://developer.broadcom.com/xapis/nsx-t-data-center-rest-api/latest/method_GetTunnel.html",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Broadcom KB 369184: Static route removed because its BFD session is down (get bfd-sessions example)",
+      "url": "https://knowledge.broadcom.com/external/article/369184/static-route-is-removed-because-the-bfd.html",
+      "retrieved": "2026-12-19"
     }
   ],
   "status": "draft",
@@ -40,5 +51,10 @@
   "hardware": "VMware NSX host transport nodes (ESXi) and Edge nodes, and the physical network between their tunnel endpoints.",
   "prerequisiteUseCases": [],
   "wave": "crawl",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **ESXi host maintenance mode or reboot** — While a host is rebooted or remediated by vSphere Lifecycle Manager, all of its tunnels and the remote ends of those tunnels report DOWN. Check the host event in vCenter for the same minutes.\n\n2. **Edge node upgrade or reboot** — The NSX upgrade coordinator restarts Edge nodes in turn, and tunnels to each Edge node go DOWN for the restart. Match the node name to the upgrade plan.\n\n3. **Underlay VLAN or MTU change by the network team** — A TEP VLAN or MTU change on the leaf switches, for example on Cisco ACI or Nexus, can drop Geneve tunnels or make BFD miss packets, shown as a diagnostic such as CONTROL_DETECTION_TIME_EXPIRED. Match the time to the underlay change record.\n\n4. **Tunnels to decommissioned transport nodes** — A tunnel to a node that was removed can still be listed as DOWN or UNKNOWN until cleanup. Check whether remote_node still exists in the transport node list.\n\n5. **Newly added transport nodes** — A tunnel can report a BFD state other than UP while BFD comes up for a new node. Check the node's creation time in NSX Manager before alerting.\n\n**Safe suppression:** use a lookup nsx_expected_tunnel_down with `transport_node_name`, `remote_ip`, `owner`, `ticket` and `valid_until`, and filter the SPL on it after the stats step. For maintenance, use a time-bound exception that ends with the change window. Do not exclude a whole host cluster without owner review.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load into sourcetype vmware:nsx:tunnel two events: transport_node_name esx-01, name tunnel-1, local_ip 10.10.10.11, remote_ip 10.10.10.12, status UP, bfd.state DOWN, bfd.diagnostic CONTROL_DETECTION_TIME_EXPIRED; and the same node with remote_ip 10.10.10.13, status DOWN. Expect two rows, the first with bfd_state DOWN and its diagnostic, the second with status DOWN. Documentation review checks this; it does not claim replay.",
+    "negativeScenario": "Expect no row for: a tunnel with status UP and bfd.state UP; a tunnel with status UP and no bfd object (judged on status alone); and a DOWN tunnel whose last event is older than 15 minutes. Each is loaded as its own variant."
+  }
 }

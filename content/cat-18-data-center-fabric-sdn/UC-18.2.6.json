@@ -34,6 +34,11 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "NSX API: RuleStatistics type",
+      "url": "https://developer.broadcom.com/xapis/nsx-t-data-center-rest-api/latest/types_RuleStatistics.html",
+      "retrieved": "2026-12-19"
     }
   ],
   "detectionType": "Baseline",
@@ -53,5 +58,10 @@
   "hardware": "VMware NSX Manager cluster and the ESXi host transport nodes that enforce the Distributed Firewall.",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Disaster recovery and failover rules** — Rules that only matter during a DR test or a site failover have no hits for weeks by design. Confirm with the DR runbook owner before you call the rule unused.\n\n2. **Month-end, quarter-end and annual batch jobs** — SAP or Oracle period-end jobs, payroll runs and audit scans cause one busy day on a rule that is quiet otherwise. The spike repeats on the business calendar.\n\n3. **Newly created rules and statistics resets** — A rule created in the last days has a tiny average, so one normal day looks like 5 times the average. A reset after an NSX upgrade or a re-created policy drops the counter and the affected day is skipped. Check the rule's creation time in NSX Manager.\n\n4. **Vulnerability scans and load tests** — A Tenable or Qualys scan or an approved performance test sends one burst through a rule. Match the date to the scan calendar or test ticket.\n\n5. **Disabled rules and rules scoped to unused groups** — A rule that is disabled or applied to an empty group has no hits by design. Check the rule's enabled flag and Applied To scope.\n\n**Safe suppression:** use a lookup nsx_rule_hit_exceptions with `rule`, `reason`, `owner` and `valid_until`, and filter the SPL on it after the final stats step with a where clause on the lookup result. Review every entry at its valid_until date. Do not delete a rule on the strength of this search alone.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load daily vmware:nsx:rule_stats events for two rules over 30 days. Rule A: hit_count stays at 1000 on every day, so the daily difference is 0 on each of at least 8 measured days. Rule B: hit_count rises by 100 each day for 29 days, then by 700 on the last complete day. Expect rule A with finding `no hits in period` and rule B with finding `last day at least 5x the daily average`, avg_daily_hits 100.0 and last_day_hits 700. Documentation review checks this; it does not claim replay.",
+    "negativeScenario": "Expect no row for: a rule that rises by 100 per day throughout; a rule with only 5 days of data and no hits (days is below 7); and a rule whose counter drops on one day (that day is left out of daily_hits). Each is loaded as its own variant."
+  }
 }
