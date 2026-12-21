@@ -4235,6 +4235,103 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "family_apps",
+        "label": "Family, Childcare & School Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "brightwheel",
+                "label": "brightwheel",
+                "tas": [
+                    "brightwheel"
+                ]
+            },
+            {
+                "id": "procare",
+                "label": "Procare",
+                "tas": [
+                    "Procare"
+                ]
+            },
+            {
+                "id": "huckleberry",
+                "label": "Huckleberry",
+                "tas": [
+                    "Huckleberry"
+                ]
+            },
+            {
+                "id": "baby_daybook",
+                "label": "Baby Daybook",
+                "tas": [
+                    "Baby Daybook"
+                ]
+            },
+            {
+                "id": "nanit",
+                "label": "Nanit",
+                "tas": [
+                    "Nanit"
+                ]
+            },
+            {
+                "id": "hatch",
+                "label": "Hatch (sleep and routine devices)",
+                "tas": [
+                    "Hatch routine",
+                    "Hatch routines",
+                    "hatch:routine"
+                ]
+            },
+            {
+                "id": "canvas_lms",
+                "label": "Canvas LMS",
+                "tas": [
+                    "Canvas LMS",
+                    "canvas:assignment"
+                ]
+            },
+            {
+                "id": "khan_academy",
+                "label": "Khan Academy",
+                "tas": [
+                    "Khan Academy",
+                    "khan:"
+                ]
+            },
+            {
+                "id": "family_link",
+                "label": "Google Family Link",
+                "tas": [
+                    "Google Family Link"
+                ]
+            },
+            {
+                "id": "ourhome",
+                "label": "OurHome",
+                "tas": [
+                    "OurHome"
+                ]
+            },
+            {
+                "id": "cozi",
+                "label": "Cozi",
+                "tas": [
+                    "Cozi"
+                ]
+            },
+            {
+                "id": "famcal",
+                "label": "FamCal",
+                "tas": [
+                    "FamCal"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
