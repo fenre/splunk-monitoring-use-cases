@@ -13,43 +13,14 @@ passing run and the SPL and sample files have not changed since. Each record
 carries a fingerprint of the SPL and the three sample files; editing either
 turns the use case back to "no" until it passes again.
 
-## Setting the two repository secrets
+## Nothing to set up
 
-The job runs on pushes to `main` and on manual dispatch, and only when both
-secrets are set. Without them the `Precheck secrets` job names the missing
-secret in a warning and in the run summary, and the Splunk job is skipped.
-
-Both values are used only inside the throwaway CI container. Do not reuse a
-password or token from any real Splunk instance.
-
-1. Open <https://github.com/fenre/splunk-monitoring-use-cases/settings/secrets/actions>
-   (Settings → Secrets and variables → Actions) and choose
-   **New repository secret**.
-2. Name: `UC_TEST_SPLUNK_PASSWORD`. Value: a new random password of letters and
-   digits only, at least 8 characters (Splunk's minimum). The health check
-   passes it through a shell, so leave out spaces, quotes and `$`. To make one:
-
-   ```bash
-   openssl rand -hex 16
-   ```
-
-3. Choose **New repository secret** again. Name: `UC_TEST_HEC_TOKEN`. Value: a
-   new GUID (Splunk requires HEC tokens in GUID form). To make one:
-
-   ```bash
-   python3 -c "import uuid; print(uuid.uuid4())"
-   ```
-
-The same with the GitHub CLI, run by a repository admin:
-
-```bash
-gh secret set UC_TEST_SPLUNK_PASSWORD --repo fenre/splunk-monitoring-use-cases --body "$(openssl rand -hex 16)"
-gh secret set UC_TEST_HEC_TOKEN --repo fenre/splunk-monitoring-use-cases --body "$(python3 -c 'import uuid; print(uuid.uuid4())')"
-```
-
-Then start a run: Actions → CI → **Run workflow** on `main`. The optional
-`uc_filter` input takes a glob on sample directory names, for example
-`UC-1.*`.
+The job runs on pushes to `main` and on manual dispatch (Actions → CI →
+**Run workflow** on `main`). There is no shared or long-lived Splunk instance
+and no repository secret. Each run starts its own throwaway container, makes up
+a random admin password and HEC token for it, masks both in the log, and
+discards everything when the run ends. The optional `uc_filter` input takes a
+glob on sample directory names, for example `UC-1.*`.
 
 ## Reading a run
 

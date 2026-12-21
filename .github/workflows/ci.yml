@@ -443,69 +443,14 @@ jobs:
           name: junit-dry-run
           path: test-results/
 
-  precheck:
-    name: Precheck secrets
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      has-secrets: ${{ steps.check.outputs.has-secrets }}
-    steps:
-      - id: check
-        name: Check Splunk test secrets
-        env:
-          UC_PW: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
-          UC_HEC: ${{ secrets.UC_TEST_HEC_TOKEN }}
-          RUNS_HERE: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-        run: |
-          missing=""
-          [ -n "${UC_PW}" ] || missing="${missing} UC_TEST_SPLUNK_PASSWORD"
-          [ -n "${UC_HEC}" ] || missing="${missing} UC_TEST_HEC_TOKEN"
-          if [ -z "${missing}" ]; then
-            echo "has-secrets=true" >> "$GITHUB_OUTPUT"
-            echo "Both Splunk test secrets are set."
-            exit 0
-          fi
-          echo "has-secrets=false" >> "$GITHUB_OUTPUT"
-          msg="Run against Splunk Enterprise did not run: repository secret(s) not set:${missing}. See docs/splunk-e2e-tests.md."
-          if [ "${RUNS_HERE}" = "true" ]; then
-            echo "::warning title=Splunk Enterprise tests skipped::${msg}"
-          else
-            echo "${msg} (The job only runs on main and on manual dispatch.)"
-          fi
-          {
-            echo "### Run against Splunk Enterprise: skipped"
-            echo
-            echo "${msg}"
-            echo
-            echo "Use cases keep the tested status recorded in data/sample-test-results.json."
-          } >> "$GITHUB_STEP_SUMMARY"
-
   splunk-e2e:
     name: Run against Splunk Enterprise
-    needs: [precheck, build]
+    needs: build
     if: >-
-      needs.precheck.outputs.has-secrets == 'true' && (
-        github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && github.ref == 'refs/heads/main')
-      )
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
-      splunk:
-        image: splunk/splunk:10.6.2.5
-        env:
-          SPLUNK_START_ARGS: --accept-license
-          SPLUNK_GENERAL_TERMS: --accept-sgt-current-at-splunk-com
-          SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
-        ports:
-          - 8088:8088
-          - 8089:8089
-        options: >-
-          --health-cmd "curl -ksSf https://localhost:8089/services/server/info --user admin:$SPLUNK_PASSWORD || exit 1"
-          --health-interval 15s
-          --health-timeout 5s
-          --health-retries 40
-          --health-start-period 120s
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -523,9 +468,23 @@ jobs:
       - name: Unpack catalog build
         run: tar -xzf catalog-dist.tar.gz && rm -f catalog-dist.tar.gz
 
+      - name: Start a throwaway Splunk Enterprise container
+        run: |
+          # The container exists only for this run, so its password and HEC
+          # token are generated here and never stored anywhere.
+          pw=$(openssl rand -hex 16)
+          tok=$(python3 -c "import uuid; print(uuid.uuid4())")
+          echo "::add-mask::${pw}"
+          echo "::add-mask::${tok}"
+          echo "SPLUNK_PASSWORD=${pw}" >> "$GITHUB_ENV"
+          echo "SPLUNK_HEC_TOKEN=${tok}" >> "$GITHUB_ENV"
+          docker run -d --name splunk -p 8088:8088 -p 8089:8089 \
+            -e SPLUNK_START_ARGS=--accept-license \
+            -e SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com \
+            -e SPLUNK_PASSWORD="${pw}" \
+            splunk/splunk:10.6.2.5
+
       - name: Wait for Splunk
-        env:
-          SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
         run: |
           for i in {1..60}; do
             if curl -ksSf -u "admin:${SPLUNK_PASSWORD}" \
@@ -537,12 +496,10 @@ jobs:
             sleep 10
           done
           echo "Splunk did not become healthy in time."
+          docker logs splunk | tail -50
           exit 1
 
       - name: Create indexes and HEC token
-        env:
-          SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
-          SPLUNK_HEC_TOKEN: ${{ secrets.UC_TEST_HEC_TOKEN }}
         run: |
           INDEXES=$(python3 -c "
           import glob, pathlib, sys
@@ -570,9 +527,7 @@ jobs:
         env:
           SPLUNK_URL: https://localhost:8089
           SPLUNK_HEC_URL: https://localhost:8088
-          SPLUNK_HEC_TOKEN: ${{ secrets.UC_TEST_HEC_TOKEN }}
           SPLUNK_USER: admin
-          SPLUNK_PASSWORD: ${{ secrets.UC_TEST_SPLUNK_PASSWORD }}
           SPLUNK_VERIFY_TLS: "0"
           FILTER: ${{ github.event.inputs.uc_filter }}
         run: |
