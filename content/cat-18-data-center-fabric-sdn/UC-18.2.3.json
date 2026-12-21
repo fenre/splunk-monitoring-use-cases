@@ -10,6 +10,7 @@
   ],
   "splunkPillar": "Observability",
   "exclusions": "VNI, replication mode and MAC table contents, which the segment state API does not report. Tunnel state between hosts (UC-18.2.5). Distributed Firewall traffic (UC-18.2.1). Edge gateway routing (UC-18.2.4).",
+  "evidence": "List of segments whose latest state is not success and which were not success in at least two polls in the last 30 minutes, with NSX's failure code and failure message.",
   "dataSources": "`index=vmware_nsx` (choose your own), sourcetype `vmware:nsx:segment_state`. That sourcetype is a local convention: your own poller writes the JSON response of the NSX Policy API GET /policy/api/v1/infra/segments/{segment-id}/state, one event per segment per poll. Fields used: segment_path, state, failure_code, failure_message. No Splunk add-on collects this data.",
   "app": "A poller of your own for the NSX Policy API, for example a scripted input or REST API Modular Input (Splunkbase 1546). No Splunk add-on.",
   "spl": "index=vmware_nsx sourcetype=\"vmware:nsx:segment_state\" earliest=-30m\n| stats latest(state) as state latest(failure_code) as failure_code latest(failure_message) as failure_message count(eval(state!=\"success\")) as polls_not_success count as polls latest(_time) as last_polled by segment_path\n| where state!=\"success\" AND polls_not_success>=2\n| eval last_polled=strftime(last_polled, \"%F %T\")\n| sort segment_path",
@@ -28,6 +29,16 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Broadcom: Verify NSX Manager Clustering (NSX 4.2)",
+      "url": "https://techdocs.broadcom.com/us/en/vmware-cis/nsx/vmware-nsx/4-2/installation-guide/installing-nsx-manager-cluster-on-vsphere/install-nsx-manager-and-available-appliances/verify-nsx-manager-clustering.html",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "NSX API: Read cluster status (ReadClusterStatus)",
+      "url": "https://developer.broadcom.com/xapis/nsx-t-data-center-rest-api/latest/method_ReadClusterStatus.html",
+      "retrieved": "2026-12-19"
     }
   ],
   "securityDomain": "network",
@@ -45,5 +56,10 @@
   "hardware": "VMware NSX Manager cluster and the host transport nodes that carry the segments.",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Bulk segment creation by automation** — A Terraform NSX provider run or a VMware Cloud Foundation Automation request that creates many segments at once leaves them in pending or in_progress while NSX Manager works through the queue. They share a creation time and a user in the NSX audit log, and they clear on their own.\n\n2. **ESXi remediation of a transport node** — While vSphere Lifecycle Manager remediates a host, segments realized on it can report partial_success or in_progress until the host returns. Check the host in vCenter for maintenance mode in the same window.\n\n3. **NSX Manager cluster upgrade or node replacement** — Many segments, often all of them, go non-success together while the cluster works. A fleet-wide pattern points at the manager cluster (UC-18.2.13), not at individual segments.\n\n4. **Segments left behind by a removed workload domain or Edge cluster** — These can stay in orphaned or error for good. Confirm with the segment owner, then record the segment in the exception list.\n\n5. **Poller gaps and API errors** — A poller restart or an HTTP 5xx from NSX Manager during maintenance can write error or unknown states that NSX itself never reported. Check the poller log for the same minutes.\n\n**Safe suppression:** use a lookup nsx_known_unrealized_segments with `segment_path`, `owner`, `ticket` and `valid_until`, and filter on it after the stats step. For automation runs, use a time-bound exception for the pipeline's run window. Never suppress a whole Tier-1 gateway's segments without owner review.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load three events 5 minutes apart for segment_path `/infra/segments/seg-web` in sourcetype vmware:nsx:segment_state: state in_progress, then failed, then failed, with failure_code and failure_message filled in (illustrative text). Expect one row for seg-web with state failed, polls_not_success 3 and the failure fields copied from the latest event. Documentation review checks this; it does not claim replay.",
+    "negativeScenario": "Expect no row for: a segment with states pending then success (latest is success); a segment with success, success, in_progress (only one non-success poll, so polls_not_success is 1); and a segment with two failed polls that are both older than 30 minutes. Each is loaded as its own variant."
+  }
 }
