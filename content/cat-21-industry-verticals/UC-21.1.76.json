@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:hmi`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:hmi\"\n| stats count as event_count dc(host) as distinct_assets by operator_id\n| where event_count > 0\n| table _time operator_id action asset_id session_id",
-  "implementation": "Ingest `scada:hmi` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:alarm` (the EMS alarm journal, with alarm_seq, priority and console_id) and `sourcetype=scada:hmi` (acknowledgement records with event_type=alarm_ack, alarm_seq and operator_id). Both are local conventions sent as syslog through Splunk Connect for Syslog (Splunkbase 4740).",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the alarm journal and HMI audit trail; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada (sourcetype=\"scada:alarm\" OR (sourcetype=\"scada:hmi\" event_type=\"alarm_ack\")) earliest=-7d\n| stats min(eval(if(sourcetype=\"scada:alarm\", _time, null()))) as raised, min(eval(if(sourcetype=\"scada:hmi\", _time, null()))) as acked, latest(priority) as priority, latest(console_id) as console_id by alarm_seq\n| where isnotnull(raised) AND isnotnull(acked) AND acked>=raised\n| eval ack_sec=acked-raised, target_sec=case(priority=1, 60, priority=2, 300, true(), 900)\n| stats count as acks, median(ack_sec) as median_ack_sec, perc90(ack_sec) as p90_ack_sec, count(eval(ack_sec>target_sec)) as late_acks by console_id, priority\n| eval late_pct=round(100*late_acks/acks, 1)\n| where acks>=20 AND late_pct>10\n| sort priority, - late_pct\n| table console_id, priority, acks, median_ack_sec, p90_ack_sec, late_acks, late_pct",
+  "description": "Pairs each EMS alarm raised in the last 7 days with its acknowledgement at the console and reports, per console and alarm priority, the median and 90th percentile acknowledgement times and the share acknowledged later than the target (60 seconds for priority 1, 5 minutes for priority 2, 15 minutes otherwise).",
+  "value": "Slow acknowledgement of high-priority alarms means operators are overloaded, distracted or ignoring an alarm that has lost credibility. Trending this per console gives the alarm management team evidence for rebalancing areas of responsibility or rationalising nuisance alarms under ISA-18.2.",
+  "implementation": "Send the alarm journal and HMI acknowledgement records with a shared alarm occurrence number (`alarm_seq`) to `index=scada`. Run weekly over 7 days; set the targets to your alarm philosophy document.",
+  "visualization": "Table of consoles with late acknowledgements by priority; box plot or line chart of p90 acknowledgement time per console per week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Electric Power Research Institute (EPRI)",
+      "url": "https://www.epri.com/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Alarm floods** — During a storm or system disturbance acknowledgement times rise for every console; this is expected and handled by flood procedures.\n2. **Group acknowledgements** — Operators acknowledge a page of alarms at once; the oldest alarms on the page look slow.\n3. **Shift handover** — Alarms raised during handover wait until the incoming operator settles in.\n4. **Missing alarm_seq on acknowledgements** — Acknowledgements without the occurrence number cannot be paired and are dropped, which can bias results.\n\n**Suppression:** exclude declared flood periods with a time-bound exception lookup alarm_flood_periods.csv (console_id, start, end) and a where clause; report group acknowledgements separately rather than suppressing them.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists operator activity on control-room screens, as a basis for judging how quickly alarms are being acknowledged.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or SCADA that writes both the alarm occurrence and its acknowledgement with a shared occurrence number (here `alarm_seq`) and the acknowledging console and operator.\n• Splunk Connect for Syslog (Splunkbase 4740) for both streams.\n• An alarm philosophy document defining acknowledgement targets per priority (ISA-18.2 leaves the values to the site).\n\n**Step 1 — Configure data collection**\nRoute the alarm journal to `index=scada`, `sourcetype=scada:alarm` and HMI acknowledgements to `sourcetype=scada:hmi` with `event_type=alarm_ack`. Keep the EMS and HMI clocks synchronised to the same NTP source; a few seconds of skew distorts priority 1 results. Allow the `alarm_mgmt` role to read both.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada (sourcetype=\"scada:alarm\" OR (sourcetype=\"scada:hmi\" event_type=\"alarm_ack\")) earliest=-7d\n| stats min(eval(if(sourcetype=\"scada:alarm\", _time, null()))) as raised, min(eval(if(sourcetype=\"scada:hmi\", _time, null()))) as acked, latest(priority) as priority, latest(console_id) as console_id by alarm_seq\n| where isnotnull(raised) AND isnotnull(acked) AND acked>=raised\n| eval ack_sec=acked-raised, target_sec=case(priority=1, 60, priority=2, 300, true(), 900)\n| stats count as acks, median(ack_sec) as median_ack_sec, perc90(ack_sec) as p90_ack_sec, count(eval(ack_sec>target_sec)) as late_acks by console_id, priority\n| eval late_pct=round(100*late_acks/acks, 1)\n| where acks>=20 AND late_pct>10\n| sort priority, - late_pct\n| table console_id, priority, acks, median_ack_sec, p90_ack_sec, late_acks, late_pct\n```\nUnderstanding this SPL: per alarm occurrence, the raise time comes from the alarm journal and the acknowledgement time from the HMI. Pairs with both times and a non-negative delay are kept. The delay is compared with a target per priority. Per console and priority, the search reports counts, median and 90th percentile delays and the share above target, and keeps combinations with at least 20 acknowledgements and more than 10 percent late.\n\n**Step 3 — Validate**\nFor one console, pick five alarms and compare their raise and acknowledgement times in the EMS alarm summary display. Confirm the delays match within a second.\n\n**Step 4 — Operationalize**\nSchedule weekly to the alarm management team and the control room manager. Use the trend to target nuisance alarm rationalisation and console workload changes.\n\n**Step 5 — Troubleshooting**\n• No pairs: `alarm_seq` is named differently in the two streams; rename in props.conf.\n• Negative delays: clocks differ; fix NTP.\n• Priority values are text ('HIGH'): map them to numbers or change the case conditions.",
+  "grandmaExplanation": "When a warning pops up on a control room screen, the operator should confirm they have seen it quickly. We measure how long that takes on each desk and show where important warnings wait too long.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 30 priority 1 scada:alarm events for console EAST with alarm_seq values, and scada:hmi alarm_ack events for each, 6 of them 120 seconds after the alarm. Expect one row for EAST, priority 1, with late_acks 6 and late_pct 20.",
+    "negativeScenario": "For console WEST, load 30 priority 1 alarms all acknowledged within 20 seconds, and 5 priority 2 alarms acknowledged after 10 minutes. Expect no rows for WEST: the first set is on time and the second has fewer than 20 acknowledgements."
+  },
+  "evidence": "Per console and priority over 7 days: acknowledgement counts, median and 90th percentile delays, and share of acknowledgements later than the target.",
+  "exclusions": "Alarms never acknowledged (see UC-21.1.79), alarm flood rates (see UC-21.1.1) and the operator's subsequent control actions are not covered."
 }

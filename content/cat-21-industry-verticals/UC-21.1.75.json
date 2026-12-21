@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:hmi`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:hmi\"\n| stats count as event_count dc(host) as distinct_assets by operator_id\n| where event_count > 0\n| table _time operator_id action asset_id session_id",
-  "implementation": "Ingest `scada:hmi` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:hmi`, a local convention for the HMI or EMS console audit trail, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740) or read from the HMI's SQL audit table with Splunk DB Connect (Splunkbase 2686). Setpoint change records with operator_id, console_id, asset_id, point_name, old_value and new_value. Lookup `setpoint_limits` (point_name, low_limit, high_limit, max_step_pct) from the EMS engineering database.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for the HMI audit trail; OT Security Add-on for Splunk (Splunkbase 5151) optional for operator identities in Enterprise Security.",
+  "spl": "index=scada sourcetype=\"scada:hmi\" event_type=\"setpoint_change\" earliest=-24h\n| lookup setpoint_limits point_name OUTPUT low_limit, high_limit, max_step_pct\n| eval max_step_pct=coalesce(max_step_pct, 20), step_pct=if(old_value!=0, round(100*abs(new_value-old_value)/abs(old_value), 1), null())\n| eval finding=case(isnotnull(high_limit) AND new_value>high_limit, \"above engineering limit\", isnotnull(low_limit) AND new_value<low_limit, \"below engineering limit\", step_pct>max_step_pct, \"step change above limit\", isnull(low_limit) AND isnull(high_limit), \"no limits defined for point\", true(), null())\n| where isnotnull(finding)\n| table _time, operator_id, console_id, asset_id, point_name, old_value, new_value, step_pct, low_limit, high_limit, finding",
+  "description": "Reviews every setpoint change entered at an HMI or EMS console in the last 24 hours against engineering limits for that point and lists changes outside the low or high limit, changes larger than the allowed step (20 percent by default), and changes to points that have no limits defined.",
+  "value": "Setpoints such as generator MW targets, tap changer voltage bands and relay pickup values directly move the power system. An out-of-limit or unusually large change is either an entry mistake or a deliberate manipulation, and either needs review before it causes equipment damage or a stability problem.",
+  "implementation": "Send HMI setpoint change records with old and new values to `index=scada`, `sourcetype=scada:hmi`. Export engineering limits per point into `setpoint_limits`. Run hourly over 24 hours and review daily.",
+  "visualization": "Table of flagged setpoint changes; bar chart of findings by type; count of changes per operator per day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "ISA/IEC 62443 Series of Standards",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-iec-62443-series-of-standards",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST SP 800-82 Rev. 3: Guide to Operational Technology (OT) Security",
+      "url": "https://csrc.nist.gov/pubs/sp/800/82/r3/final",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Seasonal limit changes** — Engineering limits are updated for summer and winter ratings and the lookup still has the old values.\n2. **Changes from zero** — A setpoint raised from 0 has no step percentage; it is only flagged if outside limits.\n3. **Emergency operations** — Operators exceed normal step sizes during system emergencies under procedure.\n4. **Commissioning** — New points are tested before their limits are in the engineering database.\n\n**Suppression:** keep a time-bound exception lookup setpoint_exceptions.csv (point_name, valid_until, reason) for commissioning, filtered with `where`, and refresh `setpoint_limits` from the engineering database weekly rather than widening limits.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Gives an audit trail of operator actions on control-room screens per person, so changes to equipment settings can be traced to who made them.",
+  "detailedImplementation": "**Prerequisites**\n• An HMI or EMS that records setpoint and analog control entries with the old and new values (most EMS audit trails do; some log only the new value, which is not enough for step checks).\n• An export of engineering limits per point from the EMS database, loaded as `setpoint_limits.csv` under Settings > Lookups.\n• Splunk Connect for Syslog (Splunkbase 4740) or Splunk DB Connect (Splunkbase 2686) for the audit trail.\n\n**Step 1 — Configure data collection**\nRoute setpoint audit events with `event_type=setpoint_change`, `operator_id`, `console_id`, `asset_id`, `point_name`, `old_value` and `new_value` to `index=scada`, `sourcetype=scada:hmi`. Make sure the values are numeric (strip units in props.conf). Limit the index to the `scada_security` and `scada_engineering` roles.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:hmi\" event_type=\"setpoint_change\" earliest=-24h\n| lookup setpoint_limits point_name OUTPUT low_limit, high_limit, max_step_pct\n| eval max_step_pct=coalesce(max_step_pct, 20), step_pct=if(old_value!=0, round(100*abs(new_value-old_value)/abs(old_value), 1), null())\n| eval finding=case(isnotnull(high_limit) AND new_value>high_limit, \"above engineering limit\", isnotnull(low_limit) AND new_value<low_limit, \"below engineering limit\", step_pct>max_step_pct, \"step change above limit\", isnull(low_limit) AND isnull(high_limit), \"no limits defined for point\", true(), null())\n| where isnotnull(finding)\n| table _time, operator_id, console_id, asset_id, point_name, old_value, new_value, step_pct, low_limit, high_limit, finding\n```\nUnderstanding this SPL: the point's limits and allowed step size come from the lookup, with 20 percent as the default step. The step is the change as a percentage of the old value. Each change gets the first matching finding: above or below the engineering limit, a step above the allowed size, or a point with no limits at all. Changes without findings are dropped.\n\n**Step 3 — Validate**\nEnter a test setpoint on a training simulator point mapped in the lookup, first inside limits and then above `high_limit`. Confirm only the second appears.\n\n**Step 4 — Operationalize**\nSchedule hourly; alert the shift supervisor immediately for changes outside engineering limits and send step-change findings in a daily review. Track points with no limits as a data quality task for the EMS engineers.\n\n**Step 5 — Troubleshooting**\n• `step_pct` always empty: `old_value` is missing from the audit; check whether the HMI can log it.\n• Every change flagged 'no limits defined': `point_name` formats differ between HMI and engineering export.\n• Values compared as text: convert with `tonumber()` in an eval before the case.",
+  "grandmaExplanation": "Operators type in target values that tell power plant and grid equipment what to do. We check each new value against the safe range and flag ones that are outside it or that jump much more than usual.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set setpoint_limits for GEN1.MW_TARGET to low_limit 50, high_limit 400. Load a scada:hmi setpoint_change for GEN1.MW_TARGET from 300 to 450 by op.lee. Expect one row with finding 'above engineering limit'.",
+    "negativeScenario": "Load a change on GEN1.MW_TARGET from 300 to 320, which is inside the limits and a 6.7 percent step. Expect no row for it."
+  },
+  "evidence": "HMI setpoint changes outside engineering limits, larger than the allowed step, or on points without limits, with operator, console, old and new values.",
+  "exclusions": "Automatic setpoint changes from AGC, VVO or other applications, digital control commands (see UC-21.1.16) and protection relay settings changed locally at the relay are not covered."
 }

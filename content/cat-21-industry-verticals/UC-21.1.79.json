@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:event\"\n| stats count as event_count dc(host) as distinct_assets by asset_id\n| where event_count > 0\n| table _time asset_id event_type state severity",
-  "implementation": "Ingest `scada:event` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS event journal records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Fields: event_id, severity, ack_state (unacknowledged or acknowledged, updated on each change), state, asset_id, point_name, aor.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" severity=\"critical\" earliest=-24h\n| stats min(_time) as raised, latest(ack_state) as ack_state, latest(state) as state, latest(asset_id) as asset_id, latest(point_name) as point_name, latest(aor) as aor by event_id\n| eval ack_state=coalesce(ack_state, \"unacknowledged\"), age_min=round((now()-raised)/60, 0)\n| where ack_state!=\"acknowledged\" AND age_min>15\n| eval condition=if(state=\"normal\", \"returned to normal, never acknowledged\", \"still active\"), raised=strftime(raised, \"%F %T\")\n| sort - age_min\n| table aor, asset_id, point_name, event_id, raised, age_min, condition",
+  "description": "Lists critical SCADA events raised in the last 24 hours that are still unacknowledged after 15 minutes, with their area of responsibility, asset, point, age and whether the condition is still active or has already returned to normal.",
+  "value": "A critical event that nobody acknowledges has either been missed or is being ignored. Both are dangerous, and events that return to normal without acknowledgement hide short faults that can come back. A supervisor list with the age of each one gives a direct safety net.",
+  "implementation": "Send the EMS event journal including acknowledgement state changes to `index=scada`, `sourcetype=scada:event`. Run every 5 minutes over 24 hours and alert the shift supervisor.",
+  "visualization": "Table of unacknowledged critical events by age; single value of open unacknowledged critical events; bar chart by area.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC Reliability Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/ReliabilityStandards.aspx",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Acknowledgement not in the journal** — Some EMS log acknowledgements only on the HMI audit trail (see UC-21.1.76), so the journal never shows acknowledged.\n2. **Severity mapping** — Points configured as critical that are informational in practice.\n3. **Test and training points** — Simulator or test points raising critical events.\n4. **Points out of service** — Equipment tagged out but not suppressed, raising critical alarms that nobody needs to handle.\n\n**Suppression:** filter test points with a where clause on the point name prefix, and handle out-of-service equipment through EMS suppression, audited by UC-21.1.81, instead of a time-bound exception here.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists events from industrial assets with their severity and state, so serious ones that nobody has acknowledged can be found.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or SCADA event journal that records severity and acknowledgement state changes with an event identifier, sent as syslog to Splunk Connect for Syslog (Splunkbase 4740).\n• An alarm philosophy defining which events are critical and the acknowledgement expectation (15 minutes here).\n\n**Step 1 — Configure data collection**\nRoute the journal to `index=scada`, `sourcetype=scada:event` with `event_id`, `severity`, `ack_state`, `state`, `asset_id`, `point_name` and `aor`. If acknowledgement changes are separate records, make sure they carry the same `event_id`. Allow the `scada_ops` role to read the index.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" severity=\"critical\" earliest=-24h\n| stats min(_time) as raised, latest(ack_state) as ack_state, latest(state) as state, latest(asset_id) as asset_id, latest(point_name) as point_name, latest(aor) as aor by event_id\n| eval ack_state=coalesce(ack_state, \"unacknowledged\"), age_min=round((now()-raised)/60, 0)\n| where ack_state!=\"acknowledged\" AND age_min>15\n| eval condition=if(state=\"normal\", \"returned to normal, never acknowledged\", \"still active\"), raised=strftime(raised, \"%F %T\")\n| sort - age_min\n| table aor, asset_id, point_name, event_id, raised, age_min, condition\n```\nUnderstanding this SPL: critical events are grouped by `event_id` with the first raise time and latest acknowledgement and condition state. A missing acknowledgement state counts as unacknowledged. Events older than 15 minutes and not acknowledged are listed, oldest first, marked as still active or returned to normal.\n\n**Step 3 — Validate**\nRaise a critical test event on a simulator point and leave it unacknowledged for 20 minutes; confirm it appears. Acknowledge it and confirm it disappears on the next run.\n\n**Step 4 — Operationalize**\nSchedule every 5 minutes with an alert to the shift supervisor, throttled per event for 15 minutes. Review the daily count with the control room manager.\n\n**Step 5 — Troubleshooting**\n• Nothing is ever acknowledged: acknowledgements are logged with 'ACK' or 'acked'; normalise to 'acknowledged'.\n• Severity never critical: the EMS uses numeric priorities; map priority 1 to critical.\n• Very old events listed: events closed without acknowledgement at end of shift; agree a closure rule.",
+  "grandmaExplanation": "Some warnings in the grid control room are marked critical. We list those that nobody has confirmed seeing after 15 minutes, so a supervisor can step in.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load a scada:event with event_id E100, severity critical, state alarm, ack_state unacknowledged, raised 30 minutes ago in aor NORTH. Expect one row for E100 with condition 'still active' and age_min about 30.",
+    "negativeScenario": "Load critical event E101 raised 30 minutes ago with a later record setting ack_state acknowledged, and critical event E102 raised 5 minutes ago without acknowledgement. Expect no rows."
+  },
+  "evidence": "Critical SCADA events unacknowledged after 15 minutes, with area, asset, point, raise time, age and whether still active.",
+  "exclusions": "Acknowledgement delay statistics (see UC-21.1.76), non-critical events and alarm shelving (see UC-21.1.81) are not covered."
 }
