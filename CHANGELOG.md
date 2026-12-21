@@ -296,6 +296,10 @@ the release notes block in `index.html` by hand.
   (media, gaming, games nights and listening) have a `value` on every use
   case.** 319 use cases (165 and 154) gained a hand-written `value`.
   Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.8 (home lab, self-hosting and home
+  network) and 25.11 (pets, feeders, wildlife and pet care costs) have a
+  `value` on every use case.** 239 use cases (141 and 98) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
