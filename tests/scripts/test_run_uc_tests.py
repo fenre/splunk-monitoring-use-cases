@@ -1348,6 +1348,26 @@ class TestRecordedResults:
         assert M.regressions(tmp_path / "missing.json", now) == []
 
 
+# ----------------------------------------------------- search_string
+
+
+class TestSearchString:
+    def test_plain_search_gets_search_prefix(self) -> None:
+        assert M.search_string("index=a | stats count") == "search index=a | stats count"
+
+    def test_pipe_and_explicit_search_are_unchanged(self) -> None:
+        assert M.search_string("| makeresults") == "| makeresults"
+        assert M.search_string("search index=a") == "search index=a"
+
+    def test_leading_macro_before_pipe_is_unchanged(self) -> None:
+        spl = '`comment("x")`\n| multisearch [search index=a] [search index=b]'
+        assert M.search_string(spl) == spl
+
+    def test_leading_macro_before_search_terms_gets_prefix(self) -> None:
+        spl = '`comment("x")`\nindex=a'
+        assert M.search_string(spl) == "search " + spl
+
+
 # ----------------------------------------------------- __main__ guard
 
 

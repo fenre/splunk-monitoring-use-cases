@@ -282,16 +282,25 @@ the release notes block in `index.html` by hand.
 
 ### Fixed
 
-- **52 searches that Splunk 10.6 and 9.4 both refused to parse now parse.**
-  43 used `case()` with a last argument that was a default value without a
-  condition, for example `case(match(v,"a"),"A","other")`; the default now reads
-  `true(),"other"`. 9 used a field name with a dot, such as
-  `round(connections.current/connections.available*100,1)`, without single
-  quotes; the quotes are added. The same lines are updated where
-  `detailedImplementation` repeats them. A parse of all 16,689 searches on
-  Splunk 10.6.2.5 still fails for about 2,700, of which about 2,200 need a macro
-  or data model that a bare install lacks and about 550 have real syntax
-  errors.
+- **Every search that Splunk 10.6.2.5 could not parse now parses.** 556 use
+  cases were fixed one by one and checked with the Splunk search parser. The
+  rest of the catalog fails to parse only where a macro, data model, lookup or
+  add-on (MLTK, DB Connect) is missing from a bare install. The main causes:
+  - `multisearch` with `stats`, `join` or other non-streaming commands in an
+    arm (about 140 use cases). The arms now follow a base search as
+    `| append [...]`. A subsearch is subject to Splunk's row and time limits,
+    which `multisearch` arms are not.
+  - `timechart` with two `by` fields (about 55). The fields are combined into
+    one series field, or the search uses `bin _time` and `stats` where later
+    steps needed the original fields.
+  - `case()` without a condition on the default, booleans assigned to fields,
+    `x=*` in `where`, `NOT IN`, `IS NULL`, `hour(_time)`, `current()` and
+    `delta()` in `streamstats`, `corr()` in `stats`, `mvfilter` over two
+    fields, unbalanced or wrongly escaped regular expressions, stray
+    backticks, and dotted field names without single quotes.
+  - Several searches in one `spl` field now chain as
+    `| append [ search ... ]` after the first.
+  The lines that `detailedImplementation` repeats from each search are updated.
 
 ### Changed
 
