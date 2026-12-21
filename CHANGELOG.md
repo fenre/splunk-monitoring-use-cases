@@ -326,6 +326,11 @@ the release notes block in `index.html` by hand.
   25.27 (aquariums, reptiles and vivariums) have a `value` on every use
   case.** 103 use cases (48 and 55) gained a hand-written `value`.
   Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.28 (sports, skills and athletic training)
+  has a `value` on every use case.** The 258 use cases that had none,
+  covering strength and velocity training, climbing, racket sports, golf
+  and disc golf, snow sports and yoga or Pilates, gained a hand-written
+  `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
