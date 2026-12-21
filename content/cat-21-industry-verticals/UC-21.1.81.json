@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=scada` `sourcetype=scada:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:event\"\n| stats count as event_count dc(host) as distinct_assets by asset_id\n| where event_count > 0\n| table _time asset_id event_type state severity",
-  "implementation": "Ingest `scada:event` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=scada` with `sourcetype=scada:event`, a local convention for EMS or DMS event journal records, sent as syslog through Splunk Connect for Syslog (Splunkbase 4740). Suppression records with event_type suppress or unsuppress, suppression_type (alarm inhibit, scan off, manual replace, shelve), asset_id, point_name, operator_id, ticket_id and reason.",
+  "app": "Splunk Connect for Syslog (Splunkbase 4740) for the EMS or DMS event journal; OT Security Add-on for Splunk (Splunkbase 5151) optional for asset context.",
+  "spl": "index=scada sourcetype=\"scada:event\" event_type IN (\"suppress\", \"unsuppress\") earliest=-30d\n| stats latest(event_type) as last_action, latest(_time) as since, latest(suppression_type) as suppression_type, latest(operator_id) as operator_id, latest(ticket_id) as ticket_id, latest(reason) as reason by asset_id, point_name\n| where last_action=\"suppress\"\n| eval hours=round((now()-since)/3600, 1), ticket_id=coalesce(ticket_id, \"none\")\n| eval finding=case(hours>24 AND ticket_id=\"none\", \"suppressed over 24h without ticket\", hours>168, \"suppressed over 7 days\", true(), null())\n| where isnotnull(finding)\n| eval since=strftime(since, \"%F %T\")\n| sort - hours\n| table asset_id, point_name, suppression_type, operator_id, ticket_id, reason, since, hours, finding",
+  "description": "Finds SCADA points whose latest suppression action in the last 30 days was a suppress (alarm inhibit, scan off, manual replace or shelve) and lists those suppressed for more than 24 hours without a work ticket, or for more than 7 days regardless of ticket, with who suppressed them and why.",
+  "value": "Suppressed points are blind spots: an inhibited breaker alarm or a manually replaced analog value cannot warn operators of a real problem. Long-running suppressions without a ticket are often forgotten after the work that justified them, and ISA-18.2 expects shelved and suppressed alarms to be tracked and returned to service.",
+  "implementation": "Send EMS suppression and release events, including the ticket and reason fields entered by the operator, to `index=scada`, `sourcetype=scada:event`. Run daily over 30 days and send to the control room manager.",
+  "visualization": "Table of long-running suppressions; single value of points suppressed without a ticket; bar chart by suppression type.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "ISA-18 series: Management of Alarm Systems for the Process Industries (ISA-18.2)",
+      "url": "https://www.isa.org/standards-and-publications/isa-standards/isa-18-series-of-standards",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Connect for Syslog (Splunkbase 4740)",
+      "url": "https://splunkbase.splunk.com/app/4740",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC Reliability Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/ReliabilityStandards.aspx",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Equipment out of service for months** — Retired or long-term outaged equipment is suppressed for good reasons and has a long-running outage ticket stored elsewhere.\n2. **Ticket in the reason text** — Operators type the ticket number in the reason field instead of the ticket field.\n3. **Suppressions older than 30 days** — Points suppressed before the window are not seen at all, which hides the oldest cases.\n4. **Release not logged** — Some EMS do not log a release when the point is removed from the database.\n\n**Suppression:** keep a lookup long_term_outages.csv (asset_id, outage_ticket, valid_until) as a time-bound exception filtered with `where`, and extract ticket numbers from the reason with `rex` before the coalesce; run a 365-day version monthly to catch old suppressions.",
   "mitreAttack": [
     "T0809"
   ],
@@ -37,18 +51,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists events per industrial asset so that alarms which were silenced or suppressed can be reviewed after the fact.",
+  "detailedImplementation": "**Prerequisites**\n• An EMS or SCADA that logs suppression, inhibit, scan-off, manual replace and shelve actions and their release, with operator, ticket and reason, to its event journal.\n• Splunk Connect for Syslog (Splunkbase 4740) for the journal.\n\n**Step 1 — Configure data collection**\nRoute these actions to `index=scada`, `sourcetype=scada:event` and map the vendor action names to `event_type` suppress or unsuppress, keeping the original action in `suppression_type`. Ask the control room to use the ticket field consistently. Allow the `scada_ops` role to read the index.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=scada sourcetype=\"scada:event\" event_type IN (\"suppress\", \"unsuppress\") earliest=-30d\n| stats latest(event_type) as last_action, latest(_time) as since, latest(suppression_type) as suppression_type, latest(operator_id) as operator_id, latest(ticket_id) as ticket_id, latest(reason) as reason by asset_id, point_name\n| where last_action=\"suppress\"\n| eval hours=round((now()-since)/3600, 1), ticket_id=coalesce(ticket_id, \"none\")\n| eval finding=case(hours>24 AND ticket_id=\"none\", \"suppressed over 24h without ticket\", hours>168, \"suppressed over 7 days\", true(), null())\n| where isnotnull(finding)\n| eval since=strftime(since, \"%F %T\")\n| sort - hours\n| table asset_id, point_name, suppression_type, operator_id, ticket_id, reason, since, hours, finding\n```\nUnderstanding this SPL: per point, the latest suppression action and its details over 30 days are taken. Points whose last action is suppress are still suppressed. Hours since the suppression are calculated, and a missing ticket becomes 'none'. Points suppressed more than 24 hours without a ticket, or more than 7 days in any case, are listed with the longest first.\n\n**Step 3 — Validate**\nCompare the list with the EMS's own suppressed points summary display; every point there older than 24 hours without a ticket should appear. Release one point and confirm it disappears.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 to the control room manager for review at the morning meeting. Track the count of untracked suppressions monthly as an alarm management metric.\n\n**Step 5 — Troubleshooting**\n• Points shown that were released: the release is logged with a different action name; add it to the unsuppress mapping.\n• Ticket always 'none': the field is called `work_order`; rename it.\n• Duplicate points: point names differ between suppress and release records.",
+  "grandmaExplanation": "Operators can temporarily silence a sensor in the grid control system, for example during repairs. We list sensors that have stayed silenced for a long time without a repair ticket, so they are not forgotten.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4740,
+      "name": "Splunk Connect for Syslog",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 5151,
+      "name": "OT Security Add-on for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load a scada:event suppress for SUB3.CB1.TRIP with suppression_type alarm_inhibit by op.lee, no ticket_id, 40 hours ago, and no later unsuppress. Expect one row with finding 'suppressed over 24h without ticket'.",
+    "negativeScenario": "Load a suppress for SUB3.CB2.TRIP 40 hours ago with ticket_id WO-5521, and a suppress for SUB3.CB5.TRIP 50 hours ago followed by an unsuppress 2 hours ago. Expect no rows."
+  },
+  "evidence": "SCADA points still suppressed, inhibited, scanned off or manually replaced for more than 24 hours without a ticket or more than 7 days, with operator, ticket, reason and duration.",
+  "exclusions": "Short suppressions under 24 hours with a ticket, alarm shelving in field controllers and unacknowledged alarms (see UC-21.1.79) are not covered."
 }

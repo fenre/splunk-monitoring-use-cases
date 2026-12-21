@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:meter`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:meter\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id account_id consumption_kwh tamper_flag",
-  "implementation": "Ingest `smartgrid:meter` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:event`, a local convention for AMI meter events exported from the head-end (meter_id, event_type, transformer_id, feeder_id), loaded by Splunk DB Connect (Splunkbase 2686) from the head-end event tables or posted to HEC. Tamper events reported by the meter (cover_removed, magnetic_tamper, tilt_detected, meter_inverted, terminal_cover_open). Lookup `field_work_orders` (meter_id, last_field_visit as epoch) from the work management system.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:event\" event_type IN (\"cover_removed\", \"magnetic_tamper\", \"tilt_detected\", \"meter_inverted\", \"terminal_cover_open\") earliest=-30d\n| eval event_day=strftime(_time, \"%F\")\n| stats count as tamper_events, values(event_type) as tamper_types, dc(event_day) as tamper_days, min(_time) as first_event, max(_time) as last_event, latest(transformer_id) as transformer_id by meter_id\n| where tamper_days>=2\n| lookup field_work_orders meter_id OUTPUT last_field_visit\n| where isnull(last_field_visit) OR last_field_visit<first_event-86400 OR last_field_visit>last_event+86400\n| eval first_event=strftime(first_event, \"%F\"), last_event=strftime(last_event, \"%F\")\n| sort - tamper_days\n| table meter_id, transformer_id, tamper_types, tamper_events, tamper_days, first_event, last_event",
+  "description": "Finds meters that reported physical tamper events (cover removal, magnetic interference, tilt, inversion or terminal cover open) on two or more different days in the last 30 days, and keeps only those without a utility field visit within a day of the events.",
+  "value": "A one-off tamper event is often a meter technician or a bumped meter, but tamper alarms that repeat on different days without any utility visit point to someone working on the meter, usually to steal energy, and can also indicate a safety risk from an opened meter base.",
+  "implementation": "Load AMI tamper events into `index=energy`, `sourcetype=smartgrid:event` with DB Connect from the head-end. Export the last field visit per meter from the work management system into `field_work_orders`. Run daily over 30 days and send to revenue protection.",
+  "visualization": "Table of meters with repeated tamper; map of meters by transformer; bar chart of tamper types per week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: lookup command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Lookup",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Meter exchanges by contractors** — Contractor work not recorded in the work management system looks like an unexplained cover removal.\n2. **Magnetic sensors near equipment** — Meters installed near large motors or transformers report magnetic tamper repeatedly.\n3. **Tilt from building work** — Construction on the building vibrates or moves the meter.\n4. **Firmware defects** — Specific firmware versions report false cover-open events.\n\n**Suppression:** keep a lookup tamper_known_sources.csv (meter_id, event_type, reason, valid_until) as a time-bound exception for confirmed magnetic or tilt sources and filter it with `where`; investigate firmware-wide false events with UC-21.1.85 rather than suppressing them.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists smart meter readings that carry a tamper flag, with the account involved, so those meters can be inspected.",
+  "detailedImplementation": "**Prerequisites**\n• An AMI head-end that reports meter tamper events (event names vary by vendor, for example Itron, Landis+Gyr and Aclara each have their own codes), readable with Splunk DB Connect (Splunkbase 2686).\n• A daily export of the last field visit per meter from the work management system.\n\n**Step 1 — Configure data collection**\nLoad head-end events into `index=energy`, `sourcetype=smartgrid:event` with a DB Connect rising-column input every 15 minutes. Map vendor event codes to the five tamper names used in the search. Load `field_work_orders.csv` under Settings > Lookups with `last_field_visit` as epoch seconds. Restrict the index to the `revenue_protection` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:event\" event_type IN (\"cover_removed\", \"magnetic_tamper\", \"tilt_detected\", \"meter_inverted\", \"terminal_cover_open\") earliest=-30d\n| eval event_day=strftime(_time, \"%F\")\n| stats count as tamper_events, values(event_type) as tamper_types, dc(event_day) as tamper_days, min(_time) as first_event, max(_time) as last_event, latest(transformer_id) as transformer_id by meter_id\n| where tamper_days>=2\n| lookup field_work_orders meter_id OUTPUT last_field_visit\n| where isnull(last_field_visit) OR last_field_visit<first_event-86400 OR last_field_visit>last_event+86400\n| eval first_event=strftime(first_event, \"%F\"), last_event=strftime(last_event, \"%F\")\n| sort - tamper_days\n| table meter_id, transformer_id, tamper_types, tamper_events, tamper_days, first_event, last_event\n```\nUnderstanding this SPL: tamper events from the last 30 days are counted per meter with types, distinct days, first and last time and the transformer. Meters with tamper on two or more days are kept. The last field visit comes from the lookup; meters are dropped if the visit was within a day before the first event up to a day after the last event, because those events are probably from the visit itself.\n\n**Step 3 — Validate**\nFor two listed meters, check the head-end event history and confirm there was no field visit. For a meter recently exchanged, confirm it is dropped.\n\n**Step 4 — Operationalize**\nSchedule daily to the revenue protection team, who order site inspections. Combine with consumption changes (UC-21.1.18) to prioritise.\n\n**Step 5 — Troubleshooting**\n• No events: vendor codes are not mapped to the five names; check the head-end event dictionary.\n• Every meter excluded: `last_field_visit` is a date string; convert it to epoch.\n• Many meters near one site: a magnetic source or firmware issue; check the model and firmware.",
+  "grandmaExplanation": "Electricity meters can tell us if someone has opened them or put a magnet on them. We list meters that keep reporting this on different days when no one from the utility has been there.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:event cover_removed for meter M-5001 on 3 March and magnetic_tamper on 9 March, with no field_work_orders entry. Expect one row for M-5001 with tamper_days 2.",
+    "negativeScenario": "Load cover_removed for meter M-5002 on 3 and 4 March, and set its last_field_visit to 3 March 10:00. Expect no row for M-5002, because the visit explains the events."
+  },
+  "evidence": "Meters with physical tamper events on two or more days in 30 days and no field visit near those events, with tamper types, counts and dates.",
+  "exclusions": "Reverse flow and register tamper flags (see UC-21.1.18), zero consumption (see UC-21.1.20) and network-side tamper such as optical port login attempts are not covered."
 }
