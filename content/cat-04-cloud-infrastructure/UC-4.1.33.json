@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/VPN\" metric_name=\"TunnelState\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.33_vpn_connection_state_and_33\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/VPN (dimensions VpnId and TunnelIpAddress) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/VPN, index=aws. Fields: metric_name, metric_dimensions, Minimum, Average, Maximum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/VPN.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/VPN\" metric_name=\"TunnelState\"\n| table _time region metric_dimensions metric_name Unit Minimum Average Maximum\n| eval uc_marker=\"UC-4.1.33_vpn_connection_state_and_33\"\n| sort -_time",
+  "description": "Lists Site-to-Site VPN TunnelState datapoints from CloudWatch per VPN connection and tunnel address, where 1 means the tunnel was up and 0 down, with Minimum, Average and Maximum per period.",
+  "value": "Each AWS Site-to-Site VPN has two tunnels so that one can fail without an outage. If nobody notices the first tunnel going down, the second failure cuts the office or data centre off from AWS without warning.",
   "implementation": "TunnelState 1 = UP, 0 = DOWN. Alert when either tunnel is down. Monitor TunnelDataIn/Out for traffic; zero traffic may indicate routing or peer issue even if state is UP.",
   "visualization": "Status panel (tunnel up/down), Table (VPN, tunnel, state), Timeline.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Site-to-Site VPN: Monitoring your Site-to-Site VPN tunnels using Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/vpn/latest/s2svpn/monitoring-cloudwatch-vpn.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Site-to-Site VPN: Tunnel endpoint replacements",
+      "url": "https://docs.aws.amazon.com/vpn/latest/s2svpn/endpoint-replacements.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **AWS tunnel endpoint maintenance** — AWS replaces tunnel endpoints and sends AWS Health notifications ahead of time. One tunnel at a time goes down during the announced window.\n\n2. **Customer gateway maintenance** — Firewall upgrades on premises drop both tunnels briefly. The network change calendar covers the time.\n\n3. **Idle tunnels with no keepalive traffic** — Some devices let a tunnel go down when idle. The tunnel comes back as soon as traffic starts, and the device lacks DPD or keepalive settings.\n\n4. **Single-tunnel designs** — Branches that deliberately use only one tunnel always show the second as down. The connection is listed as single-tunnel in the network inventory.\n\n**Suppression:** keep single-tunnel connections in lookup aws_vpn_inventory (vpn_id, design, owner) and filter the per-tunnel alert with a where clause; use time-bound exceptions for announced maintenance.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nTunnelState 1 = UP, 0 = DOWN. Alert when either tunnel is down. Monitor TunnelDataIn/Out for traffic; zero traffic may indicate routing or peer issue even if state is UP.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/VPN\" metric_name=\"TunnelState\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.33_vpn_connection_state_and_33\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Status panel (tunnel up/down), Table (VPN, tunnel, state), Timeline..",
+  "detailedImplementation": "Prerequisites\n• AWS publishes TunnelState, TunnelDataIn and TunnelDataOut every 5 minutes for each VPN connection, per connection and per tunnel outside IP.\n• The add-on's role allows cloudwatch:GetMetricStatistics and ListMetrics in each region with VPNs.\n\nStep 1 — Configure data collection\n• Create a CloudWatch input in the Splunk Add-on for AWS (Splunkbase 1876) for namespace AWS/VPN with metrics TunnelState, TunnelDataIn and TunnelDataOut, dimensions VpnId and TunnelIpAddress, statistics Minimum, Average and Maximum, period 300.\n• Two series per connection should come back from `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/VPN\" metric_name=TunnelState | stats latest(Minimum) by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/VPN\" metric_name=\"TunnelState\"\n| table _time region metric_dimensions metric_name Unit Minimum Average Maximum\n| eval uc_marker=\"UC-4.1.33_vpn_connection_state_and_33\"\n| sort -_time\n```\nUnderstanding this SPL\n• With a VpnId-only dimension the value is the fraction of tunnels up (0.5 means one of two). With TunnelIpAddress it is per tunnel: 1 up, 0 down.\n• Alert on `| where match(metric_dimensions,\"TunnelIpAddress\") AND Minimum=0` for any tunnel down in the period, and escalate when both tunnels of one VpnId are down.\n\nStep 3 — Validate\n• Compare with the VPC console > Site-to-Site VPN connections > the connection > Tunnel details, where each tunnel shows Status UP or DOWN and the last status change.\n• Disable one tunnel's IKE on a test customer gateway; within one or two periods that tunnel's value should drop to 0.\n\nStep 4 — Operationalize\n• Ticket when one tunnel is down for 15 minutes; page when both are down. Dashboard: tunnel status grid and TunnelDataIn/Out per connection, since an UP tunnel with zero traffic can mean a routing issue.\n• Coordinate with the network team that runs the customer gateway.\n\nStep 5 — Troubleshooting\n• No VPN events: the input's region list misses the VPN region.\n• Tunnel flaps every hour: often a mismatched IKE or dead peer detection timer; check the customer gateway logs.",
   "grandmaExplanation": "Shows whether AWS VPN tunnels are up or down, so a broken link between a site and AWS is visible.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Tunnel status history per VPN connection for the period with outage and maintenance records.",
+  "exclusions": "AWS Client VPN, Direct Connect links, Transit Gateway attachments, and the customer gateway device's own logs.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source eu-west-1:AWS/VPN, metric_name TunnelState, metric_dimensions TunnelIpAddress=[203.0.113.10],VpnId=[vpn-0abc] and Minimum 0, Maximum 0. Expect one row for that tunnel with all statistics at 0.",
+    "negativeScenario": "Expect no row for TunnelDataIn datapoints of the same tunnel, nor for metrics from source eu-west-1:AWS/DX (Direct Connect)."
+  }
 }

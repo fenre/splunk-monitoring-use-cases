@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Glue\" metric_name=\"JobRunFailureCount\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.47_glue_job_run_failures_an_47\"\n| sort -_time",
+  "dataSources": "EventBridge events (source aws.glue) delivered by Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail.jobName, detail.jobRunId, detail.state, detail.message, account, region.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule and Firehose stream per region.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Glue Job State Change\" (detail.state=\"FAILED\" OR detail.state=\"TIMEOUT\" OR detail.state=\"ERROR\")\n| table _time account region detail.jobName detail.jobRunId detail.state detail.message\n| eval uc_marker=\"UC-4.1.47_glue_job_run_failures_an_47\"\n| sort -_time",
+  "description": "Lists AWS Glue job runs that ended FAILED, TIMEOUT or ERROR, from EventBridge Glue Job State Change events, with the job name, run ID, final state and Glue's error message.",
+  "value": "Glue jobs feed data lakes and reports; a failed run means tomorrow's dashboards show yesterday's data. Run-level events give the job name and error straight away, so the data team can rerun or fix before business users notice.",
   "implementation": "Collect Glue metrics. Alert when JobRunFailureCount > 0. Track JobRunDuration for SLA and DPU tuning. Ingest job run events from EventBridge for run-level detail.",
   "visualization": "Line chart (failures, duration by job), Table (job, failure count), Single value.",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Glue: Automating AWS Glue with EventBridge",
+      "url": "https://docs.aws.amazon.com/glue/latest/dg/automating-awsglue-with-cloudwatch-events.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Glue: Monitoring AWS Glue using Amazon CloudWatch metrics",
+      "url": "https://docs.aws.amazon.com/glue/latest/dg/monitoring-awsglue-with-cloudwatch-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Known slow cold starts, scheduled batch jobs, and canary invocations in lower envs you already noise-reduced.",
+  "knownFalsePositives": "1. **Development jobs** — Developers iterate on scripts and runs fail often. The job name has a dev prefix or runs in a non-production account.\n\n2. **Source data not yet available** — Jobs started before upstream files arrive fail on missing input. The upstream delivery was late and the next run succeeds.\n\n3. **Timeouts on deliberately small limits** — Some teams set short timeouts to cap cost. The job's timeout is documented as a cost guardrail.\n\n4. **Workflow-triggered retries** — Glue workflows retry failed jobs automatically. A later run of the same job succeeds within the workflow.\n\n**Suppression:** keep non-production jobs out through lookup aws_glue_jobs (job_name, environment, owner) and a where clause on environment.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect Glue metrics. Alert when JobRunFailureCount > 0. Track JobRunDuration for SLA and DPU tuning. Ingest job run events from EventBridge for run-level detail.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Glue\" metric_name=\"JobRunFailureCount\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.47_glue_job_run_failures_an_47\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (failures, duration by job), Table (job, failure count), Single value..",
+  "detailedImplementation": "Prerequisites\n• A Firehose stream delivering to a Splunk HEC token (sourcetype aws:firehose:cloudwatchevents, index aws) and the Splunk Add-on for AWS (Splunkbase 1876) installed where the token runs and on the search heads.\n• Glue job metrics in CloudWatch live in the Glue namespace and describe Spark internals; run outcomes are best taken from EventBridge.\n\nStep 1 — Configure data collection\n• EventBridge rule: source aws.glue, detail-type \"Glue Job State Change\", target the Firehose stream. States include SUCCEEDED, FAILED, TIMEOUT and STOPPED.\n• Glue job state mix for a week: `index=aws sourcetype=aws:firehose:cloudwatchevents detail-type=\"Glue Job State Change\" | stats count by detail.state`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Glue Job State Change\" (detail.state=\"FAILED\" OR detail.state=\"TIMEOUT\" OR detail.state=\"ERROR\")\n| table _time account region detail.jobName detail.jobRunId detail.state detail.message\n| eval uc_marker=\"UC-4.1.47_glue_job_run_failures_an_47\"\n| sort -_time\n```\nUnderstanding this SPL\n• STOPPED runs (stopped by a user or a workflow) are left out; FAILED, TIMEOUT and ERROR are failures that need action.\n• Duration is not part of the event; for run time use GetJobRuns, or the Glue console's job run monitoring, and compare SUCCEEDED event times with start times recorded by your scheduler.\n\nStep 3 — Validate\n• Compare with the AWS Glue console > ETL jobs > the job > Runs tab, filtered by Failed and Timeout.\n• Run a test job with a script that raises an exception; a FAILED event should arrive within a minute of the run ending.\n\nStep 4 — Operationalize\n• Alert on any failure of production jobs with the message in the alert; daily report of failures per job for the data team.\n• Repeat failures of the same job across days usually mean schema drift in the source data.\n\nStep 5 — Troubleshooting\n• No Glue events: the EventBridge rule is missing in the job's region, or Firehose delivery to Splunk fails (check the stream's monitoring tab).\n• detail fields empty: the HEC token uses a sourcetype without JSON extraction.",
   "grandmaExplanation": "Tracks failed Glue jobs and how long they run, showing data processing that is breaking or slowing.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Failed job run list per job for the period with rerun or fix records.",
+  "exclusions": "Glue crawler failures, Glue Data Quality results, interactive sessions, and run duration analysis.",
+  "controlTest": {
+    "positiveScenario": "Send a \"Glue Job State Change\" event with detail.jobName nightly-orders-etl, detail.state FAILED, detail.jobRunId jr_abc and detail.message \"AnalysisException: Path does not exist\". Expect one row with those values.",
+    "negativeScenario": "Expect no row for SUCCEEDED or STOPPED events, nor for \"Glue Crawler State Change\" events."
+  }
 }

@@ -8,9 +8,11 @@
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/FSx\" metric_name=\"FreeDataStorageCapacity\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.49_fsx_for_lustre_windows_c_49\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/FSx (dimension FileSystemId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/FSx, index=aws. Fields: metric_name, metric_dimensions, Minimum, Average, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/FSx.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/FSx\" (metric_name=\"FreeDataStorageCapacity\" OR metric_name=\"FreeStorageCapacity\")\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.49_fsx_for_lustre_windows_c_49\"\n| sort -_time",
+  "description": "Lists Amazon FSx free capacity datapoints from CloudWatch per file system: FreeDataStorageCapacity for FSx for Lustre and FreeStorageCapacity for FSx for Windows File Server, in bytes.",
+  "value": "When an FSx file system fills, writes fail for every client at once: HPC jobs crash and Windows shares go read-only. Free space falls predictably, so watching it gives days of warning to grow the file system.",
   "implementation": "Collect FSx metrics. Alert when free capacity is low. Monitor read/write throughput for Lustre; for Windows, track client connections and IOPS. Correlate with backup completion.",
   "visualization": "Line chart (capacity, throughput by filesystem), Table (filesystem, free GB), Gauge (used %).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon FSx for Lustre: Monitoring with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/fsx/latest/LustreGuide/monitoring-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon FSx for Windows File Server: Monitoring with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/fsx/latest/WindowsGuide/monitoring-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Scratch file systems filled by design** — HPC scratch file systems run full during jobs and are cleaned after. The deployment type is SCRATCH and a job is running.\n\n2. **Data repository imports** — Lustre file systems linked to S3 import data in bulk. A data repository task is running.\n\n3. **Shadow copies on Windows** — Volume shadow copies consume space after being enabled. Shadow copy storage was configured recently.\n\n4. **Planned migrations** — Data being moved into a new file system. A migration ticket covers it.\n\n**Suppression:** exclude scratch file systems through lookup aws_fsx_filesystems (file_system_id, deployment_type, capacity_bytes) with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect FSx metrics. Alert when free capacity is low. Monitor read/write throughput for Lustre; for Windows, track client connections and IOPS. Correlate with backup completion.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/FSx\" metric_name=\"FreeDataStorageCapacity\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.49_fsx_for_lustre_windows_c_49\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (capacity, throughput by filesystem), Table (filesystem, free GB), Gauge (used %)..",
+  "detailedImplementation": "Prerequisites\n• FSx publishes capacity metrics every minute. FSx for Lustre uses FreeDataStorageCapacity; FSx for Windows File Server uses FreeStorageCapacity. FSx for ONTAP and OpenZFS use other names (StorageUsed, StorageCapacity) and are not covered.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/FSx, metrics FreeDataStorageCapacity, FreeStorageCapacity, DataReadBytes, DataWriteBytes, dimension FileSystemId, statistics Minimum and Average, period 300.\n• Keep a lookup of FileSystemId to total capacity (from DescribeFileSystems) to turn free bytes into a percentage.\n• Free space by file system: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/FSx\" metric_name=Free* | stats latest(Minimum) by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/FSx\" (metric_name=\"FreeDataStorageCapacity\" OR metric_name=\"FreeStorageCapacity\")\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.49_fsx_for_lustre_windows_c_49\"\n| sort -_time\n```\nUnderstanding this SPL\n• Values are bytes. Minimum gives the worst point in each period.\n• Percent free: join the capacity lookup and compute `round(100*Minimum/capacity_bytes,1)`; alert below 15 percent.\n\nStep 3 — Validate\n• Compare with the FSx console > File systems > the file system > Monitoring & performance tab, storage capacity graphs.\n• Write a large test file; free capacity should drop by its size in the next period.\n\nStep 4 — Operationalize\n• Alert at 15 percent free and page at 5 percent for production; trend free space to forecast growth.\n• Windows file systems can grow storage online; Lustre persistent file systems can increase capacity too.\n\nStep 5 — Troubleshooting\n• No FSx events: the region is missing or the file system type uses other metric names.\n• Sudden drop on Lustre: a data repository task (import from S3) is loading files.",
   "grandmaExplanation": "Shows free storage space and throughput on FSx file systems, helping spot shared storage that is filling up or under strain.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Free capacity trend per file system for the period with capacity increase records.",
+  "exclusions": "FSx for NetApp ONTAP and OpenZFS, client-side performance, backup status, and EFS (UC-4.1.43).",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/FSx: FreeDataStorageCapacity Minimum 107374182400 for FileSystemId=[fs-lustre1] and FreeStorageCapacity Minimum 5368709120 for FileSystemId=[fs-win1]. Expect two rows.",
+    "negativeScenario": "Expect no row for DataReadBytes datapoints or for FSx for ONTAP StorageUsed metrics."
+  }
 }

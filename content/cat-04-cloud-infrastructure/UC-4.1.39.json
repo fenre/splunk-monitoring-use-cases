@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch:events` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Backup Job State Change\" (detail.state=\"FAILED\" OR detail.state=\"ABORTED\")\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.39_aws_backup_restore_job_f_39\"\n| sort -_time",
+  "dataSources": "AWS Backup EventBridge events (source aws.backup) delivered by Amazon Data Firehose to Splunk HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, parsed by the Splunk Add-on for AWS (Splunkbase 1876). Fields: detail-type, detail.state, detail.backupJobId, detail.restoreJobId, detail.resourceType, detail.statusMessage.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) on the HEC tier and search heads; EventBridge rule and Firehose stream in each region with backup plans.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" (detail-type=\"Backup Job State Change\" OR detail-type=\"Restore Job State Change\") (detail.state=\"FAILED\" OR detail.state=\"ABORTED\")\n| table _time account region detail-type detail.backupJobId detail.restoreJobId detail.resourceType detail.resourceArn detail.state detail.statusMessage\n| eval uc_marker=\"UC-4.1.39_aws_backup_restore_job_f_39\"\n| sort -_time",
+  "description": "Lists AWS Backup backup and restore jobs that ended FAILED or ABORTED, from EventBridge job state change events, with the account, region, job ID, resource type and ARN, and the status message.",
+  "value": "A backup that failed tonight is a restore that will fail on the worst day. Restore job failures matter just as much, because they show the recovery path itself is broken even when backups look fine.",
   "implementation": "Create EventBridge rule for Backup Job State Change. Filter for FAILED/ABORTED. Optionally ingest backup job list from AWS Backup API for compliance dashboard. Run periodic restore tests and log results.",
   "visualization": "Table (job, resource, state, message), Timeline (failed restores), Single value (failed jobs last 24h).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "Vendor cloud documentation",
       "url": "https://docs.aws.amazon.com/"
+    },
+    {
+      "title": "AWS Backup: Amazon EventBridge events for AWS Backup",
+      "url": "https://docs.aws.amazon.com/aws-backup/latest/devguide/eventbridge.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Backup: Restore testing",
+      "url": "https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Source types (push-based sourcetypes)",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/DataTypes/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Jobs that you cancelled on purpose, DR drills, and pre-prod runs that you expect to fail a gate.",
+  "knownFalsePositives": "1. **Jobs cancelled by an operator** — Manual stop of a job shows as ABORTED. The console activity or StopBackupJob call in CloudTrail names the operator.\n\n2. **Resources deleted before the scheduled backup** — Short-lived test instances vanish before the plan runs. statusMessage says the resource was not found.\n\n3. **Backup window too short** — Large resources not finished within the completion window are aborted. statusMessage mentions the window.\n\n4. **Restore drills that test failure handling** — DR exercises sometimes restore into deliberately broken targets. The drill is in the DR calendar.\n\n**Suppression:** keep non-production accounts in lookup aws_backup_scope (account, critical) and alert only where critical is true; record accepted failures in a time-bound exception register.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCreate EventBridge rule for Backup Job State Change. Filter for FAILED/ABORTED. Optionally ingest backup job list from AWS Backup API for compliance dashboard. Run periodic restore tests and log results.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch:events\" detail-type=\"Backup Job State Change\" (detail.state=\"FAILED\" OR detail.state=\"ABORTED\")\n| table _time detail-type source detail.eventName\n| eval uc_marker=\"UC-4.1.39_aws_backup_restore_job_f_39\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (job, resource, state, message), Timeline (failed restores), Single value (failed jobs last 24h)..",
+  "detailedImplementation": "Prerequisites\n• A Firehose stream to a Splunk HEC token (sourcetype aws:firehose:cloudwatchevents, index aws) and the Splunk Add-on for AWS (Splunkbase 1876) where HEC runs.\n• An EventBridge rule per region with backup plans, or a central event bus that receives events from member accounts.\n\nStep 1 — Configure data collection\n• Rule pattern: source aws.backup and detail-type \"Backup Job State Change\", \"Restore Job State Change\" (add \"Copy Job State Change\" for cross-region copies). Target the Firehose stream.\n• Job states include CREATED, RUNNING, COMPLETED, ABORTED, FAILED and EXPIRED for backups. The volume of each is visible in `index=aws sourcetype=aws:firehose:cloudwatchevents source=aws.backup OR detail-type=\"*Job State Change\" | stats count by detail-type detail.state`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" (detail-type=\"Backup Job State Change\" OR detail-type=\"Restore Job State Change\") (detail.state=\"FAILED\" OR detail.state=\"ABORTED\")\n| table _time account region detail-type detail.backupJobId detail.restoreJobId detail.resourceType detail.resourceArn detail.state detail.statusMessage\n| eval uc_marker=\"UC-4.1.39_aws_backup_restore_job_f_39\"\n| sort -_time\n```\nUnderstanding this SPL\n• Backup events carry backupJobId; restore events carry restoreJobId; the other ID is empty on each row.\n• detail.statusMessage holds the reason, for example missing IAM permissions on the backup role, a resource deleted before the job ran, or a VSS failure on Windows.\n\nStep 3 — Validate\n• Compare with the AWS Backup console > Jobs > Backup jobs and Restore jobs tabs, filtered by status Failed and Aborted for the same day.\n• Start an on-demand backup of a resource the backup role cannot access; a FAILED event should arrive within minutes of the job ending.\n\nStep 4 — Operationalize\n• Alert on every failed or aborted job for resources tagged as backup-critical; daily report of all failures per account.\n• Schedule restore tests (AWS Backup restore testing) and treat their failures as incidents.\n\nStep 5 — Troubleshooting\n• No backup events: the rule exists only in some regions, or the member account events do not reach the central bus.\n• Jobs failing with access errors: the backup role lacks permissions for that resource type or the KMS key.",
   "grandmaExplanation": "Lists AWS Backup jobs that failed or did not finish, so protection gaps are noticed rather than assumed away.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Failed and aborted job list per account for the period with the fix or retry for each job.",
+  "exclusions": "Backup vault lock and policy changes, backups made outside AWS Backup (native RDS snapshots, scripts), and copy job failures.",
+  "controlTest": {
+    "positiveScenario": "Send a \"Backup Job State Change\" event with detail.state FAILED, backupJobId abc-123, resourceType EC2 and statusMessage \"Insufficient privileges to perform this action\", plus a \"Restore Job State Change\" event with state ABORTED. Expect two rows.",
+    "negativeScenario": "Expect no row for COMPLETED backup jobs, for EXPIRED jobs, or for \"Copy Job State Change\" events, which the search does not include."
+  }
 }

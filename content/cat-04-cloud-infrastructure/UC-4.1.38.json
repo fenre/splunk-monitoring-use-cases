@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Events\" metric_name=\"FailedInvocations\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.38_eventbridge_rule_invocat_38\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/Events (dimensions RuleName and EventBusName) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/Events, index=aws. Fields: metric_name, metric_dimensions, Sum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/Events.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Events\" metric_name=\"FailedInvocations\"\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.38_eventbridge_rule_invocat_38\"\n| sort -_time",
+  "description": "Lists EventBridge FailedInvocations datapoints per rule from CloudWatch: events that matched a rule but could not be delivered to the target after retries.",
+  "value": "EventBridge rules glue automation together; a failed invocation is an event that matched but never reached its target, such as a remediation Lambda that never ran or a security finding that never reached the ticket queue.",
   "implementation": "Collect EventBridge metrics per rule. Alert on FailedInvocations > 0. Correlate with target service (e.g. Lambda errors, SQS rejections) for root cause.",
   "visualization": "Table (rule, failures), Line chart (invocations vs failures), Single value.",
   "cimModels": [
@@ -25,17 +27,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon EventBridge: Monitoring Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-monitoring.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EventBridge: Troubleshooting Amazon EventBridge",
+      "url": "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-troubleshooting.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Rules pointed at throttled or sleeping targets, deploy windows, and canary invocations in non-production.",
+  "knownFalsePositives": "1. **Targets being redeployed** — A Lambda target replaced during deployment can briefly reject invocations. Failures line up with the deployment.\n\n2. **Throttled targets** — Targets with low concurrency or API rate limits fail under bursts and later succeed on retry. Invocations recover within minutes.\n\n3. **Rules for decommissioned targets** — Rules left pointing at deleted resources fail on every match. The target ARN no longer exists.\n\n4. **Cross-account targets during onboarding** — Bus policies not yet granted in the receiving account. The account was recently onboarded.\n\n**Suppression:** fix or delete stale rules instead of suppressing; meanwhile keep rule ownership in lookup aws_eventbridge_rules (rule_name, owner, critical) and alert only where critical is true.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect EventBridge metrics per rule. Alert on FailedInvocations > 0. Correlate with target service (e.g. Lambda errors, SQS rejections) for root cause.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Events\" metric_name=\"FailedInvocations\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.38_eventbridge_rule_invocat_38\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (rule, failures), Line chart (invocations vs failures), Single value..",
+  "detailedImplementation": "Prerequisites\n• EventBridge publishes Invocations, FailedInvocations, TriggeredRules and MatchedEvents per rule every minute when the rule is active.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/Events, metrics Invocations and FailedInvocations, dimensions RuleName (and EventBusName for custom buses), statistic Sum, period 300.\n• Configure a dead-letter queue on important targets so failed events are kept for replay.\n• Rule coverage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Events\" | stats sum(Sum) by metric_dimensions metric_name`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Events\" metric_name=\"FailedInvocations\"\n| table _time region metric_dimensions metric_name Unit Sum\n| eval uc_marker=\"UC-4.1.38_eventbridge_rule_invocat_38\"\n| sort -_time\n```\nUnderstanding this SPL\n• FailedInvocations counts permanent failures after EventBridge's retry policy (default 24 hours and 185 attempts) or immediate failures such as missing permissions.\n• Failure rate per rule: combine with Invocations Sum and divide.\n\nStep 3 — Validate\n• Compare with the EventBridge console > Rules > the rule > Monitoring tab, FailedInvocations graph.\n• Point a test rule at a Lambda function without granting events.amazonaws.com permission; every matched event should count as failed.\n\nStep 4 — Operationalize\n• Alert on any failure for rules that run security or compliance automation; dashboard failures per rule.\n• Check the target's resource policy or IAM role first; most failures are permission problems.\n\nStep 5 — Troubleshooting\n• No Events metrics: rules with no matches publish nothing.\n• Failures to Firehose targets that deliver to Splunk: check the Firehose stream; this can be the reason other EventBridge-based searches go quiet.",
   "grandmaExplanation": "Shows how often EventBridge rules failed to deliver events to their destination, revealing automation that is not working.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -48,5 +61,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Failed invocation history per rule for the period with root cause notes.",
+  "exclusions": "EventBridge Pipes, Scheduler and archive replay metrics, and target-side errors after a successful delivery.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source eu-west-1:AWS/Events, metric_name FailedInvocations, metric_dimensions RuleName=[guardduty-to-splunk] and Sum 12. Expect one row with that rule and Sum 12.",
+    "negativeScenario": "Expect no row for Invocations or MatchedEvents datapoints of the same rule."
+  }
 }

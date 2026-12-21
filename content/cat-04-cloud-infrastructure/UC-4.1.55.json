@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
+  "dataSources": "Secrets Manager management events (eventSource secretsmanager.amazonaws.com) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, requestParameters.secretId, errorCode, userIdentity.arn, sourceIPAddress, awsRegion.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
   "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"secretsmanager.amazonaws.com\" (eventName=\"RotateSecret\" OR eventName=\"GetSecretValue\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.55_secrets_manager_secret_r_55\"\n| sort -_time",
+  "description": "Lists Secrets Manager RotateSecret and GetSecretValue calls from CloudTrail, with the calling principal, source IP and region, to review who reads secrets and when rotations run.",
+  "value": "Database passwords and API keys in Secrets Manager are worth more to an attacker than most data. A new principal reading a production secret, or a rotation that stopped running, is a credential problem waiting to happen.",
   "implementation": "CloudTrail logs Secrets Manager API. Alert on RotateSecret failures. Baseline GetSecretValue by principal and secret; alert on anomalous access (new principal, spike in access). Track rotation schedule compliance.",
   "visualization": "Table (principal, secret, action, count), Timeline (rotation events), Bar chart by secret.",
   "cimModels": [
@@ -26,9 +28,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "AWS Secrets Manager: Log AWS Secrets Manager events with AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/monitoring-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Secrets Manager: Rotate AWS Secrets Manager secrets",
+      "url": "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotating-secrets.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudTrail input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudTrail/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Rotation jobs, microservice cold starts, and read-heavy canaries that call `GetSecretValue` in bursts.",
+  "knownFalsePositives": "1. **Application start-up** — Services read secrets when tasks or functions start, so scale-outs cause bursts. The reader is the service's role.\n\n2. **Secrets cached by SDKs** — Applications with caching libraries read rarely; a cache expiry produces a periodic spike. The pattern repeats on the cache TTL.\n\n3. **Rotation Lambda activity** — Rotation functions call GetSecretValue on the current and pending versions. The caller is the rotation function's role.\n\n4. **Break-glass access** — Administrators retrieve secrets during incidents. An incident ticket exists.\n\n**Suppression:** keep expected readers in lookup aws_secret_readers (secret_id, principal_arn) and filter with a where clause; never suppress reads from outside the organisation's accounts.",
   "mitreAttack": [
     "T1098.001",
     "T1078.004"
@@ -38,7 +55,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCloudTrail logs Secrets Manager API. Alert on RotateSecret failures. Baseline GetSecretValue by principal and secret; alert on anomalous access (new principal, spike in access). Track rotation schedule compliance.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"secretsmanager.amazonaws.com\" (eventName=\"RotateSecret\" OR eventName=\"GetSecretValue\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.55_secrets_manager_secret_r_55\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (principal, secret, action, count), Timeline (rotation events), Bar chart by secret..",
+  "detailedImplementation": "Prerequisites\n• A trail with management read events (GetSecretValue is a read event).\n• Splunk Add-on for AWS (Splunkbase 1876) writing aws:cloudtrail to index=aws.\n\nStep 1 — Configure data collection\n• No extra input. requestParameters.secretId holds the secret ARN or name; rotation by the rotation Lambda shows as RotateSecret by the service and PutSecretValue/UpdateSecretVersionStage by the function.\n• Readers per secret over a week: `index=aws sourcetype=aws:cloudtrail eventSource=secretsmanager.amazonaws.com eventName=GetSecretValue | stats dc(userIdentity.arn) as readers count by requestParameters.secretId`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"secretsmanager.amazonaws.com\" (eventName=\"RotateSecret\" OR eventName=\"GetSecretValue\")\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.55_secrets_manager_secret_r_55\"\n| sort -_time\n```\nUnderstanding this SPL\n• The list mixes routine reads and rotations; add requestParameters.secretId and errorCode to the table for triage.\n• New reader alert: `| stats min(_time) as first_seen by requestParameters.secretId userIdentity.arn | where first_seen>relative_time(now(),\"-1d\")` against a 30-day history.\n• Rotation failures show up as errorCode on RotateSecret or as Lambda errors in the rotation function.\n\nStep 3 — Validate\n• Compare with the CloudTrail console > Event history, Event source secretsmanager.amazonaws.com, and the Secrets Manager console > the secret > Rotation configuration (last rotated date).\n• Retrieve a test secret with the CLI; the GetSecretValue row should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert when a principal outside the secret's expected callers reads a production secret, and when a secret's last rotation is older than its schedule.\n• Report human (non-role) reads of production secrets weekly.\n\nStep 5 — Troubleshooting\n• No secretsmanager events: the trail excludes read events.\n• Rotation not visible: the secret has no rotation configured; check the console.",
   "grandmaExplanation": "Looks at secret rotation and access events in Secrets Manager, showing whether stored credentials are refreshed and who reads them.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +68,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Secret access and rotation log for the period with reviews of unexpected readers.",
+  "exclusions": "Parameter Store SecureString reads, secrets held in other vaults, and the rotation function's own logs.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail GetSecretValue event from secretsmanager.amazonaws.com with requestParameters.secretId prod/db/password by arn:aws:iam::111122223333:user/temp-contractor from 198.51.100.20. Expect one row with that ARN and eventName GetSecretValue.",
+    "negativeScenario": "Expect no row for ListSecrets or DescribeSecret calls, nor for KMS Decrypt calls made on behalf of Secrets Manager."
+  }
 }

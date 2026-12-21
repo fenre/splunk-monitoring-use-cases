@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatchlogs` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs\" (\"REPORT RequestId\" OR \"INIT_START\")\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.56_aws_lambda_cold_start_mo_56\"\n| sort -_time",
+  "dataSources": "Lambda function log groups (/aws/lambda/<function>) collected by the CloudWatch Logs input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:cloudwatchlogs in index=aws, with source <region>:<log group>:<stream>. Fields: function_name and init_ms extracted inline from source and the REPORT line.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch Logs input for the /aws/lambda/ log groups.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatchlogs\" source=\"*:/aws/lambda/*\" \"REPORT RequestId\"\n| rex field=source \":/aws/lambda/(?<function_name>[^:]+):\"\n| rex \"Init Duration: (?<init_ms>[\\d.]+) ms\"\n| eval cold_start=if(isnotnull(init_ms),1,0)\n| table _time function_name cold_start init_ms\n| eval uc_marker=\"UC-4.1.56_aws_lambda_cold_start_mo_56\"\n| sort -_time",
+  "description": "Lists Lambda REPORT log lines per function and marks an invocation as a cold start when the line carries an Init Duration, showing the initialisation time in milliseconds.",
+  "value": "Cold starts add hundreds of milliseconds or more to a request, which users feel on APIs and checkouts. Knowing which functions cold-start often, and for how long, tells the team where provisioned concurrency or SnapStart pays off.",
   "implementation": "Enable CloudWatch Logs for Lambda (platform logs include REPORT and INIT). Optionally ingest X-Ray traces for end-to-end cold start visibility. Parse REPORT/INIT_START lines to extract init duration and invocation type. Alert when cold start rate exceeds 10% or init duration > 1s for critical functions. Consider provisioned concurrency for latency-sensitive workloads.",
   "visualization": "Line chart (cold start % and init duration by function over time), Table (function, cold starts, avg init ms), Single value (cold start rate).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "Vendor cloud documentation",
       "url": "https://docs.aws.amazon.com/"
+    },
+    {
+      "title": "AWS Lambda: Understanding the Lambda execution environment lifecycle",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch Logs input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatchLogs/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Lambda: Improving startup performance with Lambda SnapStart",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Known slow cold starts, scheduled batch jobs, and canary invocations in lower envs you already noise-reduced.",
+  "knownFalsePositives": "1. **Low-traffic functions** — Functions invoked a few times an hour cold-start almost every time. The invocation count is low and latency is not user-facing.\n\n2. **Deployments** — Every new version starts fresh environments. The burst follows a deployment.\n\n3. **Scale-out during traffic spikes** — New environments are needed to absorb load. Concurrency rose at the same time.\n\n4. **Scheduled functions** — Cron-triggered functions run once per schedule and always cold-start. The trigger is EventBridge Scheduler.\n\n**Suppression:** alert only for functions in lookup aws_lambda_latency_sensitive (function_name, max_cold_pct) with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable CloudWatch Logs for Lambda (platform logs include REPORT and INIT). Optionally ingest X-Ray traces for end-to-end cold start visibility. Parse REPORT/INIT_START lines to extract init duration and invocation type. Alert when cold start rate exceeds 10% or init duration > 1s for critical functions. Consider provisioned concurrency for latency-sensitive workloads.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs\" (\"REPORT RequestId\" OR \"INIT_START\")\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.56_aws_lambda_cold_start_mo_56\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (cold start % and init duration by function over time), Table (function, cold starts, avg init ms), Single value (cold start rate)..",
+  "detailedImplementation": "Prerequisites\n• Lambda writes a REPORT line at the end of every invocation to the function's log group; it includes Init Duration only when the invocation started a new execution environment.\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch Logs input with log group prefix /aws/lambda/, sourcetype aws:cloudwatchlogs, index aws. The role needs logs:DescribeLogGroups, logs:DescribeLogStreams and logs:GetLogEvents.\n\nStep 1 — Configure data collection\n• The input sets source to region:log group:log stream, which is how the search gets the function name.\n• Collecting every Lambda log group can be large; restrict the prefix to the functions that matter, or forward only REPORT lines with a subscription filter pattern \"REPORT RequestId\".\n• REPORT line volume per function: `index=aws sourcetype=aws:cloudwatchlogs source=\"*:/aws/lambda/*\" \"REPORT RequestId\" | rex field=source \":/aws/lambda/(?<fn>[^:]+):\" | stats count by fn`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatchlogs\" source=\"*:/aws/lambda/*\" \"REPORT RequestId\"\n| rex field=source \":/aws/lambda/(?<function_name>[^:]+):\"\n| rex \"Init Duration: (?<init_ms>[\\d.]+) ms\"\n| eval cold_start=if(isnotnull(init_ms),1,0)\n| table _time function_name cold_start init_ms\n| eval uc_marker=\"UC-4.1.56_aws_lambda_cold_start_mo_56\"\n| sort -_time\n```\nUnderstanding this SPL\n• cold_start is 1 when Init Duration is present. Cold start rate per function: `| stats avg(cold_start) as rate avg(init_ms) as avg_init by function_name | eval rate=round(100*rate,1)`.\n• Provisioned concurrency invocations do not show Init Duration in the REPORT line; their initialisation happens ahead of time.\n\nStep 3 — Validate\n• Compare with the Lambda console > the function > Monitor > View CloudWatch logs; the REPORT lines and Init Duration values should match.\n• Update a test function's configuration (which forces new environments) and invoke it; the first REPORT should carry Init Duration.\n\nStep 4 — Operationalize\n• Dashboard: cold start rate and average init time per function; alert when a latency-sensitive function exceeds 10 percent cold starts or 1 second init.\n• Remedies: provisioned concurrency, SnapStart for Java, Python and .NET, smaller packages, lazy loading.\n\nStep 5 — Troubleshooting\n• No cloudwatchlogs events: the input's log group prefix does not match, or the role lacks logs:GetLogEvents.\n• function_name empty: the source format differs (logs arrived via Firehose instead of the pull input); adjust the rex.",
   "grandmaExplanation": "Looks at Lambda start-up and run reports to show how often functions start cold, which makes the first request slower.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Cold start rate and init time per function for the period, with tuning decisions.",
+  "exclusions": "Lambda@Edge, container image pull time beyond Init Duration, X-Ray traces, and functions whose logs are not collected.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatchlogs event with source us-east-1:/aws/lambda/checkout:2026/12/21/[$LATEST]abc and raw text \"REPORT RequestId: 1a2b Duration: 85.2 ms Billed Duration: 86 ms Memory Size: 512 MB Max Memory Used: 120 MB Init Duration: 912.4 ms\". Expect one row with function_name checkout, cold_start 1 and init_ms 912.4.",
+    "negativeScenario": "A REPORT line without Init Duration for the same function must give cold_start 0, and START or END lines must not appear at all."
+  }
 }

@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Kinesis\" metric_name=\"GetRecords.IteratorAgeMilliseconds\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.54_kinesis_data_stream_iter_54\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/Kinesis (dimension StreamName) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/Kinesis, index=aws. Fields: metric_name, metric_dimensions, Sum, Maximum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/Kinesis.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Kinesis\" (metric_name=\"GetRecords.IteratorAgeMilliseconds\" OR metric_name=\"WriteProvisionedThroughputExceeded\" OR metric_name=\"ReadProvisionedThroughputExceeded\")\n| table _time region metric_dimensions metric_name Unit Sum Maximum\n| eval uc_marker=\"UC-4.1.54_kinesis_data_stream_iter_54\"\n| sort -_time",
+  "description": "Lists Kinesis Data Streams consumer lag (GetRecords.IteratorAgeMilliseconds) and write and read throttling counts per stream from CloudWatch, with Sum and Maximum per period.",
+  "value": "When consumers fall behind on a Kinesis stream, data arrives late everywhere downstream; past the retention period it is lost. Throttled writes mean producers are dropping or retrying records. Both need action before the stream becomes the bottleneck.",
   "implementation": "Collect Kinesis metrics. Alert when iterator age > 60 seconds (consumer lag). Alert on WriteProvisionedThroughputExceeded (add shards or reduce write rate). Monitor IncomingRecords/OutgoingRecords for throughput.",
   "visualization": "Line chart (iterator age, throttles by stream), Table (stream, age ms), Single value (max lag).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon Kinesis Data Streams: Monitor the Amazon Kinesis Data Streams service with Amazon CloudWatch",
+      "url": "https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Kinesis Data Streams: Troubleshoot Kinesis Data Streams consumers",
+      "url": "https://docs.aws.amazon.com/streams/latest/dev/troubleshooting-consumers.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Consumers restarted from TRIM_HORIZON** — Reprocessing old data makes iterator age jump by design. A replay was started.\n\n2. **Batch consumers** — Consumers that read hourly let lag build between runs. The consumer schedule is hourly.\n\n3. **Producer bursts during peak events** — Brief write throttling during promotions with successful retries. Throttling clears within minutes.\n\n4. **Resharding** — Splitting or merging shards causes short spikes. UpdateShardCount or SplitShard appears in CloudTrail.\n\n**Suppression:** document batch consumers in lookup aws_kinesis_streams (stream_name, max_lag_ms) and apply per-stream thresholds with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect Kinesis metrics. Alert when iterator age > 60 seconds (consumer lag). Alert on WriteProvisionedThroughputExceeded (add shards or reduce write rate). Monitor IncomingRecords/OutgoingRecords for throughput.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Kinesis\" metric_name=\"GetRecords.IteratorAgeMilliseconds\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.54_kinesis_data_stream_iter_54\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (iterator age, throttles by stream), Table (stream, age ms), Single value (max lag)..",
+  "detailedImplementation": "Prerequisites\n• Kinesis publishes stream-level metrics every minute at no charge; shard-level metrics need enhanced monitoring.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/Kinesis, metrics GetRecords.IteratorAgeMilliseconds, WriteProvisionedThroughputExceeded, ReadProvisionedThroughputExceeded, IncomingRecords, dimension StreamName, statistics Sum and Maximum, period 60.\n• Stream coverage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/Kinesis\" | stats dc(metric_dimensions) by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/Kinesis\" (metric_name=\"GetRecords.IteratorAgeMilliseconds\" OR metric_name=\"WriteProvisionedThroughputExceeded\" OR metric_name=\"ReadProvisionedThroughputExceeded\")\n| table _time region metric_dimensions metric_name Unit Sum Maximum\n| eval uc_marker=\"UC-4.1.54_kinesis_data_stream_iter_54\"\n| sort -_time\n```\nUnderstanding this SPL\n• Iterator age is in milliseconds; use Maximum, since one lagging shard is enough to delay data. The throttling metrics are counts of throttled calls; use Sum.\n• Alert: `| where (metric_name=\"GetRecords.IteratorAgeMilliseconds\" AND Maximum>60000) OR (match(metric_name,\"ProvisionedThroughputExceeded\") AND Sum>0)`.\n\nStep 3 — Validate\n• Compare with the Kinesis console > Data streams > the stream > Monitoring tab for the same window.\n• Pause the consumer of a test stream while a producer writes; iterator age should climb by about 60,000 per minute.\n\nStep 4 — Operationalize\n• Page when iterator age exceeds a third of the retention period; ticket on sustained throttling. Fix by adding shards, switching to on-demand mode, or using enhanced fan-out for many consumers.\n• Dashboard per stream: incoming records, iterator age, throttles.\n\nStep 5 — Troubleshooting\n• No Kinesis events: streams in a region the input does not poll.\n• Iterator age high but consumers healthy: a consumer stopped checkpointing; check the KCL lease table in DynamoDB.",
   "grandmaExplanation": "Shows how far behind Kinesis data consumers are, which reveals when streams of data are not being processed in time.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Lag and throttling history per stream for the period with scaling actions.",
+  "exclusions": "Amazon Data Firehose delivery metrics, Managed Service for Apache Flink, MSK (Kafka) consumer lag, and shard-level metrics.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/Kinesis for StreamName=[clickstream]: GetRecords.IteratorAgeMilliseconds Maximum 420000 and WriteProvisionedThroughputExceeded Sum 15. Expect two rows.",
+    "negativeScenario": "Expect no row for IncomingBytes or PutRecord.Latency datapoints, which are not in the metric list."
+  }
 }

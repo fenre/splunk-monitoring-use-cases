@@ -8,9 +8,11 @@
     "Fault"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/S3\" metric_name=\"ReplicationLatency\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.35_s3_replication_lag_and_f_35\"\n| sort -_time",
+  "dataSources": "S3 replication metrics (namespace AWS/S3, dimensions SourceBucket, DestinationBucket, RuleId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, index=aws. Fields: metric_name, metric_dimensions, Sum, Average, Maximum, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input in the source bucket's region.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/S3\" (metric_name=\"ReplicationLatency\" OR metric_name=\"OperationsFailedReplication\" OR metric_name=\"BytesPendingReplication\")\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.35_s3_replication_lag_and_f_35\"\n| sort -_time",
+  "description": "Lists S3 replication metrics per source bucket, destination bucket and rule: ReplicationLatency in seconds, OperationsFailedReplication counts and BytesPendingReplication, with Sum, Average and Maximum per period.",
+  "value": "Cross-region replication is often the disaster-recovery copy or a compliance requirement. If it lags or fails, the second copy is older or incomplete, and nobody learns that until the day they need it.",
   "implementation": "Enable S3 Replication metrics in CloudWatch. Configure event notifications for replication failures (s3:Replication:OperationFailedReplication). Alert on ReplicationLatency > 15 min or any failure event.",
   "visualization": "Line chart (latency by bucket pair), Table (failed replications), Single value (bytes pending).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon S3: Monitoring replication with metrics, event notifications, and statuses",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon S3: Meeting compliance requirements with S3 Replication Time Control",
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-time-control.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Large initial or batch replication** — Batch Replication of existing objects raises pending bytes and latency for hours. A Batch Operations job is running for the bucket.\n\n2. **Very large objects** — Multi-gigabyte uploads take minutes to copy and raise latency briefly. The spike coincides with large uploads.\n\n3. **Objects excluded by design** — Objects encrypted with SSE-C or created before the rule are not replicated and may count as failures in some setups. The object metadata shows the cause.\n\n4. **Regional AWS service events** — Replication slows during AWS-side issues. AWS Health shows an S3 event in either region.\n\n**Suppression:** use time-bound exceptions for batch replication jobs in lookup aws_s3_replication_exceptions (source_bucket, until) with a where clause; never suppress failures on DR buckets.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnable S3 Replication metrics in CloudWatch. Configure event notifications for replication failures (s3:Replication:OperationFailedReplication). Alert on ReplicationLatency > 15 min or any failure event.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/S3\" metric_name=\"ReplicationLatency\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.35_s3_replication_lag_and_f_35\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (latency by bucket pair), Table (failed replications), Single value (bytes pending)..",
+  "detailedImplementation": "Prerequisites\n• Replication metrics enabled on each replication rule (Metrics, or S3 Replication Time Control which includes them). They are billed as custom metrics and published every minute.\n• The add-on role can call cloudwatch:GetMetricStatistics and ListMetrics in the source region.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/S3, metrics ReplicationLatency, OperationsFailedReplication, BytesPendingReplication, OperationsPendingReplication, dimensions SourceBucket, DestinationBucket and RuleId, period 300.\n• AWS/S3 also holds daily storage metrics (BucketSizeBytes); keep them in a separate input with a 86400-second period.\n• Rule coverage: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/S3\" metric_name=Replication* | stats dc(metric_dimensions) by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/S3\" (metric_name=\"ReplicationLatency\" OR metric_name=\"OperationsFailedReplication\" OR metric_name=\"BytesPendingReplication\")\n| table _time region metric_dimensions metric_name Unit Sum Average Maximum\n| eval uc_marker=\"UC-4.1.35_s3_replication_lag_and_f_35\"\n| sort -_time\n```\nUnderstanding this SPL\n• ReplicationLatency is the age in seconds of the oldest object waiting; use Maximum. OperationsFailedReplication uses Sum.\n• Alert: `| where (metric_name=\"OperationsFailedReplication\" AND Sum>0) OR (metric_name=\"ReplicationLatency\" AND Maximum>900)`; 900 seconds is the S3 RTC objective.\n\nStep 3 — Validate\n• Compare with the S3 console > the source bucket > Metrics > Replication metrics for the rule and same time range.\n• Upload a test object to the source bucket; it should show as replicated in the destination and the pending bytes should return to zero.\n\nStep 4 — Operationalize\n• Page on failed replication for DR or compliance buckets; ticket on latency above the objective for 15 minutes.\n• For per-object failure reasons, enable S3 Event Notifications for s3:Replication:OperationFailedReplication to EventBridge.\n\nStep 5 — Troubleshooting\n• No replication metrics: metrics are not enabled on the rule, or the input polls the destination region instead of the source.\n• Failures with AccessDenied: the replication role or the destination bucket policy or KMS key policy blocks the copy.",
   "grandmaExplanation": "Shows how long it takes for S3 data to be copied to another location, so slow or stalled copying becomes visible.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Replication latency and failure history per rule for the period, with remediation records.",
+  "exclusions": "Same-account backups by AWS Backup, S3 Cross-Region access points, and object-level failure reasons (need event notifications).",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/S3 for SourceBucket=[prod-data],DestinationBucket=[prod-data-dr],RuleId=[dr]: ReplicationLatency Maximum 1800 and OperationsFailedReplication Sum 4. Expect two rows for that rule.",
+    "negativeScenario": "Expect no row for BucketSizeBytes or NumberOfObjects datapoints from AWS/S3, which are storage metrics rather than replication metrics."
+  }
 }

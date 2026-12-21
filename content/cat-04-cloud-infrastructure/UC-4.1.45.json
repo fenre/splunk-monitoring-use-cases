@@ -8,9 +8,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:ssm:compliance` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:ssm:compliance\" ComplianceType=\"Patch\" status!=\"Compliant\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.45_systems_manager_ssm_patc_45\"\n| sort -_time",
+  "dataSources": "Evaluation results of the AWS Config managed rule ec2-managedinstance-patch-compliance-status-check (which reads Systems Manager patch compliance), collected by the Config Rules input of the Splunk Add-on for AWS (Splunkbase 1876) as sourcetype=aws:config:rule in index=aws. Fields: ComplianceType, Annotation, ResourceId.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Config Rules input; AWS Config with the Systems Manager patch compliance managed rule.",
+  "spl": "index=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*ec2-managedinstance-patch-compliance-status-check*\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType Annotation\n| eval uc_marker=\"UC-4.1.45_systems_manager_ssm_patc_45\"\n| sort -_time",
+  "description": "Lists Systems Manager managed instances that the AWS Config rule ec2-managedinstance-patch-compliance-status-check marks NON_COMPLIANT after Patch Manager scans, with the account, region and instance ID.",
+  "value": "Patch Manager knows which instances are missing approved patches, but only per account and region. Bringing the compliance results into Splunk gives one list across the estate, which is what the patching team and auditors both ask for.",
   "implementation": "Use AWS Config rule for patch-compliance or custom automation to export Patch Manager compliance to S3/CloudWatch. Ingest in Splunk. Dashboard compliance % by OU/account. Alert when compliance drops below threshold.",
   "visualization": "Table (instance, status), Pie chart (compliant vs non-compliant), Bar chart by patch group.",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "AWS Config: ec2-managedinstance-patch-compliance-status-check",
+      "url": "https://docs.aws.amazon.com/config/latest/developerguide/ec2-managedinstance-patch-compliance-status-check.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Systems Manager: Patch compliance",
+      "url": "https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-compliance-reports.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Config Rules input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigRules/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Patch waves not finished yet, instances powered off, and CAB exceptions you already published.",
+  "knownFalsePositives": "1. **Patch wave not yet run** — Instances in a later patch group are non-compliant until their window. The instance's patch group has a maintenance window later this cycle.\n\n2. **Stopped instances** — Stopped instances keep their last compliance state. The EC2 state is stopped.\n\n3. **Approved deferrals** — Change advisory board approved delays for specific systems. The instance is in the exception register with an expiry.\n\n4. **Baselines approving patches with a delay** — Auto-approval delays mean new patches are not yet required everywhere. Compliance flips after the approval date.\n\n**Suppression:** maintain lookup aws_patch_exceptions (instance_id, reason, expires) as a time-bound exception register and filter with a where clause; review expiries weekly.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nUse AWS Config rule for patch-compliance or custom automation to export Patch Manager compliance to S3/CloudWatch. Ingest in Splunk. Dashboard compliance % by OU/account. Alert when compliance drops below threshold.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:ssm:compliance\" ComplianceType=\"Patch\" status!=\"Compliant\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.45_systems_manager_ssm_patc_45\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (instance, status), Pie chart (compliant vs non-compliant), Bar chart by patch group..",
+  "detailedImplementation": "Prerequisites\n• Instances managed by Systems Manager (SSM Agent running, instance profile with AmazonSSMManagedInstanceCore) and a patch baseline with scheduled Scan or Install operations through Patch Manager or Quick Setup.\n• AWS Config recording AWS::SSM::PatchCompliance and the managed rule EC2_MANAGEDINSTANCE_PATCH_COMPLIANCE_STATUS_CHECK deployed per region.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876): a Config Rules input per account and region, sourcetype aws:config:rule, index aws.\n• Patch compliance updates after each scan; the rule re-evaluates on the compliance item change.\n• Rule presence check: `index=aws sourcetype=aws:config:rule source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*patch-compliance*\" | stats count by ComplianceType`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:config:rule\" source=\"*:complianceDetail\" EvaluationResultIdentifier.EvaluationResultQualifier.ConfigRuleName=\"*ec2-managedinstance-patch-compliance-status-check*\" ComplianceType=\"NON_COMPLIANT\"\n| table _time account_id region EvaluationResultIdentifier.EvaluationResultQualifier.ResourceId ComplianceType Annotation\n| eval uc_marker=\"UC-4.1.45_systems_manager_ssm_patc_45\"\n| sort -_time\n```\nUnderstanding this SPL\n• ResourceId is the managed instance ID (i- for EC2, mi- for hybrid nodes). The rule is NON_COMPLIANT when any patch the baseline requires is missing or failed.\n• Missing patch names are not in this event; Systems Manager > Patch Manager > Compliance reporting lists them per instance.\n\nStep 3 — Validate\n• Compare with the Systems Manager console > Patch Manager > Dashboard and Compliance reporting for the same account and region.\n• Scan a test instance with an old AMI; it should appear here after the next rule evaluation and input poll.\n\nStep 4 — Operationalize\n• Weekly compliance report by account and patch group; alert when internet-facing instances remain non-compliant past the patch SLA.\n• Feed the count into the vulnerability dashboards alongside Inspector findings (UC-4.1.44).\n\nStep 5 — Troubleshooting\n• No complianceDetail events for the rule: AWS Config is not recording AWS::SSM::PatchCompliance, or the rule is missing in that region.\n• Instances missing entirely: SSM Agent is not reporting (check Fleet Manager for connection lost).",
   "grandmaExplanation": "Lists servers managed by Systems Manager that are not up to date on patches, giving a to-do list for patching.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Non-compliant instance list per account for the period with patch tickets and exception records.",
+  "exclusions": "Patches applied outside Systems Manager, container images, application-level dependencies, and missing-patch detail per KB or package.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:config:rule complianceDetail event for rule ec2-managedinstance-patch-compliance-status-check with ComplianceType NON_COMPLIANT and ResourceId i-0abc123 in account 111122223333, region eu-west-1. Expect one row.",
+    "negativeScenario": "Expect no row for a COMPLIANT result of the same instance, nor for a NON_COMPLIANT result of a different rule such as encrypted-volumes."
+  }
 }

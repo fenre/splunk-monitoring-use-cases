@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/EFS\" metric_name=\"BurstCreditBalance\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.43_efs_burst_credit_balance_43\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/EFS (dimension FileSystemId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, source=<region>:AWS/EFS, index=aws. Fields: metric_name, metric_dimensions, Minimum, Average, Unit.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/EFS.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EFS\" metric_name=\"BurstCreditBalance\"\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.43_efs_burst_credit_balance_43\"\n| sort -_time",
+  "description": "Lists Amazon EFS BurstCreditBalance datapoints per file system from CloudWatch, with the Minimum and Average credit balance in bytes for each period.",
+  "value": "EFS file systems in bursting throughput mode slow to their baseline once credits run out, which for small file systems is very low. Applications on that share become slow with no error, so the falling balance is the only early sign.",
   "implementation": "Collect EFS metrics. Alert when BurstCreditBalance falls below threshold (e.g. 500M). Consider provisioned throughput for consistent high I/O. Dashboard read/write IOPS and throughput.",
   "visualization": "Line chart (burst balance, IOPS by filesystem), Table (filesystem, balance), Gauge (balance %).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon EFS: Amazon CloudWatch metrics for Amazon EFS",
+      "url": "https://docs.aws.amazon.com/efs/latest/ug/efs-metrics.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon EFS: Amazon EFS performance specifications",
+      "url": "https://docs.aws.amazon.com/efs/latest/ug/performance.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Planned bulk copies** — Migrations into EFS use credits quickly by design. A migration ticket covers the file system.\n\n2. **Nightly backups** — AWS Backup reads the whole file system, using credits each night. The dip matches the backup window and recovers by day.\n\n3. **New file systems** — New file systems start with credits and the first heavy use looks alarming. The file system is less than a week old.\n\n4. **Build caches** — CI runners on EFS create predictable daily cycles. The pattern repeats on working days.\n\n**Suppression:** exclude file systems in Elastic mode and use time-bound exceptions for migrations via lookup aws_efs_filesystems (file_system_id, throughput_mode, owner) with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect EFS metrics. Alert when BurstCreditBalance falls below threshold (e.g. 500M). Consider provisioned throughput for consistent high I/O. Dashboard read/write IOPS and throughput.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/EFS\" metric_name=\"BurstCreditBalance\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.43_efs_burst_credit_balance_43\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (burst balance, IOPS by filesystem), Table (filesystem, balance), Gauge (balance %)..",
+  "detailedImplementation": "Prerequisites\n• BurstCreditBalance only matters for file systems in Bursting throughput mode; Elastic and Provisioned modes do not spend credits.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/EFS, metrics BurstCreditBalance, PercentIOLimit, MeteredIOBytes, dimension FileSystemId, statistics Minimum and Average, period 300.\n• A 2.1 TiB credit balance is the maximum for most file systems; new file systems start with a full balance.\n• File systems reporting: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/EFS\" metric_name=BurstCreditBalance | stats latest(Minimum) as credits by metric_dimensions`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/EFS\" metric_name=\"BurstCreditBalance\"\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.43_efs_burst_credit_balance_43\"\n| sort -_time\n```\nUnderstanding this SPL\n• The unit is bytes. A steady decline at constant load predicts when credits will hit zero; `| timechart span=1h min(Minimum) by metric_dimensions` shows the slope.\n• Alert: `| where Minimum<1099511627776` (1 TiB) or, better, on a downward trend projected to hit zero within 24 hours.\n\nStep 3 — Validate\n• Compare with the EFS console > File systems > the file system > Monitoring tab, Burst credit balance graph.\n• Run a sustained read test on a small test file system; the balance should fall each period.\n\nStep 4 — Operationalize\n• Ticket when credits fall below the threshold for production shares; the usual fix is switching to Elastic throughput.\n• Dashboard balance with throughput (MeteredIOBytes) per file system.\n\nStep 5 — Troubleshooting\n• No EFS events: the region is missing or the file system has had no activity.\n• Balance flat while performance is poor: the file system is not in bursting mode or the limit is IOPS (PercentIOLimit), not throughput.",
   "grandmaExplanation": "Shows the burst credit balance and throughput of EFS file systems, helping reveal when shared storage is about to slow down.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Credit balance trend per file system for the period with throughput-mode decisions.",
+  "exclusions": "FSx file systems, EFS replication status, and client-side NFS errors.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/EFS, metric_name BurstCreditBalance, metric_dimensions FileSystemId=[fs-0abc] and Minimum 52428800. Expect one row for that file system with Unit Bytes.",
+    "negativeScenario": "Expect no row for PercentIOLimit or ClientConnections datapoints of the same file system."
+  }
 }

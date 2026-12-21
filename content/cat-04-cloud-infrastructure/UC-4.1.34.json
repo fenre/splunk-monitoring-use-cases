@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" (eventName=\"AttachPolicy\" OR eventName=\"DetachPolicy\" OR eventName=\"CreateOrganizationalUnit\" OR eventName=\"MoveAccount\") requestParameters.targetId=*\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.34_aws_organizations_scp_an_34\"\n| sort -_time",
+  "dataSources": "Organizations API calls logged by the management account's trail (they appear with awsRegion us-east-1) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: eventName, requestParameters.policyId, targetId, accountId, destinationParentId, userIdentity.arn.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input covering the management account.",
+  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"organizations.amazonaws.com\" (eventName=\"AttachPolicy\" OR eventName=\"DetachPolicy\" OR eventName=\"CreateOrganizationalUnit\" OR eventName=\"MoveAccount\")\n| table _time userIdentity.arn eventName requestParameters.policyId requestParameters.targetId requestParameters.accountId requestParameters.destinationParentId sourceIPAddress\n| eval uc_marker=\"UC-4.1.34_aws_organizations_scp_an_34\"\n| sort -_time",
+  "description": "Lists AWS Organizations changes to service control policy attachments and organisational structure: AttachPolicy, DetachPolicy, CreateOrganizationalUnit and MoveAccount, with the policy, target, account and destination OU involved.",
+  "value": "Service control policies are the guardrails for every account in the organisation. Detaching one, or moving an account into an OU without it, quietly removes protections such as \"no disabling CloudTrail\" for every user in that account.",
   "implementation": "Ensure CloudTrail in management account logs Organizations API calls. Alert on AttachPolicy/DetachPolicy (SCP) and MoveAccount. Restrict who can modify SCPs via IAM and MFA.",
   "visualization": "Table (who, what, when), Timeline, Bar chart by event type.",
   "cimModels": [
@@ -26,9 +28,24 @@
     {
       "title": "CIM: Change",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Change"
+    },
+    {
+      "title": "AWS Organizations: Logging and monitoring in AWS Organizations",
+      "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_security_incident-response.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Organizations: Service control policies (SCPs)",
+      "url": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Organizations API Reference: MoveAccount",
+      "url": "https://docs.aws.amazon.com/organizations/latest/APIReference/API_MoveAccount.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Organization-wide guardrails rolled out in waves; new-OUs or new accounts can briefly flag events your playbook allows.",
+  "knownFalsePositives": "1. **Control Tower guardrail enablement** — Enabling controls attaches Control Tower managed SCPs to OUs. The caller is the Control Tower service role and policy names start with aws-guardrails-.\n\n2. **Account vending** — New accounts are created in the root and moved into their target OU by the vending pipeline. MoveAccount follows CreateAccount for the same account within minutes.\n\n3. **OU restructuring projects** — Planned reorganisations move many accounts. A change record lists the accounts.\n\n4. **Policy rollouts in waves** — New SCPs are attached OU by OU. The same policyId is attached to several targets over days under one ticket.\n\n**Suppression:** filter the Control Tower and vending roles with a where clause on userIdentity.arn after confirming the action matches a record in lookup aws_org_changes (change_id, target, window); never suppress DetachPolicy of guardrail SCPs.",
   "mitreAttack": [
     "T1098.003"
   ],
@@ -37,7 +54,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nEnsure CloudTrail in management account logs Organizations API calls. Alert on AttachPolicy/DetachPolicy (SCP) and MoveAccount. Restrict who can modify SCPs via IAM and MFA.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" (eventName=\"AttachPolicy\" OR eventName=\"DetachPolicy\" OR eventName=\"CreateOrganizationalUnit\" OR eventName=\"MoveAccount\") requestParameters.targetId=*\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.34_aws_organizations_scp_an_34\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (who, what, when), Timeline, Bar chart by event type..",
+  "detailedImplementation": "Prerequisites\n• An organisation trail, or at least a trail in the management account; Organizations calls are only logged there (and in a delegated administrator account for calls made from it).\n• Splunk Add-on for AWS (Splunkbase 1876) writing aws:cloudtrail to index=aws.\n\nStep 1 — Configure data collection\n• Organizations is a global service whose events are recorded in us-east-1. Make sure the trail includes global service events.\n• Look at the API mix first: `index=aws sourcetype=aws:cloudtrail eventSource=organizations.amazonaws.com | stats count by eventName` over 30 days.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"organizations.amazonaws.com\" (eventName=\"AttachPolicy\" OR eventName=\"DetachPolicy\" OR eventName=\"CreateOrganizationalUnit\" OR eventName=\"MoveAccount\")\n| table _time userIdentity.arn eventName requestParameters.policyId requestParameters.targetId requestParameters.accountId requestParameters.destinationParentId sourceIPAddress\n| eval uc_marker=\"UC-4.1.34_aws_organizations_scp_an_34\"\n| sort -_time\n```\nUnderstanding this SPL\n• AttachPolicy and DetachPolicy carry requestParameters.policyId and targetId (root, OU or account); MoveAccount carries accountId, sourceParentId and destinationParentId; CreateOrganizationalUnit carries parentId and name.\n• Policy type is not in the event; join policyId to a lookup of your SCP IDs, or check DescribePolicy, to keep SCPs separate from tag or backup policies.\n\nStep 3 — Validate\n• Compare with the AWS Organizations console > Policies > Service control policies > the policy > Targets, and AWS accounts > the account for its current OU.\n• Attach and detach a test SCP on a sandbox OU; both events should appear within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert on any DetachPolicy of a guardrail SCP and on MoveAccount into an OU outside the approved list; daily digest for the rest.\n• Restrict who can call these APIs with an SCP on everything except the management account administrators.\n\nStep 5 — Troubleshooting\n• No organizations events: the trail is not in the management account or excludes global service events.\n• Events only from Control Tower: account factory and guardrail enablement call these APIs as AWSControlTowerExecution.",
   "grandmaExplanation": "Lists organization-level changes such as policies being attached or removed and organizational units being created, with who made them.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -50,5 +67,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "SCP and OU change log for the period with the change ticket per event.",
+  "exclusions": "Changes to SCP content (UpdatePolicy, covered elsewhere), tag and backup policies, IAM Identity Center permission sets, and member account IAM changes.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail DetachPolicy event from organizations.amazonaws.com with policyId p-abc123 and targetId ou-root-prod by arn:aws:iam::111122223333:user/oscar, and a MoveAccount event for account 444455556666 to ou-root-sandbox. Expect two rows with those parameters.",
+    "negativeScenario": "Expect no row for ListPolicies or DescribeOrganization calls, nor for CreateAccount, which is not in the event list."
+  }
 }

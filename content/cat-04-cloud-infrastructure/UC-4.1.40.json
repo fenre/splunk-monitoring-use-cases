@@ -8,9 +8,11 @@
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Route53\" metric_name=\"HealthCheckStatus\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.40_route_53_health_check_fa_40\"\n| sort -_time",
+  "dataSources": "Route 53 health check metrics (namespace AWS/Route53, dimension HealthCheckId, published only in us-east-1) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, index=aws. Fields: metric_name, metric_dimensions, Minimum, Average.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input in region us-east-1.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"us-east-1:AWS/Route53\" metric_name=\"HealthCheckStatus\"\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.40_route_53_health_check_fa_40\"\n| sort -_time",
+  "description": "Lists Route 53 HealthCheckStatus datapoints per health check from CloudWatch in us-east-1, where 1 means healthy and 0 unhealthy, with the Minimum and Average for each period.",
+  "value": "Route 53 health checks decide DNS failover; when one turns unhealthy, traffic moves or the site goes dark. Seeing every check's status in Splunk shows which endpoint failed and when, even for checks no one wired to an alarm.",
   "implementation": "HealthCheckStatus 1 = Healthy, 0 = Unhealthy. Alert when status = 0. Create dashboard of all health checks with status. Use for failover routing and status page.",
   "visualization": "Status panel (healthy/unhealthy), Table (health check, status), Map (endpoint locations).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon Route 53: Monitoring health check status and getting notifications",
+      "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-monitor-view-status.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Route 53: How Amazon Route 53 determines whether a health check is healthy",
+      "url": "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Planned maintenance on endpoints** — Endpoints taken out for upgrades fail checks. The time matches the change window.\n\n2. **Health checker regions blocked by geo firewalls** — Some checker locations are blocked, leading to partial unhealthy results. HealthCheckPercentageHealthy is between 0 and 100 rather than 0.\n\n3. **Disabled or inverted checks** — Inverted checks report the opposite state by design. The check configuration has Invert enabled.\n\n4. **Test and staging checks** — Non-production endpoints go down often. The health check is tagged staging.\n\n**Suppression:** keep check metadata in lookup aws_route53_checks (health_check_id, name, environment) and alert with a where clause on environment; use time-bound exceptions for maintenance.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nHealthCheckStatus 1 = Healthy, 0 = Unhealthy. Alert when status = 0. Create dashboard of all health checks with status. Use for failover routing and status page.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/Route53\" metric_name=\"HealthCheckStatus\"\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.40_route_53_health_check_fa_40\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Status panel (healthy/unhealthy), Table (health check, status), Map (endpoint locations)..",
+  "detailedImplementation": "Prerequisites\n• Route 53 health check metrics exist only in us-east-1, regardless of where the endpoint lives. HealthCheckPercentageHealthy and ConnectionTime are also available.\n• The add-on's role can call cloudwatch:GetMetricStatistics and ListMetrics in us-east-1.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: region us-east-1, namespace AWS/Route53, metrics HealthCheckStatus and HealthCheckPercentageHealthy, dimension HealthCheckId, statistics Minimum and Average, period 60.\n• Health check IDs are GUIDs; keep a lookup of ID to name and endpoint from the Route 53 console or ListHealthChecks.\n• `index=aws sourcetype=aws:cloudwatch source=\"us-east-1:AWS/Route53\" | stats latest(Minimum) by metric_dimensions` lists the current state of every check.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"us-east-1:AWS/Route53\" metric_name=\"HealthCheckStatus\"\n| table _time region metric_dimensions metric_name Unit Minimum Average\n| eval uc_marker=\"UC-4.1.40_route_53_health_check_fa_40\"\n| sort -_time\n```\nUnderstanding this SPL\n• Minimum 0 in a period means the check was unhealthy at least once in it; Average shows for how long.\n• Calculated and CloudWatch-alarm-based health checks report the same metric, so this covers them too.\n\nStep 3 — Validate\n• Compare with the Route 53 console > Health checks: the Status column and the Monitoring tab graph for the same check.\n• Point a test health check at an unreachable IP; it should turn to 0 after the failure threshold (default 3 checks).\n\nStep 4 — Operationalize\n• Alert when a production check is 0 for two consecutive minutes, naming the endpoint via the lookup. Dashboard all checks as a status grid.\n• Review checks that never fail and checks that flap; both indicate bad thresholds.\n\nStep 5 — Troubleshooting\n• No Route53 events: the input region is not us-east-1.\n• Endpoint healthy but check failing: the endpoint's firewall blocks the Route 53 health checker IP ranges.",
   "grandmaExplanation": "Shows the results of Route 53 health checks, helping reveal when an endpoint that DNS depends on has stopped responding.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Health check status history for the period with the incident reference for each unhealthy interval.",
+  "exclusions": "Route 53 Resolver query logs, DNS query volumes, Application Recovery Controller readiness checks, and endpoint-side logs.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:cloudwatch event with source us-east-1:AWS/Route53, metric_name HealthCheckStatus, metric_dimensions HealthCheckId=[abcd-1234] and Minimum 0, Average 0.4. Expect one row for that check.",
+    "negativeScenario": "Expect no row for ConnectionTime or TimeToFirstByte datapoints, nor any AWS/Route53 series collected under a source other than us-east-1."
+  }
 }

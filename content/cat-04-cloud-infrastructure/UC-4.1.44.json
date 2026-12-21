@@ -8,9 +8,11 @@
     "Security"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:inspector` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:inspector\" severity=\"CRITICAL\" OR severity=\"HIGH\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.44_inspector_vulnerability_44\"\n| sort -_time",
+  "dataSources": "Amazon Inspector findings from the Inspector input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:inspector:v2:findings in index=aws. Fields: severity, inspectorScore, title, awsAccountId, status, type, cve (from packageVulnerabilityDetails.vulnerabilityId), dest (resources{}.id).",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) Inspector (v2) input in the delegated administrator account.",
+  "spl": "index=aws sourcetype=\"aws:inspector:v2:findings\" (severity=\"CRITICAL\" OR severity=\"HIGH\")\n| table _time awsAccountId severity inspectorScore title cve dest status\n| eval uc_marker=\"UC-4.1.44_inspector_vulnerability_44\"\n| sort -_time",
+  "description": "Lists Amazon Inspector findings rated CRITICAL or HIGH, with the account, severity, Inspector score, title, CVE, affected resource and finding status, as the basis for vulnerability trend reporting.",
+  "value": "Inspector continuously scans EC2 instances, container images and Lambda functions. Critical and high findings on internet-facing resources are where attackers start, and tracking them over time shows whether patching is keeping up.",
   "implementation": "Configure Inspector to send findings to EventBridge or SNS; ingest in Splunk. Alert on new CRITICAL findings. Dashboard open findings by severity and age. Correlate with patch compliance (SSM).",
   "visualization": "Table (severity, type, count), Bar chart by severity, Trend line (findings over time).",
   "cimModels": [
@@ -24,11 +26,22 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon Inspector: Understanding findings in Amazon Inspector",
+      "url": "https://docs.aws.amazon.com/inspector/latest/user/findings-understanding.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Inspector input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/Inspector/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon Inspector: Severity levels for Amazon Inspector findings",
+      "url": "https://docs.aws.amazon.com/inspector/latest/user/findings-understanding-severity.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Accepted risks for legacy apps; images you already planned to replace; test registries in lower accounts.",
+  "knownFalsePositives": "1. **Accepted risk on legacy systems** — Some findings are accepted with compensating controls. An Inspector suppression rule or exception record exists.\n\n2. **Images awaiting scheduled replacement** — Container images flagged but due for rebuild this week. The image tag is in the next release.\n\n3. **Vulnerable package present but not loaded** — Packages installed but unused raise findings. The owner shows the package is not in use; remove it anyway when possible.\n\n4. **Test and sandbox accounts** — Deliberately old images in labs. awsAccountId is a sandbox.\n\n**Suppression:** prefer Inspector suppression rules so the status becomes SUPPRESSED; in Splunk, filter sandbox accounts with lookup aws_sandbox_accounts and a where clause.",
   "mitreAttack": [
     "T1526",
     "T1613"
@@ -38,7 +51,7 @@
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nConfigure Inspector to send findings to EventBridge or SNS; ingest in Splunk. Alert on new CRITICAL findings. Dashboard open findings by severity and age. Correlate with patch compliance (SSM).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:inspector\" severity=\"CRITICAL\" OR severity=\"HIGH\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.44_inspector_vulnerability_44\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (severity, type, count), Bar chart by severity, Trend line (findings over time)..",
+  "detailedImplementation": "Prerequisites\n• Amazon Inspector activated with a delegated administrator in AWS Organizations so one account sees findings for all members.\n• The add-on's role needs inspector2:ListFindings (and inspector2:BatchGetAccountStatus); Inspector Classic and the aws:inspector sourcetype are retired.\n\nStep 1 — Configure data collection\n• In the Splunk Add-on for AWS (Splunkbase 1876) create an Inspector input for each region, index aws; it writes sourcetype aws:inspector:v2:findings with _time from lastObservedAt.\n• The add-on aliases packageVulnerabilityDetails.vulnerabilityId to cve, inspectorScore to cvss and resources{}.id to dest, and lowercases severity at search time.\n• Finding mix: `index=aws sourcetype=aws:inspector:v2:findings | stats dc(findingArn) by severity type`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:inspector:v2:findings\" (severity=\"CRITICAL\" OR severity=\"HIGH\")\n| table _time awsAccountId severity inspectorScore title cve dest status\n| eval uc_marker=\"UC-4.1.44_inspector_vulnerability_44\"\n| sort -_time\n```\nUnderstanding this SPL\n• The severity comparison is case-insensitive, so the uppercase values still match the lowercased field.\n• status distinguishes ACTIVE, SUPPRESSED and CLOSED findings; add `status=ACTIVE` to show open work only. Each finding is re-indexed when it changes, so use `dedup findingArn` for counts.\n\nStep 3 — Validate\n• Compare with the Amazon Inspector console > Findings > All findings, filtered by severity Critical and High and status Active.\n• Launch a test instance from an old, unpatched AMI; Inspector should raise package vulnerability findings within hours.\n\nStep 4 — Operationalize\n• Weekly trend of open critical and high findings per account; alert on new critical findings with exploitAvailable YES on internet-facing resources.\n• Track mean time to remediate per team.\n\nStep 5 — Troubleshooting\n• No inspector findings events: the input runs in a member account rather than the delegated administrator, or Inspector is not activated in that region.\n• Findings in Splunk but not in the console: they were closed since; filter on the latest status per findingArn.",
   "grandmaExplanation": "Lists critical and high-severity vulnerabilities found by Inspector, and how they trend, to help prioritize patching.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -51,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Critical and high finding list and weekly trend per account for the period, with remediation tickets.",
+  "exclusions": "Inspector Classic, findings from third-party scanners, code security findings for Lambda code, and network reachability findings below HIGH.",
+  "controlTest": {
+    "positiveScenario": "Load an aws:inspector:v2:findings event with severity CRITICAL, inspectorScore 9.8, title \"CVE-2024-3094 - xz\", awsAccountId 111122223333, resources{}.id i-0abc and status ACTIVE. Expect one row with cve CVE-2024-3094 and dest i-0abc.",
+    "negativeScenario": "Expect no row for a MEDIUM or LOW finding, nor for Inspector Classic events with sourcetype aws:inspector."
+  }
 }

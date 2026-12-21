@@ -8,9 +8,11 @@
     "Performance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudwatch` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ElastiCache\" (metric_name=\"CPUUtilization\" OR metric_name=\"CacheEvictions\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.36_elasticache_redis_cpu_an_36\"\n| sort -_time",
+  "dataSources": "CloudWatch metrics for namespace AWS/ElastiCache (dimensions CacheClusterId and CacheNodeId) from the CloudWatch input of the Splunk Add-on for AWS (Splunkbase 1876), sourcetype=aws:cloudwatch, index=aws. Fields: metric_name, metric_dimensions, Average, Maximum, Sum.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input for namespace AWS/ElastiCache.",
+  "spl": "index=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ElastiCache\" (metric_name=\"CPUUtilization\" OR metric_name=\"EngineCPUUtilization\" OR metric_name=\"Evictions\")\n| table _time region metric_dimensions metric_name Unit Average Maximum Sum\n| eval uc_marker=\"UC-4.1.36_elasticache_redis_cpu_an_36\"\n| sort -_time",
+  "description": "Lists ElastiCache CPUUtilization, EngineCPUUtilization and Evictions datapoints per cache cluster and node from CloudWatch, with Average, Maximum and Sum per period.",
+  "value": "Redis is single-threaded, so the engine can be saturated while host CPU looks modest, and evictions mean the cache is throwing away keys the application still needs. Both push load onto the database behind the cache.",
   "implementation": "Collect ElastiCache metrics per node/cluster. Alert on CPUUtilization > 80% sustained. Monitor CacheHitRate; low hit rate and high evictions suggest need for more memory or key design review.",
   "visualization": "Line chart (CPU, evictions, hit rate), Table (cluster, metrics), Gauge (hit rate).",
   "cimModels": [
@@ -24,17 +26,28 @@
       "url": "https://splunkbase.splunk.com/app/1876"
     },
     {
-      "title": "Vendor cloud documentation",
-      "url": "https://docs.aws.amazon.com/"
+      "title": "Amazon ElastiCache: Metrics for Valkey and Redis OSS",
+      "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Amazon ElastiCache: Which metrics should I monitor?",
+      "url": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: CloudWatch input",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/CloudWatch/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned deploys, game-day tests, and vendor maintenance that you expect to move CPU, error, or lag metrics; compare with the change window.",
+  "knownFalsePositives": "1. **Caches using LRU eviction by design** — Some caches are sized small on purpose and rely on eviction. The owner confirms evictions are expected and hit rate stays high.\n\n2. **Snapshot and backup windows** — Redis forks for snapshots, raising CPU on the primary. The time matches the snapshot window.\n\n3. **Cache warm-up after failover or deploy** — Empty caches see bursts of writes and CPU. A failover or deploy event precedes the spike.\n\n4. **Bulk key expiry** — Many keys with the same TTL expire at once. The spike repeats at the same time daily.\n\n**Suppression:** keep the listing; in alerts exclude caches marked eviction_expected in lookup aws_elasticache_clusters (cluster_id, eviction_expected, owner) with a where clause.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nCollect ElastiCache metrics per node/cluster. Alert on CPUUtilization > 80% sustained. Monitor CacheHitRate; low hit rate and high evictions suggest need for more memory or key design review.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" namespace=\"AWS/ElastiCache\" (metric_name=\"CPUUtilization\" OR metric_name=\"CacheEvictions\")\n| table _time metric_name namespace unit average maximum\n| eval uc_marker=\"UC-4.1.36_elasticache_redis_cpu_an_36\"\n| sort -_time\n```\n\nStep 3 — Validate\nCompare to the Amazon CloudWatch console Metrics for the same 24-hour window.\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Line chart (CPU, evictions, hit rate), Table (cluster, metrics), Gauge (hit rate)..",
+  "detailedImplementation": "Prerequisites\n• ElastiCache publishes host and engine metrics per node every minute. For Redis OSS and Valkey, EngineCPUUtilization reflects the main engine thread, which is the limit that matters.\n• The add-on's IAM role has cloudwatch:GetMetricStatistics and ListMetrics.\n\nStep 1 — Configure data collection\n• Splunk Add-on for AWS (Splunkbase 1876) CloudWatch input: namespace AWS/ElastiCache, metrics CPUUtilization, EngineCPUUtilization, Evictions, CacheHitRate, DatabaseMemoryUsagePercentage, dimensions CacheClusterId and CacheNodeId, statistics Average, Maximum and Sum, period 300.\n• Node coverage per region: `index=aws sourcetype=aws:cloudwatch source=\"*:AWS/ElastiCache\" | stats dc(metric_dimensions) by region`.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudwatch\" source=\"*:AWS/ElastiCache\" (metric_name=\"CPUUtilization\" OR metric_name=\"EngineCPUUtilization\" OR metric_name=\"Evictions\")\n| table _time region metric_dimensions metric_name Unit Average Maximum Sum\n| eval uc_marker=\"UC-4.1.36_elasticache_redis_cpu_an_36\"\n| sort -_time\n```\nUnderstanding this SPL\n• Evictions is a count per period (use Sum); the CPU metrics are percentages (use Average and Maximum). The metric is named Evictions for both Redis OSS and Memcached.\n• Alert sketch: `| where (metric_name=\"EngineCPUUtilization\" AND Average>90) OR (metric_name=\"Evictions\" AND Sum>1000)` per node over 15 minutes.\n\nStep 3 — Validate\n• Compare with the ElastiCache console > Redis OSS caches > the cluster > Metrics, or the node's metrics, for the same window.\n• Fill a small test cache past maxmemory with redis-benchmark; Evictions should rise.\n\nStep 4 — Operationalize\n• Alerts per production cluster on engine CPU and evictions; dashboard also shows CacheHitRate and memory usage so owners can decide between scaling up, adding shards or fixing TTLs.\n• Review evictions after every application release that changes caching.\n\nStep 5 — Troubleshooting\n• No ElastiCache events: the region is missing from the input or the role lacks ListMetrics.\n• EngineCPUUtilization missing: the engine is Memcached, which reports CPUUtilization only.",
   "grandmaExplanation": "Shows processor load and entries pushed out of memory on ElastiCache caches, helping reveal caches that are under pressure.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +60,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Per-node CPU and eviction history for the period with scaling decisions.",
+  "exclusions": "MemoryDB, ElastiCache Serverless (different metric names such as ElastiCacheProcessingUnits), slow logs and key-level analysis.",
+  "controlTest": {
+    "positiveScenario": "Load aws:cloudwatch events with source us-east-1:AWS/ElastiCache for CacheClusterId=[sessions-001],CacheNodeId=[0001]: EngineCPUUtilization Average 94 and Evictions Sum 5200. Expect two rows for that node.",
+    "negativeScenario": "Expect no row for CurrConnections or NetworkBytesIn datapoints, nor any metric named CacheEvictions, which ElastiCache does not publish."
+  }
 }
