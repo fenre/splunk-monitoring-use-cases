@@ -266,9 +266,95 @@ the release notes block in `index.html` by hand.
 - **`audit-spl-field-evidence`** checks that every `splStatus: verified`
   search reads only fields its add-on defines. It runs in CI with
   `--check`.
+- **`audit-gold-gap`** lists, per use case, what stands between it and full
+  Gold: the v1 Gold tier (with equipment tags computed the way the build
+  computes them) plus a pass on `audit-gold-profile-v2`. `--json` gives
+  one row per use case with its gaps; `--files` limits the run. It is a
+  report, not a CI gate.
+- **Domain packs for Cisco DC Networking and VMware NSX** in
+  `data/domain-packs/` give authors the add-ons, sourcetypes, API
+  classes, vendor UI paths, false-positive scenarios and troubleshooting
+  steps for category 18.
 
 ### Changed
 
+- **Category 25 subcategory 25.1 (fitness and activity tracking) has a
+  `value` on every use case.** The 224 use cases that had none now say, in
+  hand-written words, why each search matters to the person running it:
+  what goes wrong if the signal is missed and what they gain from seeing it.
+  Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.2 (health and wellness wearables) and 25.3
+  (electric vehicles and charging) have a `value` on every use case.** 260
+  use cases (196 and 64) gained a hand-written `value` saying what the
+  person running the search gains from it. Nothing else in those sidecars
+  changed.
+- **Category 25 subcategory 25.4 (smart home automation, security cameras,
+  appliances and cleaning) has a `value` on every use case.** The 310 use
+  cases that had none now carry a hand-written `value`. Nothing else in
+  those sidecars changed.
+- **Category 25 subcategories 25.6 (home energy, water and pool) and 25.7
+  (media, gaming, games nights and listening) have a `value` on every use
+  case.** 319 use cases (165 and 154) gained a hand-written `value`.
+  Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.8 (home lab, self-hosting and home
+  network) and 25.11 (pets, feeders, wildlife and pet care costs) have a
+  `value` on every use case.** 239 use cases (141 and 98) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.10 (weather, sky, citizen science,
+  wildlife and houseplants) has a `value` on every use case.** The 250
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed.
+- **Category 25 subcategory 25.12 (investments, spending, subscriptions,
+  freelance income and taxes) has a `value` on every use case.** The 233
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed. Nine earlier category 25 `value` texts were
+  reworded so no sentence shape repeats across more than two use cases.
+- **Category 25 subcategories 25.13 (productivity, reading, language
+  learning and note-taking) and 25.14 (travel, aircraft spotting, commuting
+  and transit) have a `value` on every use case.** 275 use cases (208 and
+  67) gained a hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.15 (cooking, coffee and tea, homebrewing,
+  groceries, wine and spirits) has a `value` on every use case.** The 251
+  use cases that had none now carry a hand-written `value`. Nothing else
+  in those sidecars changed.
+- **Category 25 subcategories 25.17 (3D printing, CNC and laser), 25.21
+  (amateur radio and SDR), 25.22 (astronomy and astrophotography) and
+  25.23 (babies, kids, school and childcare) have a `value` on every use
+  case.** 295 use cases (62, 48, 43 and 142) gained a hand-written
+  `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.24 (homestead, bees and livestock) and
+  25.27 (aquariums, reptiles and vivariums) have a `value` on every use
+  case.** 103 use cases (48 and 55) gained a hand-written `value`.
+  Nothing else in those sidecars changed.
+- **Category 25 subcategory 25.28 (sports, skills and athletic training)
+  has a `value` on every use case.** The 258 use cases that had none,
+  covering strength and velocity training, climbing, racket sports, golf
+  and disc golf, snow sports and yoga or Pilates, gained a hand-written
+  `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.29 (games and tabletop), 25.30
+  (collections and hobbies), 25.32 (relationships and togetherness),
+  25.33 (everyday habits and vices), 25.36 (household supplies and
+  logistics) and 25.37 (building health and structural) have a `value`
+  on every use case.** 286 use cases (69, 51, 41, 44, 43 and 38) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.38 (personal cyber and digital
+  exhaust), 25.39 (seasonal and silly), 25.41 (micro-mobility and action
+  sports), 25.42 (aviation and flight simulation), 25.43 (boating and
+  marine) and 25.44 (fishing, hunting and foraging) have a `value` on
+  every use case.** 275 use cases (51, 38, 50, 49, 40 and 47) gained a
+  hand-written `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.45 (music-making, instruments and creator analytics), 25.46 (tabletop RPG campaigns), 25.49 (wardrobe, fashion and beauty), 25.50 (sustainability and zero-waste) and 25.51 (chronic conditions, pharmacy and adherence) have a `value` on every use case.** 298 use cases (80, 45, 42, 41 and 90) gained a hand-written `value`. Nothing else in those sidecars changed.
+- **All 77 category 18 use cases are full Gold.** The 66 that had no
+  `description` or `value` after the category 18 review now have both,
+  written against the reviewed searches. UC-18.3.23 gets a reviewed
+  `cisco_hyperfabric` tag, and seven use cases that read local-convention
+  NX-OS or NDFC feeds (`nxos:*`, `ndfc:*`) get a reviewed `cisco_nexus`
+  tag in `data/equipment-tag-overrides.json`.
+- **VMware NSX has equipment models.** The `nsx` registry entry now lists
+  NSX Manager, NSX Edge, NSX Distributed Firewall, NSX Host Transport Node
+  and NSX Intelligence. Only use cases already tagged NSX gain a model.
+  Stale retained tags were removed: `nsx` from UC-18.3.15 and UC-18.3.16
+  and `linux` from UC-18.3.9.
 - **58 searches are now `splStatus: verified`.** Each one names only
   sourcetypes or sources that an add-on in the vocabulary defines, and
   every field it reads appears in that add-on's package. The
