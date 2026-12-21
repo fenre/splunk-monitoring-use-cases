@@ -3713,6 +3713,221 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "media_gaming",
+        "label": "Home Media, Streaming & Gaming Platforms",
+        "tas": [],
+        "models": [
+            {
+                "id": "plex",
+                "label": "Plex Media Server (incl. Plexamp, Tautulli)",
+                "tas": [
+                    "Plex Media Server",
+                    "Plexamp",
+                    "Tautulli",
+                    "plex:"
+                ]
+            },
+            {
+                "id": "jellyfin",
+                "label": "Jellyfin",
+                "tas": [
+                    "Jellyfin"
+                ]
+            },
+            {
+                "id": "sonos",
+                "label": "Sonos",
+                "tas": [
+                    "Sonos"
+                ]
+            },
+            {
+                "id": "spotify",
+                "label": "Spotify",
+                "tas": [
+                    "Spotify"
+                ]
+            },
+            {
+                "id": "steam",
+                "label": "Steam",
+                "tas": [
+                    "Steam"
+                ]
+            },
+            {
+                "id": "xbox",
+                "label": "Xbox",
+                "tas": [
+                    "Xbox"
+                ]
+            },
+            {
+                "id": "playstation",
+                "label": "PlayStation Network",
+                "tas": [
+                    "PSN",
+                    "PlayStation"
+                ]
+            },
+            {
+                "id": "sonarr",
+                "label": "Sonarr",
+                "tas": [
+                    "Sonarr"
+                ]
+            },
+            {
+                "id": "radarr",
+                "label": "Radarr",
+                "tas": [
+                    "Radarr"
+                ]
+            },
+            {
+                "id": "lidarr",
+                "label": "Lidarr",
+                "tas": [
+                    "Lidarr"
+                ]
+            },
+            {
+                "id": "lastfm",
+                "label": "Last.fm",
+                "tas": [
+                    "Last.fm",
+                    "lastfm"
+                ]
+            },
+            {
+                "id": "trakt",
+                "label": "Trakt",
+                "tas": [
+                    "Trakt"
+                ]
+            },
+            {
+                "id": "twitch",
+                "label": "Twitch",
+                "tas": [
+                    "Twitch"
+                ]
+            },
+            {
+                "id": "gog",
+                "label": "GOG Galaxy",
+                "tas": [
+                    "GOG Galaxy",
+                    "gog:"
+                ]
+            },
+            {
+                "id": "antennapod",
+                "label": "AntennaPod",
+                "tas": [
+                    "AntennaPod"
+                ]
+            },
+            {
+                "id": "audible",
+                "label": "Audible",
+                "tas": [
+                    "Audible progress",
+                    "Audible listening",
+                    "audible:"
+                ]
+            },
+            {
+                "id": "boardgamegeek",
+                "label": "BoardGameGeek",
+                "tas": [
+                    "BoardGameGeek"
+                ]
+            },
+            {
+                "id": "poker_now",
+                "label": "Poker Now",
+                "tas": [
+                    "Poker Now"
+                ]
+            },
+            {
+                "id": "bridge_base",
+                "label": "Bridge Base Online",
+                "tas": [
+                    "Bridge Base Online",
+                    "bridgebase"
+                ]
+            },
+            {
+                "id": "lichess",
+                "label": "Lichess",
+                "tas": [
+                    "Lichess"
+                ]
+            },
+            {
+                "id": "chess_com",
+                "label": "Chess.com",
+                "tas": [
+                    "Chess.com"
+                ]
+            },
+            {
+                "id": "yucata",
+                "label": "Yucata",
+                "tas": [
+                    "Yucata"
+                ]
+            },
+            {
+                "id": "roll20",
+                "label": "Roll20",
+                "tas": [
+                    "Roll20"
+                ]
+            },
+            {
+                "id": "foundry_vtt",
+                "label": "Foundry VTT",
+                "tas": [
+                    "Foundry VTT"
+                ]
+            },
+            {
+                "id": "world_anvil",
+                "label": "World Anvil",
+                "tas": [
+                    "World Anvil"
+                ]
+            },
+            {
+                "id": "fastf1",
+                "label": "FastF1",
+                "tas": [
+                    "FastF1"
+                ]
+            },
+            {
+                "id": "ergast",
+                "label": "Ergast F1 API",
+                "tas": [
+                    "Ergast"
+                ]
+            },
+            {
+                "id": "f1_fantasy",
+                "label": "F1 Fantasy",
+                "tas": [
+                    "F1 Fantasy",
+                    "f1fantasy"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
