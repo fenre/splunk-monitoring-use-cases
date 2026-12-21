@@ -283,6 +283,11 @@ the release notes block in `index.html` by hand.
   hand-written words, why each search matters to the person running it:
   what goes wrong if the signal is missed and what they gain from seeing it.
   Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.2 (health and wellness wearables) and 25.3
+  (electric vehicles and charging) have a `value` on every use case.** 260
+  use cases (196 and 64) gained a hand-written `value` saying what the
+  person running the search gains from it. Nothing else in those sidecars
+  changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
