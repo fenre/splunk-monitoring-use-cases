@@ -2748,6 +2748,20 @@ EQUIPMENT = [
         "vendor": "OPC Foundation"
     },
     {
+        "id": "aveva_pi",
+        "label": "AVEVA PI System (OSIsoft PI)",
+        "tas": [
+            "AVEVA PI",
+            "OSIsoft PI",
+            "PI Web API",
+            "PI Integrator",
+            "PI Data Archive",
+            "PI System"
+        ],
+        "kind": "equipment",
+        "vendor": "AVEVA"
+    },
+    {
         "id": "mqtt",
         "label": "MQTT",
         "tas": [
@@ -2777,7 +2791,7 @@ EQUIPMENT = [
             "asterisk",
             "FreePBX",
             "freepbx",
-            "AMI"
+            "Asterisk Manager Interface"
         ],
         "kind": "equipment",
         "vendor": "Digium / Sangoma"
