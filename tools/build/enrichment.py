@@ -4099,6 +4099,142 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "learning_apps",
+        "label": "Reading, Learning & Personal Productivity Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "readwise",
+                "label": "Readwise",
+                "tas": [
+                    "Readwise"
+                ]
+            },
+            {
+                "id": "kindle",
+                "label": "Amazon Kindle",
+                "tas": [
+                    "Kindle"
+                ]
+            },
+            {
+                "id": "goodreads",
+                "label": "Goodreads",
+                "tas": [
+                    "Goodreads"
+                ]
+            },
+            {
+                "id": "storygraph",
+                "label": "The StoryGraph",
+                "tas": [
+                    "StoryGraph"
+                ]
+            },
+            {
+                "id": "zotero",
+                "label": "Zotero",
+                "tas": [
+                    "Zotero"
+                ]
+            },
+            {
+                "id": "obsidian",
+                "label": "Obsidian",
+                "tas": [
+                    "Obsidian"
+                ]
+            },
+            {
+                "id": "notion",
+                "label": "Notion",
+                "tas": [
+                    "Notion page",
+                    "notion:page"
+                ]
+            },
+            {
+                "id": "trello",
+                "label": "Trello",
+                "tas": [
+                    "Trello"
+                ]
+            },
+            {
+                "id": "duolingo",
+                "label": "Duolingo",
+                "tas": [
+                    "Duolingo"
+                ]
+            },
+            {
+                "id": "babbel",
+                "label": "Babbel",
+                "tas": [
+                    "Babbel"
+                ]
+            },
+            {
+                "id": "anki",
+                "label": "Anki",
+                "tas": [
+                    "Anki"
+                ]
+            },
+            {
+                "id": "habitica",
+                "label": "Habitica",
+                "tas": [
+                    "Habitica"
+                ]
+            },
+            {
+                "id": "streaks_app",
+                "label": "Streaks (habit tracker)",
+                "tas": [
+                    "Streaks app"
+                ]
+            },
+            {
+                "id": "beeminder",
+                "label": "Beeminder",
+                "tas": [
+                    "Beeminder"
+                ]
+            },
+            {
+                "id": "pomofocus",
+                "label": "Pomofocus",
+                "tas": [
+                    "Pomofocus"
+                ]
+            },
+            {
+                "id": "stretchly",
+                "label": "Stretchly",
+                "tas": [
+                    "Stretchly"
+                ]
+            },
+            {
+                "id": "metaculus",
+                "label": "Metaculus",
+                "tas": [
+                    "Metaculus"
+                ]
+            },
+            {
+                "id": "youversion",
+                "label": "YouVersion Bible App",
+                "tas": [
+                    "YouVersion"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
