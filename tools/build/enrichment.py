@@ -3610,6 +3610,109 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "smart_home",
+        "label": "Smart Home Devices, Hubs & Companion Apps",
+        "tas": [],
+        "models": [
+            {
+                "id": "home_assistant",
+                "label": "Home Assistant",
+                "tas": [
+                    "Home Assistant"
+                ]
+            },
+            {
+                "id": "shelly",
+                "label": "Shelly",
+                "tas": [
+                    "Shelly"
+                ]
+            },
+            {
+                "id": "govee",
+                "label": "Govee",
+                "tas": [
+                    "Govee"
+                ]
+            },
+            {
+                "id": "sensorpush",
+                "label": "SensorPush",
+                "tas": [
+                    "SensorPush"
+                ]
+            },
+            {
+                "id": "philips_hue",
+                "label": "Philips Hue",
+                "tas": [
+                    "Philips Hue"
+                ]
+            },
+            {
+                "id": "planta",
+                "label": "Planta",
+                "tas": [
+                    "Planta"
+                ]
+            },
+            {
+                "id": "ecobee",
+                "label": "ecobee",
+                "tas": [
+                    "ecobee"
+                ]
+            },
+            {
+                "id": "lg_thinq",
+                "label": "LG ThinQ",
+                "tas": [
+                    "LG ThinQ",
+                    "thinq"
+                ]
+            },
+            {
+                "id": "home_connect",
+                "label": "Home Connect (BSH)",
+                "tas": [
+                    "Home Connect",
+                    "homeconnect"
+                ]
+            },
+            {
+                "id": "roborock",
+                "label": "Roborock",
+                "tas": [
+                    "Roborock"
+                ]
+            },
+            {
+                "id": "elgato",
+                "label": "Elgato Key Light",
+                "tas": [
+                    "Elgato"
+                ]
+            },
+            {
+                "id": "uplift_desk",
+                "label": "Uplift Desk",
+                "tas": [
+                    "Uplift desk"
+                ]
+            },
+            {
+                "id": "hot_spring",
+                "label": "Hot Spring spas",
+                "tas": [
+                    "Hot Spring",
+                    "hotspring"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
