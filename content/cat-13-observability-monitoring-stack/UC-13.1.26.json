@@ -1,18 +1,18 @@
 {
   "$schema": "../../schemas/uc.schema.json",
   "id": "13.1.26",
-  "title": "splunkd Unexpected Restart Detection (_internal)",
+  "title": "splunkd Start and Restart Detection (_internal)",
   "criticality": "critical",
   "difficulty": "beginner",
   "monitoringType": [
     "Availability"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=_internal` `sourcetype=splunkd` (startup, shutdown, watchdog) Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
+  "dataSources": "`index=_internal` `sourcetype=splunkd` `component=loader`, the \"Splunkd starting\" line. Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Monitoring Console — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
-  "spl": "index=_internal sourcetype=splunkd\n| search (\"Splunkd starting\" OR \"Shutting down\" OR \"splunkd restarted\" OR \"detected unexpected\")\n| bin _time span=1h\n| stats count by host, _time\n| where count > 3",
-  "description": "Counts splunkd log lines about starting, shutting down, restarting or unexpected events per host and hour, and lists host-hours with more than three.",
-  "implementation": "Tune for crash loops; join with OOM killer logs on the OS if forwarded. Alert when hourly restart count exceeds threshold.",
+  "spl": "index=_internal sourcetype=splunkd component=loader \"Splunkd starting\"\n| rex \"Splunkd starting \\(build (?<build>[0-9a-f]+)\\)\"\n| table _time host build\n| sort -_time",
+  "description": "Lists every splunkd start recorded in `_internal` (the \"Splunkd starting\" line) with host and build, newest first. Planned restarts, crashes and first boots all appear; the search cannot tell them apart, so compare with change records or operating-system logs.",
+  "implementation": "Alert when a host logs more than one start in a short period, or a start that no planned change explains. Compare with change records or operating-system logs to tell planned restarts from crashes.",
   "visualization": "Table (restart count by host), Timeline (restart events).",
   "cimModels": [],
   "dataModelAcceleration": "Not applicable",
@@ -42,8 +42,8 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Monitoring Console.\n• Ensure the following data sources are available: `index=_internal` `sourcetype=splunkd` (startup, shutdown, watchdog).\n\nStep 1 — Configure data collection\nTune for crash loops; join with OOM killer logs on the OS if forwarded. Alert when hourly restart count exceeds threshold.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=_internal sourcetype=splunkd\n| search (\"Splunkd starting\" OR \"Shutting down\" OR \"splunkd restarted\" OR \"detected unexpected\")\n| bin _time span=1h\n| stats count by host, _time\n| where count > 3\n```\n\nUnderstanding this SPL\n\n**splunkd Unexpected Restart Detection (_internal)** — Unplanned `splunkd` restarts interrupt searches, replication, and ingestion. Correlating restarts speeds root cause (OOM, crash, admin).\n\nDocumented **Data sources**: `index=_internal` `sourcetype=splunkd` (startup, shutdown, watchdog). **App/TA** (typical add-on context): Monitoring Console.\n\nThe first pipeline stage scopes events using **index**: _internal; **sourcetype**: splunkd.\n\n**Pipeline walkthrough**\n\n• Scopes the data: index=_internal, sourcetype=splunkd.\n\nStep 3 — Validate\nRun the search over calm and busy windows. Compare with the Splunk monitoring console and relevant health and introspection views, and spot-check key fields in sample events.\n\nStep 4 — Operationalize\nConsider visualizations: Table (restart count by host), Timeline (restart events).\n\nStep 1 — Configure data collection\n\nInstall and configure the add-on referenced in the app field (Monitoring Console — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)). Enable the modular input or HEC token that writes sourcetype=splunkd into _internal.",
-  "grandmaExplanation": "Counts Splunk start, shutdown and unexpected-event messages per host and hour, and lists hours with more than three, which suggests repeated restarts.",
+  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Monitoring Console.\n• Ensure the following data sources are available: `index=_internal` `sourcetype=splunkd` (the \"Splunkd starting\" line from the loader component).\n\nStep 1 — Configure data collection\nNothing to collect beyond the default `_internal` logs of each Splunk host.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=_internal sourcetype=splunkd component=loader \"Splunkd starting\"\n| rex \"Splunkd starting \\(build (?<build>[0-9a-f]+)\\)\"\n| table _time host build\n| sort -_time\n```\n\nStep 3 — Validate\nRestart a test instance and confirm one new row appears for it. The search lists planned and unplanned restarts alike.\n\nStep 4 — Operationalize\nAlert when a host logs more than one start in a short period. Consider visualizations: Table (starts by host), Timeline (start events).\n",
+  "grandmaExplanation": "Lists every time a Splunk host logged that splunkd started, with the build, so repeated restarts can be compared against planned changes.",
   "prerequisiteUseCases": [],
   "wave": "crawl"
 }

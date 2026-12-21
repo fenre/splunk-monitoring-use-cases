@@ -1,17 +1,17 @@
 {
   "$schema": "../../schemas/uc.schema.json",
   "id": "13.1.23",
-  "title": "Indexer Disk Space Utilization (_internal)",
+  "title": "Indexer Disk Space Utilization (_introspection)",
   "criticality": "critical",
   "difficulty": "beginner",
   "monitoringType": [
     "Capacity"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=_internal` `sourcetype=splunk_disk_objects` / `splunkd` disk metrics Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
+  "dataSources": "`index=_introspection` `sourcetype=splunk_disk_objects` `component=Partitions` (data.mount_point, data.capacity and data.available, in megabytes). Collected via Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html) modular input or scripted poll into the index named in the SPL.",
   "app": "Monitoring Console — Universal Forwarder (https://www.splunk.com/en_us/download/universal-forwarder.html)",
-  "spl": "index=_internal sourcetype=splunk_disk_objects OR (sourcetype=splunkd \"disk usage\")\n| eval pct_used=if(total_kb>0, round(used_kb/total_kb*100,1), null())\n| where pct_used > 85\n| stats latest(pct_used) as pct_used, latest(used_kb) as used_kb by host, mount_point\n| sort -pct_used",
-  "description": "Finds hosts and mount points in `_internal` disk usage data that are more than 85 percent used, with the latest used percentage and used kilobytes, highest first.",
+  "spl": "index=_introspection sourcetype=splunk_disk_objects component=Partitions\n| eval mount_point='data.mount_point', capacity_mb=tonumber('data.capacity'), available_mb=tonumber('data.available')\n| eval pct_used=if(capacity_mb>0, round((capacity_mb-available_mb)/capacity_mb*100, 1), null())\n| where pct_used > 85\n| stats latest(pct_used) AS pct_used latest(capacity_mb) AS capacity_mb latest(available_mb) AS available_mb BY host, mount_point\n| sort -pct_used",
+  "description": "Finds hosts and mount points whose disk is more than 85 percent used, from the disk partition readings in `_introspection` (taken about once an hour), with the latest used percentage, capacity and available space in megabytes, highest first. Used is capacity minus available space.",
   "implementation": "Normalize mount paths for hot/warm/cold. Alert at 85% and 90%. Include frozen path and SmartStore cache volumes where applicable.",
   "visualization": "Gauge (disk % per indexer), Table (mounts at risk), Heatmap (host × volume).",
   "cimModels": [],
@@ -42,7 +42,7 @@
     "9.2+",
     "Cloud"
   ],
-  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Monitoring Console.\n• Ensure the following data sources are available: `index=_internal` `sourcetype=splunk_disk_objects` / `splunkd` disk metrics.\n\nStep 1 — Configure data collection\nNormalize mount paths for hot/warm/cold. Alert at 85% and 90%. Include frozen path and SmartStore cache volumes where applicable.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=_internal sourcetype=splunk_disk_objects OR (sourcetype=splunkd \"disk usage\")\n| eval pct_used=if(total_kb>0, round(used_kb/total_kb*100,1), null())\n| where pct_used > 85\n| stats latest(pct_used) as pct_used, latest(used_kb) as used_kb by host, mount_point\n| sort -pct_used\n```\n\nUnderstanding this SPL\n\n**Indexer Disk Space Utilization (_internal)** — Full indexer volumes stop writes and break replication; proactive disk monitoring avoids cascading cluster failure.\n\nDocumented **Data sources**: `index=_internal` `sourcetype=splunk_disk_objects` / `splunkd` disk metrics. **App/TA** (typical add-on context): Monitoring Console.\n\nThe first pipeline stage scopes events using **index**: _internal; **sourcetype**: splunk_disk_objects, splunkd. Those sourcetypes align with what this use case lists under Data sources.\n\n**Pipeline walkthrough**\n\n• Scopes the data: index=_internal, sourcetype=splunk_disk_objects.\n\nStep 3 — Validate\nRun the search over calm and busy windows. Compare with the Splunk monitoring console and relevant health and introspection views, and spot-check key fields in sample events.\n\nStep 4 — Operationalize\nConsider visualizations: Gauge (disk % per indexer), Table (mounts at risk), Heatmap (host × volume).",
+  "detailedImplementation": "Prerequisites\n• Install and configure the required add-on or app: Monitoring Console.\n• Ensure the following data sources are available: `index=_introspection` `sourcetype=splunk_disk_objects` `component=Partitions`.\n\nStep 1 — Configure data collection\nNormalize mount paths for hot/warm/cold. Alert at 85% and 90%. Include frozen path and SmartStore cache volumes where applicable.\n\nStep 2 — Create the search and alert\n\n```spl\nindex=_introspection sourcetype=splunk_disk_objects component=Partitions\n| eval mount_point='data.mount_point', capacity_mb=tonumber('data.capacity'), available_mb=tonumber('data.available')\n| eval pct_used=if(capacity_mb>0, round((capacity_mb-available_mb)/capacity_mb*100, 1), null())\n| where pct_used > 85\n| stats latest(pct_used) AS pct_used latest(capacity_mb) AS capacity_mb latest(available_mb) AS available_mb BY host, mount_point\n| sort -pct_used\n```\n\nStep 3 — Validate\nRun the search with the limit lowered below a mount's real usage and confirm that mount is listed with the same percentage as the Monitoring Console or the operating system shows.\n\nStep 4 — Operationalize\nConsider visualizations: Gauge (disk % per indexer), Table (mounts at risk), Heatmap (host × volume).\n",
   "grandmaExplanation": "Finds Splunk hosts and disks that are more than eighty-five percent full, with the latest usage, so space can be added before indexing stops.",
   "prerequisiteUseCases": [],
   "wave": "crawl"

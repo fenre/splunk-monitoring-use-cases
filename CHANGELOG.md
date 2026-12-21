@@ -14,6 +14,24 @@ the release notes block in `index.html` by hand.
 
 ### Honesty
 
+- **Six Splunk platform searches that did not run now run.** UC-13.1.3, 13.1.4,
+  13.1.5, 13.1.19, 13.1.23 and 13.1.26 either failed on a real Splunk 9.4.1
+  instance (searches that are not allowed inside a multisearch, a data model
+  that was not there, lookup files nobody ships) or looked at the wrong data
+  (the disk search read `_internal`, but the readings are in `_introspection`;
+  the restart search matched about a hundred lines per planned restart). Each
+  search was rewritten to what the real log lines support and tested on the
+  instance: forwarder tcpin and output queue lines (real, from a Splunk
+  forwarding to itself), license usage lines, real skipped scheduler runs, real
+  disk partition readings and the real "Splunkd starting" line. Made-up numbers
+  (`certificate_days_to_expiry`, `autolb_rotations_per_h`) and the lookups,
+  cluster-manager, deployment-server, certificate and data-model parts are gone,
+  and the title, description, data sources, steps and plain-language sentence of
+  each use case now say only what the new search does. The failure wording in
+  UC-13.1.19 could not be checked against a real outage, and the description
+  says so. UC-13.1.23 now says `_introspection` and UC-13.1.26 is retitled
+  "Start and Restart Detection", because it cannot tell planned restarts from
+  crashes.
 - **The last 79 "We help you ..." plain-language sentences are rewritten.**
   Each one now says what that use case's search actually reports, written by
   hand from the title and the search. Where the title promised more than the
