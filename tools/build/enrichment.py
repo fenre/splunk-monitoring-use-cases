@@ -4802,6 +4802,145 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "social_services",
+        "label": "Social, Community & Life-Admin Services",
+        "tas": [],
+        "models": [
+            {
+                "id": "nextdoor",
+                "label": "Nextdoor",
+                "tas": [
+                    "Nextdoor"
+                ]
+            },
+            {
+                "id": "ring_neighbors",
+                "label": "Ring Neighbors",
+                "tas": [
+                    "Ring Neighbors"
+                ]
+            },
+            {
+                "id": "linkedin",
+                "label": "LinkedIn (connections)",
+                "tas": [
+                    "LinkedIn connection",
+                    "LinkedIn connections",
+                    "linkedin:connection"
+                ]
+            },
+            {
+                "id": "monica",
+                "label": "Monica personal CRM",
+                "tas": [
+                    "Monica contact",
+                    "Monica contacts",
+                    "monica:contact"
+                ]
+            },
+            {
+                "id": "clay",
+                "label": "Clay (personal CRM)",
+                "tas": [
+                    "Clay network",
+                    "Clay relationships",
+                    "clay:relationship"
+                ]
+            },
+            {
+                "id": "zola",
+                "label": "Zola",
+                "tas": [
+                    "Zola"
+                ]
+            },
+            {
+                "id": "the_knot",
+                "label": "The Knot",
+                "tas": [
+                    "The Knot"
+                ]
+            },
+            {
+                "id": "ancestry",
+                "label": "Ancestry",
+                "tas": [
+                    "Ancestry hint",
+                    "Ancestry hints"
+                ]
+            },
+            {
+                "id": "familysearch",
+                "label": "FamilySearch",
+                "tas": [
+                    "FamilySearch"
+                ]
+            },
+            {
+                "id": "twentythree_and_me",
+                "label": "23andMe",
+                "tas": [
+                    "23andMe"
+                ]
+            },
+            {
+                "id": "myheritage",
+                "label": "MyHeritage",
+                "tas": [
+                    "MyHeritage"
+                ]
+            },
+            {
+                "id": "google_photos",
+                "label": "Google Photos",
+                "tas": [
+                    "Google Photos"
+                ]
+            },
+            {
+                "id": "immich",
+                "label": "Immich",
+                "tas": [
+                    "Immich"
+                ]
+            },
+            {
+                "id": "hibp",
+                "label": "Have I Been Pwned",
+                "tas": [
+                    "Have I Been Pwned",
+                    "Have-I-Been-Pwned",
+                    "hibp:alert"
+                ]
+            },
+            {
+                "id": "olio",
+                "label": "Olio",
+                "tas": [
+                    "Olio"
+                ]
+            },
+            {
+                "id": "repair_cafe",
+                "label": "Repair Café",
+                "tas": [
+                    "Repair Cafe",
+                    "Repair Café"
+                ]
+            },
+            {
+                "id": "usps",
+                "label": "USPS change of address",
+                "tas": [
+                    "USPS change-of-address",
+                    "usps:change"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
