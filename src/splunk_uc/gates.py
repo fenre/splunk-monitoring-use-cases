@@ -200,10 +200,10 @@ GATES: dict[str, tuple[Gate, ...]] = {
         Gate(
             "Story-layer UI smoke tests",
             r"""
-            node tools/audits/_phase3a_smoke.js
-            node tools/audits/_phase3b_smoke.js
-            node tools/audits/_phase3c_smoke.js
-            node tools/audits/_phase5_primer_smoke.js
+            node tools/audits/smoke_compliance_filter_panel.js
+            node tools/audits/smoke_clause_navigator.js
+            node tools/audits/smoke_compliance_story.js
+            node tools/audits/smoke_regulatory_primer.js
             node tools/audits/starter_plan_parity.js
             """,
         ),
@@ -222,10 +222,10 @@ GATES: dict[str, tuple[Gate, ...]] = {
     ),
     "frontend": (
         Gate(
-            "Phase 4.4 scorecard.html render test", r"node --test tests/scorecard/render.test.mjs"
+            "scorecard.html render test", r"node --test tests/scorecard/render.test.mjs"
         ),
         Gate(
-            "Phase 4.5d ATT&CK simulation gate", r"python3 scripts/simulate_controltest.py --check"
+            "ATT&CK simulation gate", r"python3 scripts/simulate_controltest.py --check"
         ),
         Gate("Accessibility gate (axe-core)", r"python3 -m splunk_uc audit-perf-a11y --a11y-only"),
     ),

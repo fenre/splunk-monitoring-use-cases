@@ -37,7 +37,6 @@ on the right gives you quick links to:
 
 - **Catalog** — the main use-case browser.
 - **Documentation** — this wiki.
-- **Graph** — the [Knowledge Graph](knowledge-graph-guide.md).
 
 ### Filter strip
 

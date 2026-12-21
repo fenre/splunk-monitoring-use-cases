@@ -14,6 +14,36 @@ the release notes block in `index.html` by hand.
 
 ### Honesty
 
+- **Six Splunk platform searches that did not run now run.** UC-13.1.3, 13.1.4,
+  13.1.5, 13.1.19, 13.1.23 and 13.1.26 either failed on a real Splunk 9.4.1
+  instance (searches that are not allowed inside a multisearch, a data model
+  that was not there, lookup files nobody ships) or looked at the wrong data
+  (the disk search read `_internal`, but the readings are in `_introspection`;
+  the restart search matched about a hundred lines per planned restart). Each
+  search was rewritten to what the real log lines support and tested on the
+  instance: forwarder tcpin and output queue lines (real, from a Splunk
+  forwarding to itself), license usage lines, real skipped scheduler runs, real
+  disk partition readings and the real "Splunkd starting" line. Made-up numbers
+  (`certificate_days_to_expiry`, `autolb_rotations_per_h`) and the lookups,
+  cluster-manager, deployment-server, certificate and data-model parts are gone,
+  and the title, description, data sources, steps and plain-language sentence of
+  each use case now say only what the new search does. The failure wording in
+  UC-13.1.19 could not be checked against a real outage, and the description
+  says so. UC-13.1.23 now says `_introspection` and UC-13.1.26 is retitled
+  "Start and Restart Detection", because it cannot tell planned restarts from
+  crashes. All six were run again on Splunk Enterprise 10.6.2.5 before this
+  was written down.
+- **Sample tests now run on Splunk Enterprise 10.6.2.5, not 9.x.** The CI job,
+  the test guide and the dependabot note all name the 10.6.2.5 container image
+  (it needs `SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com`). The
+  samples for UC-13.1.35 to 13.1.39 (Splunk's own audit, file-integrity,
+  access-log and configuration-change events) were captured again from 10.6.2.5
+  and their manifests say so. The sample runner used to stop waiting too early
+  when real events shared the same source as the sample; it now tags each
+  sample event and counts only those. A full run on a clean 10.6.2.5 container
+  passes 21 of 102 sample sets; the 8 use cases counted as tested (1.1.6, 1.1.7,
+  1.1.9, 13.1.35 to 13.1.39) all pass, and none that passed before now fails.
+  No password or token is stored in the repository.
 - **The last 79 "We help you ..." plain-language sentences are rewritten.**
   Each one now says what that use case's search actually reports, written by
   hand from the title and the search. Where the title promised more than the
@@ -164,6 +194,23 @@ the release notes block in `index.html` by hand.
 
 ### Removed
 
+- **Three unused tools and the retired knowledge graph guide are gone.**
+  `tools/build-graph-data.py` wrote a `graph-data.json` that nothing loaded,
+  because `graph.html` has been a redirect stub since the graph was retired.
+  `tools/audits/splunkbase_coverage.py` was not wired into any gate or
+  workflow, and its list of allowed `role` values had fallen behind the schema.
+  `docs/knowledge-graph-guide.md` described the retired page. Their tests and
+  links go with them.
+- **`data/audits/placeholders-baseline.json` and the `--baseline`,
+  `--no-baseline` and `--write-baseline` options of `audit-placeholders` are
+  gone.** The baseline held 84 use cases (UC-22.17.\* to UC-22.19.\*) whose titles
+  still read "control theme N", "control point N" or "indicator N". Each now has
+  a title that says what its search finds, and the same text is updated inside
+  `detailedImplementation`. Two sample lookup rows that used `TBD` for an
+  unassigned value now say `none` (UC-5.20.81, UC-5.20.90). The gate has no
+  tolerated findings left: any `TBD`, `FIXME` or templated title fails it. The
+  other 280 baseline entries were `example.com` and `<your-...>` notes, which
+  are medium severity and never failed the gate.
 - **`reports/claim-consistency.json`, `reports/cisco-tag-audit.csv` and
   `reports/quality-audit.json` are no longer committed.** Nothing read them or
   refreshed them, so they went stale. The commands that write them still run
@@ -229,6 +276,28 @@ the release notes block in `index.html` by hand.
   (347 use cases), and `optional` when it is one vendor among several
   or appears only in a variant (130 entries). Arrays with a
   human-signed entry were not touched.
+
+### Fixed
+
+- **52 searches that Splunk 10.6 and 9.4 both refused to parse now parse.**
+  43 used `case()` with a last argument that was a default value without a
+  condition, for example `case(match(v,"a"),"A","other")`; the default now reads
+  `true(),"other"`. 9 used a field name with a dot, such as
+  `round(connections.current/connections.available*100,1)`, without single
+  quotes; the quotes are added. The same lines are updated where
+  `detailedImplementation` repeats them. A parse of all 16,689 searches on
+  Splunk 10.6.2.5 still fails for about 2,700, of which about 2,200 need a macro
+  or data model that a bare install lacks and about 550 have real syntax
+  errors.
+
+### Changed
+
+- **The sample-data tests now run against Splunk Enterprise 10.6.2.5.** The CI
+  job `splunk-e2e` and `docs/splunk-e2e-tests.md` use `splunk/splunk:10.6.2.5`,
+  which needs `SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com`. A full
+  run gave the same 21 passing use cases as on 9.4.1, and parsing the search of
+  all 16,689 use cases failed for the same 2,836 on both versions.
+  `data/sample-test-results.json` records the 10.6.2.5 run.
 
 ## [9.2.0] - 2026-12-19
 

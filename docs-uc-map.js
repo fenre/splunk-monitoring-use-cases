@@ -1564,9 +1564,6 @@ var DOC_UC_MAP = {
     title: "Compliance Story Guide",
     ucs: ["22.1.1", "22.2.1", "22.4.1"]
   },
-  "docs/knowledge-graph-guide.md": {
-    title: "Knowledge Graph Guide"
-  },
   "docs/api-docs-guide.md": {
     title: "API Docs Page Guide"
   },
