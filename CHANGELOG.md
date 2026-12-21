@@ -322,6 +322,10 @@ the release notes block in `index.html` by hand.
   25.23 (babies, kids, school and childcare) have a `value` on every use
   case.** 295 use cases (62, 48, 43 and 142) gained a hand-written
   `value`. Nothing else in those sidecars changed.
+- **Category 25 subcategories 25.24 (homestead, bees and livestock) and
+  25.27 (aquariums, reptiles and vivariums) have a `value` on every use
+  case.** 103 use cases (48 and 55) gained a hand-written `value`.
+  Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
