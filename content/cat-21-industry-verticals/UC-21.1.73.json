@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=oms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"oms:event\"\n| stats count as event_count dc(host) as distinct_assets by outage_id\n| where event_count > 0\n| table _time outage_id customers_affected etr_minutes",
-  "implementation": "Ingest `oms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=oms:event`, a local convention for OMS outage, crew and call records loaded by Splunk DB Connect (Splunkbase 2686) from the OMS reporting tables. Fields: outage_id, status (confirmed, restored), event_type (crew_dispatched, crew_onsite), restoration_method (field or remote), cause_code.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the OMS reporting tables, or HTTP Event Collector for an OMS event export; no Splunk add-on exists for outage management systems.",
+  "spl": "index=energy sourcetype=\"oms:event\" earliest=-7d\n| stats min(eval(if(status=\"confirmed\", _time, null()))) as t_confirmed, min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as t_dispatched, min(eval(if(event_type=\"crew_onsite\", _time, null()))) as t_onsite, min(eval(if(status=\"restored\", _time, null()))) as t_restored, latest(restoration_method) as restoration_method, latest(cause_code) as cause_code by outage_id\n| where isnotnull(t_restored)\n| eval method=coalesce(restoration_method, \"field\")\n| eval missing=mvappend(if(isnull(t_confirmed), \"confirmed\", null()), if(isnull(t_dispatched) AND method!=\"remote\", \"crew dispatched\", null()), if(isnull(t_onsite) AND method!=\"remote\", \"crew on site\", null()), if(isnull(cause_code) OR cause_code=\"\", \"cause code\", null()))\n| eval out_of_order=case(isnotnull(t_onsite) AND isnotnull(t_dispatched) AND t_onsite<t_dispatched, \"on site before dispatch\", isnotnull(t_onsite) AND t_restored<t_onsite AND method!=\"remote\", \"restored before crew on site\", true(), null())\n| where isnotnull(missing) OR isnotnull(out_of_order)\n| eval t_restored=strftime(t_restored, \"%F %T\")\n| table outage_id, t_restored, method, missing, out_of_order",
+  "description": "Checks every outage restored in the last 7 days for the expected restoration milestones (confirmed, crew dispatched, crew on site, cause code) and their order, and lists outages with missing milestones or with times out of sequence, taking remote restorations into account.",
+  "value": "Reliability indices and regulatory outage reports are built from these milestones. Missing or out-of-order times distort SAIDI and CAIDI and make outage reviews unreliable, so data quality has to be fixed while crews still remember what happened.",
+  "implementation": "Load OMS outage status, crew events, restoration method and cause code into `index=energy`, `sourcetype=oms:event` with DB Connect. Run daily over 7 days and send to the outage data quality team.",
+  "visualization": "Table of outages with milestone issues; bar chart of missing milestone types; trend of the issue rate per week.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Remote restorations without the method recorded** — SCADA restorations where the method field is empty are treated as field work and flagged as missing crew milestones.\n2. **Customer-side outages** — Single-customer outages found to be customer equipment may legitimately skip confirmation.\n3. **Merged outages** — When the OMS merges outages, milestones stay on the surviving outage and the merged ones look incomplete.\n4. **Clock differences on mobile devices** — Crew on-site times from mobile devices with wrong clocks appear out of order.\n\n**Suppression:** filter merged outages with a where clause on a merged_into field, and record remote restorations properly instead of adding exceptions; no time-bound exception is needed.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists outage records, including estimated restoration times, to help show where planned recovery milestones were not reached.",
+  "detailedImplementation": "**Prerequisites**\n• OMS outage records with confirmation, crew dispatch, crew on-site and restoration times, restoration method and cause code, read with Splunk DB Connect (Splunkbase 2686).\n• Agreement with the reliability reporting team on which milestones are mandatory.\n\n**Step 1 — Configure data collection**\nLoad outage status changes and crew events into `index=energy`, `sourcetype=oms:event` with a DB Connect input every 5 minutes, including `restoration_method` and `cause_code` on the restoration record. Restrict the index to the `oms_ops` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"oms:event\" earliest=-7d\n| stats min(eval(if(status=\"confirmed\", _time, null()))) as t_confirmed, min(eval(if(event_type=\"crew_dispatched\", _time, null()))) as t_dispatched, min(eval(if(event_type=\"crew_onsite\", _time, null()))) as t_onsite, min(eval(if(status=\"restored\", _time, null()))) as t_restored, latest(restoration_method) as restoration_method, latest(cause_code) as cause_code by outage_id\n| where isnotnull(t_restored)\n| eval method=coalesce(restoration_method, \"field\")\n| eval missing=mvappend(if(isnull(t_confirmed), \"confirmed\", null()), if(isnull(t_dispatched) AND method!=\"remote\", \"crew dispatched\", null()), if(isnull(t_onsite) AND method!=\"remote\", \"crew on site\", null()), if(isnull(cause_code) OR cause_code=\"\", \"cause code\", null()))\n| eval out_of_order=case(isnotnull(t_onsite) AND isnotnull(t_dispatched) AND t_onsite<t_dispatched, \"on site before dispatch\", isnotnull(t_onsite) AND t_restored<t_onsite AND method!=\"remote\", \"restored before crew on site\", true(), null())\n| where isnotnull(missing) OR isnotnull(out_of_order)\n| eval t_restored=strftime(t_restored, \"%F %T\")\n| table outage_id, t_restored, method, missing, out_of_order\n```\nUnderstanding this SPL: per restored outage, the first time of each milestone is taken. A missing restoration method is treated as field work. `mvappend` builds a list of missing milestones; crew milestones are not required for remote restorations. Out-of-order checks catch crews on site before dispatch and field restorations before the crew arrived. Outages with any issue are listed.\n\n**Step 3 — Validate**\nFor three listed outages, open the OMS outage history and confirm the missing or misordered milestones. Check one remote restoration to confirm it is not flagged for crew milestones.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to the outage data quality team, who correct records before monthly reliability reporting. Track the share of outages with issues by district.\n\n**Step 5 — Troubleshooting**\n• Everything flagged 'cause code': the cause is stored on a separate closure record; add it to the view.\n• Remote restorations flagged: the method uses 'SCADA' rather than 'remote'; normalise it.\n• No outages: status values differ from 'restored'.",
+  "grandmaExplanation": "Each power cut should be logged step by step: confirmed, crew sent, crew arrived, power back, cause recorded. We list power cuts where steps are missing or in the wrong order.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load oms:event records for outage O70 with status confirmed, crew_dispatched, status restored and cause_code EQP, but no crew_onsite, and restoration_method field. Expect one row for O70 with missing 'crew on site'.",
+    "negativeScenario": "Load outage O71 with confirmed, restored and cause_code VEG and restoration_method remote, and no crew events. Expect no row for O71, because remote restorations do not need crew milestones."
+  },
+  "evidence": "Restored outages with missing restoration milestones or milestone times out of sequence, with restoration time and method.",
+  "exclusions": "Reliability index calculation, crew performance (see UC-21.1.26 and UC-21.1.70) and outages still open are not covered."
 }

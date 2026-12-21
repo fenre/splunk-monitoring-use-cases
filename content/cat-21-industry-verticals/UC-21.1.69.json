@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event records loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Inverter function settings reported by the DERMS (for example read over IEEE 2030.5) with resource_id, function, enabled, curve_id and changed_by. Lookup `der_interconnection_requirements` (resource_id, vv_required, approved_curve_id) from the interconnection database.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type=\"der_settings_report\" function=\"volt_var\" earliest=-24h\n| stats latest(enabled) as enabled, latest(curve_id) as curve_id, latest(changed_by) as changed_by, latest(_time) as reported by resource_id\n| lookup der_interconnection_requirements resource_id OUTPUT vv_required, approved_curve_id\n| where vv_required=\"Y\"\n| eval enabled=coalesce(enabled, \"unknown\"), issue=case(enabled!=\"true\", \"volt-var not enabled\", curve_id!=approved_curve_id, \"curve differs from approved\", true(), null())\n| where isnotnull(issue)\n| eval reported=strftime(reported, \"%F %T\")\n| sort issue, resource_id\n| table resource_id, issue, enabled, curve_id, approved_curve_id, changed_by, reported",
+  "description": "Checks the latest volt-var function settings that the DERMS read from each distributed energy resource in the last 24 hours and lists resources required to run volt-var by their interconnection agreement where the function is disabled or the curve differs from the approved curve.",
+  "value": "Volt-var support from smart inverters is part of how the utility keeps feeder voltage in range with high solar penetration, and IEEE 1547-2018 interconnection agreements require specific curves. A disabled function or a changed curve undermines voltage optimization and breaches the agreement.",
+  "implementation": "Have the DERMS read inverter function settings daily and export them into `index=energy`, `sourcetype=derms:event` with event_type=der_settings_report. Keep required functions and approved curves per resource in `der_interconnection_requirements`. Run daily over 24 hours.",
+  "visualization": "Table of non-compliant resources by issue; single value of resources with volt-var disabled; bar chart of issues by feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "OSTI: Analysis of Performance and Efficiency of Conservation Voltage Optimization Considering Load Model Uncertainty",
+      "url": "https://www.osti.gov/biblio/1373939",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Settings not readable** — Some inverters do not report function settings; enabled is empty and appears as 'not enabled'. The DERMS shows a read failure.\n2. **Curve ID naming** — The DERMS reports curve parameters instead of an ID, or a different naming convention than the interconnection database.\n3. **Utility-directed change** — The utility temporarily switched the resource to constant power factor during feeder work, which is approved.\n4. **Inverter replaced** — A replacement inverter starts with factory defaults until commissioning completes.\n\n**Suppression:** keep a time-bound exception lookup der_setting_overrides.csv (resource_id, function, valid_until, approver) for utility-directed changes and filter them with `where`; treat read failures as a separate report rather than suppressing them.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Lists events from distributed energy resources to help review how the system that adjusts grid voltage and reactive power has been acting.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS that reads inverter function settings, for example over IEEE 2030.5 (DERSettings and DERControl) or SunSpec Modbus models, for resources under its management.\n• An interconnection database stating which resources must run volt-var and the approved curve.\n• Splunk DB Connect (Splunkbase 2686) or HEC for the export, and the lookup `der_interconnection_requirements.csv` under Settings > Lookups.\n\n**Step 1 — Configure data collection**\nSchedule the DERMS to read function settings once a day and export one event per resource and function with `event_type=der_settings_report`, `function`, `enabled` ('true' or 'false'), `curve_id` and `changed_by` (the last party that changed the setting, if known) into `index=energy`, `sourcetype=derms:event`. Refresh the requirements lookup weekly from the interconnection database.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type=\"der_settings_report\" function=\"volt_var\" earliest=-24h\n| stats latest(enabled) as enabled, latest(curve_id) as curve_id, latest(changed_by) as changed_by, latest(_time) as reported by resource_id\n| lookup der_interconnection_requirements resource_id OUTPUT vv_required, approved_curve_id\n| where vv_required=\"Y\"\n| eval enabled=coalesce(enabled, \"unknown\"), issue=case(enabled!=\"true\", \"volt-var not enabled\", curve_id!=approved_curve_id, \"curve differs from approved\", true(), null())\n| where isnotnull(issue)\n| eval reported=strftime(reported, \"%F %T\")\n| sort issue, resource_id\n| table resource_id, issue, enabled, curve_id, approved_curve_id, changed_by, reported\n```\nUnderstanding this SPL: the latest volt-var report per resource gives its enabled state and curve. The lookup keeps resources that must run volt-var and adds the approved curve. A resource is listed if the function is not enabled (including unknown) or the curve differs. Resources not reporting at all in 24 hours do not appear; compare with the lookup using `inputlookup` for a completeness check.\n\n**Step 3 — Validate**\nFor one listed resource, read the settings directly from the inverter's commissioning tool or the DERMS device view. Confirm the approved curve in the interconnection agreement.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to the DER interconnection engineers, readable by the `der_ops` role. Disabled volt-var on a feeder with voltage complaints (UC-21.1.55) gets priority.\n\n**Step 5 — Troubleshooting**\n• Every resource 'not enabled': `enabled` arrives as 1 and 0; compare with '1'.\n• No resources in scope: `vv_required` uses 'Yes'; normalise the lookup.\n• Curves never match: compare curve parameters instead of IDs.",
+  "grandmaExplanation": "Home solar inverters can help steady the neighbourhood voltage if a special setting is switched on. We check that every system that is supposed to have that setting still has it, set the approved way.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Set der_interconnection_requirements for PV-700 to vv_required Y and approved_curve_id VV-CAT-B. Load a derms:event der_settings_report for PV-700 with function volt_var, enabled false. Expect one row for PV-700 with issue 'volt-var not enabled'.",
+    "negativeScenario": "Load a report for PV-701 (vv_required Y, approved VV-CAT-B) with enabled true and curve_id VV-CAT-B, and a disabled report for PV-702 whose vv_required is N. Expect no rows."
+  },
+  "evidence": "DER resources required to run volt-var with the function disabled, unknown or on a curve other than the approved one, with reported settings and who changed them.",
+  "exclusions": "Volt-watt and frequency-watt settings, ADMS VVO run failures (see UC-21.1.45) and inverter ride-through testing are not covered."
 }

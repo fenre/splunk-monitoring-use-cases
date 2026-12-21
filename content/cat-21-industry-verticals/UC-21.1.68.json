@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event records loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Market bid records submitted for DER aggregations with aggregation_id, market (day-ahead or real-time), product (energy, regulation, reserves), bid_status (accepted, partially_accepted, rejected) and rejection_reason.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type=\"market_bid\" earliest=-30d\n| stats count as bids, count(eval(bid_status=\"rejected\")) as rejected, count(eval(bid_status=\"partially_accepted\")) as partial, values(eval(if(bid_status=\"rejected\", rejection_reason, null()))) as reasons, max(eval(if(bid_status=\"rejected\", _time, null()))) as last_rejection by aggregation_id, market, product\n| eval rejection_pct=round(100*rejected/bids, 1)\n| where rejected>=3 OR rejection_pct>=10\n| eval last_rejection=strftime(last_rejection, \"%F %T\")\n| sort - rejection_pct\n| table aggregation_id, market, product, bids, rejected, partial, rejection_pct, reasons, last_rejection",
+  "description": "Summarises 30 days of grid-services bids that the DERMS submitted to the ISO or RTO for DER aggregations, per aggregation, market and product, and lists combinations with three or more rejections or a rejection rate of 10 percent or more, with the rejection reasons.",
+  "value": "Rejected bids are lost revenue for DER aggregations and often reveal fixable problems such as wrong telemetry registration, bids above registered capacity or late submission. Grouping by reason tells the market operations team what to fix first.",
+  "implementation": "Load DERMS market bid submissions and ISO responses into `index=energy`, `sourcetype=derms:event` with event_type=market_bid. Run weekly over 30 days and daily during new market participation.",
+  "visualization": "Table of aggregations with rejections; bar chart of rejections by reason; line chart of daily rejection rate.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "California ISO",
+      "url": "https://www.caiso.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "PJM Manual 11: Energy and Ancillary Services Market Operations",
+      "url": "https://www.pjm.com/-/media/DotCom/documents/manuals/m11.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Statistical and charting functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonStatsFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Market validation changes** — The ISO changes bid validation rules and many bids are rejected for a few days until the DERMS is updated.\n2. **Test bids in a sandbox** — Market simulation submissions are rejected by design. They carry a test market identifier.\n3. **Resubmitted bids** — A rejected bid corrected and resubmitted counts as both a rejection and an accepted bid.\n4. **Aggregation reconfiguration** — Bids for an aggregation being re-registered are rejected until registration completes.\n\n**Suppression:** filter the test market identifier with a where clause, and keep a time-bound exception lookup market_rule_changes.csv (market, start, end) for known validation transitions.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts events per distributed energy resource as a starting point for finding offers to supply grid services that the market turned down.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS or DER aggregation platform that submits bids to an ISO or RTO (for example CAISO's DER aggregation participation model or PJM's DER aggregator model) and stores bid status and rejection messages.\n• Splunk DB Connect (Splunkbase 2686) with read access to the bid history, or HEC.\n• Restrict `index=energy` to the `market_ops` role; bids are commercially sensitive.\n\n**Step 1 — Configure data collection**\nLoad one event per bid with `event_type=market_bid`, `aggregation_id`, `market`, `product`, `bid_status` and `rejection_reason` into `index=energy`, `sourcetype=derms:event` with a DB Connect input every 15 minutes, using the submission time as `_time`. Normalize ISO status names into accepted, partially_accepted and rejected.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type=\"market_bid\" earliest=-30d\n| stats count as bids, count(eval(bid_status=\"rejected\")) as rejected, count(eval(bid_status=\"partially_accepted\")) as partial, values(eval(if(bid_status=\"rejected\", rejection_reason, null()))) as reasons, max(eval(if(bid_status=\"rejected\", _time, null()))) as last_rejection by aggregation_id, market, product\n| eval rejection_pct=round(100*rejected/bids, 1)\n| where rejected>=3 OR rejection_pct>=10\n| eval last_rejection=strftime(last_rejection, \"%F %T\")\n| sort - rejection_pct\n| table aggregation_id, market, product, bids, rejected, partial, rejection_pct, reasons, last_rejection\n```\nUnderstanding this SPL: bids are counted per aggregation, market and product over 30 days with rejections and partial acceptances; the rejection reasons and the latest rejection time are kept. Combinations with three or more rejections or at least 10 percent rejected are listed. The time of the latest rejection shows whether a problem is still active.\n\n**Step 3 — Validate**\nCompare one aggregation's rejections with the ISO's bid results in its market portal for the same days. Confirm the reason codes match the ISO's validation messages.\n\n**Step 4 — Operationalize**\nSchedule weekly to market operations and daily during the first months of a new aggregation. Track reasons over time to show the effect of fixes.\n\n**Step 5 — Troubleshooting**\n• Rejections without reasons: the DERMS stores the ISO message in a separate table; join it in the view.\n• Counts too high: each bid segment is a row; count distinct bid IDs.\n• Market field empty: the DERMS supports a single market; set a constant in the view.",
+  "grandmaExplanation": "Groups of home batteries and solar systems can sell help to the grid operator by placing bids. We find groups whose bids keep getting turned down and show why.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 20 derms:event market_bid events in 30 days for aggregation AGG-NORTH, real-time market, product regulation, with 4 rejected for reason 'quantity exceeds registered capacity'. Expect one row with rejected 4 and rejection_pct 20.",
+    "negativeScenario": "Load 50 accepted bids and 1 rejected bid for aggregation AGG-SOUTH in the day-ahead energy market. Expect no row for AGG-SOUTH."
+  },
+  "evidence": "DER aggregation, market and product combinations with frequent bid rejections over 30 days, with counts, rejection rate, reasons and latest rejection time.",
+  "exclusions": "Settlement and performance payments, dispatch delivery (see UC-21.1.67 and UC-21.1.49) and ISO registration workflows are not covered."
 }
