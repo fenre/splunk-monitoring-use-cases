@@ -10,23 +10,37 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:event\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id event_type severity",
-  "implementation": "Ingest `smartgrid:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:event`, a local convention for AMI meter events exported from the head-end (meter_id, event_type, severity, transformer_id, feeder_id), loaded by Splunk DB Connect (Splunkbase 2686) from the head-end event tables or posted to HEC. Uses power_fail (last gasp) and power_restore events.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end event export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:event\" event_type IN (\"power_fail\", \"power_restore\") earliest=-7d\n| sort 0 meter_id _time\n| streamstats current=f window=1 last(event_type) as prev_type, last(_time) as prev_time by meter_id\n| where event_type=\"power_restore\" AND prev_type=\"power_fail\" AND _time-prev_time<=300\n| stats count as momentaries, dc(meter_id) as meters, latest(_time) as last_momentary by feeder_id, transformer_id\n| where momentaries>=3 AND meters>=2\n| eval last_momentary=strftime(last_momentary, \"%F %T\")\n| sort - momentaries\n| table feeder_id, transformer_id, momentaries, meters, last_momentary",
+  "description": "Pairs each meter's power-fail (last gasp) event with a power-restore within 5 minutes over the last 7 days, and lists service transformers with three or more such momentary interruptions across at least two meters.",
+  "value": "Repeated short interruptions on one transformer are a classic precursor of a sustained outage: a loose connection, a failing transformer or a tree branch brushing the line. Finding them first lets a crew fix the cause during working hours instead of at 2 a.m. after it fails.",
+  "implementation": "Export head-end power-fail and power-restore events with transformer and feeder into `index=energy`, `sourcetype=smartgrid:event`. Run daily over 7 days.",
+  "visualization": "Table of transformers with repeated momentaries; map of locations; timeline of fail and restore events for a selected transformer.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: streamstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Streamstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1366-2022: Guide for Electric Power Distribution Reliability Indices (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1366/7243/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Upstream recloser operations** — A recloser operating for a fault elsewhere on the feeder causes momentaries on every transformer downstream. Many transformers on the feeder appear together.\n2. **Planned switching** — Closed transitions can still produce brief interruptions on some transformers.\n3. **Meter reboots** — A firmware update reboots meters and some report a power fail and restore.\n4. **Lightning season** — Storms cause genuine but non-precursor momentaries.\n\n**Suppression:** filter transformers whose momentaries all coincide with recloser operations from UC-21.1.41 using a where clause on a lookup recloser_ops.csv, and treat firmware jobs as a time-bound exception.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +51,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts smart grid events per meter to help find small warning events that tend to appear shortly before an outage.",
+  "detailedImplementation": "**Prerequisites**\n• AMI meters with last-gasp (power fail) and power-restore notification, delivered by the head-end in near real time, plus GIS connectivity to transformer and feeder.\n• Splunk DB Connect (Splunkbase 2686) or HEC for the event export.\n\n**Step 1 — Configure data collection**\nLoad power-fail and power-restore events per meter with `transformer_id` and `feeder_id` into `index=energy`, `sourcetype=smartgrid:event` with a DB Connect input every 5 minutes. Use the meter's event time, not the head-end receive time, because last gasps can arrive late.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:event\" event_type IN (\"power_fail\", \"power_restore\") earliest=-7d\n| sort 0 meter_id _time\n| streamstats current=f window=1 last(event_type) as prev_type, last(_time) as prev_time by meter_id\n| where event_type=\"power_restore\" AND prev_type=\"power_fail\" AND _time-prev_time<=300\n| stats count as momentaries, dc(meter_id) as meters, latest(_time) as last_momentary by feeder_id, transformer_id\n| where momentaries>=3 AND meters>=2\n| eval last_momentary=strftime(last_momentary, \"%F %T\")\n| sort - momentaries\n| table feeder_id, transformer_id, momentaries, meters, last_momentary\n```\nUnderstanding this SPL: events are sorted per meter and `streamstats` attaches the previous event. A restore that follows a fail within 5 minutes is a momentary interruption. Momentaries are counted per transformer with distinct meters; at least three momentaries on at least two meters means the cause is shared rather than a single meter.\n\n**Step 3 — Validate**\nFor a listed transformer, review meter events in the head-end and check the feeder's recloser operations for the same times. Ask a line crew to inspect a confirmed case and record the finding.\n\n**Step 4 — Operationalize**\nSchedule daily at 06:00 to distribution operations and the reliability team, readable by the `ami_ops` role. Track how many listed transformers later had sustained outages to tune the thresholds.\n\n**Step 5 — Troubleshooting**\n• No pairs: event type names differ (for example `PWR_FAIL`); map them in the view.\n• Pairs too long: the restore is the head-end's 'power restored' after a long outage; the 5-minute limit excludes those.\n• Transformer empty: GIS join missing.",
+  "grandmaExplanation": "When a neighbourhood's power blinks off and on several times in a week, something is often about to break. We find those places from the smart meters so a crew can fix them first.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load smartgrid:event power_fail and power_restore pairs 30 seconds apart: two pairs for meter M10 and one for M11, both on transformer TX-77. Expect one row for TX-77 with momentaries 3 and meters 2.",
+    "negativeScenario": "Load three fail/restore pairs for meter M12 alone on TX-78, and one fail with a restore 3 hours later on TX-79. Expect no rows."
+  },
+  "evidence": "Service transformers with three or more momentary interruptions across at least two meters in 7 days, with counts and latest occurrence.",
+  "exclusions": "Sustained outages, MAIFI reliability reporting and individual meter power-quality events are not covered."
 }

@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=derms:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"derms:event\"\n| stats count as event_count dc(host) as distinct_assets by resource_id\n| where event_count > 0\n| table _time resource_id event_type curtailment_mw",
-  "implementation": "Ingest `derms:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=derms:event`, a local convention for DERMS event records loaded by Splunk DB Connect (Splunkbase 2686) or posted to HEC. Dispatch result records for battery resources with command_id, resource_id, resource_type, target_kw, achieved_kw, status (completed, partial, failed, rejected) and failure_reason.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the DERMS reporting database, or HTTP Event Collector for a DERMS event export; no Splunk add-on exists for DERMS platforms.",
+  "spl": "index=energy sourcetype=\"derms:event\" event_type=\"dispatch_result\" resource_type=\"battery\" earliest=-7d\n| eval achieved_pct=if(abs(target_kw)>0, round(100*achieved_kw/target_kw, 1), null())\n| eval failed=if(status IN (\"failed\", \"rejected\") OR achieved_pct<80, 1, 0)\n| stats count as dispatches, sum(failed) as failures, values(eval(if(failed=1, failure_reason, null()))) as reasons, avg(achieved_pct) as avg_achieved_pct by resource_id\n| eval failure_pct=round(100*failures/dispatches, 1), avg_achieved_pct=round(avg_achieved_pct, 1)\n| where failures>=2\n| sort - failure_pct\n| table resource_id, dispatches, failures, failure_pct, avg_achieved_pct, reasons",
+  "description": "Summarises 7 days of battery dispatch results from the DERMS per battery and lists batteries with two or more failed dispatches, counting a dispatch as failed when it was rejected or failed or when the battery delivered less than 80 percent of the requested power.",
+  "value": "Batteries are dispatched for peak shaving, frequency response and market commitments. A battery that refuses or under-delivers costs the program performance payments and leaves the grid short when it is needed, so repeat failures need an engineer before the next peak.",
+  "implementation": "Load DERMS dispatch results (target and achieved kW, status, reason) for battery resources into `index=energy`, `sourcetype=derms:event`. Run daily over 7 days.",
+  "visualization": "Table of batteries with dispatch failures; stacked column of dispatch outcomes per day; bar chart of failure reasons.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 2030.5-2023: Smart Energy Profile Application Protocol (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/2030.5/11216/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "IEEE 1547-2018: Interconnection and Interoperability of Distributed Energy Resources (IEEE SA)",
+      "url": "https://standards.ieee.org/ieee/1547/5915/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "U.S. DOE Office of Electricity: Grid Modernization and the Smart Grid",
+      "url": "https://www.energy.gov/oe/grid-modernization-and-smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **State of charge limits** — A battery near its minimum SOC cannot complete a discharge; the DERMS may record it as partial. Check SOC at dispatch (UC-21.1.23).\n2. **Ramp time** — achieved_kw measured too soon after the command underestimates delivery for slow-ramping systems.\n3. **Site load changes** — Behind-the-meter batteries reduce net import, which the DERMS measures at the meter; site load swings change the apparent response.\n4. **Planned maintenance** — A battery under maintenance rejects dispatches by design.\n\n**Suppression:** filter dispatches rejected with reason 'maintenance' or 'SOC limit' using a where clause into a separate report, and keep a time-bound exception lookup bess_maintenance.csv for planned work.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts events per distributed energy resource as a starting point for finding batteries that did not carry out a dispatch instruction.",
+  "detailedImplementation": "**Prerequisites**\n• A DERMS or battery fleet manager that records, per dispatch, the requested power, the delivered power and a result status, for example GE Vernova GridOS DERMS, Generac PWRfleet or Fluence Mosaic.\n• Splunk DB Connect (Splunkbase 2686) with read access to dispatch history, or HEC.\n\n**Step 1 — Configure data collection**\nLoad one event per dispatch with `event_type=dispatch_result`, `resource_type=battery`, `resource_id`, `target_kw`, `achieved_kw` (for example the average over the dispatch window), `status` and `failure_reason` into `index=energy`, `sourcetype=derms:event`. A DB Connect input every 15 minutes is enough. Keep the sign convention consistent (discharge positive) for target and achieved.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"derms:event\" event_type=\"dispatch_result\" resource_type=\"battery\" earliest=-7d\n| eval achieved_pct=if(abs(target_kw)>0, round(100*achieved_kw/target_kw, 1), null())\n| eval failed=if(status IN (\"failed\", \"rejected\") OR achieved_pct<80, 1, 0)\n| stats count as dispatches, sum(failed) as failures, values(eval(if(failed=1, failure_reason, null()))) as reasons, avg(achieved_pct) as avg_achieved_pct by resource_id\n| eval failure_pct=round(100*failures/dispatches, 1), avg_achieved_pct=round(avg_achieved_pct, 1)\n| where failures>=2\n| sort - failure_pct\n| table resource_id, dispatches, failures, failure_pct, avg_achieved_pct, reasons\n```\nUnderstanding this SPL: achieved power as a percentage of target is computed for each dispatch. A dispatch counts as failed when its status is failed or rejected, or when it achieved less than 80 percent. Per battery, the search counts dispatches and failures, the average achievement and the reasons given for failures. Batteries with at least two failures in 7 days are listed.\n\n**Step 3 — Validate**\nFor a listed battery, compare dispatch results with the DERMS or fleet manager's performance report. Confirm the sign convention by checking a known successful discharge.\n\n**Step 4 — Operationalize**\nSchedule daily at 07:00 to the storage asset managers, readable by the `der_ops` role. Batteries on the list for two weeks in a row should be inspected.\n\n**Step 5 — Troubleshooting**\n• Every dispatch fails: target and achieved use opposite sign conventions.\n• `achieved_kw` empty: the DERMS calculates performance only at settlement; use telemetry instead.\n• Reasons empty: the DERMS records reasons only in free text; extract a code.",
+  "grandmaExplanation": "Big batteries are told to release or store power when the grid needs help. We list batteries that often refused or did much less than they were asked.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load derms:event dispatch_result events for battery BESS-12: target_kw 1000 with achieved_kw 500 twice and status completed, and one with achieved_kw 990. Expect one row for BESS-12 with dispatches 3 and failures 2.",
+    "negativeScenario": "Load results for battery BESS-13 with achieved_kw between 950 and 1000 against target 1000, and one rejected dispatch. Expect no row for BESS-13, because it has only one failure."
+  },
+  "evidence": "Batteries with two or more failed or under-delivered dispatches in 7 days, with dispatch counts, failure percentage, average achievement and reasons.",
+  "exclusions": "Battery state-of-charge anomalies (see UC-21.1.23), dispatch acknowledgement latency (see UC-21.1.24) and cell-level BMS faults are not covered."
 }

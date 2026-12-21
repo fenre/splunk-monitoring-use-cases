@@ -10,23 +10,42 @@
   ],
   "splunkPillar": "Observability",
   "industry": "Energy and Utilities",
-  "dataSources": "`index=energy` `sourcetype=smartgrid:event`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=energy sourcetype=\"smartgrid:event\"\n| stats count as event_count dc(host) as distinct_assets by meter_id\n| where event_count > 0\n| table _time meter_id event_type severity",
-  "implementation": "Ingest `smartgrid:event` events via HEC or Edge Hub into `index=energy`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=energy` with `sourcetype=smartgrid:event`, a local convention for AMI meter events exported from the head-end (meter_id, event_type, severity, transformer_id, feeder_id), loaded by Splunk DB Connect (Splunkbase 2686) from the head-end event tables or posted to HEC.",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the AMI head-end or MDMS database, or HTTP Event Collector for a head-end event export; no Splunk add-on exists for AMI head-ends.",
+  "spl": "index=energy sourcetype=\"smartgrid:event\" severity IN (\"critical\", \"high\") earliest=-1h\n| bin _time span=15m\n| stats dc(meter_id) as meters, count as events, values(event_type) as event_types by feeder_id, transformer_id, _time\n| where meters>=3\n| eventstats dc(transformer_id) as transformers_affected by feeder_id, _time\n| eval scope=if(transformers_affected>=3, \"feeder-wide\", \"single transformer\")\n| sort - meters\n| table _time, feeder_id, transformer_id, scope, meters, events, event_types",
+  "description": "Groups critical and high severity AMI meter events from the last hour into 15-minute windows per service transformer, lists transformers where three or more meters raised them together, and marks clusters as feeder-wide when three or more transformers on the same feeder are affected.",
+  "value": "One meter's alarm is usually that meter; several meters on one transformer at the same time point to the transformer, its connections or the feeder. Clustering turns thousands of meter events into a short list of grid locations for the distribution operator.",
+  "implementation": "Export head-end meter events with severity, transformer and feeder (from the head-end or added from GIS in the export) into `index=energy`, `sourcetype=smartgrid:event`. Run every 15 minutes over 1 hour.",
+  "visualization": "Table of transformer clusters with scope; map of affected transformers; timechart of clustered events per feeder.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: bin command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Bin",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: eventstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Eventstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NIST Smart Grid Group",
+      "url": "https://www.nist.gov/el/smart-grid",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Firmware upgrade campaign** — Meters reboot during a firmware push and raise high-severity events together. The head-end shows a firmware job on those meters.\n2. **Planned outage** — Switching for maintenance de-energizes a transformer; its meters report power-fail events.\n3. **Severity mapping** — Head-ends classify some informational events (for example time sync) as high.\n4. **Stale GIS** — Meters mapped to the wrong transformer split or merge clusters.\n\n**Suppression:** keep a lookup ami_firmware_jobs.csv (meter_id, start, end) and planned switching as time-bound exception lists filtered with `where`, and maintain a severity mapping lookup for event types the head-end over-rates.",
   "mitreAttack": [
     "T1078"
   ],
@@ -37,18 +56,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts smart grid events per meter along with severity, so groups of serious events in one area can be spotted.",
+  "detailedImplementation": "**Prerequisites**\n• An AMI head-end (for example Itron OpenWay Riva, Landis+Gyr Command Center or Aclara STAR) whose meter events carry a severity and can be exported, plus GIS connectivity (meter to transformer to feeder).\n• Splunk DB Connect (Splunkbase 2686) for the event table, or HEC for an event stream.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect rising-column input every 5 minutes on the head-end event table into `index=energy`, `sourcetype=smartgrid:event`, with `meter_id`, `event_type`, `severity`, `transformer_id` and `feeder_id` (join GIS in the database view if the head-end lacks them). Restrict the index to the `ami_ops` role.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=energy sourcetype=\"smartgrid:event\" severity IN (\"critical\", \"high\") earliest=-1h\n| bin _time span=15m\n| stats dc(meter_id) as meters, count as events, values(event_type) as event_types by feeder_id, transformer_id, _time\n| where meters>=3\n| eventstats dc(transformer_id) as transformers_affected by feeder_id, _time\n| eval scope=if(transformers_affected>=3, \"feeder-wide\", \"single transformer\")\n| sort - meters\n| table _time, feeder_id, transformer_id, scope, meters, events, event_types\n```\nUnderstanding this SPL: critical and high events are grouped into 15-minute windows per feeder and transformer, counting distinct meters and events. Transformers with three or more meters reporting are kept. `eventstats` counts how many transformers on the feeder are affected in the same window, and three or more makes the cluster feeder-wide, which points upstream.\n\n**Step 3 — Validate**\nCompare a cluster with the head-end event viewer for the same meters and time. If an outage was involved, confirm the OMS outage on the transformer or feeder.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the distribution operator for feeder-wide clusters and a dashboard for single-transformer clusters.\n\n**Step 5 — Troubleshooting**\n• No clusters: severity values differ ('Critical' with capital C); `IN` matches are case-insensitive for field values in search, but check the actual values.\n• Transformer empty: the GIS join failed in the view.\n• Clusters every 15 minutes on the same transformer: a meter group is chattering; see UC-21.1.80 for the SCADA equivalent.",
+  "grandmaExplanation": "Smart meters send alerts when something is wrong. When several meters on the same neighbourhood transformer alert at the same time, the problem is probably the transformer or the line, so we group those alerts together.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load 4 smartgrid:event events with severity high from meters M1 to M4, all on transformer TX-501 of feeder F9, within 10 minutes. Expect one row for TX-501 with meters 4 and scope 'single transformer'.",
+    "negativeScenario": "Load high-severity events from 2 meters on TX-502 and 10 low-severity events from 10 meters on TX-503. Expect no rows."
+  },
+  "evidence": "Transformers with three or more meters raising critical or high AMI events in the same 15 minutes, with scope, meter and event counts and event types.",
+  "exclusions": "Outage prediction in the OMS (see UC-21.1.25), individual meter diagnostics and AMI network health (see UC-21.1.10) are not covered."
 }
