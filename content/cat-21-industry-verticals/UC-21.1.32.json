@@ -24,23 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=physical` with `sourcetype=pacs:access`, a local convention for physical access control system events. Fields: door_id, badge_id, cardholder, event_type (access_granted, access_denied, forced_open, held_open). Read from the PACS database with Splunk DB Connect (Splunkbase 2686) or received as syslog. Lookups: `cip_psp_doors` (door_id, psp_id) and `cip_authorized_physical` (badge_id, authorized_psp).",
+  "app": "Splunk DB Connect (Splunkbase 2686) for the physical access control system database; no Splunk add-on is required.",
+  "spl": "index=physical sourcetype=\"pacs:access\" earliest=-24h\n| lookup cip_psp_doors door_id OUTPUT psp_id\n| where isnotnull(psp_id)\n| lookup cip_authorized_physical badge_id OUTPUT authorized_psp\n| eval finding=case(event_type=\"forced_open\", \"door forced open\", event_type=\"held_open\", \"door held open\", event_type=\"access_granted\" AND (isnull(authorized_psp) OR NOT like(authorized_psp, \"%\".psp_id.\"%\")), \"granted without CIP-006 authorization\", true(), null())\n| where isnotnull(finding)\n| stats count as events, values(cardholder) as cardholder, values(badge_id) as badge_id, min(_time) as first_seen, max(_time) as last_seen by psp_id, door_id, finding\n| eval first_seen=strftime(first_seen, \"%F %T\"), last_seen=strftime(last_seen, \"%F %T\")\n| sort psp_id, door_id",
+  "description": "For doors on CIP-006 Physical Security Perimeters, lists in the last 24 hours forced-open and held-open alarms, and access granted to badges that are not authorized for unescorted access to that perimeter.",
+  "value": "CIP-006 requires monitoring for unauthorized access through PSP access points and alerting response personnel within 15 minutes. Comparing every grant with the CIP authorization list also catches badges whose access was granted in the access control system without going through the CIP process.",
+  "implementation": "Read PACS door events into `index=physical`, `sourcetype=pacs:access` with DB Connect every 1 to 5 minutes. Maintain `cip_psp_doors` and `cip_authorized_physical` from the CIP-004 authorization records. Run every 5 minutes over 24 hours for alerting and daily for review.",
+  "visualization": "Table of PSP findings by door; timeline of forced and held door events; single value of unauthorized grants today.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-006-6: Cyber Security — Physical Security of BES Cyber Systems",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-006-6.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC CIP-004-7: Cyber Security — Personnel & Training",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-004-7.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk DB Connect (Splunkbase 2686)",
+      "url": "https://splunkbase.splunk.com/app/2686",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Create and manage database inputs (DB Connect)",
+      "url": "https://docs.splunk.com/Documentation/DBX/latest/DeployDBX/Createandmanagedatabaseinputs",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Held-open during deliveries or maintenance** — Doors propped for equipment moves raise held-open alarms. A work order and security guard escort cover the time.\n2. **Escorted visitors** — Visitors are logged under a visitor badge that is not in the authorization list. Map visitor badges to the visitor log rather than suppressing them.\n3. **Authorization list not refreshed** — A person authorized yesterday is missing from the lookup. Compare with the CIP-004 record date.\n4. **Door hardware faults** — A bad door contact produces repeated forced-open alarms with no badge activity. The same door alarms many times.\n\n**Suppression:** keep a time-bound exception lookup cip_psp_maintenance.csv (door_id, start, end, work_order) and filter held-open alarms with `where` during the window only; never suppress unauthorized grants.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +70,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=scada sourcetype=\"scada:alarm\" action=* OR event_type=audit\n| stats count as event_count dc(host) as distinct_hosts by _time span=1h\n| where event_count > 0\n| table _time event_count distinct_hosts\n```",
-  "grandmaExplanation": "Gathers audit-type records per substation as supporting material for reviewing physical access to protected areas under NERC CIP-006.",
+  "detailedImplementation": "**Prerequisites**\n• A physical access control system protecting the PSPs, for example LenelS2 OnGuard, Genetec Security Center or Software House C-CURE 9000, with an event database or syslog output.\n• Splunk DB Connect (Splunkbase 2686) with a read-only account on the PACS event tables (OnGuard and C-CURE store events in Microsoft SQL Server).\n• Lookups `cip_psp_doors.csv` (door_id, psp_id) and `cip_authorized_physical.csv` (badge_id, authorized_psp as a list of PSP IDs) under Settings > Lookups, restricted to the `cip_compliance` role.\n\n**Step 1 — Configure data collection**\nCreate a DB Connect rising-column input on the PACS event table every 1 minute into `index=physical`, `sourcetype=pacs:access`, mapping the vendor's event types to `access_granted`, `access_denied`, `forced_open` and `held_open`. Use the door controller time as `_time`. The PACS remains the system that raises the 15-minute alarm; Splunk adds the authorization comparison and evidence.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=physical sourcetype=\"pacs:access\" earliest=-24h\n| lookup cip_psp_doors door_id OUTPUT psp_id\n| where isnotnull(psp_id)\n| lookup cip_authorized_physical badge_id OUTPUT authorized_psp\n| eval finding=case(event_type=\"forced_open\", \"door forced open\", event_type=\"held_open\", \"door held open\", event_type=\"access_granted\" AND (isnull(authorized_psp) OR NOT like(authorized_psp, \"%\".psp_id.\"%\")), \"granted without CIP-006 authorization\", true(), null())\n| where isnotnull(finding)\n| stats count as events, values(cardholder) as cardholder, values(badge_id) as badge_id, min(_time) as first_seen, max(_time) as last_seen by psp_id, door_id, finding\n| eval first_seen=strftime(first_seen, \"%F %T\"), last_seen=strftime(last_seen, \"%F %T\")\n| sort psp_id, door_id\n```\nUnderstanding this SPL: the first lookup keeps doors on a PSP. The second adds the PSPs a badge is authorized for. Forced and held doors are findings; a granted access is a finding when the badge has no authorization or is not authorized for that PSP. The `like` test assumes `authorized_psp` is a delimited list of PSP IDs; use distinct IDs that are not substrings of each other.\n\n**Step 3 — Validate**\nWith security staff, badge into a PSP with a test card that is not in the authorization list and confirm the finding. Prop a PSP door during a planned test and confirm the held-open finding and its time stamp against the PACS alarm monitor.\n\n**Step 4 — Operationalize**\nSchedule every 5 minutes with an alert to the security operations center for unauthorized grants and forced doors; send a daily report to the CIP physical security owner. Keep 90 days of PACS events searchable and results in a restricted summary index for the audit period.\n\n**Step 5 — Troubleshooting**\n• No events: the DB Connect input's rising column is not increasing (it uses a non-monotonic ID).\n• All grants unauthorized: badge numbers include a facility code in one source but not the other.\n• Duplicate events: the PACS writes both a door event and an alarm row for one forced door; keep one of them in the view.",
+  "grandmaExplanation": "Rooms that hold grid control equipment are locked with badge readers. We check every badge used on those doors against the list of approved people, and we flag doors that were forced or propped open.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 2686,
+      "name": "Splunk DB Connect",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "With door D-101 mapped to PSP CC-1 in cip_psp_doors, load a pacs:access event_type access_granted at D-101 for badge 4471, which has no entry in cip_authorized_physical. Expect one row for CC-1, D-101 with finding 'granted without CIP-006 authorization'.",
+    "negativeScenario": "Load access_granted at D-101 for badge 3302 authorized for CC-1, and an access_denied at D-101 for badge 9999. Expect no rows: the first is authorized and a denial is not an unauthorized entry."
+  },
+  "evidence": "Per PSP and door, forced-open and held-open alarms and access grants to badges without CIP-006 authorization, with cardholders, badges and first and last time seen.",
+  "exclusions": "Visitor escort logging, PACS maintenance and testing (CIP-006 R3) and protection of the cabling between PSPs are not covered."
 }

@@ -24,24 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "description": "Counts `scada:alarm` events by `substation_id` in `index=scada`. It does not measure a CIP-008 notification clock. That clock needs incident records with a determination timestamp and the E-ISAC or CISA notification timestamps.",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "Lookup `cip008_incident_log.csv` (incident_id, classification = reportable or attempt_to_compromise, determined_time, eisac_reported_time, cisa_reported_time, new_info_time, last_update_time as epoch seconds), written by a scheduled search from incident records collected by the Splunk Add-on for ServiceNow (Splunkbase 1928) from the Security Incident Response table `sn_si_incident`, or maintained by the CIP incident handler.",
+  "app": "Splunk Add-on for ServiceNow (Splunkbase 1928) when incidents are managed in ServiceNow Security Incident Response; otherwise a lookup maintained by the incident handler.",
+  "spl": "| inputlookup cip008_incident_log.csv\n| eval deadline=case(classification=\"reportable\", determined_time+3600, classification=\"attempt_to_compromise\", relative_time(determined_time, \"+2d@d\"), true(), null())\n| where isnotnull(deadline)\n| eval eisac_late_min=round((coalesce(eisac_reported_time, now())-deadline)/60, 0), cisa_late_min=round((coalesce(cisa_reported_time, now())-deadline)/60, 0)\n| eval update_due=if(isnotnull(new_info_time) AND (isnull(last_update_time) OR last_update_time<new_info_time), new_info_time+7*86400, null())\n| eval finding=case(eisac_late_min>0 OR cisa_late_min>0, \"initial notification late or missing\", isnotnull(update_due) AND now()>update_due, \"update overdue\", true(), null())\n| where isnotnull(finding)\n| eval determined=strftime(determined_time, \"%F %T\"), deadline=strftime(deadline, \"%F %T\")\n| table incident_id, classification, finding, determined, deadline, eisac_late_min, cisa_late_min",
+  "value": "Late notification is a separate CIP-008 violation even when the incident itself was handled well. A running check on the clocks reminds the incident handler while there is still time, and gives auditors a timeline they can verify.",
+  "description": "Checks each CIP-008 incident against its reporting deadline (one hour after determination for a Reportable Cyber Security Incident, end of the next calendar day for an attempt to compromise) and lists incidents whose E-ISAC or CISA notification is late or missing, or whose 7-day update is overdue.",
+  "implementation": "Record determination and notification times per incident in the incident response system, collect them with the ServiceNow add-on (or maintain the lookup directly), and write `cip008_incident_log.csv`. Run every 15 minutes while any incident is open and daily otherwise.",
+  "visualization": "Table of incidents with late or missing notifications; timeline per incident showing determination, deadline and report times.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-008-6: Cyber Security — Incident Reporting and Response Planning",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-008-6.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "E-ISAC: Electricity Information Sharing and Analysis Center",
+      "url": "https://www.eisac.com/",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for ServiceNow (Splunkbase 1928)",
+      "url": "https://splunkbase.splunk.com/app/1928",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Evaluation functions",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/CommonEvalFunctions",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Notification recorded late** — The report was sent on time but the time stamp was entered afterwards with the entry time. Record the actual submission time from the E-ISAC portal or CISA confirmation.\n2. **Incident reclassified** — An attempt later classified as reportable keeps the earlier determination time. Use the time of the reportable determination.\n3. **Time-zone entry errors** — Manually entered times in local time appear an hour or more late. Store epoch seconds.\n4. **Combined report** — One notification covered several related incidents but was recorded on only one of them.\n\n**Suppression:** do not suppress; correct the incident record. A time-bound exception is only acceptable for test incidents created during the annual CIP-008 R2 exercise, filtered with a where clause on an exercise flag.",
   "mitreAttack": [
     "T0809"
   ],
@@ -52,18 +70,24 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts alarm records per substation; this is background activity, not a measure of the reporting clock required for cyber incidents under NERC CIP-008.",
+  "detailedImplementation": "**Prerequisites**\n• A documented CIP-008 process in which the incident handler records the determination time and the E-ISAC and CISA notification times. ServiceNow Security Incident Response, a case in Splunk Enterprise Security, or a controlled spreadsheet all work if the times are recorded.\n• Splunk Add-on for ServiceNow (Splunkbase 1928) with the `sn_si_incident` table added to its inputs when ServiceNow is used.\n• A KV store or CSV lookup `cip008_incident_log`, restricted to the `cip_compliance` and `incident_response` roles; incident details are BES Cyber System Information.\n\n**Step 1 — Configure data collection**\nAdd custom fields to the incident record for classification, determination time, E-ISAC and CISA report times and the latest update time. Collect the table with the ServiceNow add-on and run a scheduled search every 15 minutes that writes the latest values per incident to the lookup with `outputlookup`. Without ServiceNow, the incident handler updates the lookup through a simple dashboard form.\n\n**Step 2 — Create the search and alert**\n```spl\n| inputlookup cip008_incident_log.csv\n| eval deadline=case(classification=\"reportable\", determined_time+3600, classification=\"attempt_to_compromise\", relative_time(determined_time, \"+2d@d\"), true(), null())\n| where isnotnull(deadline)\n| eval eisac_late_min=round((coalesce(eisac_reported_time, now())-deadline)/60, 0), cisa_late_min=round((coalesce(cisa_reported_time, now())-deadline)/60, 0)\n| eval update_due=if(isnotnull(new_info_time) AND (isnull(last_update_time) OR last_update_time<new_info_time), new_info_time+7*86400, null())\n| eval finding=case(eisac_late_min>0 OR cisa_late_min>0, \"initial notification late or missing\", isnotnull(update_due) AND now()>update_due, \"update overdue\", true(), null())\n| where isnotnull(finding)\n| eval determined=strftime(determined_time, \"%F %T\"), deadline=strftime(deadline, \"%F %T\")\n| table incident_id, classification, finding, determined, deadline, eisac_late_min, cisa_late_min\n```\nUnderstanding this SPL: the deadline is one hour after determination for reportable incidents and the end of the next calendar day for attempts to compromise (`relative_time` with \"+2d@d\" gives midnight at the end of the next day in the search head's time zone). Lateness is measured against the actual report time or against now when no report exists, so a missing report shows as late once the deadline passes. When new information was recorded after the last update, the update is due 7 days later.\n\n**Step 3 — Validate**\nDuring the annual CIP-008 exercise, create a test incident with a determination time 2 hours ago and no reports, and confirm it appears. Enter report times inside the deadline and confirm it disappears.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the CIP Senior Manager's delegate and the incident handler; throttle per incident_id for 1 hour. Keep the lookup and the alert history for the audit period.\n\n**Step 5 — Troubleshooting**\n• Attempts flagged one day early: the search head time zone differs from the entity's; set the user's time zone for the scheduled search owner.\n• All incidents late: times stored in milliseconds; divide by 1000.\n• No incidents: the scheduled search that writes the lookup failed; check its last run.",
+  "grandmaExplanation": "When a cyber attack hits the power grid, the company must tell the national authorities within strict time limits. We check every incident against those limits and point out reports that are late or missing.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 1928,
+      "name": "Splunk Add-on for ServiceNow",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Add incident INC-1 to cip008_incident_log.csv with classification reportable, determined_time 3 hours ago, eisac_reported_time 30 minutes after determination and no cisa_reported_time. Expect one row for INC-1 with finding 'initial notification late or missing' and cisa_late_min about 120.",
+    "negativeScenario": "Add incident INC-2, an attempt_to_compromise determined this morning with both reports filed this afternoon, and INC-3 with classification 'not reportable'. Expect no rows."
+  },
+  "evidence": "CIP-008 incidents with late or missing E-ISAC or CISA notifications, or overdue updates, with determination time, deadline and lateness in minutes.",
+  "exclusions": "Incident detection, the decision whether an incident is reportable, response plan testing (CIP-008 R2) and plan updates after lessons learned are not covered."
 }

@@ -24,23 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "`index=vulnerability` with `sourcetype=tenable:sc:vuln` from the Tenable Add-On for Splunk (Splunkbase 4060), using the scanned address `ip` and the scan time. Lookup `cip_bes_cyber_assets.csv` (asset_ip, asset_name, bcs_id, impact_rating) from the CIP-002 list.",
+  "app": "Tenable Add-On for Splunk (Splunkbase 4060); Qualys Technology Add-on (TA) for Splunk (Splunkbase 2964) can be used the same way with its host detection sourcetype.",
+  "spl": "index=vulnerability sourcetype=\"tenable:sc:vuln\" earliest=-460d\n| stats latest(_time) as last_assessed by ip\n| append [| inputlookup cip_bes_cyber_assets.csv | eval listed=1 | rename asset_ip as ip | fields ip, asset_name, bcs_id, impact_rating, listed]\n| stats max(last_assessed) as last_assessed, max(listed) as listed, values(asset_name) as asset_name, values(bcs_id) as bcs_id, values(impact_rating) as impact_rating by ip\n| where listed=1\n| eval days_since=round((now()-last_assessed)/86400, 0)\n| eval status=case(isnull(last_assessed), \"no assessment in 15 months\", days_since>425, \"due within 30 days\", true(), null())\n| where isnotnull(status)\n| eval last_assessed=strftime(last_assessed, \"%F\")\n| sort status, - days_since\n| table bcs_id, asset_name, ip, impact_rating, last_assessed, days_since, status",
+  "description": "Finds BES Cyber Assets with no Tenable vulnerability scan result in the last 460 days, or whose last result is more than 425 days old, so that the 15-calendar-month vulnerability assessment cycle is not missed.",
+  "value": "Vulnerability assessments every 15 months are required by CIP-010-4 R3, and their results are BES Cyber System Information protected under CIP-011. Assets that drop out of scan scope are invisible until the auditor asks, so a monthly check against the asset list closes the gap early.",
+  "implementation": "Collect Tenable.sc results with the Tenable Add-On for Splunk into `index=vulnerability` and keep at least 15 months of retention. Run monthly. Assets assessed by paper review (serial devices) should carry their assessment date in the CIP-002 export instead.",
+  "visualization": "Table of assets by status; single value of assets with no assessment in 15 months.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-010-4: Cyber Security — Configuration Change Management and Vulnerability Assessments",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-010-4.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC CIP-011-3: Cyber Security — Information Protection",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-011-3.pdf",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Tenable Add-On for Splunk (Splunkbase 4060)",
+      "url": "https://splunkbase.splunk.com/app/4060",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Qualys Technology Add-on (TA) for Splunk (Splunkbase 2964)",
+      "url": "https://splunkbase.splunk.com/app/2964",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Paper assessments** — CIP-010 R3.1 allows a paper vulnerability assessment for devices that cannot be scanned, such as serial relays. They never appear in Tenable data. Record paper assessment dates in the lookup.\n2. **Passive OT scanning** — Assets assessed with Tenable OT Security or Nessus Network Monitor appear under another sourcetype. Add it to the base search.\n3. **Address changes** — An asset re-addressed after the last scan shows as never assessed under the new IP.\n4. **Retention shorter than 15 months** — If the index keeps less than 460 days, older scans are invisible.\n\n**Suppression:** add a paper_assessment_date column to the asset lookup and filter with a where clause when it is within 425 days; do not suppress assets simply because they are hard to scan.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +70,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as background for reviewing whether vulnerability assessments under NERC CIP-011 are being kept up to date.",
+  "detailedImplementation": "**Prerequisites**\n• Tenable.sc (or Tenable Vulnerability Management) scanning BES Cyber Assets, with the Tenable Add-On for Splunk (Splunkbase 4060) collecting vulnerability results into `index=vulnerability`.\n• Index retention of at least 460 days for `index=vulnerability`, or a monthly summary of last-assessed dates.\n• `cip_bes_cyber_assets.csv` from the CIP-002 list, restricted to the `cip_compliance` role. Scan results are BES Cyber System Information under CIP-011, so restrict `index=vulnerability` the same way.\n\n**Step 1 — Configure data collection**\nConfigure the Tenable add-on input for Tenable.sc vulnerability data (the `tenable:sc:vuln` sourcetype) with the API key of a read-only Tenable user. Check that scanned OT addresses appear with `index=vulnerability sourcetype=\"tenable:sc:vuln\" | stats latest(_time) by ip`.\n\n**Step 2 — Create the search and alert**\n```spl\nindex=vulnerability sourcetype=\"tenable:sc:vuln\" earliest=-460d\n| stats latest(_time) as last_assessed by ip\n| append [| inputlookup cip_bes_cyber_assets.csv | eval listed=1 | rename asset_ip as ip | fields ip, asset_name, bcs_id, impact_rating, listed]\n| stats max(last_assessed) as last_assessed, max(listed) as listed, values(asset_name) as asset_name, values(bcs_id) as bcs_id, values(impact_rating) as impact_rating by ip\n| where listed=1\n| eval days_since=round((now()-last_assessed)/86400, 0)\n| eval status=case(isnull(last_assessed), \"no assessment in 15 months\", days_since>425, \"due within 30 days\", true(), null())\n| where isnotnull(status)\n| eval last_assessed=strftime(last_assessed, \"%F\")\n| sort status, - days_since\n| table bcs_id, asset_name, ip, impact_rating, last_assessed, days_since, status\n```\nUnderstanding this SPL: the base search takes the latest result time per scanned address over 460 days. `append` adds every listed BES Cyber Asset, and the second `stats` merges by IP. Listed assets with no result are 'no assessment in 15 months'; those last assessed more than 425 days ago are due within about 30 days. The search reads a lot of data; for large estates, write `stats latest(_time) by ip` to a summary index daily and run this search on the summary.\n\n**Step 3 — Validate**\nPick an asset excluded from scan scope and confirm it is listed. Compare the last assessment date for one asset with the Tenable.sc scan history.\n\n**Step 4 — Operationalize**\nSchedule monthly on the first business day, sending results to the vulnerability management lead and the CIP-010 owner. Archive the output as evidence of R3 oversight.\n\n**Step 5 — Troubleshooting**\n• Every asset 'no assessment': the add-on stores the address as `dnsName` only for some assets, or the IP field is named differently in your add-on version; check with `fieldsummary`.\n• Search too slow: use the summary index approach in Step 2.\n• Assets listed as due though scanned recently: scans were credential failures that produced no results; check Tenable scan status.",
+  "grandmaExplanation": "Grid computers must be checked for security weaknesses at least every 15 months. We find computers that have not been checked in that time, or will soon be late.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 4060,
+      "name": "Tenable Add-On for Splunk",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2964,
+      "name": "Qualys Technology Add-on (TA) for Splunk",
+      "role": "optional",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "List asset RTU-SUB7 (ip 10.40.1.7) in cip_bes_cyber_assets.csv and load no tenable:sc:vuln events for 10.40.1.7. Expect one row for RTU-SUB7 with status 'no assessment in 15 months'.",
+    "negativeScenario": "List asset HMI-SUB7 (ip 10.40.1.8) and load tenable:sc:vuln results for 10.40.1.8 from 60 days ago, plus results for 10.99.0.1, which is not a BES Cyber Asset. Expect no rows."
+  },
+  "evidence": "BES Cyber Assets without a vulnerability scan result in 15 months or with the last result older than 425 days, with last assessment date and days since.",
+  "exclusions": "Active vulnerability assessments in a test environment (CIP-010 R3.2), remediation tracking of findings and paper assessments not recorded in the lookup are not covered."
 }

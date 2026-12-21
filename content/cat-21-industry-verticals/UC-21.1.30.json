@@ -24,23 +24,42 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "CIM Authentication data model (Authentication.user, Authentication.dest, Authentication.action) populated from Windows Security events 4624 through the Splunk Add-on for Microsoft Windows (Splunkbase 742) and Linux `sourcetype=linux_secure` through the Splunk Add-on for Unix and Linux (Splunkbase 833). Lookups: `cip_bes_cyber_assets` (asset_name, bcs_id, impact_rating) and `cip_access_authorizations` (user, authorized_date, last_review_date as YYYY-MM-DD) exported from the CIP-004 access management system.",
+  "app": "Splunk Add-on for Microsoft Windows (Splunkbase 742, package Splunk_TA_windows) and Splunk Add-on for Unix and Linux (Splunkbase 833, package Splunk_TA_nix), mapped to the CIM Authentication data model.",
+  "spl": "| tstats summariesonly=t count as logons, latest(_time) as last_logon from datamodel=Authentication.Authentication where Authentication.action=\"success\" earliest=-30d by Authentication.user, Authentication.dest\n| rename Authentication.* as *\n| lookup cip_bes_cyber_assets asset_name as dest OUTPUT bcs_id, impact_rating\n| where isnotnull(bcs_id)\n| lookup cip_access_authorizations user OUTPUT authorized_date, last_review_date\n| eval review_age_days=round((now()-strptime(last_review_date, \"%Y-%m-%d\"))/86400, 0)\n| eval gap=case(isnull(authorized_date), \"no authorization record\", isnull(last_review_date) OR review_age_days>456, \"access not reviewed in 15 months\", true(), null())\n| where isnotnull(gap)\n| stats sum(logons) as logons, max(last_logon) as last_logon, max(review_age_days) as review_age_days, values(dest) as bes_assets, values(bcs_id) as bcs_id by user, gap\n| eval last_logon=strftime(last_logon, \"%F %T\")\n| sort gap, - logons",
+  "description": "Finds users who logged on successfully to a BES Cyber Asset in the last 30 days and either have no CIP-004 authorization record or whose access was last reviewed more than 15 months ago.",
+  "value": "CIP-004 requires authorization before access and a review of accounts and privileges at least every 15 calendar months. Checking the people who actually used access, rather than only the paper list, shows the gaps that an auditor would find by sampling logons.",
+  "implementation": "Accelerate the CIM Authentication data model for Windows and Linux logons on BES Cyber Assets. Export `cip_access_authorizations` from the access management system with the latest review date per user. Run weekly over 30 days and before each quarterly CIP-004 verification.",
+  "visualization": "Table of users with gaps, grouped by gap type; single value of users without authorization records.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-004-7: Cyber Security — Personnel & Training",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-004-7.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk CIM: Authentication data model",
+      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Authentication",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: tstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Tstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for Microsoft Windows (Splunkbase 742)",
+      "url": "https://splunkbase.splunk.com/app/742",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **Service and system accounts** — Local SYSTEM, machine accounts (ending in $) and application service accounts log on constantly and are governed as shared or system accounts, not personnel. Filter them or keep a separate account inventory.\n2. **User name formats differ** — The lookup holds `jsmith` while logons show `DOMAIN\\jsmith` or `jsmith@utility.com`. Normalize the user field before the lookup.\n3. **Review recorded at group level** — Some programs review role groups rather than individuals, so the per-user review date is empty. Export the group review date per member.\n4. **Emergency CIP Exceptional Circumstances** — Access granted during a declared CIP Exceptional Circumstance is documented separately.\n\n**Suppression:** filter accounts matching a lookup cip_system_accounts.csv with `where isnull(...)`, and handle CIP Exceptional Circumstances as a time-bound exception lookup with start and end dates.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +70,30 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a starting point for reviewing who has access under NERC CIP-004, though it does not check recertification dates.",
+  "detailedImplementation": "**Prerequisites**\n• Logon events from BES Cyber Assets: Windows Security log through the Splunk Add-on for Microsoft Windows (Splunkbase 742) and Linux authentication logs through the Splunk Add-on for Unix and Linux (Splunkbase 833), both mapped to the CIM Authentication data model and accelerated.\n• Lookup definition `cip_bes_cyber_assets` keyed on `asset_name` (host name as it appears in `Authentication.dest`), and `cip_access_authorizations.csv` (user, authorized_date, last_review_date) refreshed from the access management or IAM system, for example by DB Connect.\n• Restrict both lookups and results to the `cip_compliance` role.\n\n**Step 1 — Configure data collection**\nCollect logon success events (Windows 4624 for interactive, remote interactive and network logons; Linux sshd accepted sessions). Confirm the data model with `| tstats count from datamodel=Authentication.Authentication where Authentication.action=\"success\" by Authentication.dest` and check every BES Cyber Asset that has an operating system appears.\n\n**Step 2 — Create the search and alert**\n```spl\n| tstats summariesonly=t count as logons, latest(_time) as last_logon from datamodel=Authentication.Authentication where Authentication.action=\"success\" earliest=-30d by Authentication.user, Authentication.dest\n| rename Authentication.* as *\n| lookup cip_bes_cyber_assets asset_name as dest OUTPUT bcs_id, impact_rating\n| where isnotnull(bcs_id)\n| lookup cip_access_authorizations user OUTPUT authorized_date, last_review_date\n| eval review_age_days=round((now()-strptime(last_review_date, \"%Y-%m-%d\"))/86400, 0)\n| eval gap=case(isnull(authorized_date), \"no authorization record\", isnull(last_review_date) OR review_age_days>456, \"access not reviewed in 15 months\", true(), null())\n| where isnotnull(gap)\n| stats sum(logons) as logons, max(last_logon) as last_logon, max(review_age_days) as review_age_days, values(dest) as bes_assets, values(bcs_id) as bcs_id by user, gap\n| eval last_logon=strftime(last_logon, \"%F %T\")\n| sort gap, - logons\n```\nUnderstanding this SPL: `tstats` lists successful logons per user and destination over 30 days. The asset lookup keeps destinations that are BES Cyber Assets. The authorization lookup adds the authorization and latest review dates; 456 days approximates 15 calendar months. Users with no record or an old or missing review are grouped with their logon count and the assets used. Logons are a lower bound of access: accounts that exist but were not used are covered by the quarterly account review, not by this search.\n\n**Step 3 — Validate**\nPick one user from the results and check the access management record. Pick one user with a recent review and confirm they do not appear. Compare the asset list in results with the CIP-002 list for the same hosts.\n\n**Step 4 — Operationalize**\nSchedule weekly to the CIP-004 program owner; run on demand before each quarterly verification (CIP-004-7 R4.2). Keep results for the audit period in a restricted summary index.\n\n**Step 5 — Troubleshooting**\n• No BES assets matched: `Authentication.dest` holds FQDNs and the lookup short names; normalize with `eval dest=lower(mvindex(split(dest,\".\"),0))`.\n• All users 'no authorization record': user format mismatch; see the false positives.\n• `review_age_days` empty: the date is not in YYYY-MM-DD; change the `strptime` format.",
+  "grandmaExplanation": "Only approved people may log in to the computers that run the grid, and their approval must be checked again regularly. We list people who logged in but have no approval on file or whose approval has not been checked for over 15 months.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 742,
+      "name": "Splunk Add-on for Microsoft Windows",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 833,
+      "name": "Splunk Add-on for Unix and Linux",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "Load successful Authentication events for user jdoe on dest EMS-APP01 (in cip_bes_cyber_assets) and set jdoe's last_review_date to a date 500 days ago in cip_access_authorizations. Expect one row for jdoe with gap 'access not reviewed in 15 months'.",
+    "negativeScenario": "Load successful logons for user asmith on EMS-APP01 with a last_review_date 90 days ago, and for user bwong on a corporate file server that is not a BES Cyber Asset. Expect no rows."
+  },
+  "evidence": "Users with recent successful logons to BES Cyber Assets who lack a CIP-004 authorization record or a review within 15 months, with logon counts, assets used and review age.",
+  "exclusions": "Unescorted physical access (see UC-21.1.32), access revocation within 24 hours of termination, and accounts that were not used during the window are not covered."
 }

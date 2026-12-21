@@ -24,23 +24,47 @@
       "requires_sme_review": true
     }
   ],
-  "dataSources": "`index=scada` `sourcetype=scada:alarm`",
-  "app": "Splunk OT Intelligence (Splunkbase 5180), OT Security Add-on (Splunkbase 5151)",
-  "spl": "index=scada sourcetype=\"scada:alarm\"\n| stats count as event_count dc(host) as distinct_assets by substation_id\n| where event_count > 0\n| table _time substation_id alarm_id priority shelved",
-  "implementation": "Ingest `scada:alarm` events via HEC or Edge Hub into `index=scada`. Normalize field extractions in props/transforms for the Energy and Utilities feed. Save as a scheduled search or real-time alert; tune thresholds using a 14-day baseline.",
-  "visualization": "Timechart by host/asset, single-value KPI, table of top offenders.",
+  "dataSources": "CIM Network_Traffic data model (src, dest, dest_port, action, dvc) from Electronic Access Point firewall logs, for example `sourcetype=pan:traffic` from the Splunk Add-on for Palo Alto Networks (Splunkbase 7523). Lookups: `cip_esp_subnets` (esp_cidr, esp_id; CIDR match) and `cip_intermediate_systems` (src, is_name) listing the jump hosts approved for Interactive Remote Access.",
+  "app": "Splunk Add-on for Palo Alto Networks (Splunkbase 7523), Fortinet FortiGate Add-On for Splunk (Splunkbase 2846) or Splunk Add-on for Cisco ASA (Splunkbase 1620) for the Electronic Access Point firewalls, mapped to the CIM Network_Traffic data model.",
+  "spl": "| tstats summariesonly=t count as connections, latest(_time) as last_seen, values(All_Traffic.dest_port) as dest_ports from datamodel=Network_Traffic.All_Traffic where All_Traffic.action=\"allowed\" (All_Traffic.dest_port=22 OR All_Traffic.dest_port=23 OR All_Traffic.dest_port=3389 OR All_Traffic.dest_port=5900 OR All_Traffic.dest_port=5938) earliest=-24h by All_Traffic.src, All_Traffic.dest, All_Traffic.dvc\n| rename All_Traffic.* as *\n| lookup cip_esp_subnets esp_cidr as dest OUTPUT esp_id as dest_esp\n| lookup cip_esp_subnets esp_cidr as src OUTPUT esp_id as src_esp\n| where isnotnull(dest_esp) AND isnull(src_esp)\n| lookup cip_intermediate_systems src OUTPUT is_name\n| where isnull(is_name)\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - connections\n| table src, dest, dest_esp, dvc, dest_ports, connections, last_seen",
+  "description": "Lists inbound connections allowed through an Electronic Access Point in the last 24 hours on remote-administration ports (SSH, Telnet, RDP, VNC, TeamViewer) from outside the ESP that did not come from an approved Intermediate System.",
+  "value": "CIP-005 requires all Interactive Remote Access to pass through an Intermediate System with MFA and encryption. An allowed RDP or SSH session straight from the corporate network into an ESP means a firewall rule bypasses that control, which is both a violation and the classic path attackers take into substations.",
+  "implementation": "Accelerate the CIM Network_Traffic data model for every EAP firewall. Maintain `cip_esp_subnets` (CIDR lookup) and `cip_intermediate_systems` (approved jump host addresses). Run every 15 minutes over 24 hours and alert the OT security team.",
+  "visualization": "Table of bypass connections by ESP and EAP; single value of distinct sources in 24 hours; timechart of bypass connections per day.",
   "cimModels": [],
   "references": [
     {
-      "title": "Splunk OT Intelligence",
-      "url": "https://splunkbase.splunk.com/app/5180"
+      "title": "NERC CIP-005-7: Cyber Security — Electronic Security Perimeter(s)",
+      "url": "https://www.nerc.com/pa/Stand/Reliability%20Standards/CIP-005-7.pdf",
+      "retrieved": "2026-12-21"
     },
     {
-      "title": "Splunk Lantern — Industry use cases",
-      "url": "https://lantern.splunk.com/"
+      "title": "NERC Cyber Security (CIP) Standards",
+      "url": "https://www.nerc.com/pa/Stand/Pages/CIPStandards.aspx",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk CIM: Network Traffic data model",
+      "url": "https://docs.splunk.com/Documentation/CIM/latest/User/NetworkTraffic",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: tstats command",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/SearchReference/Tstats",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Docs: Configure CSV lookups",
+      "url": "https://docs.splunk.com/Documentation/Splunk/latest/Knowledge/ConfigureCSVlookups",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for Palo Alto Networks (Splunkbase 7523)",
+      "url": "https://splunkbase.splunk.com/app/7523",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Planned maintenance windows, vendor pack updates, DR exercises, and seasonal demand patterns excluded via asset/schedule lookup.",
+  "knownFalsePositives": "1. **System-to-system remote access** — Automated, non-interactive sessions such as an SFTP job or a historian collector using SSH are not Interactive Remote Access. List them with the business reason required by CIP-005 R1.3.\n2. **Vendor remote access platforms** — Products like Cisco Secure Equipment Access or Claroty SRA act as the Intermediate System but connect from a different address than expected. Add every proxy address to the lookup.\n3. **Management traffic from the EACMS network** — Firewall management or logging servers on their own protected network are EACMS, not external sources. Treat that network as an ESP in the lookup or list it.\n4. **Port reuse** — An OT protocol or application uses a port in the list (for example a vendor service on 5900).\n\n**Suppression:** filter with the lookup cip_esp_allowed_flows.csv (src, dest, dest_port, reason, valid_until) that mirrors the documented CIP-005 R1.3 inbound permissions, using a where clause; every entry needs a reason and a time-bound review date.",
   "mitreAttack": [
     "T0809"
   ],
@@ -51,18 +75,36 @@
     "search_load": "moderate",
     "tstats_eligible": false
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nNormalize field extractions in props/transforms for the Energy and Utilities feed.",
-  "grandmaExplanation": "Counts substation alarm records as a starting point for looking at unusual inbound connections to the protected network perimeter described in NERC CIP-005.",
+  "detailedImplementation": "**Prerequisites**\n• Traffic logs from every Electronic Access Point firewall, with allowed sessions logged, in the CIM Network_Traffic data model through the vendor add-on (Splunkbase 7523, 2846 or 1620) and accelerated.\n• `cip_esp_subnets.csv` with a lookup definition using match_type = CIDR(esp_cidr), and `cip_intermediate_systems.csv` (src, is_name) for every jump host address, both restricted to the `cip_compliance` role.\n• The documented inbound access permissions from CIP-005 R1.3 for system-to-system flows.\n\n**Step 1 — Configure data collection**\nEnable traffic logging on every EAP rule that allows inbound access, including session end logging so allowed sessions are recorded. Forward to Splunk via syslog (Splunk Connect for Syslog) or the vendor's log forwarding. Check with `| tstats count from datamodel=Network_Traffic.All_Traffic where All_Traffic.action=\"allowed\" by All_Traffic.dvc` that each EAP appears.\n\n**Step 2 — Create the search and alert**\n```spl\n| tstats summariesonly=t count as connections, latest(_time) as last_seen, values(All_Traffic.dest_port) as dest_ports from datamodel=Network_Traffic.All_Traffic where All_Traffic.action=\"allowed\" (All_Traffic.dest_port=22 OR All_Traffic.dest_port=23 OR All_Traffic.dest_port=3389 OR All_Traffic.dest_port=5900 OR All_Traffic.dest_port=5938) earliest=-24h by All_Traffic.src, All_Traffic.dest, All_Traffic.dvc\n| rename All_Traffic.* as *\n| lookup cip_esp_subnets esp_cidr as dest OUTPUT esp_id as dest_esp\n| lookup cip_esp_subnets esp_cidr as src OUTPUT esp_id as src_esp\n| where isnotnull(dest_esp) AND isnull(src_esp)\n| lookup cip_intermediate_systems src OUTPUT is_name\n| where isnull(is_name)\n| eval last_seen=strftime(last_seen, \"%F %T\")\n| sort - connections\n| table src, dest, dest_esp, dvc, dest_ports, connections, last_seen\n```\nUnderstanding this SPL: `tstats` counts allowed connections on remote-administration ports per source, destination and firewall over 24 hours. Two CIDR lookups label the ESP of the destination and of the source; only traffic into an ESP from outside any ESP is kept. Sources that are approved Intermediate Systems are removed, so what remains is access that bypassed the jump hosts. Add your own remote access ports (for example vendor engineering tools) to the port list.\n\n**Step 3 — Validate**\nFrom a test host outside the ESP, open an SSH session to a test device inside the ESP through a temporary rule and confirm it appears. Then connect through the Intermediate System and confirm that session does not appear.\n\n**Step 4 — Operationalize**\nSchedule every 15 minutes with an alert to the OT SOC; throttle per src and dest for 4 hours. Treat a finding as a potential CIP-005 violation and start the incident response process. Keep results in a restricted summary index.\n\n**Step 5 — Troubleshooting**\n• No results ever: allowed sessions are not logged on the EAP rules; check the rule's log setting.\n• Every Intermediate System flagged: the jump host is NATed; list the translated address.\n• `dest_esp` empty: lookup definition without CIDR matching.",
+  "grandmaExplanation": "Remote logins into the protected grid networks must go through a special guarded doorway. We look for remote logins that went around that doorway.",
   "prerequisiteUseCases": [
     "UC-21.1.1"
   ],
   "splunkbaseApps": [
     {
-      "id": 5180,
-      "name": "Splunk OT Intelligence",
-      "role": "primary",
+      "id": 7523,
+      "name": "Splunk Add-on for Palo Alto Networks",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 2846,
+      "name": "Fortinet FortiGate Add-On for Splunk",
+      "role": "data-source",
+      "requiresSmeReview": true
+    },
+    {
+      "id": 1620,
+      "name": "Splunk Add-on for Cisco ASA",
+      "role": "data-source",
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "controlTest": {
+    "positiveScenario": "With 10.30.0.0/24 in cip_esp_subnets as ESP-B, load an allowed Network_Traffic session from 172.16.4.20 to 10.30.0.15 on dest_port 3389, where 172.16.4.20 is not in cip_intermediate_systems. Expect one row for that pair with dest_esp ESP-B.",
+    "negativeScenario": "Load an allowed RDP session to 10.30.0.15 from 172.16.9.5, which is listed as jump host IS-01 in cip_intermediate_systems, and a blocked SSH attempt from 172.16.4.20. Expect no rows."
+  },
+  "evidence": "Allowed inbound remote-administration connections into each ESP that did not originate from an approved Intermediate System, with source, destination, EAP firewall, ports and counts.",
+  "exclusions": "Multi-factor authentication checks on the Intermediate System, encrypted session termination, vendor session monitoring and outbound ESP traffic are not covered."
 }
