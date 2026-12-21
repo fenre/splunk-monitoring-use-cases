@@ -2,7 +2,7 @@
 
 The `Run against Splunk Enterprise` job (`splunk-e2e` in
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts a
-`splunk/splunk:9.4.1` container with no add-ons, sends each
+`splunk/splunk:10.6.2.5` container with no add-ons, sends each
 `samples/UC-<id>/positive.log` and `negative.log` to it over HEC, runs the use
 case's SPL and checks the result against `expected` in the sample's
 `manifest.yaml`.
@@ -69,8 +69,10 @@ With Docker and a throwaway password and token in your shell:
 
 ```bash
 docker run -d --name splunk -p 8088:8088 -p 8089:8089 \
-  -e SPLUNK_START_ARGS=--accept-license -e SPLUNK_PASSWORD="$SPLUNK_PASSWORD" \
-  splunk/splunk:9.4.1
+  -e SPLUNK_START_ARGS=--accept-license \
+  -e SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com \
+  -e SPLUNK_PASSWORD="$SPLUNK_PASSWORD" \
+  splunk/splunk:10.6.2.5
 ```
 
 Wait until `curl -ksf -u "admin:$SPLUNK_PASSWORD" https://localhost:8089/services/server/info`
@@ -80,5 +82,5 @@ step does, build the catalog (`make build`), then:
 ```bash
 SPLUNK_PASSWORD=... SPLUNK_HEC_TOKEN=... python3 scripts/run_uc_tests.py \
   --results data/sample-test-results.json \
-  --environment "local splunk/splunk:9.4.1 container, no add-ons"
+  --environment "local splunk/splunk:10.6.2.5 container, no add-ons"
 ```

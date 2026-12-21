@@ -265,6 +265,15 @@ the release notes block in `index.html` by hand.
   or appears only in a variant (130 entries). Arrays with a
   human-signed entry were not touched.
 
+### Changed
+
+- **The sample-data tests now run against Splunk Enterprise 10.6.2.5.** The CI
+  job `splunk-e2e` and `docs/splunk-e2e-tests.md` use `splunk/splunk:10.6.2.5`,
+  which needs `SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com`. A full
+  run gave the same 21 passing use cases as on 9.4.1, and parsing the search of
+  all 16,689 use cases failed for the same 2,836 on both versions.
+  `data/sample-test-results.json` records the 10.6.2.5 run.
+
 ## [9.2.0] - 2026-12-19
 
 ### Honesty
