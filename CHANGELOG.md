@@ -317,6 +317,11 @@ the release notes block in `index.html` by hand.
   groceries, wine and spirits) has a `value` on every use case.** The 251
   use cases that had none now carry a hand-written `value`. Nothing else
   in those sidecars changed.
+- **Category 25 subcategories 25.17 (3D printing, CNC and laser), 25.21
+  (amateur radio and SDR), 25.22 (astronomy and astrophotography) and
+  25.23 (babies, kids, school and childcare) have a `value` on every use
+  case.** 295 use cases (62, 48, 43 and 142) gained a hand-written
+  `value`. Nothing else in those sidecars changed.
 - **All 77 category 18 use cases are full Gold.** The 66 that had no
   `description` or `value` after the category 18 review now have both,
   written against the reviewed searches. UC-18.3.23 gets a reviewed
