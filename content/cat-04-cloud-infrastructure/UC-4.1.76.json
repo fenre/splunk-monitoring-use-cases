@@ -8,9 +8,11 @@
     "Compliance"
   ],
   "splunkPillar": "Observability",
-  "dataSources": "`index=aws` sourcetype=`aws:cloudtrail` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"lambda.amazonaws.com\" eventName=\"UpdateFunctionConfiguration\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.76_lambda_layer_version_com_76\"\n| sort -_time",
+  "dataSources": "Lambda management events from CloudTrail (eventSource lambda.amazonaws.com, eventName UpdateFunctionConfiguration20150331v2) in index=aws, sourcetype=aws:cloudtrail, via the Splunk Add-on for AWS (Splunkbase 1876). Fields: requestParameters.functionName, requestParameters.layers{}, userIdentity.arn.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876) with the CloudTrail SQS-Based S3 input.",
+  "spl": "index=aws sourcetype=\"aws:cloudtrail\" eventSource=\"lambda.amazonaws.com\" eventName=\"UpdateFunctionConfiguration*\" requestParameters.layers{}=*\n| table _time userIdentity.arn eventName awsRegion requestParameters.functionName requestParameters.layers{} errorCode\n| eval uc_marker=\"UC-4.1.76_lambda_layer_version_com_76\"\n| sort -_time",
+  "description": "Lists Lambda UpdateFunctionConfiguration calls that set layers, with the function name, the layer version ARNs applied and who made the change, so attached layers can be checked against an approved list.",
+  "value": "Layers run inside the function with its permissions, so an unapproved or outdated layer version is unreviewed code in production. Checking every layer change against an approved list stops drift and supply-chain surprises.",
   "implementation": "Maintain CSV lookup of approved layer version ARNs. Alert on attach of unapproved layer or version drift weekly scan via `ListFunctions`. Integrate with CI/CD to block deploys pre-merge.",
   "visualization": "Table (function, layer, user), Bar chart (non-compliant functions), Timeline (changes).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "Vendor cloud documentation",
       "url": "https://docs.aws.amazon.com/"
+    },
+    {
+      "title": "AWS Lambda: Logging AWS Lambda API calls using AWS CloudTrail",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/logging-using-cloudtrail.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Lambda: Managing Lambda dependencies with layers",
+      "url": "https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Lambda API Reference: UpdateFunctionConfiguration",
+      "url": "https://docs.aws.amazon.com/lambda/latest/api/API_UpdateFunctionConfiguration.html",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "CI/CD and hotfix deploys that swap Lambda layers; compare layer ARNs to the service owner before flagging as drift.",
+  "knownFalsePositives": "1. **Pipeline deploys** — CI/CD updates layers to the next approved version during releases. The principal is the deploy role.\n\n2. **Vendor extension upgrades** — Monitoring vendors publish new extension layer versions often. The layer ARN belongs to the vendor's account.\n\n3. **Hotfixes** — Emergency fixes ship a new internal layer version before the list is updated. A hotfix ticket exists.\n\n4. **Runtime upgrades** — Moving to a new runtime needs matching layer builds. The runtime changed in the same call.\n\n**Suppression:** add vendor layer accounts to the approved lookup by prefix and use a where clause; hotfix versions get a time-bound exception until the list is updated.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nMaintain CSV lookup of approved layer version ARNs. Alert on attach of unapproved layer or version drift weekly scan via `ListFunctions`. Integrate with CI/CD to block deploys pre-merge.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"lambda.amazonaws.com\" eventName=\"UpdateFunctionConfiguration\"\n| table _time userIdentity.arn eventName sourceIPAddress awsRegion\n| eval uc_marker=\"UC-4.1.76_lambda_layer_version_com_76\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (function, layer, user), Bar chart (non-compliant functions), Timeline (changes)..",
+  "detailedImplementation": "Prerequisites\n• A trail with management write events in every region with Lambda functions, ingested as aws:cloudtrail into index=aws by the Splunk Add-on for AWS (Splunkbase 1876).\n• A lookup of approved layer version ARNs (lambda_approved_layers with layer_arn, approved_until).\n\nStep 1 — Configure data collection\n• Lambda's CloudTrail event names carry an API version suffix: UpdateFunctionConfiguration is logged as UpdateFunctionConfiguration20150331v2 and CreateFunction as CreateFunction20150331, so searches must use a wildcard.\n• requestParameters.layers{} lists the full layer version ARNs set by the call (the environment block is omitted from CloudTrail).\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:cloudtrail\" eventSource=\"lambda.amazonaws.com\" eventName=\"UpdateFunctionConfiguration*\" requestParameters.layers{}=*\n| table _time userIdentity.arn eventName awsRegion requestParameters.functionName requestParameters.layers{} errorCode\n| eval uc_marker=\"UC-4.1.76_lambda_layer_version_com_76\"\n| sort -_time\n```\nUnderstanding this SPL\n• Only calls that set layers are kept; calls changing only memory or timeout drop out.\n• Unapproved check: `| mvexpand requestParameters.layers{} | rename requestParameters.layers{} as layer_arn | lookup lambda_approved_layers layer_arn OUTPUT approved_until | where isnull(approved_until) OR approved_until<now()`.\n• Functions created with layers use CreateFunction20150331; add `OR eventName=\"CreateFunction*\"` to cover new functions.\n\nStep 3 — Validate\n• Compare with Lambda console > Functions > the function > Layers section, which lists the attached versions.\n• Add a layer version to a test function and confirm the row with its ARN within about 15 minutes.\n\nStep 4 — Operationalize\n• Alert on any layer version not in the approved list for production functions; ticket the function owner.\n• Weekly scan with `aws lambda list-functions` (Layers field) through a scripted input catches drift that predates the search.\n\nStep 5 — Troubleshooting\n• No UpdateFunctionConfiguration events: the search uses the exact event name without the version suffix.\n• Layers removed entirely send an empty list, which the layers filter drops; search those calls separately if removal matters.",
   "grandmaExplanation": "Looks at changes to Lambda function settings, including the shared code layers they use, to see whether functions stay on approved versions.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Layer change log per function with approval status and remediation of unapproved versions.",
+  "exclusions": "Container-image functions (no layers), code dependencies bundled in the deployment package and layer publishing itself.",
+  "controlTest": {
+    "positiveScenario": "Load a CloudTrail UpdateFunctionConfiguration20150331v2 event for function payments-api with requestParameters.layers{} arn:aws:lambda:eu-west-1:444455556666:layer:unknown-lib:7. Expect one row with that layer ARN.",
+    "negativeScenario": "An UpdateFunctionConfiguration20150331v2 event that only changes memorySize (no layers) and an UpdateFunctionCode20150331v2 event should not appear."
+  }
 }

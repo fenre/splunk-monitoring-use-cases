@@ -8,9 +8,11 @@
     "Compliance"
   ],
   "splunkPillar": "Security",
-  "dataSources": "`index=aws` sourcetype=`aws:ssm:compliance` collected via `Splunk_TA_aws`; validate ingest with `| stats count by sourcetype`.",
-  "app": "`Splunk_TA_aws`",
-  "spl": "index=aws sourcetype=\"aws:ssm:compliance\" ComplianceType=\"Patch\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.71_systems_manager_patch_co_71\"\n| sort -_time",
+  "dataSources": "Systems Manager compliance events (source aws.ssm, detail-type \"Configuration Compliance State Change\") from EventBridge through Firehose to HEC as sourcetype=aws:firehose:cloudwatchevents in index=aws, Splunk Add-on for AWS (Splunkbase 1876). Fields: detail.resource-id, detail.compliance-status, detail.patch-baseline-id, detail.severity.",
+  "app": "Splunk Add-on for AWS (Splunkbase 1876); EventBridge to Firehose to HEC.",
+  "spl": "index=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Configuration Compliance State Change\" detail.compliance-type=\"Patch\"\n| table _time account region detail.resource-id detail.compliance-status detail.patch-baseline-id detail.severity\n| eval uc_marker=\"UC-4.1.71_systems_manager_patch_co_71\"\n| sort -_time",
+  "description": "Lists Systems Manager \"Configuration Compliance State Change\" events for patch compliance, showing each managed instance, its compliance status, the patch baseline and the severity, as instances move in and out of compliance.",
+  "value": "Patch reports run weekly, but an instance can fall out of compliance the day a critical patch is released. Compliance change events show exactly when each instance became non-compliant, so the clock on your patch SLA starts at the right time.",
   "implementation": "Schedule `AWS-RunPatchBaseline` and ingest compliance association results. Dashboard by OU and environment tag. Alert when CRITICAL severity patches are non-compliant past SLA window.",
   "visualization": "Table (instance, missing count), Pie chart (compliant %), Bar chart (severity).",
   "cimModels": [
@@ -26,15 +28,30 @@
     {
       "title": "CIM: Updates",
       "url": "https://docs.splunk.com/Documentation/CIM/latest/User/Updates"
+    },
+    {
+      "title": "AWS Systems Manager: Systems Manager event examples",
+      "url": "https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-systems-manager-event-examples.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "AWS Systems Manager: Patch compliance state values",
+      "url": "https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-compliance-states.html",
+      "retrieved": "2026-12-21"
+    },
+    {
+      "title": "Splunk Add-on for AWS: Configure Amazon EventBridge to send data to the Splunk Platform",
+      "url": "https://splunk.github.io/splunk-add-on-for-amazon-web-services/ConfigureEventBridge/",
+      "retrieved": "2026-12-21"
     }
   ],
-  "knownFalsePositives": "Patch waves not finished yet, instances powered off, and CAB exceptions you already published.",
+  "knownFalsePositives": "1. **Patch Tuesday release day** — Every instance turns non-compliant when new patches are published. The change happens fleet-wide at once.\n\n2. **Instances stopped during scans** — Stopped instances keep their last state and may look stale. EC2 state is stopped.\n\n3. **Approved exceptions** — Some patches are rejected in the baseline for application compatibility; others wait for a CAB decision. The exception register lists them.\n\n4. **Rebuilt instances** — Autoscaled instances launched from an old AMI are non-compliant until first patched. The instance age is minutes.\n\n**Suppression:** keep exceptions in lookup patch_exceptions (instance or tag, KB, expiry) and drop them with a where clause; alert on age past SLA rather than on the change itself.",
   "securityDomain": "cloud",
   "cost": {
     "tier": "medium",
     "search_load": "moderate"
   },
-  "detailedImplementation": "Step 1 — Configure data collection\nSchedule `AWS-RunPatchBaseline` and ingest compliance association results. Dashboard by OU and environment tag. Alert when CRITICAL severity patches are non-compliant past SLA window.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:ssm:compliance\" ComplianceType=\"Patch\"\n| table _time userIdentity.arn eventName sourceIPAddress\n| eval uc_marker=\"UC-4.1.71_systems_manager_patch_co_71\"\n| sort -_time\n```\n\nStep 4 — Operationalize and troubleshoot\nDashboard: Table (instance, missing count), Pie chart (compliant %), Bar chart (severity)..",
+  "detailedImplementation": "Prerequisites\n• Patch Manager scanning instances on a schedule (a patch policy or an AWS-RunPatchBaseline association with Operation Scan), so compliance is updated.\n• An EventBridge rule for source aws.ssm and detail-type \"Configuration Compliance State Change\" sending to Firehose and a Splunk HEC token with sourcetype aws:firehose:cloudwatchevents (Splunk Add-on for AWS, Splunkbase 1876).\n\nStep 1 — Configure data collection\n• Rule pattern: `{\"source\":[\"aws.ssm\"],\"detail-type\":[\"Configuration Compliance State Change\"],\"detail\":{\"compliance-type\":[\"Patch\"]}}`.\n• Events are sent only when an instance's compliance changes, so the search is a change feed; current state per instance is the latest event.\n• For a full inventory snapshot, the Config rule ec2-managedinstance-patch-compliance-status-check (patch compliance use case) complements this feed.\n\nStep 2 — Create the search and alert\n```spl\nindex=aws sourcetype=\"aws:firehose:cloudwatchevents\" detail-type=\"Configuration Compliance State Change\" detail.compliance-type=\"Patch\"\n| table _time account region detail.resource-id detail.compliance-status detail.patch-baseline-id detail.severity\n| eval uc_marker=\"UC-4.1.71_systems_manager_patch_co_71\"\n| sort -_time\n```\nUnderstanding this SPL\n• Current state: `| stats latest(detail.compliance-status) as status latest(_time) as since by account detail.resource-id | where status=\"non_compliant\"`.\n• SLA age: `| eval days_out=round((now()-since)/86400,1)` and compare with 7 days for critical, 30 for others.\n• detail.severity carries the highest missing patch severity (critical, important, medium and so on).\n\nStep 3 — Validate\n• Compare with Systems Manager console > Patch Manager > Compliance reporting, filtered on the instance.\n• Scan an instance that is missing a known update; expect a non_compliant event after the scan completes.\n\nStep 4 — Operationalize\n• Alert when an instance stays non_compliant with severity critical past the SLA; send to the owner from instance tags.\n• Monthly report by account and environment tag of non-compliant instance days.\n\nStep 5 — Troubleshooting\n• No compliance events: scans are not running (check the association's execution history for errors) or the EventBridge rule is in a different region than the instances.\n• Instances missing: they are not managed (SSM Agent offline or instance profile without AmazonSSMManagedInstanceCore, which shows as access denied in the agent log).",
   "grandmaExplanation": "Shows patch status for servers managed through Systems Manager, giving a picture of how up to date the fleet is.",
   "prerequisiteUseCases": [
     "UC-4.1.78"
@@ -47,5 +64,11 @@
       "requiresSmeReview": true
     }
   ],
-  "wave": "walk"
+  "wave": "walk",
+  "evidence": "Patch compliance change log per instance with SLA ageing and exception references.",
+  "exclusions": "Instances not managed by Systems Manager, container images and on-premises servers patched by other tools.",
+  "controlTest": {
+    "positiveScenario": "Load an EventBridge event with detail-type \"Configuration Compliance State Change\", detail.compliance-type Patch, detail.compliance-status non_compliant, detail.resource-id i-0123456789abcdef0, detail.severity critical. Expect one row for that instance.",
+    "negativeScenario": "A compliance event with detail.compliance-type Association should not appear."
+  }
 }
