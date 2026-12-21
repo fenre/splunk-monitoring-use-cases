@@ -10,6 +10,7 @@
   ],
   "splunkPillar": "Observability",
   "exclusions": "Edge throughput, CPU, load balancer pools and IPsec VPN sessions, which this search does not read. Edge node roll-up status (UC-18.2.8). Gateway HA failover (UC-18.2.12). BFD between Edge uplinks (UC-18.2.16). The physical routers' own BGP logs.",
+  "evidence": "List of Tier-0 BGP neighbors, per Edge node, that are not ESTABLISHED or whose connection drop counter rose in the last 30 minutes, with prefix count and time since established.",
   "dataSources": "`index=vmware_nsx` (choose your own), sourcetype `vmware:nsx:bgp_neighbor_status`. That sourcetype is a local convention: your own poller writes one event per entry in the results list of the NSX Policy API GET /policy/api/v1/infra/tier-0s/{tier-0-id}/locale-services/{locale-service-id}/bgp/neighbors/status. Fields used: tier0_path, edge_path, neighbor_address, remote_as_number, connection_state, connection_drop_count, time_since_established, total_in_prefix_count, type. No Splunk add-on collects this data.",
   "app": "A poller of your own for the NSX Policy API, for example a scripted input or REST API Modular Input (Splunkbase 1546). No Splunk add-on.",
   "spl": "index=vmware_nsx sourcetype=\"vmware:nsx:bgp_neighbor_status\" earliest=-30m\n| fillnull value=\"-\" edge_path remote_as_number\n| stats latest(connection_state) as connection_state range(connection_drop_count) as new_drops latest(time_since_established) as seconds_established latest(total_in_prefix_count) as prefixes_in latest(type) as neighbor_type latest(_time) as last_polled by tier0_path edge_path neighbor_address remote_as_number\n| where connection_state!=\"ESTABLISHED\" OR new_drops>0\n| eval last_polled=strftime(last_polled, \"%F %T\")\n| sort tier0_path neighbor_address",
@@ -28,6 +29,16 @@
       "title": "REST API Modular Input (Splunkbase 1546)",
       "url": "https://splunkbase.splunk.com/app/1546",
       "retrieved": "2026-12-19"
+    },
+    {
+      "title": "NSX Event Catalog 4.2.3 (Routing events)",
+      "url": "https://techdocs.broadcom.com/content/dam/broadcom/techdocs/us/en/dita/vmware/nsx/shared-content/PDF/NSX_Events_Catalog_4_2_3.pdf",
+      "retrieved": "2026-12-19"
+    },
+    {
+      "title": "Broadcom KB 330541: Tier0 gateway failover alarm",
+      "url": "https://knowledge.broadcom.com/external/article/330541/tier0-gateway-failover-alarm.html",
+      "retrieved": "2026-12-19"
     }
   ],
   "status": "draft",
@@ -40,5 +51,10 @@
   "hardware": "VMware NSX Edge nodes (VM or bare metal) running Tier-0 gateways, and the upstream physical routers they peer with.",
   "prerequisiteUseCases": [],
   "wave": "walk",
-  "splStatus": "example"
+  "splStatus": "example",
+  "knownFalsePositives": "1. **Planned maintenance on the upstream physical router** — A reload or software upgrade of the top-of-rack or core router that peers with the Tier-0 takes its BGP sessions down on purpose. Match the neighbor_address to the router in the change ticket and the window.\n\n2. **Edge node reboot, upgrade or replacement** — The connection_drop_count counter restarts, so range() can show a large new_drops while the session is ESTABLISHED. A small seconds_established and a recent Edge restart tell you it is a reset, not many drops.\n\n3. **Neighbors configured but not yet in service** — A newly added or decommissioned peer sits in IDLE, CONNECT or ACTIVE until the other side is ready. Confirm in the Tier-0 BGP configuration that the neighbor is meant to be up.\n\n4. **Disaster recovery Tier-0 with peers intentionally down** — A standby site's gateway may keep its uplinks or peers shut until a failover test. The owner of the DR runbook can confirm this.\n\n5. **INTER_SR sessions during Edge failover** — The sessions NSX builds between Edge nodes of one Tier-0 flap while an Edge node fails over (UC-18.2.12). Check neighbor_type for INTER_SR and look for a failover event in the same minutes.\n\n**Safe suppression:** use a lookup nsx_expected_bgp_down with `tier0_path`, `neighbor_address`, `owner`, `ticket` and `valid_until`, and filter the SPL on it after the stats step. For a planned router upgrade, use a time-bound exception that ends with the change window. Never exclude a whole Tier-0 without owner review.",
+  "controlTest": {
+    "positiveScenario": "In an isolated index, load events in sourcetype vmware:nsx:bgp_neighbor_status for tier0_path `/infra/tier-0s/t0-prod`, edge_path `edge-01`, neighbor_address 192.0.2.1, remote_as_number 65001: first connection_state ESTABLISHED with connection_drop_count 4, then ACTIVE with connection_drop_count 5, 5 minutes later. Expect one row with connection_state ACTIVE and new_drops 1. A second neighbor that is ESTABLISHED in both polls but whose counter goes 4 then 5 also returns, with new_drops 1. Documentation review checks this; it does not claim replay.",
+    "negativeScenario": "Expect no row for: a neighbor that is ESTABLISHED in every poll with connection_drop_count 4, 4, 4; and a neighbor that was ACTIVE but whose events are all older than 30 minutes. Each is loaded as its own variant."
+  }
 }
