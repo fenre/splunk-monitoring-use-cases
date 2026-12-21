@@ -4018,6 +4018,87 @@ EQUIPMENT = [
         ],
         "kind": "equipment",
         "vendor": "Multi-vendor"
+    },
+    {
+        "id": "food_drink",
+        "label": "Food, Coffee & Cellar Apps and Devices",
+        "tas": [],
+        "models": [
+            {
+                "id": "beanconqueror",
+                "label": "Beanconqueror",
+                "tas": [
+                    "Beanconqueror"
+                ]
+            },
+            {
+                "id": "acaia",
+                "label": "Acaia scales",
+                "tas": [
+                    "Acaia"
+                ]
+            },
+            {
+                "id": "decent_espresso",
+                "label": "Decent Espresso",
+                "tas": [
+                    "Decent Espresso"
+                ]
+            },
+            {
+                "id": "brewfather",
+                "label": "Brewfather",
+                "tas": [
+                    "Brewfather"
+                ]
+            },
+            {
+                "id": "mealime",
+                "label": "Mealime",
+                "tas": [
+                    "Mealime"
+                ]
+            },
+            {
+                "id": "anylist",
+                "label": "AnyList",
+                "tas": [
+                    "AnyList"
+                ]
+            },
+            {
+                "id": "instacart",
+                "label": "Instacart",
+                "tas": [
+                    "Instacart"
+                ]
+            },
+            {
+                "id": "paprika",
+                "label": "Paprika Recipe Manager",
+                "tas": [
+                    "Paprika recipe",
+                    "Paprika recipes",
+                    "paprika:recipe"
+                ]
+            },
+            {
+                "id": "cellartracker",
+                "label": "CellarTracker",
+                "tas": [
+                    "CellarTracker"
+                ]
+            },
+            {
+                "id": "vivino",
+                "label": "Vivino",
+                "tas": [
+                    "Vivino"
+                ]
+            }
+        ],
+        "kind": "equipment",
+        "vendor": "Multi-vendor"
     }
 ]
 
