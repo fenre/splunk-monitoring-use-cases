@@ -215,7 +215,8 @@ class SplunkClient:
     # ------- HEC raw ingest
     def hec_post_event(self, event: str, index: str, sourcetype: str,
                        source: str | None, host: str | None,
-                       event_time: float | None = None) -> None:
+                       event_time: float | None = None,
+                       fields: dict[str, str] | None = None) -> None:
         payload: dict[str, Any] = {
             "event": event,
             "sourcetype": sourcetype,
@@ -227,6 +228,8 @@ class SplunkClient:
             payload["source"] = source
         if host:
             payload["host"] = host
+        if fields:
+            payload["fields"] = fields
         data = json.dumps(payload).encode()
         req = urllib.request.Request(
             f"{self.hec_url}/services/collector/event",
@@ -360,20 +363,23 @@ def run_uc_test(client: SplunkClient, uc_id: str, sample_dir: Path, dry_run: boo
     if neg_path.exists() and neg_path.stat().st_size > 0:
         negative_events = [rewrite_timestamp(ev, now) for ev in split_events(neg_path.read_text("utf-8"))]
 
-    # Other samples may share this index and source, so wait for the count to
-    # grow by this sample's events rather than for an absolute count.
+    # Splunk keeps writing its own events to the same index and source as some
+    # samples (for example _audit with source audittrail), so the wait counts
+    # only events carrying this sample's indexed field.
+    tag = {"uc_sample": uc_id}
+
     def indexed_count() -> int:
         probe = client.run_oneshot(
-            f'index={index} (source="{source}" OR source="{neg_source}") | stats count as n',
+            f'index={index} uc_sample="{uc_id}" | stats count as n',
             earliest=f"-{age_minutes + 5}m",
         )
         return int(probe[0].get("n", 0)) if probe else 0
 
     target = indexed_count() + len(positive_events) + len(negative_events)
     for ev in positive_events:
-        client.hec_post_event(ev, index, sourcetype, source, host, event_time)
+        client.hec_post_event(ev, index, sourcetype, source, host, event_time, tag)
     for ev in negative_events:
-        client.hec_post_event(ev, index, sourcetype, neg_source, host, event_time)
+        client.hec_post_event(ev, index, sourcetype, neg_source, host, event_time, tag)
 
     deadline = time.time() + 60
     while time.time() < deadline and indexed_count() < target:

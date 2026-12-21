@@ -31,7 +31,19 @@ the release notes block in `index.html` by hand.
   UC-13.1.19 could not be checked against a real outage, and the description
   says so. UC-13.1.23 now says `_introspection` and UC-13.1.26 is retitled
   "Start and Restart Detection", because it cannot tell planned restarts from
-  crashes.
+  crashes. All six were run again on Splunk Enterprise 10.6.2.5 before this
+  was written down.
+- **Sample tests now run on Splunk Enterprise 10.6.2.5, not 9.x.** The CI job,
+  the test guide and the dependabot note all name the 10.6.2.5 container image
+  (it needs `SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com`). The
+  samples for UC-13.1.35 to 13.1.39 (Splunk's own audit, file-integrity,
+  access-log and configuration-change events) were captured again from 10.6.2.5
+  and their manifests say so. The sample runner used to stop waiting too early
+  when real events shared the same source as the sample; it now tags each
+  sample event and counts only those. A full run on a clean 10.6.2.5 container
+  passes 21 of 102 sample sets; the 8 use cases counted as tested (1.1.6, 1.1.7,
+  1.1.9, 13.1.35 to 13.1.39) all pass, and none that passed before now fails.
+  No password or token is stored in the repository.
 - **The last 79 "We help you ..." plain-language sentences are rewritten.**
   Each one now says what that use case's search actually reports, written by
   hand from the title and the search. Where the title promised more than the

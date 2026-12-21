@@ -520,6 +520,21 @@ class TestSplunkClientHecPost:
         )
         c.hec_post_event("x", "idx", "st", None, None, 1700000000.1234)
 
+    def test_hec_post_event_sends_indexed_fields(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _h(req: urllib.request.Request) -> bytes:
+            payload = json.loads(req.data.decode())  # type: ignore[union-attr]
+            assert payload["fields"] == {"uc_sample": "1.1.1"}
+            return b""
+
+        _stub_urlopen(monkeypatch, handler=_h)
+        c = M.SplunkClient(
+            "https://h:8089", "https://h:8088", "tok",
+            "admin", "pwd", verify_tls=False,
+        )
+        c.hec_post_event("x", "idx", "st", None, None, None, {"uc_sample": "1.1.1"})
+
 
 class TestSplunkClientDeleteIngested:
     def test_delete_ingested_runs_delete_search(
@@ -866,6 +881,8 @@ class TestRunUcTest:
         assert posted
         assert abs(posted[0]["time"] - (before - 420)) < 30
         assert b"earliest_time=-12m" in probes[0]
+        assert all(p["fields"] == {"uc_sample": "1.1.1"} for p in posted)
+        assert b"uc_sample" in probes[0]
 
     def test_full_run_records_failure_when_results_below_min_count(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
