@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 3b headless smoke test for clause-navigator.html.
+ * Headless smoke test for clause-navigator.html.
  *
  * Drives a stubbed browser through the key behaviours of the new
  * auditor page:
@@ -15,8 +15,8 @@
  *      the localhost fixture.
  *
  * The fixture server is started and stopped by this script so the
- * smoke runs with ``node tools/audits/_phase3b_smoke.js`` and nothing
- * else — exactly like _phase3a_smoke.js.
+ * smoke runs with ``node tools/audits/smoke_clause_navigator.js`` and nothing
+ * else — exactly like smoke_compliance_filter_panel.js.
  */
 "use strict";
 
@@ -150,7 +150,7 @@ server.listen(0, "127.0.0.1", () => {
   }
   function querySelector(sel) {
     // The IIFE uses querySelector only on tbody to find rows/details.
-    // We never simulate full row expansion in this smoke (Phase 3a
+    // We never simulate full row expansion in this smoke (see smoke_compliance_filter_panel.js
     // already covers the per-UC table path); return null so the
     // expansion code short-circuits.
     return null;
@@ -297,7 +297,7 @@ server.listen(0, "127.0.0.1", () => {
         "CSV header row contains regulationId and coverageState",
       );
 
-      console.log("\nAll Phase 3b smoke assertions passed.");
+      console.log("\nAll clause navigator smoke assertions passed.");
       cleanup();
       process.exit(0);
     } catch (err) {

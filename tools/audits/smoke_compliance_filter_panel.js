@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Phase 3a headless smoke test.
+ * Headless smoke test for the compliance filters and the UC panel compliance table.
  *
  * Stands up a minimal window/document shim, loads catalog.json for
  * globals, then loads src/scripts/01-state.js,
  * src/scripts/02-filters.js and src/scripts/04-panel.js in the same
  * order as index.html concatenates them, then exercises the three
- * behaviours Phase 3a introduced:
+ * behaviours the compliance filters introduced:
  *
  *   1) __recomputeCachedFacets() populates _cachedClausesByReg with
  *      one entry per regulation that has at least one cmp row.
@@ -97,7 +97,7 @@ const sandbox = {
   Event: function () {},
   location: { hash: "", pathname: "/", search: "", href: "http://localhost/" },
   history: { replaceState: () => {}, pushState: () => {} },
-  navigator: { userAgent: "phase3a-smoke" },
+  navigator: { userAgent: "compliance-filter-panel-smoke" },
   // Globals the smoke does NOT need (provenance/custom-text) but that
   // 02-filters.js defensively reads — ship empty defaults so the
   // guarded reads evaluate to falsy without throwing.
@@ -125,7 +125,7 @@ const candidatePaths = [
 const catalogPath = candidatePaths.find((p) => fs.existsSync(p));
 if (!catalogPath) {
   throw new Error(
-    "Phase 3a smoke test cannot find catalog.json. Tried:\n" +
+    "compliance filter panel smoke test cannot find catalog.json. Tried:\n" +
       candidatePaths.map((p) => "  - " + p).join("\n") +
       "\nRun `python3 tools/build/build.py --out dist` first."
   );
@@ -143,7 +143,7 @@ sandbox.FILTER_FACETS = catalog.FILTER_FACETS || {};
 sandbox.window.FILTER_FACETS = sandbox.FILTER_FACETS;
 
 // Load SPA script chunks in bundle order. We skip chunks that pull in
-// non-trivial DOM APIs we haven't stubbed — for Phase 3a only the
+// non-trivial DOM APIs we haven't stubbed — for this smoke only the
 // state/filters/panel chunks matter.
 const scripts = [
   "src/scripts/01-state.js",
@@ -364,5 +364,5 @@ assert(
   "panel HTML includes the selected regulation name (" + testReg + ")",
 );
 
-console.log("\nAll Phase 3a smoke assertions passed.");
+console.log("\nAll compliance filter panel smoke assertions passed.");
 process.exit(0);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 3c headless smoke test for compliance-story.html.
+ * Headless smoke test for compliance-story.html.
  *
  * Drives a stubbed browser through both modes of the new buyer page:
  *
@@ -11,8 +11,8 @@
  *      quick-start playbook render from the per-regulation payload.
  *
  * The fixture server is started and stopped by this script so the
- * smoke runs with ``node tools/audits/_phase3c_smoke.js`` and nothing
- * else — exactly like _phase3a_smoke.js and _phase3b_smoke.js.
+ * smoke runs with ``node tools/audits/smoke_compliance_story.js`` and nothing
+ * else — exactly like the other smoke_*.js scripts.
  *
  * The IIFE is loaded twice in this script: once per mode. Because the
  * VM contexts are independent, each run can spoof its own ``location``
@@ -29,7 +29,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const HTML_PATH = path.join(ROOT, "compliance-story.html");
 
 // ------------------------------------------------------------
-// Tiny fixture server (ephemeral port). Same shape as phase 3b.
+// Tiny fixture server (ephemeral port). Same shape as smoke_clause_navigator.js.
 // ------------------------------------------------------------
 const server = http.createServer((req, res) => {
   try {
@@ -137,7 +137,7 @@ function buildSandbox(base, search) {
   // and then ``.forEach(card => { ... })``. The stub returns an empty
   // list — which is fine because these assertions only check that the
   // *initial* render happened; filter reactivity is covered by the
-  // separate Phase 3a tests on the main catalogue.
+  // smoke_compliance_filter_panel.js on the main catalogue.
   function querySelectorAll() { return []; }
 
   const documentStub = {
@@ -411,7 +411,7 @@ server.listen(0, "127.0.0.1", async () => {
       cleanup();
       process.exit(1);
     }
-    console.log("All Phase 3c smoke assertions passed.");
+    console.log("All compliance story smoke assertions passed.");
     cleanup();
     process.exit(0);
   } catch (err) {

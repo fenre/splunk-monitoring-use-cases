@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Phase 5 headless smoke test for regulatory-primer.html clause autolinking.
+ * Headless smoke test for regulatory-primer.html clause autolinking.
  *
  * Boots the primer's inline IIFE against a stubbed DOM that mirrors the
  * post-render structure (hero + H3 headings + inline <code> clauses),
@@ -17,7 +17,7 @@
  *   * tokens inside <pre> are never touched
  *   * headings that name no regulation skip linking entirely
  *
- * Run with: ``node tools/audits/_phase5_primer_smoke.js`` (no args).
+ * Run with: ``node tools/audits/smoke_regulatory_primer.js`` (no args).
  */
 "use strict";
 
@@ -374,5 +374,5 @@ console.log("\n" + tests + " tests, " + fails + " failed.");
 if (fails > 0) {
   process.exit(1);
 } else {
-  console.log("All Phase 5 primer smoke assertions passed.");
+  console.log("All regulatory primer smoke assertions passed.");
 }
