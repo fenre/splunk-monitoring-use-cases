@@ -360,6 +360,14 @@ register(
 )
 register(
     Verb(
+        name="audit-gold-gap",
+        module="audits.gold_gap",
+        help="Per-UC Gold gap inventory: v1 Gold tier (build-time equipment tags) plus the v2 bar.",
+        category="audits",
+    )
+)
+register(
+    Verb(
         name="audit-prerequisites",
         module="audits.prerequisites",
         help="Validate UC prerequisite graph (cycles, unknown IDs, wave monotonicity).",

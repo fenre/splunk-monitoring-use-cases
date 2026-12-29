@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "pack_id": "vmware-nsx",
+  "purpose": "Reference scaffolding for VMware NSX (NSX-T 3.x / NSX 4.x) UCs in cat-18. Facts are taken from the cat-18 sidecars and data/splunkbase-catalog.json. Authors adapt — do not paste verbatim.",
+  "lastReviewed": "2026-12-21",
+  "ta": {
+    "name": "TA-nsx (Splunk add-on for CIM mapping of VMware NSX syslog)",
+    "splunkbaseId": 6805,
+    "scope": "Search-time parsing and CIM tagging of NSX syslog; install on search heads. It does not collect data — syslog arrives via a syslog receiver such as Splunk Connect for Syslog (Splunkbase 4740).",
+    "companions": [
+      {
+        "name": "Splunk Add-on for VMware (Splunk_TA_vmware)",
+        "splunkbaseId": 3215,
+        "use": "vCenter inventory and VM context used to enrich NSX events."
+      },
+      {
+        "name": "Splunk Connect for Syslog",
+        "splunkbaseId": 4740,
+        "use": "High-volume syslog receiver for NSX Manager, Edge and ESXi dfwpktlogs."
+      },
+      {
+        "name": "Splunk REST API Modular Input (rest_ta)",
+        "splunkbaseId": 1546,
+        "use": "NSX Manager API polls (transport nodes, edge status, rule statistics) that syslog does not carry; the cat-18 searches name these custom sourcetypes."
+      }
+    ]
+  },
+  "index": {
+    "names": ["vmware_nsx"],
+    "note": "DFW packet logs are high volume; size the index separately from NSX Manager syslog."
+  },
+  "apis": {
+    "examples": [
+      "GET /policy/api/v1/infra/domains/default/security-policies",
+      "GET /api/v1/transport-nodes/<node-id>/status",
+      "GET /api/v1/edge-clusters"
+    ],
+    "rbac": "NSX role Auditor (read-only) for API collectors; a separate syslog configuration on NSX Manager, Edge and transport nodes."
+  },
+  "validation": [
+    "Compare DFW rule hit counts with NSX Manager Security > Distributed Firewall > rule statistics for the same rule ID.",
+    "Compare transport-node status with System > Fabric > Hosts.",
+    "Compare Edge and Tier-0 status with Networking > Tier-0 Gateways and System > Fabric > Nodes > Edge Transport Nodes."
+  ],
+  "kfps": [
+    {
+      "scenario": "vSphere Lifecycle Manager or NSX host upgrade puts ESXi transport nodes into maintenance mode.",
+      "distinguish": "vCenter shows the host in maintenance mode and an upgrade task; tunnel and status changes recover when the host exits.",
+      "suppress": "Time-bound exception lookup keyed on transport-node name and change window."
+    },
+    {
+      "scenario": "Planned DFW policy publish from NSX Manager, Terraform NSX-T provider or an NSX Intelligence recommendation.",
+      "distinguish": "Policy revision and audit user match the change or pipeline run; hit-rate shift starts at the publish time.",
+      "suppress": "Lookup of approved publish windows keyed on policy path with an expiry."
+    },
+    {
+      "scenario": "Tenable or Qualys scanning hits default-deny or quarantine rules.",
+      "distinguish": "Source IPs are in the scanner lookup and the time matches the scan schedule.",
+      "suppress": "Filter scanner source IPs with a reviewed allow-list lookup."
+    },
+    {
+      "scenario": "Edge cluster failover test or Tier-0 maintenance moves the active service router.",
+      "distinguish": "HA state change is preceded by an approved test ticket; BGP re-establishes within the expected timer.",
+      "suppress": "Time-bound exception keyed on edge node for the test window."
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "No DFW packet logs although rules match traffic",
+      "cause": "Logging is disabled on the DFW rule, or ESXi syslog does not forward dfwpktlogs",
+      "fix": "Enable Log on the rule and confirm the ESXi syslog target receives nsx-firewall lines."
+    },
+    {
+      "symptom": "Fields empty after an NSX upgrade",
+      "cause": "Message format change between NSX-T 3.x and NSX 4.x",
+      "fix": "Re-check TA-nsx extractions with fieldsummary and adjust coalesce() lists in the searches."
+    },
+    {
+      "symptom": "API-polled sourcetypes stop",
+      "cause": "Collector account locked or certificate thumbprint changed on NSX Manager",
+      "fix": "Check rest_ta errors in index=_internal and re-trust the NSX Manager certificate."
+    }
+  ]
+}
